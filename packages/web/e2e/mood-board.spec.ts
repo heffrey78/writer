@@ -196,6 +196,43 @@ test("a board's cards where its file puts them: moved and resized by mouse a lin
   for (const c of [picture, bell, marta]) await expect(c).toBeInViewport();
 });
 
+test("a card locked in place stays put: a drag on it moves the board, the cards on it keep their places on it, and Unlock lets it move again", async ({ page, app }) => {
+  const { read } = await openBoard(page, app);
+  const picture = card(page, "Picture: The Belfry at dusk, a light in its window");
+  await expect(picture).toBeVisible();
+  await picture.click();
+  await page.getByRole("toolbar", { name: "Card" }).getByRole("button", { name: "Lock in place" }).click();
+  await expect.poll(() => read().split("\n")[4], SAVED).toBe(CARDS[0]!.replace(" }", ", locked: true }").replace("size: [ 480, 320 ], locked", "size: [ 480, 320 ], locked"));
+  const locked = card(page, "Picture: The Belfry at dusk, a light in its window, locked");
+  await expect(locked).toBeVisible();
+  await expect(page.locator(".react-flow__resize-control")).toHaveCount(0);
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await axe(page);
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+
+  // A drag on it moves the board: every card goes with it, and the file is as it was.
+  const before = read();
+  const marta = card(page, "NPC: Marta Hollin");
+  const [p0, m0] = [(await locked.boundingBox())!, (await marta.boundingBox())!];
+  await page.mouse.move(p0.x + p0.width / 2, p0.y + p0.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(p0.x + p0.width / 2 + 80, p0.y + p0.height / 2 + 50, { steps: 8 });
+  await page.mouse.up();
+  const [p1, m1] = [(await locked.boundingBox())!, (await marta.boundingBox())!];
+  expect(Math.round(p1.x - p0.x)).toBe(80);
+  expect(Math.round(m1.x - m0.x)).toBe(80);
+  expect(Math.round(m1.y - m0.y)).toBe(Math.round(p1.y - p0.y));
+  expect(read()).toBe(before);
+
+  // Unlocked: it moves again, and its line is as it was before it was locked.
+  await locked.click();
+  await page.getByRole("toolbar", { name: "Card" }).getByRole("button", { name: "Unlock" }).click();
+  await expect.poll(() => read().split("\n")[4], SAVED).toBe(CARDS[0]);
+  await expect(page.locator(".react-flow__resize-control").first()).toBeVisible();
+});
+
 test("a journal has boards too, in Look back, its cards in the journal's words", async ({ page, app }) => {
   const dir = app.bookRepo(fileURLToPath(new URL("../../../examples/sample-journal", import.meta.url)), "journal");
   mkdirSync(join(dir, "boards"));
