@@ -310,6 +310,23 @@ export interface DeletedItem {
 
 export type DeleteResult = ({ ok: true } & OperationResult) | { ok: false; references: Reference[] };
 
+/** A dictation not yet placed, as the shelf lists it: its first words and how many. */
+export interface DictationListed {
+  id: string;
+  created: string;
+  words: number;
+  first: string;
+  hash: string;
+}
+
+/** A dictation's text, with the hash to write it over. */
+export interface DictationFile {
+  id: string;
+  created: string;
+  text: string;
+  hash: string;
+}
+
 export type WriteResult = { ok: true; hash: string } | { ok: false; current: TextFile | null };
 
 /** A non-2xx answer other than a write conflict. `status` 0 means the server couldn't be reached. */
@@ -593,6 +610,17 @@ export function createApi({ baseUrl = "", headers = {}, fetch = globalThis.fetch
       (await request<{ file: string; hash: string }>("PUT", `/api/novels/${encodeURIComponent(id)}/diagrams/${encodeURIComponent(diagram)}/layout`, { positions })).data,
     /** Sync with the remote now; resolves with the status once it's done. */
     syncNow: async (id: string) => (await request<SyncStatus>("POST", `/api/novels/${encodeURIComponent(id)}/sync`)).data,
+    /** Dictations not yet placed (D25): files of their own on this device, in no book. */
+    dictations: {
+      list: async () => (await request<{ dictations: DictationListed[] }>("GET", "/api/dictations")).data.dictations,
+      read: async (id: string) => (await request<DictationFile>("GET", `/api/dictations/${encodeURIComponent(id)}`)).data,
+      /** Write if the file still has hash `base` (null: a new one); otherwise what's there now comes back (null: gone). */
+      write: async (id: string, text: string, base: string | null, options?: RequestOptions): Promise<{ ok: true; hash: string } | { ok: false; current: DictationFile | null }> => {
+        const { status, data } = await request<{ hash: string; current: DictationFile | null }>("PUT", `/api/dictations/${encodeURIComponent(id)}`, { text, base }, { ...options, passing: "CONFLICT" });
+        return status === 409 ? { ok: false, current: data.current } : { ok: true, hash: data.hash };
+      },
+      remove: async (id: string) => void (await request("DELETE", `/api/dictations/${encodeURIComponent(id)}`)),
+    },
     /** The writer's notes (D12), one commit each. */
     notes: {
       /** Without a title, its first words are its title (as Keep's), its file named from them once it's left (settle). */
