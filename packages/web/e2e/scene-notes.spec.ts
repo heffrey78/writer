@@ -102,7 +102,7 @@ test("a note already written is put on the scene from its Notes tab, keeping the
 test("a note's page puts it on scenes; deleting its only scene asks what becomes of it", async ({ page, app }) => {
   const dir = await openNovel(page, app);
   await palette(page, "note: what if ben");
-  await page.getByRole("button", { name: "Put it on a scene" }).click();
+  await page.getByRole("button", { name: "Attach to a scene" }).click();
   await page.getByRole("button", { name: /^Add to scenes/ }).click();
   await page.keyboard.type("walking the span");
   await page.keyboard.press("Enter");

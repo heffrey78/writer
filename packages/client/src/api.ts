@@ -595,12 +595,16 @@ export function createApi({ baseUrl = "", headers = {}, fetch = globalThis.fetch
     syncNow: async (id: string) => (await request<SyncStatus>("POST", `/api/novels/${encodeURIComponent(id)}/sync`)).data,
     /** The writer's notes (D12), one commit each. */
     notes: {
-      create: (id: string, fields: NoteFields & { title: string }) => request<OperationResult & { id: string; file: string }>("POST", `/api/novels/${encodeURIComponent(id)}/notes`, fields).then((r) => r.data),
+      /** Without a title, its first words are its title (as Keep's), its file named from them once it's left (settle). */
+      create: (id: string, fields: NoteFields) => request<OperationResult & { id: string; file: string }>("POST", `/api/novels/${encodeURIComponent(id)}/notes`, fields).then((r) => r.data),
       update: (id: string, note: string, changes: NoteFields, base?: string) =>
         request<OperationResult & { file: string }>("PATCH", `/api/novels/${encodeURIComponent(id)}/notes/${encodeURIComponent(note)}`, { changes, ...(base ? { base } : {}) }).then((r) => r.data),
       /** Pin it to the top of a scene's notes (the scene's other unpinned), or unpin it. */
       pin: (id: string, note: string, scene: string, pinned: boolean) =>
         request<OperationResult>("POST", `/api/novels/${encodeURIComponent(id)}/notes/${encodeURIComponent(note)}/pin`, { scene, pinned }).then((r) => r.data),
+      /** Left: untitled and empty, removed (`file` null); untitled, its file named from its first words; `named`, its file follows its new title. */
+      settle: (id: string, note: string, { base, named }: { base?: string | undefined; named?: boolean }) =>
+        request<OperationResult & { file: string | null }>("POST", `/api/novels/${encodeURIComponent(id)}/notes/${encodeURIComponent(note)}/settle`, { ...(base ? { base } : {}), ...(named ? { named } : {}) }).then((r) => r.data),
       delete: (id: string, note: string, base?: string) => request<OperationResult>("POST", `/api/novels/${encodeURIComponent(id)}/notes/${encodeURIComponent(note)}/delete`, base ? { base } : {}).then((r) => r.data),
       /** To a scene at the end of `chapter`; the note kept (naming it) or removed. What a module makes of a note is its route's. */
       promote: (id: string, note: string, chapter: string, { keep }: { keep: boolean }) =>

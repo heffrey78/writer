@@ -793,6 +793,33 @@ test("a picture from the phone's photos into a note, from Picture on the bar abo
   await fits(page);
 });
 
+test("on a phone, a note is its text, as Keep's is: a tap well under its words puts the caret at their end; Add tags and Attach as icons a finger's size", async ({ page, app }) => {
+  const dir = app.novelRepo("varn");
+  await app.restart(dir);
+  await page.goto(app.launchUrl);
+  await expect(page.getByRole("textbox", { name: "Chapter text" })).toBeVisible();
+  const id = new URL(page.url()).pathname.split("/")[2]!;
+  await page.goto(`${new URL(page.url()).origin}/novels/${id}/note/note_w1fben`);
+  const prose = page.getByRole("textbox", { name: "Note: What if Ben never sold the plans?" });
+  await expect(prose).toBeVisible();
+  const box = (await prose.boundingBox())!;
+  const words = (await prose.locator("p").last().boundingBox())!;
+  // Well under the last line, still the note's text.
+  expect(box.y + box.height - (words.y + words.height)).toBeGreaterThan(100);
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height - 20);
+  await expect(prose).toBeFocused();
+  await page.keyboard.type(" Ask the ferryman.");
+  await expect.poll(() => readFileSync(join(dir, "notes/what-if-ben-never-sold.md"), "utf8")).toMatch(/\(#evt_9ab3kd\)\. Ask the ferryman\.\n$/);
+  // The note has tags, so the tag icon isn't there; Attach is, a finger's size, named and with a tooltip.
+  const attach = page.getByRole("dialog").getByRole("button", { name: "Attach to a scene" });
+  await expect(attach).toHaveAttribute("title", "Attach to a scene");
+  const target = (await attach.boundingBox())!;
+  expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(44);
+  await expect(page.getByRole("dialog").getByRole("textbox", { name: "Title" })).toHaveAttribute("placeholder", "Subject");
+  await audit(page);
+  await fits(page);
+});
+
 /**
  * Shares from another app (#204), as the Android app's plugin keeps them: its two commands answered
  * in the page in place of Tauri's, what's written let go, and kept across reloads as the app keeps them.

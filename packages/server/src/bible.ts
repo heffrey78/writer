@@ -15,6 +15,8 @@ import {
   editYaml,
   mentionsOf,
   proseText,
+  firstWords,
+  UNTITLED_NOTE,
   indexById,
   loadBook,
   localDateTime,
@@ -497,17 +499,23 @@ export class BibleOperations {
     });
   }
 
-  /** Add a writer's note (D12): notes/<slug>.md, dated today, with `note` as its prose. */
+  /**
+   * Add a writer's note (D12): notes/<slug>.md, dated today, with `note` as its prose. Without a title,
+   * as Keep makes one, it's notes/<id>.md with none, its first words its title, until settleNote names
+   * the file from them. A gh-writer novel, whose tools need a title, has "Untitled note" for one till then.
+   */
   createNote(fields: NoteFields): Promise<OperationResult & { id: string; file: string }> {
     return this.#run(async (novel) => {
-      const title = required(fields.title, "title");
+      const titled = fields.title !== undefined && fields.title !== null && fields.title.trim() !== "";
+      const title = titled ? required(fields.title, "title") : undefined;
       const id = uniqueId(RECORD_PREFIXES.note, new Set(indexById(novel).keys()));
-      const file = this.#noteFileName(novel, title);
+      const legacy = novel.manifest !== MANIFEST;
+      const file = title ? this.#noteFileName(novel, title) : this.#placeholderFile(novel, id);
       const pinned = fields.pinned ?? [];
       if (pinned.some((s) => !fields.scenes?.includes(s))) throw new OperationError("BAD_REQUEST", `A note is pinned only in ${vocabulary(novel.kind).piece.many} it's on.`);
       const front = editYaml("", [
         { path: ["id"], value: id },
-        { path: ["title"], value: title },
+        ...(title || legacy ? [{ path: ["title"], value: title ?? UNTITLED_NOTE }] : []),
         ...(fields.tags?.length ? [{ path: ["tags"], value: fields.tags }] : []),
         ...(fields.scenes?.length ? [{ path: ["scenes"], value: this.#checkScenes(novel, fields.scenes) }] : []),
         ...(pinned.length ? [{ path: ["pinned"], value: pinned }] : []),
@@ -522,7 +530,40 @@ export class BibleOperations {
         const pins = other.pinned.filter((s) => !pinned.includes(s));
         unpinned.push({ path: other.file, content: editFrontMatter(text, [pins.length ? { path: ["pinned"], value: pins } : { path: ["pinned"], remove: true }]), base: hashText(text) });
       }
-      return { ...(await transaction(this.root, [{ path: file, content, base: null }, ...unpinned], `Notes: add “${title}”`)), id, file };
+      // Untitled, it's format 3's: the book's validator is brought up to date with it.
+      const tools = title || legacy ? [] : await toolWrites(this.root);
+      const what = title ?? (firstWords(fields.note ?? "") || UNTITLED_NOTE);
+      return { ...(await transaction(this.root, [{ path: file, content, base: null }, ...unpinned, ...tools], `Notes: add “${what}”`)), id, file };
+    });
+  }
+
+  /**
+   * A note left (closed, or another opened), as Keep settles one. Untitled and empty, nothing of it set
+   * (tags, pieces, color), it's removed: nothing was written. Untitled with words, its file, still
+   * notes/<id>.md, is named from its first words, once, so later edits don't move it again (in a gh-writer
+   * novel, its "Untitled note" becomes them too). Titled anew while it was open (`named`), its file
+   * follows the title, as a new title always moved it: deferred to here, so the file doesn't move under
+   * the words being written. Its ID never changes. `file` is null when it was removed.
+   */
+  settleNote(id: string, { base, named = false }: { base?: string; named?: boolean } = {}): Promise<OperationResult & { file: string | null }> {
+    return this.#run(async (novel) => {
+      const note = this.findNote(novel, id);
+      const text = await this.#read(note.file);
+      if (base !== undefined && hashText(text) !== base) throw new OperationError("STALE", `“${note.title}” changed since it was read.`, { path: note.file });
+      const legacy = novel.manifest !== MANIFEST;
+      const placeholder = note.file === this.#placeholderFile(novel, note.id);
+      const untitled = note.untitled === true;
+      const words = firstWords(note.body);
+      if (untitled && !note.body.trim() && !note.tags.length && !note.scenes.length && !note.color && !note.became) {
+        return { ...(await transaction(this.root, [{ path: note.file, content: null, base: hashText(text) }], `Notes: remove an empty note`)), file: null };
+      }
+      // A gh-writer novel's note keeps a title, its first words.
+      const content = legacy && untitled ? editFrontMatter(text, [{ path: ["title"], value: words || UNTITLED_NOTE }]) : text;
+      const file = untitled ? (placeholder && words ? this.#noteFileName(novel, words, note.file) : note.file) : named ? this.#noteFileName(novel, note.title, note.file) : note.file;
+      if (file === note.file && content === text) return { commit: null, files: [], file };
+      const writes: FileWrite[] = file === note.file ? [{ path: note.file, content, base: hashText(text) }] : [{ path: note.file, content: null, base: hashText(text) }, { path: file, content, base: null }];
+      if (!legacy && untitled) writes.push(...(await toolWrites(this.root)));
+      return { ...(await transaction(this.root, writes, `Notes: name “${legacy && untitled ? words || UNTITLED_NOTE : note.title}”`)), file };
     });
   }
 
@@ -666,6 +707,11 @@ export class BibleOperations {
   }
 
   /** notes/<slug>.md for a title, unused by any other note (`own` is the note's file now, free to keep). */
+  /** An untitled note's file until it settles: its ID, so nothing else is named so. */
+  #placeholderFile(novel: Book, id: string): string {
+    return `${novel.kind.folders.notes}/${id}.md`;
+  }
+
   #noteFileName(novel: Book, title: string, own?: string): string {
     const folder = novel.kind.folders.notes;
     const taken = new Set(novel.notes.filter((n) => n.file !== own).map((n) => n.file.slice(folder.length + 1)));

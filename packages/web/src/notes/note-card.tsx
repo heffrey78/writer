@@ -32,7 +32,7 @@ export function cardText(body: string): string {
 
 /**
  * A note in the gallery (#225): filled with its color or plain, its first picture and how many it has
- * (#202), the site of the link it starts with, its title, up to five lines of its words, its pieces
+ * (#202), the site of the link it starts with, its title (none when its first words stand for it), up to five lines of its words, its pieces
  * (pinned ones marked) and its tags. A screen reader hears the title, then the color, then the words.
  */
 export function NoteCard({ novelId, novel, note, pictures }: { novelId: string; novel: Book; note: Note; pictures: readonly ShownPicture[] }) {
@@ -55,10 +55,15 @@ export function NoteCard({ novelId, novel, note, pictures }: { novelId: string; 
           {site}
         </span>
       )}
-      <span className="leading-snug font-semibold">
-        {note.title}
-        {note.color && <span className="sr-only">{`, ${colorName(note.color).toLowerCase()}.`}</span>}
-      </span>
+      {/* Untitled, its words alone, as Keep's card has them: its title is only their start. */}
+      {!note.untitled || !text ? (
+        <span className="leading-snug font-semibold">
+          {note.title}
+          {note.color && <span className="sr-only">{`, ${colorName(note.color).toLowerCase()}.`}</span>}
+        </span>
+      ) : (
+        note.color && <span className="sr-only">{`${colorName(note.color)}. `}</span>
+      )}
       {text && <span className="line-clamp-5 font-prose leading-snug">{text}</span>}
       {note.scenes.length > 0 && (
         <span className="flex flex-wrap items-center gap-1 text-[13px] text-muted">

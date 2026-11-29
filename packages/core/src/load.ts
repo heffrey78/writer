@@ -8,6 +8,7 @@ import { judgementFiles, readDifferent, readNotNames } from "./judgements.ts";
 import { parseMarkdown, parseYaml } from "./parse.ts";
 import { checkSchema, type SchemaKind } from "./schemas.ts";
 import { joinPath, type FileSource } from "./source.ts";
+import { firstWords, UNTITLED_NOTE, untitledNote } from "./words.ts";
 import type { CompileFile, Diagnostic, NovelFile, RelationshipTypeFile, PieceStatus } from "./types.ts";
 
 /**
@@ -372,9 +373,13 @@ export async function loadBook(source: FileSource, kind?: BookKind): Promise<Boo
         const named = typeof d["color"] === "string" ? `“${d["color"]}”` : "something that isn't a name";
         diagnostics.push({ severity: "warning", code: "W_NOTE_COLOR", file, pointer: "/color", message: `The note's color is ${named}, which isn't one of ${NOTE_COLORS.join(", ")}; it's shown without one` });
       }
+      const id = str(d["id"])!;
+      const untitled = untitledNote(d["title"], file, id);
       novel.notes.push({
-        id: str(d["id"])!,
-        title: str(d["title"]) ?? "",
+        id,
+        // Without a title, its first words, as Keep shows a note: they have one home, its prose.
+        title: untitled ? firstWords(md.body) || UNTITLED_NOTE : str(d["title"])!,
+        ...(untitled ? { untitled: true as const } : {}),
         tags: strList(d["tags"]),
         scenes: strList(d["scenes"]),
         pinned: strList(d["pinned"]),

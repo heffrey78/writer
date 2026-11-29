@@ -19,28 +19,28 @@ const views = (page: Page) => page.getByRole("navigation", { name: "Views" });
 /** Underneath a modal: there, but hidden from assistive technology while it's open. */
 const under = (page: Page, name: string | RegExp) => page.getByRole("heading", { level: 1, name, includeHidden: true });
 
-test("a note: made in its modal over Notes by a title, written, closed by clicking away; Back closes it (heffrey78/gh-writer#235)", async ({ page, app }) => {
+test("a note: made at once in its modal over Notes, titled or not, written, closed by clicking away; Back closes it (heffrey78/gh-writer#235)", async ({ page, app }) => {
   const novel = await openNovel(page, app);
   await views(page).getByRole("link", { name: "Notes" }).click();
   await page.getByRole("button", { name: "New note" }).click();
 
-  // Just its title, and no Add button.
-  const modal = page.getByRole("dialog", { name: "New note" });
-  await expect(modal.getByRole("textbox", { name: "Title" })).toBeFocused();
-  await expect(modal.getByRole("button", { name: /^Add/ })).toHaveCount(0);
+  // Made at once, as Keep makes one, the caret in its words; its title, its Subject, can wait.
+  const prose = page.getByRole("textbox", { name: "Note", exact: true });
+  await expect(prose).toBeFocused();
+  await expect(page).toHaveURL(/\/note\/note_[0-9a-z]{6}$/);
+  const id = /(note_[0-9a-z]{6})$/.exec(page.url())![1]!;
   await expect(under(page, /^Notes/)).toBeAttached();
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     await axe(page);
   }
 
-  // Moving on makes it; the caret goes to its prose.
-  await page.keyboard.type("Count the flags");
-  await page.keyboard.press("Tab");
+  // Given a title after all, Enter goes back to its words.
+  await page.getByRole("dialog").getByRole("textbox", { name: "Title" }).fill("Count the flags");
+  await page.keyboard.press("Enter");
   await expect(page.getByRole("textbox", { name: "Note: Count the flags" })).toBeFocused();
-  await expect(page).toHaveURL(/\/note\/note_[0-9a-z]{6}$/);
   await page.keyboard.type("Nine flags, one missing.");
-  await expect.poll(() => novel.read("notes/count-the-flags.md")).toMatch(/title: Count the flags\n[\s\S]*---\n\n?Nine flags, one missing\.\n$/);
+  await expect.poll(() => novel.read(`notes/${id}.md`)).toMatch(/title: Count the flags\n[\s\S]*---\n\n?Nine flags, one missing\.\n$/);
   await axe(page);
 
   // Tags: the book's offered to choose from, a new one made, each saved as it's chosen; a click
@@ -53,8 +53,8 @@ test("a note: made in its modal over Notes by a title, written, closed by clicki
   await tagList.getByRole("combobox").fill("flags");
   await tagList.getByRole("option", { name: "New tag “flags”" }).click();
   await page.keyboard.press("Escape");
-  await expect.poll(() => novel.read("notes/count-the-flags.md")).toMatch(/tags: \[ending, flags\]\n|tags:\n {2}- ending\n {2}- flags\n/);
-  await page.getByRole("heading", { level: 1, name: "Count the flags" }).click();
+  await expect.poll(() => novel.read(`notes/${id}.md`)).toMatch(/tags: \[ending, flags\]\n|tags:\n {2}- ending\n {2}- flags\n/);
+  await page.getByRole("dialog").getByText(/^Note · /).click();
   await expect(page.getByRole("dialog").getByRole("button", { name: /^Add a tag/ })).toHaveCount(0);
 
   // A click outside closes it, back to the gallery, the note there.
@@ -63,6 +63,8 @@ test("a note: made in its modal over Notes by a title, written, closed by clicki
   await expect(page).toHaveURL(/\/notes$/);
   const card = page.getByRole("list", { name: "Notes" }).getByRole("link", { name: /^Count the flags/ });
   await expect(card).toContainText("Nine flags, one missing.");
+  // Left, its file is named for its title.
+  await expect.poll(() => novel.files("notes")).toContain("count-the-flags.md");
 
   // Opened from its card, Escape closes it, the focus back on the card; Back closes it too.
   await card.focus();
@@ -77,13 +79,13 @@ test("a note: made in its modal over Notes by a title, written, closed by clicki
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page).toHaveURL(/\/notes$/);
 
-  // Closed without a title, nothing is made.
+  // Closed with nothing in it, nothing is kept.
   const before = novel.files("notes");
   await page.getByRole("button", { name: "New note" }).click();
-  await expect(modal.getByRole("textbox", { name: "Title" })).toBeFocused(); // Escape before then reaches nothing
+  await expect(prose).toBeFocused(); // Escape before then reaches nothing
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  expect(novel.files("notes")).toEqual(before);
+  await expect.poll(() => novel.files("notes")).toEqual(before);
 
   // Its address opens it over the gallery, from anywhere. The modal is gone before the address is
   // back from /note/new, so wait for the gallery's before building the note's from it.

@@ -256,3 +256,9 @@ main[tabindex="-1"]:focus-visible,
     box-shadow: 0 0 0 3px var(--ghw-accent);
   }
 }
+
+/* A note's page is its text, as Keep's is: the editor reaches well down the note, so a click or tap
+   anywhere under the words is in them, the caret at their end. */
+.ghw-note-page .ghw-prose {
+  min-height: max(12rem, 45dvh);
+}
