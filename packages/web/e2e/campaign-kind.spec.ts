@@ -494,3 +494,52 @@ test("a campaign written before scenes opens as it was, and moves to sessions wi
   await expect(page.getByRole("tree").getByRole("treeitem", { name: /^Prep/ })).toHaveCount(0);
   expect(readFileSync(join(dir, "codex/relationships.yaml"), "utf8")).toContain("since: ses_tw0002");
 });
+
+test("the outline shows sessions with their scenes; a scene moves between sessions by keyboard, drag and Move to…, saying where it came from (#219)", async ({ page, app }) => {
+  const dir = app.bookRepo(sample, "campaign");
+  await app.restart(dir);
+  await page.goto(app.launchUrl);
+  await expect(page.getByRole("textbox", { name: "Session text" })).toBeFocused();
+  await openView(page, "Outline");
+  const table = page.getByRole("table");
+  // Each session a row of its own, with its status and who's in its scenes, and its scenes under it.
+  const session2 = table.getByRole("row").filter({ has: page.getByRole("link", { name: "Session 2", exact: true }) });
+  await expect(session2).toContainText("Prepped");
+  await expect(session2).toContainText("Marta Hollin, Voss");
+  await page.getByRole("button", { name: "New scene in Session 1" }).click();
+  await page.getByRole("textbox", { name: "Title: New scene in Session 1" }).fill("The ambush");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  const rows = () => table.getByRole("row").evaluateAll((rs) => rs.map((r) => r.querySelector("th a, td a")?.textContent ?? "").filter(Boolean));
+  await expect.poll(rows).toEqual(["Session 1", "Prep", "The ambush", "Session 2", "Prep"]);
+  const yaml = (n: number) => readFileSync(join(dir, `sessions/01-the-drowned-bell/0${n}-session-${n}/_session.yaml`), "utf8");
+
+  // By keyboard: down past the end of Session 1, into Session 2.
+  const handle = page.getByRole("button", { name: "Move “The ambush”" });
+  await handle.focus();
+  await page.keyboard.press("Alt+ArrowDown");
+  await expect.poll(rows).toEqual(["Session 1", "Prep", "Session 2", "The ambush", "Prep"]);
+  await expect(table.getByRole("row").filter({ has: page.getByRole("link", { name: "The ambush", exact: true }) })).toContainText("Moved from Session 1");
+  await expect(handle).toBeFocused();
+  expect(yaml(2)).toMatch(/scenes: \[scn_\w{6}, scn_tw0002\]/);
+
+  // By dragging it back, onto Session 1's Prep.
+  await handle.dragTo(table.getByRole("row").filter({ has: page.getByRole("link", { name: "Prep", exact: true }) }).first(), { targetPosition: { x: 20, y: 4 } });
+  await expect.poll(rows).toEqual(["Session 1", "The ambush", "Prep", "Session 2", "Prep"]);
+
+  // And by Move to…, to the end of Session 2.
+  await table.getByRole("combobox", { name: "Move “The ambush” to…" }).selectOption({ label: "Session 2" });
+  await expect.poll(rows).toEqual(["Session 1", "Prep", "Session 2", "Prep", "The ambush"]);
+  await expect(table.getByRole("row").filter({ has: page.getByRole("link", { name: "The ambush", exact: true }) })).toContainText("Moved from Session 1");
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await axe(page);
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+
+  // Sessions only: the scenes folded away.
+  await page.getByRole("radio", { name: "Sessions only" }).check();
+  await expect.poll(rows).toEqual(["Session 1", "Session 2"]);
+  await page.getByRole("radio", { name: "With scenes" }).check();
+  await expect.poll(rows).toEqual(["Session 1", "Prep", "Session 2", "Prep", "The ambush"]);
+});
