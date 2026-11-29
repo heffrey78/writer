@@ -1,4 +1,4 @@
-import { entriesNaming, fieldGroups, fieldLabel, fieldsAt, fieldsOfType, fieldText, typePlural, uniqueId, vocabulary, type Book, type Entity, type EntryFieldDef, type FieldChange, type FieldGroup, type FieldValue } from "@writer/core";
+import { borrowedBy, entriesNaming, fieldGroups, lendersTo, fieldLabel, fieldsAt, fieldsOfType, fieldText, typePlural, uniqueId, vocabulary, type Book, type Entity, type EntryFieldDef, type FieldChange, type FieldGroup, type FieldValue } from "@writer/core";
 import { X } from "lucide-react";
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link } from "react-router";
@@ -167,6 +167,9 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
           </section>
         );
       })}
+      {borrowedBy(novel, entity, at).map((b) => (
+        <BorrowedFrom key={b.field.key} novelId={novelId} novel={novel} borrowed={b} compact={compact} Sub={Sub} />
+      ))}
       {own.length > 0 && (
         <>
           {declared.length > 0 && <Sub className="pt-2 text-xs font-semibold tracking-wide text-muted uppercase">Other</Sub>}
@@ -201,6 +204,55 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
 
 /** The choice's Other…, in its list: not a value anyone writes. */
 const OTHER = "\u0000other";
+
+/**
+ * The values an entry borrows from the entry a field names (#214): an NPC's abilities, armor class, hit
+ * points and speed from its stat block, read only, marked as the monster's, edited on the monster.
+ */
+function BorrowedFrom({ novelId, novel, borrowed: b, compact, Sub }: { novelId: string; novel: Book; borrowed: ReturnType<typeof borrowedBy>[number]; compact: boolean | undefined; Sub: "h2" | "h3" }) {
+  const heading = useId();
+  const type = novel.entityTypes.find((t) => t.key === b.from.type);
+  const filled = b.fields.filter((f) => f.value !== undefined);
+  return (
+    <section aria-labelledby={heading} data-borrowed={b.field.key} className="grid gap-1 pt-2">
+      <Sub id={heading} className="text-xs font-semibold tracking-wide text-muted uppercase">
+        From its {b.label.toLowerCase()}: {b.from.name}
+      </Sub>
+      {filled.length ? (
+        fieldGroups(filled.map((f) => f.def)).map((g) => {
+          const tiles = isTiles(g);
+          return (
+            <dl key={g.heading ?? ""} aria-label={g.heading ? `${g.heading}, from ${b.from.name}` : `From ${b.from.name}`} className={tiles ? "grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] gap-1.5" : "grid gap-0.5"}>
+              {g.fields.map((def) => {
+                const value = b.fields.find((f) => f.def === def)!.value!;
+                return tiles ? (
+                  <div key={def.key} data-tile className="grid justify-items-center gap-0.5 rounded-md border border-dashed border-rule px-1 py-1.5 text-center">
+                    <dt className="max-w-full truncate text-xs text-muted">{fieldLabel(def)}</dt>
+                    <dd className="text-base font-medium tabular-nums">{readField(value, novel)}</dd>
+                  </div>
+                ) : (
+                  <div key={def.key} className={cn("-mx-1.5 flex items-baseline gap-2.5 px-1.5", compact ? "py-0.5" : "py-1")}>
+                    <dt className={cn("shrink-0 text-[13px] text-muted", compact ? "w-24" : "w-32")}>{fieldLabel(def)}</dt>
+                    <dd className="min-w-0 flex-1 break-words">{readField(value, novel)}</dd>
+                  </div>
+                );
+              })}
+            </dl>
+          );
+        })
+      ) : (
+        <p className="text-[13px] text-muted">Nothing written on it yet.</p>
+      )}
+      <p className="text-[13px] text-muted">
+        The {type ? type.label.toLowerCase() : "entry"}'s, written on{" "}
+        <Link to={`/novels/${novelId}/bible/${b.from.id}`} className="text-accent underline decoration-accent/35 underline-offset-[3px] hover:decoration-accent">
+          {b.from.name}
+        </Link>
+        .
+      </p>
+    </section>
+  );
+}
 
 /** A value as the profile reads it: an entry it names as a link to it, a list as links. */
 function shown(novelId: string, novel: Book, f: EntryFieldDef, value: FieldValue): ReactNode {
@@ -514,8 +566,10 @@ export function FieldEditor({
  */
 export function NamedBy({ novelId, novel, entity, compact }: { novelId: string; novel: Book; entity: Entity; compact?: boolean }) {
   const heading = useId();
-  const naming = entriesNaming(novel, entity.id);
-  if (!naming.length) return null;
+  const lent = new Set((novel.kind.borrows ?? []).map((b) => b.field));
+  const naming = entriesNaming(novel, entity.id).filter((x) => !(lent.has(x.field.key) && x.field.holds === "entry"));
+  const lenders = lendersTo(novel, entity);
+  if (!naming.length && !lenders.length) return null;
   const groups = new Map<string, { title: string; entries: Entity[] }>();
   for (const { entry, field } of naming) {
     const type = novel.entityTypes.find((t) => t.key === entry.type);
@@ -525,6 +579,11 @@ export function NamedBy({ novelId, novel, entity, compact }: { novelId: string; 
     groups.set(key, group);
   }
   return (
+    <>
+      {lenders.map((l) => (
+        <LentTo key={l.field} novelId={novelId} novel={novel} of={l.of} entries={l.entries} />
+      ))}
+      {naming.length > 0 && (
     <section aria-labelledby={heading} className="grid gap-1 border-t border-rule pt-4">
       <h2 id={heading} className="text-xs font-semibold tracking-wide text-muted uppercase">
         Links
@@ -546,6 +605,30 @@ export function NamedBy({ novelId, novel, entity, compact }: { novelId: string; 
           </div>
         ))}
       </dl>
+    </section>
+      )}
+    </>
+  );
+}
+
+/** Who borrows an entry's values (#214): a monster's "The stat block of", each NPC a link. */
+function LentTo({ novelId, novel, of, entries }: { novelId: string; novel: Book; of: string; entries: Entity[] }) {
+  const heading = useId();
+  return (
+    <section aria-labelledby={heading} className="grid gap-1 border-t border-rule pt-4">
+      <h2 id={heading} className="text-xs font-semibold tracking-wide text-muted uppercase">
+        {of}
+      </h2>
+      <ul className="flex flex-wrap gap-x-1 text-sm">
+        {[...entries]
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .map((e, i, all) => (
+            <li key={e.id}>
+              <EntryLink novelId={novelId} novel={novel} id={e.id} />
+              {i < all.length - 1 && ","}
+            </li>
+          ))}
+      </ul>
     </section>
   );
 }

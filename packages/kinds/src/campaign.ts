@@ -124,6 +124,15 @@ export const campaign: BookKind = {
     { key: "look-back", label: "Look back", pages: ["progress", "compare"] },
   ],
   fieldOrder: ["when", "party", "npcs", "locations", "factions", "items", "quests", "entities"],
+  // An NPC's stat block (a set's, #214): the monster's numbers, written once, shown on the NPC.
+  borrows: [
+    {
+      field: "stat_block",
+      label: "Stat block",
+      of: "The stat block of",
+      keys: ["strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma", "armor_class", "hit_points", "speed"],
+    },
+  ],
   // Who stands with whom: the factions are on the graph with the people.
   graphTypes: ["npc", "pc", "faction"],
   issueKinds: [

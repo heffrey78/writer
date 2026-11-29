@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
@@ -404,4 +404,43 @@ test("the D&D 5.5e set added to a campaign under way: what it adds, what of your
   await page.getByRole("button", { name: "Undo" }).click();
   await expect.poll(() => readFileSync(join(dir, "book.yaml"), "utf8")).toBe(manifest);
   expect(readFileSync(join(dir, "README.md"), "utf8")).not.toContain("System Reference Document");
+});
+
+test("an NPC on a stat block shows the monster's numbers, marked as its; the monster lists the NPCs it's the stat block of (#214)", async ({ page, app }) => {
+  const dir = app.bookRepo(sample, "campaign");
+  await app.restart(dir);
+  await page.goto(app.launchUrl);
+  await expect(page.getByRole("textbox", { name: "Arc text" })).toBeFocused();
+  await palette(page, "add a set of types");
+  await page.getByRole("dialog", { name: "Add a set of types" }).getByRole("button", { name: "Add the D&D 5.5e set" }).click();
+  await expect(page.getByText("Added the D&D 5.5e set.")).toBeVisible();
+  mkdirSync(join(dir, "codex/monsters"), { recursive: true });
+  writeFileSync(join(dir, "codex/monsters/bandit-captain.md"), "---\nid: mon_bc0001\nname: Bandit Captain\nfields:\n  strength: 15\n  dexterity: 16\n  constitution: 14\n  armor_class: 15\n  hit_points: 52\n  speed: 30 ft.\n---\n");
+  const voss = join(dir, "codex/npcs/voss.md");
+  writeFileSync(voss, readFileSync(voss, "utf8").replace("summary: Choirmaster of the Tide Choir.\n", "summary: Choirmaster of the Tide Choir.\nfields:\n  stat_block: mon_bc0001\n"));
+  app.git(dir, "add", "-A");
+  app.git(dir, "commit", "-qm", "Voss on a Bandit Captain");
+  await app.restart(dir);
+  await page.goto(app.launchUrl);
+  await expect(page.getByRole("textbox", { name: "Arc text" })).toBeFocused();
+
+  await palette(page, "npc: voss");
+  const profile = page.getByRole("region", { name: "Voss" });
+  const block = profile.getByRole("region", { name: "From its stat block: Bandit Captain" });
+  await expect(block.locator('dl[aria-label="Abilities, from Bandit Captain"] [data-tile]')).toHaveText([/STR\s*15/, /DEX\s*16/, /CON\s*14/]);
+  await expect(block.locator('dl[aria-label="At the table, from Bandit Captain"] dt')).toHaveText(["Armor class", "Hit points", "Speed"]);
+  await expect(block).toContainText("The monster's, written on Bandit Captain.");
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await axe(page);
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+
+  // The monster lists Voss, not as a plain link.
+  await block.getByRole("link", { name: "Bandit Captain" }).click();
+  const monster = page.getByRole("region", { name: "Bandit Captain" });
+  const lent = monster.getByRole("region", { name: "The stat block of" });
+  await expect(lent.getByRole("link")).toHaveText(["Voss"]);
+  await expect(monster.getByRole("region", { name: "Links" })).toHaveCount(0);
+  await axe(page);
 });

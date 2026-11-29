@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { fieldGroups, fieldsOfType, kindByKey, knownSet, loadBook, manifestWithSet, memorySource, planSet, readmeWithSet, setsFor, validate } from "@writer/core";
+import { borrowedBy, fieldGroups, fieldsOfType, kindByKey, lendersTo, knownSet, loadBook, manifestWithSet, memorySource, planSet, readmeWithSet, setsFor, validate } from "@writer/core";
 import { describe, expect, it } from "vitest";
 import { CLASSES, dnd5e, SPECIES } from "../src/dnd-5e.ts";
 
@@ -85,5 +85,38 @@ describe("a set added twice", () => {
       ["monster", false, 0, []],
     ]);
     expect(manifestWithSet(once, dnd5e, again, builtin)).toBe(once);
+  });
+});
+
+describe("an NPC on a stat block (#214)", () => {
+  const withSet = async (extra: Record<string, string> = {}) => {
+    const book = await loadBook(memorySource(files()));
+    const manifest = manifestWithSet(files()["book.yaml"]!, dnd5e, planSet(dnd5e, book.entityTypes), (t) => book.entityTypes.find((x) => x.key === t)?.builtin ?? false);
+    return memorySource({ ...files(), "book.yaml": manifest, ...extra });
+  };
+  const CAPTAIN = "---\nid: mon_bc0001\nname: Bandit Captain\nfields:\n  strength: 15\n  dexterity: 16\n  armor_class: 15\n  hit_points: 52\n  speed: 30 ft.\n  traits: Leader of thieves.\n---\n";
+  const VOSS = "codex/npcs/voss.md";
+  const onIt = (text: string) => text.replace("summary: Choirmaster of the Tide Choir.\n", "summary: Choirmaster of the Tide Choir.\nfields:\n  stat_block: mon_bc0001\n");
+
+  it("shows its stat block's numbers, marked as the monster's, and the monster lists it", async () => {
+    const source = await withSet({ "codex/monsters/bandit-captain.md": CAPTAIN, [VOSS]: onIt(files()[VOSS]!) });
+    expect((await validate(source)).diagnostics).toEqual([]);
+    const book = await loadBook(source);
+    const voss = book.entities.find((e) => e.id === "npc_v0ss01")!;
+    const [b] = borrowedBy(book, voss);
+    expect(b!.from.name).toBe("Bandit Captain");
+    expect(b!.label).toBe("Stat block");
+    // Only the numbers the kind lends, those the monster has, in the monster's order: not its traits.
+    expect(b!.fields.filter((f) => f.value !== undefined).map((f) => [f.def.key, f.value])).toEqual([
+      ["strength", 15],
+      ["dexterity", 16],
+      ["armor_class", 15],
+      ["hit_points", 52],
+      ["speed", "30 ft."],
+    ]);
+    const captain = book.entities.find((e) => e.id === "mon_bc0001")!;
+    expect(lendersTo(book, captain).map((l) => [l.of, l.entries.map((e) => e.name)])).toEqual([["The stat block of", ["Voss"]]]);
+    // An NPC on none borrows nothing; a novel's kind lends nothing.
+    expect(borrowedBy(book, book.entities.find((e) => e.id === "npc_ma7ra1")!)).toEqual([]);
   });
 });

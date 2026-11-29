@@ -244,6 +244,13 @@ export interface BookKind extends Noun {
   bar?: readonly string[];
   /** Its pieces are read newest first (a journal's entries): lists of them, to go to one, show them so. */
   newestFirst?: boolean;
+  /**
+   * Entry fields whose entry lends its values (#214): an NPC's stat block, a monster whose numbers the
+   * NPC shows as its own, written once. Where an entry's type declares `field`, holding one entry, its
+   * profile shows that entry's `keys` (those it has), marked as from it; the named entry lists who
+   * borrows them under `of`. Nothing is copied: renaming or merging the named entry keeps the link.
+   */
+  borrows?: readonly { field: string; label: string; of: string; keys: readonly string[] }[];
 }
 
 /** The kind of every book in format v2, which has no `kind`. */

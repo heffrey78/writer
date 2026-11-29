@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { kindByKey, loadBook, validateBook } from "@writer/core";
+import { borrowedBy, kindByKey, lendersTo, loadBook, validateBook } from "@writer/core";
 import { nodeSource } from "@writer/core/node";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BibleOperations, ManuscriptOperations } from "../src/index.ts";
+import { hashText } from "../src/files.ts";
 import { bookRepo, gitIn, novelRepo, scratch } from "./fixtures.ts";
 
 /** A session's prep and its notes from the table (#42): new pieces from the kind's template, a quick note pinned to the session. */
@@ -108,5 +109,28 @@ describe("a set of types (#213)", () => {
   it("is refused for a set of another kind's", async () => {
     const dir = bookRepo(fresh("campaign"), SAMPLE);
     await expect(ops(dir).bible.addSet("nothing-like-it")).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+});
+
+describe("an NPC on a stat block (#214)", () => {
+  it("keeps it when the monster is renamed, and when it's merged into another", async () => {
+    const dir = bookRepo(fresh("campaign"), SAMPLE);
+    const { bible } = ops(dir);
+    await bible.addSet("dnd-5e");
+    const one = await bible.createEntity("monster", { name: "Bandit Captain", fields: { hit_points: 52 } });
+    const two = await bible.createEntity("monster", { name: "Captain of Bandits" });
+    const voss = "codex/npcs/voss.md";
+    const at = async () => (await loadBook(nodeSource(dir))).entities.find((e) => e.id === "npc_v0ss01")!;
+    await bible.updateEntity("npc_v0ss01", hashText(read(dir, voss)), { fields: { ...(await at()).fields, stat_block: two.id } });
+    await bible.updateEntity(two.id, hashText(read(dir, two.file)), { name: "The Captain" });
+    let book = await loadBook(nodeSource(dir));
+    expect(borrowedBy(book, await at())[0]?.from.name).toBe("The Captain");
+    const renamed = book.entities.find((e) => e.id === two.id)!.file;
+    await bible.mergeEntries(one.id, two.id, { keep: hashText(read(dir, one.file)), other: hashText(read(dir, renamed)) });
+    book = await loadBook(nodeSource(dir));
+    expect((await at()).fields["stat_block"]).toBe(one.id);
+    expect(borrowedBy(book, await at())[0]?.fields.find((f) => f.def.key === "hit_points")?.value).toBe(52);
+    expect(lendersTo(book, book.entities.find((e) => e.id === one.id)!)[0]?.entries.map((e) => e.name)).toEqual(["Voss"]);
+    expect(validateBook(book)).toEqual([]);
   });
 });
