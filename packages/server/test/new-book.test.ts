@@ -102,6 +102,21 @@ describe("Library.create", () => {
     }
   });
 
+  it("starts a campaign with a set of types, written into its book.yaml and README in its first commit (#213)", async () => {
+    const library = await openLibrary();
+    expect((await library.kinds()).find((k) => k.key === "campaign")?.sets.map((s) => s.label)).toEqual(["D&D 5.5e"]);
+    expect((await library.kinds()).find((k) => k.key === "novel")?.sets).toEqual([]);
+    const book = await library.create({ kind: "campaign", set: "dnd-5e", title: "The Brine March" });
+    const result = await validate(nodeSource(book.path));
+    expect(result.diagnostics).toEqual([]);
+    expect(result.novel.entityTypes.find((t) => t.key === "monster")?.fields?.length).toBe(17);
+    expect(result.novel.entityTypes.find((t) => t.key === "pc")?.fields?.map((f) => f.key)).toContain("strength");
+    expect(readFileSync(join(book.path, "README.md"), "utf8")).toContain("System Reference Document 5.2");
+    expect(gitIn(book.path, "log", "--format=%s").trim()).toBe("Start The Brine March");
+    expect(gitIn(book.path, "status", "--porcelain")).toBe("");
+    await expect(library.create({ kind: "novel", set: "dnd-5e", title: "Not a game" })).rejects.toMatchObject({ code: "UNKNOWN_SET" });
+  });
+
   it("starts a non-fiction book from its own template: a chapter with a first section, an index folder for each type (#57)", async () => {
     const library = await openLibrary();
     const book = await library.create({ kind: "nonfiction", title: "Small Ploughs" });

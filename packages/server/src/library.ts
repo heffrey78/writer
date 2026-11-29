@@ -1,4 +1,4 @@
-import { knownKind, knownKinds, MANIFEST, newId, NOVEL_MANIFEST, parseYaml, readManifest, slugify } from "@writer/core";
+import { knownKind, knownKinds, knownSet, MANIFEST, newId, NOVEL_MANIFEST, parseYaml, readManifest, setsFor, slugify } from "@writer/core";
 import { cloneUrl, gitFailure, repoName, type CloneProgress, type GitAuthSource } from "./git-port/port.ts";
 import { bookSource, filesPort, gitPort, host } from "./ports.ts";
 import { nameOf } from "./book-paths.ts";
@@ -26,7 +26,7 @@ export interface LibraryNotice {
   path: string;
 }
 
-export type LibraryErrorCode = "NOT_A_DIRECTORY" | "NOT_A_REPO" | "NOT_A_NOVEL" | "UNKNOWN_NOVEL" | "NOT_EMPTY" | "NEEDS_IDENTITY" | "UNKNOWN_KIND";
+export type LibraryErrorCode = "NOT_A_DIRECTORY" | "NOT_A_REPO" | "NOT_A_NOVEL" | "UNKNOWN_NOVEL" | "NOT_EMPTY" | "NEEDS_IDENTITY" | "UNKNOWN_KIND" | "UNKNOWN_SET";
 
 export class LibraryError extends Error {
   readonly code: LibraryErrorCode;
@@ -286,10 +286,10 @@ export class Library {
     return filesPort().join(this.cloneDir, slugify(title) || "novel");
   }
 
-  /** The kinds of book it can start, each with a template: their keys and names ("Novel", "Journal"). */
-  async kinds(): Promise<{ key: string; label: string }[]> {
+  /** The kinds of book it can start, each with a template: their keys and names ("Novel", "Journal"), and the sets of types each may start with (#213). */
+  async kinds(): Promise<{ key: string; label: string; sets: { key: string; label: string; description: string }[] }[]> {
     const has = await Promise.all(knownKinds().map(async (k) => (await filesPort().stat(templateOf(k.key, this.templatesDir)).catch(() => undefined))?.kind === "dir"));
-    return knownKinds().flatMap((k, i) => (has[i] ? [{ key: k.key, label: k.label }] : []));
+    return knownKinds().flatMap((k, i) => (has[i] ? [{ key: k.key, label: k.label, sets: setsFor(k).map(({ key, label, description }) => ({ key, label, description })) }] : []));
   }
 
   /**
@@ -301,6 +301,7 @@ export class Library {
     const template = templateOf(kind, this.templatesDir);
     const files = filesPort();
     if (!knownKind(kind) || (await files.stat(template).catch(() => undefined))?.kind !== "dir") throw new LibraryError("UNKNOWN_KIND", `Writer can't start a book of the kind “${kind}”.`);
+    if (novel.set !== undefined && knownSet(novel.set)?.kind !== kind) throw new LibraryError("UNKNOWN_SET", `A ${knownKind(kind)!.label.toLowerCase()} can't start with the set “${novel.set}”.`);
     const dest = host().absolute(into || this.defaultFolder(novel.title));
     const info = await files.stat(dest).catch(() => undefined);
     if (info && info.kind !== "dir") throw new LibraryError("NOT_A_DIRECTORY", `${dest} is a file, not a folder. Choose another folder.`);

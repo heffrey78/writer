@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { nodeSource } from "@writer/core/node";
-import { validate } from "@writer/core";
+import { knownSet, loadBook, manifestWithSet, planSet, readmeWithSet, validate } from "@writer/core";
 import { runCompile } from "../src/compile-command.ts";
 
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
@@ -201,6 +201,32 @@ describe.each([
     for (const book of [dir, join(repo, sample)]) {
       const check = node([join(dir, ".github/gh-writer/snapshots.mjs"), book, "--check"]);
       expect(check.status, `${book}: ${check.stdout} (run \`npm run build:template\`)`).toBe(0);
+    }
+  });
+});
+
+// A set of types written into a campaign (#213) reads the same in the app, the CLI and the book's Action.
+describe("a campaign with the D&D 5.5e set", () => {
+  it("validates the same with `writer validate`, the vendored validator and the app's", async () => {
+    const copy = join(tmp, "campaign-with-a-set");
+    cpSync(join(repo, "examples/sample-campaign"), copy, { recursive: true });
+    cpSync(join(repo, "templates/campaign/.github"), join(copy, ".github"), { recursive: true });
+    const set = knownSet("dnd-5e")!;
+    const book = await loadBook(nodeSource(copy));
+    const manifest = join(copy, "book.yaml");
+    writeFileSync(manifest, manifestWithSet(readFileSync(manifest, "utf8"), set, planSet(set, book.entityTypes), (t) => book.entityTypes.find((x) => x.key === t)?.builtin ?? false));
+    writeFileSync(join(copy, "README.md"), readmeWithSet(readFileSync(join(copy, "README.md"), "utf8"), set)!);
+    // A value its field doesn't hold, said the same way everywhere.
+    const aya = join(copy, "codex/player-characters/aya.md");
+    writeFileSync(aya, readFileSync(aya, "utf8").replace("(played by Jo).\n", "(played by Jo).\nfields:\n  species: Kobold\n  strength: 10\n"));
+    const app = (await validate(nodeSource(copy))).diagnostics.map((d) => `${d.code} ${d.file}`);
+    expect(app).toEqual(["W_FIELD_VALUE codex/player-characters/aya.md"]);
+    const vendored = node([join(copy, ".github/gh-writer/validate.mjs"), copy]);
+    const cli = node([join(repo, "packages/cli/src/main.ts"), "validate", copy]);
+    for (const r of [vendored, cli]) {
+      expect(r.stdout).toContain("codex/player-characters/aya.md");
+      expect(r.stdout).toContain("W_FIELD_VALUE");
+      expect(r.stdout).toContain("0 errors, 1 warning");
     }
   });
 });

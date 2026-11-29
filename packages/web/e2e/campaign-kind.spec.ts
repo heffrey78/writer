@@ -346,3 +346,62 @@ test("fields under headings: those under none first, then each heading's, a row 
   expect(saved).toContain("    - key: class\n      holds: text\n      heading: Character\n");
   expect([...saved.slice(saved.indexOf("entity_fields:")).matchAll(/- key: (\w+)/g)].map((m) => m[1])).toEqual(["player", "class", "hp", "dex", "str", "con"]);
 });
+
+test("the D&D 5.5e set added to a campaign under way: what it adds, what of yours it keeps, the set's class taken; undone as one; Other… adds a choice (#213)", async ({ page, app }) => {
+  const dir = app.bookRepo(sample, "campaign");
+  const aya = join(dir, "codex/player-characters/aya.md");
+  writeFileSync(aya, readFileSync(aya, "utf8").replace("(played by Jo).\n", "(played by Jo).\nfields:\n  player: Jo\n  class: Rogue\n"));
+  app.git(dir, "commit", "-qam", "Aya's class");
+  const manifest = readFileSync(join(dir, "book.yaml"), "utf8");
+  const ayaBefore = readFileSync(aya, "utf8");
+  const start = app.git(dir, "rev-parse", "HEAD").trim();
+  await app.restart(dir);
+  await page.goto(app.launchUrl);
+  await expect(page.getByRole("textbox", { name: "Arc text" })).toBeFocused();
+  await palette(page, "add a set of types");
+  const dialog = page.getByRole("dialog", { name: "Add a set of types" });
+  const pcs = dialog.getByRole("region", { name: "Player characters" });
+  await expect(pcs).toContainText("Keeps yours Player, Class, Level");
+  await expect(pcs).toContainText("Adds Species, Subclass, Background");
+  await expect(dialog.getByRole("region", { name: "Monsters · a new type" })).toContainText("Adds Size, Creature type");
+  const useClass = pcs.getByRole("checkbox", { name: /Use the set's class \(yours is text, the set's one of 12 choices\)/ });
+  await expect(useClass).not.toBeChecked();
+  await useClass.check();
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await axe(page);
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+  await dialog.getByRole("button", { name: "Add the D&D 5.5e set" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("Added the D&D 5.5e set.")).toBeVisible();
+  expect(app.git(dir, "log", "-1", "--format=%s").trim()).toBe("Codex: add the D&D 5.5e set");
+  expect(readFileSync(aya, "utf8")).toBe(ayaBefore);
+  const added = readFileSync(join(dir, "book.yaml"), "utf8");
+  expect(added.startsWith(manifest)).toBe(true);
+  expect(added).toContain("    - key: class\n      holds: choice\n      options:\n        - Barbarian\n");
+
+  // Aya's profile: her class is one of the set's, and Other… adds one to the book's list.
+  await palette(page, "player character: aya");
+  const profile = page.getByRole("region", { name: "Aya" });
+  await expect(profile.getByRole("region", { name: "Character" }).getByRole("definition").filter({ hasText: "Rogue" })).toBeVisible();
+  await profile.getByRole("button", { name: "Add species" }).click();
+  await profile.getByRole("combobox", { name: "Species" }).selectOption("Other…");
+  await expect(profile.getByRole("textbox", { name: "Another species" })).toBeFocused();
+  await page.keyboard.type("Kobold");
+  await page.keyboard.press("Enter");
+  await expect(profile.getByRole("region", { name: "Character" }).getByRole("definition").filter({ hasText: "Kobold" })).toBeVisible();
+  await expect.poll(() => readFileSync(join(dir, "book.yaml"), "utf8")).toContain("        - Tiefling\n        - Kobold\n");
+  expect(readFileSync(aya, "utf8")).toContain("  species: Kobold\n");
+
+  // Undone as one, from a fresh start: book.yaml and the README as they were.
+  app.git(dir, "reset", "-q", "--hard", start);
+  await app.restart(dir);
+  await page.goto(app.launchUrl);
+  await expect(page.getByRole("textbox", { name: "Arc text" })).toBeFocused();
+  await palette(page, "add a set of types");
+  await page.getByRole("dialog", { name: "Add a set of types" }).getByRole("button", { name: "Add the D&D 5.5e set" }).click();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(() => readFileSync(join(dir, "book.yaml"), "utf8")).toBe(manifest);
+  expect(readFileSync(join(dir, "README.md"), "utf8")).not.toContain("System Reference Document");
+});

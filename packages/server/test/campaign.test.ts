@@ -63,3 +63,50 @@ describe("a note from the table", () => {
     await expect(ops(dir).bible.createNote({ title: "Stray", scenes: [], pinned: [SESSION_2] })).rejects.toMatchObject({ code: "BAD_REQUEST", message: "A note is pinned only in sessions it's on." });
   });
 });
+
+describe("a set of types (#213)", () => {
+  it("is offered with what it adds, keeps and writes differently", async () => {
+    const dir = bookRepo(fresh("campaign"), SAMPLE);
+    const [set] = await ops(dir).bible.sets();
+    expect(set!.key).toBe("dnd-5e");
+    const pc = set!.plan.types.find((t) => t.type === "pc")!;
+    expect(pc.keeps.map((f) => f.key)).toEqual(["player", "class", "level"]);
+    // The Campaign's class is text, the set's a choice; its level the set puts under Character.
+    expect(pc.differs.map((d) => [d.key, d.yours.holds, d.theirs.holds, d.theirs.heading])).toEqual([
+      ["class", "text", "choice", "Character"],
+      ["level", "number", "number", "Character"],
+    ]);
+    expect(pc.adds.map((f) => f.key)).not.toContain("class");
+    expect(set!.plan.types.find((t) => t.type === "monster")).toMatchObject({ added: true, label: "Monster" });
+  });
+
+  it("is added in one commit to book.yaml and the README, every entry's value kept, and undone as one", async () => {
+    const dir = bookRepo(fresh("campaign"), SAMPLE);
+    const { bible } = ops(dir);
+    const before = await loadBook(nodeSource(dir));
+    const values = before.entities.map((e) => [e.id, e.fields]);
+    const manifest = read(dir, "book.yaml");
+    const done = await bible.addSet("dnd-5e", ["pc.class"]);
+    expect(gitIn(dir, "log", "-1", "--format=%s").trim()).toBe("Codex: add the D&D 5.5e set");
+    const changed = gitIn(dir, "show", "--name-status", "--format=", "HEAD").trim().split("\n").filter((l) => !l.includes(".github/"));
+    expect(changed.sort()).toEqual(["M\tREADME.md", "M\tbook.yaml"]);
+    const after = await loadBook(nodeSource(dir));
+    expect(validateBook(after)).toEqual([]);
+    expect(after.entities.map((e) => [e.id, e.fields])).toEqual(values);
+    // The book's own lines kept as written, the set's after them.
+    expect(read(dir, "book.yaml").startsWith(manifest)).toBe(true);
+    const pc = after.entityTypes.find((t) => t.key === "pc")!.fields!;
+    expect(pc.slice(0, 3).map((f) => [f.key, f.holds])).toEqual([["player", "text"], ["class", "choice"], ["level", "number"]]);
+    expect(after.entityTypes.find((t) => t.key === "monster")).toMatchObject({ builtin: false, prefix: "mon", folder: "monsters" });
+    expect(read(dir, "README.md")).toContain("System Reference Document 5.2");
+
+    await bible.undo(done.commit!, done.files.filter((f) => !f.startsWith(".github/")));
+    expect(read(dir, "book.yaml")).toBe(manifest);
+    expect(read(dir, "README.md")).not.toContain("System Reference Document 5.2");
+  });
+
+  it("is refused for a set of another kind's", async () => {
+    const dir = bookRepo(fresh("campaign"), SAMPLE);
+    await expect(ops(dir).bible.addSet("nothing-like-it")).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+});

@@ -199,6 +199,9 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
   );
 }
 
+/** The choice's Other…, in its list: not a value anyone writes. */
+const OTHER = "\u0000other";
+
 /** A value as the profile reads it: an entry it names as a link to it, a list as links. */
 function shown(novelId: string, novel: Book, f: EntryFieldDef, value: FieldValue): ReactNode {
   if ((f.holds !== "entry" && f.holds !== "entries") || typeof value === "number" || typeof value === "boolean") return readField(value, novel);
@@ -266,6 +269,8 @@ function ValueEditor({
   const made = useRef(new Map<string, string>());
   const type = f.type ? novel.entityTypes.find((t) => t.key === f.type) : undefined;
   const entity = (id: string) => novel.entities.find((e) => e.id === id);
+  // A choice's Other…: a new option, added to the type's list in book.yaml as it's saved (#213).
+  const [other, setOther] = useState<string>();
 
   const draft = (): FieldValue | undefined | Error => {
     const t = text.trim();
@@ -281,6 +286,8 @@ function ValueEditor({
       }
       case "yes-no":
         return t === "" ? undefined : t === "true";
+      case "choice":
+        return other !== undefined ? other.trim() || undefined : t || undefined;
       default:
         return t || undefined;
     }
@@ -295,6 +302,10 @@ function ValueEditor({
       // An entry named by New … is made first, with the ID the field names it by.
       for (const [newId, name] of made.current) {
         if (type && (v === newId || (Array.isArray(v) && v.includes(newId)))) await api.bible.createEntity(novelId, type.key, { name }, "", newId);
+      }
+      if (f.holds === "choice" && typeof v === "string" && !(f.options ?? []).includes(v) && other !== undefined) {
+        const owner = entity(self)?.type;
+        if (owner) await api.bible.setTypeFields(novelId, owner, fieldsOfType(novel, owner).map((g) => (g.key === f.key ? { ...g, options: [...(g.options ?? []), v] } : g)));
       }
       await onSave(v);
       place.done();
@@ -342,7 +353,17 @@ function ValueEditor({
     control = (
       <label htmlFor={id} className="grid gap-1 text-xs font-medium">
         {label}
-        <select {...common} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={enter} className={input}>
+        <select
+          {...common}
+          value={other !== undefined ? OTHER : text}
+          onChange={(e) => {
+            if (e.target.value === OTHER) return setOther("");
+            setOther(undefined);
+            setText(e.target.value);
+          }}
+          onKeyDown={enter}
+          className={input}
+        >
           <option value="">—</option>
           {(f.options ?? []).map((o) => (
             <option key={o} value={o}>
@@ -351,7 +372,11 @@ function ValueEditor({
           ))}
           {/* A value written by hand that isn't one of them, kept until changed. */}
           {text && !(f.options ?? []).includes(text) && <option value={text}>{text}</option>}
+          <option value={OTHER}>Other…</option>
         </select>
+        {other !== undefined && (
+          <input aria-label={`Another ${label.toLowerCase()}`} value={other} onChange={(e) => setOther(e.target.value)} onKeyDown={enter} autoFocus placeholder="Added to the choices" className={cn(input, "font-normal")} />
+        )}
       </label>
     );
   } else if (f.holds === "yes-no") {

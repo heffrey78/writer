@@ -67,10 +67,7 @@ export interface SetPlan {
 }
 
 /** Whether two declarations say the same (their order of keys aside). */
-const same = (a: EntryFieldDef, b: EntryFieldDef) => {
-  const norm = (f: EntryFieldDef) => JSON.stringify({ ...f, label: f.label ?? undefined, options: f.options ? [...f.options] : undefined, card: f.card || undefined, changes: f.changes || undefined });
-  return norm(a) === norm(b);
-};
+const same = (a: EntryFieldDef, b: EntryFieldDef) => JSON.stringify(written(a)) === JSON.stringify(written(b));
 
 /**
  * What adding `set` to a book whose types are `types` (the book's, with their fields as it reads them)

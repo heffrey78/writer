@@ -155,6 +155,11 @@ export function bibleRoutes(routes: Hono<Env>): void {
     const { fields, renames } = await body(c);
     return operation(c, () => bible(c).setTypeFields(c.req.param("key"), fields as never, (renames ?? []) as never));
   });
+  routes.get("/:id/bible/sets", async (c) => c.json({ sets: await bible(c).sets() }));
+  routes.post("/:id/bible/sets/:key", async (c) => {
+    const { use } = await body(c);
+    return operation(c, () => bible(c).addSet(c.req.param("key"), Array.isArray(use) ? use.map(String) : []));
+  });
   routes.post("/:id/bible/relationship-types", async (c) => operation(c, async () => bible(c).createRelationshipType((await body(c)) as never), 201));
   routes.patch("/:id/bible/relationship-types/:key", async (c) => operation(c, async () => bible(c).updateRelationshipType(c.req.param("key"), (await body(c)) as never)));
 }

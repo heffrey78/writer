@@ -30,6 +30,7 @@ import { cn } from "../ui/cn.ts";
 import { DraftsButton, useDrafts } from "./drafts.tsx";
 import { ArrangeSidebar } from "./arrange-sidebar.tsx";
 import { FieldsDialog, fieldsTitle, useFieldsDialog } from "../bible/fields-dialog.tsx";
+import { SetsDialog, useSetsDialog } from "../bible/sets-dialog.tsx";
 import { CompileDialog } from "./compile.tsx";
 import { ComparePage } from "./compare-page.tsx";
 import { StoryMapPage, storyMapTabs } from "./story-map.tsx";
@@ -249,6 +250,10 @@ export function NovelPage() {
       { id: "novel.notes", title: "Notes", group: "Go to", keywords: ["ideas", "brainstorm", "cards"], run: () => void navigate(`/novels/${novelId}/notes`) },
       { id: "novel.newNote", title: "New note", group: "Notes", keywords: ["idea", "brainstorm", "what if"], run: () => useNewNote.getState().set(true) },
       ...(model?.notes ?? []).map((n) => ({ id: `novel.note.${n.id}`, title: `Note: ${n.title}`, group: "Go to", keywords: n.tags, run: () => void navigate(`/novels/${novelId}/note/${n.id}`) })),
+      // Sets of types its kind has (#213): the library knows which kinds have some.
+      ...(model && library.data?.kinds.find((k) => k.key === model.kind.key)?.sets.length
+        ? [{ id: "novel.addSet", title: "Add a set of types…", group: w?.codex.One ?? "Index", keywords: ["fields", "types", "game", "rules", "system", ...(library.data.kinds.find((k) => k.key === model.kind.key)?.sets.map((x) => x.label) ?? [])], run: () => useSetsDialog.getState().show() }]
+        : []),
       ...(model?.entityTypes ?? []).map((t) => ({ id: `novel.fields.${t.key}`, title: `${fieldsTitle(t)}…`, group: w?.codex.One ?? "Index", keywords: ["fields", "type", t.label], run: () => useFieldsDialog.getState().open(t.key) })),
       ...(model?.entityTypes ?? []).map((t) => ({ id: `novel.newEntry.${t.key}`, title: `New ${t.label.toLowerCase()}`, group: w?.codex.One ?? "Index", run: () => openNew(newEntryPath(t.key), "bible") })),
       ...(model?.entities ?? []).map((e) => ({
@@ -268,7 +273,7 @@ export function NovelPage() {
         }),
       ]),
     ],
-    [model, conflict, novelId, navigate, repo, versions.data, switchVersion.mutate, newFormat.commands.length, conversions.commands.length],
+    [model, conflict, novelId, navigate, repo, versions.data, switchVersion.mutate, newFormat.commands.length, conversions.commands.length, library.data],
   );
 
   const heading =
@@ -405,6 +410,7 @@ export function NovelPage() {
         <SaveConflicts novel={book} workspace={workspace} />
         <ArrangeSidebar novelId={novelId} novel={book} onGitHub={!!repo} onNewFormat={newFormat.commands[0]?.run} />
         <FieldsDialog novelId={novelId} novel={book} onNewFormat={newFormat.commands[0]?.run} />
+        <SetsDialog novelId={novelId} novel={book} onNewFormat={newFormat.commands[0]?.run} />
         <MergeDialog novelId={novelId} novel={book} />
         <QuickLook novelId={novelId} novel={book} workspace={workspace} />
         {!focus && <BottomBar novelId={novelId} novel={book} onGitHub={!!repo} />}

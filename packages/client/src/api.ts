@@ -4,7 +4,7 @@
  */
 
 import type { Comparison, ParagraphDiff } from "@writer/core/compare";
-import type { EntryFieldDef, FieldChange, NoteColor, NotName, SeriesSlot, SidebarFile, WritingDay } from "@writer/core";
+import type { EntryFieldDef, FieldChange, SetPlan, NoteColor, NotName, SeriesSlot, SidebarFile, WritingDay } from "@writer/core";
 
 /** GET /stats: the open version's writing days, the manuscript's words now, and novel.yaml's target. */
 /** How a relationship type is drawn: a palette slot and a line. */
@@ -94,6 +94,8 @@ export type DevicePoll = { status: "pending"; interval: number } | { status: "ex
 export interface NewNovel {
   /** The kind of book, by its key: a novel by default. */
   kind?: string;
+  /** A set of types its kind has (#213), by key: written into it from the start. */
+  set?: string;
   title: string;
   author?: string;
   /** The folder; default: one named after the title in the library's folder. */
@@ -421,7 +423,7 @@ export function createApi({ baseUrl = "", headers = {}, fetch = globalThis.fetch
     licenses: async () => (await request<{ licenses: License[] }>("GET", "/api/app/licenses")).data.licenses,
     /** The library, its notices, and the folder new novels and clones go in (~ for home). */
     library: async () =>
-      (await request<{ novels: LibraryEntry[]; notices: LibraryNotice[]; folder: string; ghWriter: { path: string; title: string }[]; kinds: { key: string; label: string }[]; strays: { path: string; title: string }[] }>("GET", "/api/library")).data,
+      (await request<{ novels: LibraryEntry[]; notices: LibraryNotice[]; folder: string; ghWriter: { path: string; title: string }[]; kinds: { key: string; label: string; sets: { key: string; label: string; description: string }[] }[]; strays: { path: string; title: string }[] }>("GET", "/api/library")).data,
     /** Bring the books in gh-writer's library into this one (#2): their folders, not copies. */
     importGhWriter: async () => (await request<{ added: LibraryEntry[]; failed: { path: string; error: string }[] }>("POST", "/api/library/gh-writer")).data,
     /** Start a novel from the template. Rejects with NEEDS_IDENTITY when git doesn't know the author: send `identity` then. */
@@ -808,6 +810,10 @@ function bibleApi(root: (novelId: string) => string, request: Request, upload: <
     /** A type's fields, the whole list in order (D18); `renames` moves a field's values to its new key in every entry of the type. */
     setTypeFields: (novelId: string, type: string, fields: EntryFieldDef[], renames: { from: string; to: string }[] = []) =>
       call<OperationResult>("PUT", novelId, `/entity-types/${encodeURIComponent(type)}/fields`, { fields, renames }),
+    /** The sets of types the book's kind has (#196), each with what adding it would do now. */
+    sets: (novelId: string) => call<{ sets: { key: string; label: string; description: string; plan: SetPlan }[] }>("GET", novelId, "/sets"),
+    /** Add a set of types in one commit; `use` names fields (`type.key`) to take as the set has them. */
+    addSet: (novelId: string, key: string, use: string[] = []) => call<OperationResult>("POST", novelId, `/sets/${encodeURIComponent(key)}`, { use }),
     createRelationshipType: (novelId: string, fields: { key: string; label: string; inverse_label?: string; symmetric?: boolean; from_types?: string[]; to_types?: string[]; style?: RelationshipTypeStyle }) =>
       call<OperationResult>("POST", novelId, "/relationship-types", fields),
     updateRelationshipType: (novelId: string, key: string, changes: { label?: string; inverse_label?: string; symmetric?: boolean; from_types?: string[]; to_types?: string[]; style?: RelationshipTypeStyle }) =>

@@ -1,5 +1,11 @@
 import {
   backlinks,
+  knownSet,
+  manifestWithSet,
+  planSet,
+  readmeWithSet,
+  setsFor,
+  type SetPlan,
   editFrontMatter,
   fieldLabel,
   HOLDS,
@@ -778,6 +784,36 @@ export class BibleOperations {
       writes.push(...(await toolWrites(this.root)));
       const renamedIn = writes.length > 1 && renames.length ? `, renaming ${renames.map((r) => `“${r.from}”`).join(", ")} in its entries` : "";
       return transaction(this.root, writes, `${codex(novel)}: the fields of ${typePlural(def)}${renamedIn}`);
+    });
+  }
+
+  /** The sets of types (#196) the book's kind has, each with what adding it would do to the book's types now. */
+  sets(): Promise<{ key: string; label: string; description: string; plan: SetPlan }[]> {
+    return this.#run(async (novel) => setsFor(novel.kind).map((set) => ({ key: set.key, label: set.label, description: set.description, plan: planSet(set, novel.entityTypes) })));
+  }
+
+  /**
+   * Add a set of types to the book (#213): its fields after each type's own and its types of its own
+   * in book.yaml, comments and layout kept, and its attribution in the README. `use` names fields
+   * (`type.key`) the book has to take as the set has them. Changes no entry's file. One commit, with
+   * the book's tools brought up to date so its Action reads the declarations.
+   */
+  addSet(key: string, use: string[] = []): Promise<OperationResult> {
+    return this.#run(async (novel) => {
+      const set = knownSet(key);
+      if (!set || set.kind !== novel.kind.key) throw new OperationError("NOT_FOUND", `A ${vocabulary(novel.kind).book.one} has no set of types “${key}”.`);
+      if (novel.manifest !== MANIFEST) throw new OperationError("NEEDS_MIGRATION", `A set's fields need the book in the new format, with its settings in ${MANIFEST}.`, { from: novel.config?.schema_version, to: SCHEMA_VERSION });
+      const taken = novel.entityTypes.filter((t) => !t.builtin && set.types.some((x) => x.key !== t.key && x.prefix === t.prefix));
+      if (taken.length) throw new OperationError("BAD_REQUEST", `The prefix of ${taken.map((t) => t.label).join(", ")} is one the set needs.`);
+      const plan = planSet(set, novel.entityTypes, use);
+      const builtin = (type: string) => novel.entityTypes.find((t) => t.key === type)?.builtin ?? false;
+      const manifest = await this.#read(novel.manifest);
+      const writes: FileWrite[] = [{ path: novel.manifest, content: manifestWithSet(manifest, set, plan, builtin), base: hashText(manifest) }];
+      const readme = await this.#read("README.md");
+      const credited = readmeWithSet(readme, set);
+      if (credited !== undefined) writes.push({ path: "README.md", content: credited, ...(readme ? { base: hashText(readme) } : { base: null }) });
+      writes.push(...(await toolWrites(this.root)));
+      return transaction(this.root, writes, `${codex(novel)}: add the ${set.label} set`);
     });
   }
 

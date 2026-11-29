@@ -71,3 +71,19 @@ describe("the D&D 5.5e set", () => {
     expect(readmeWithSet(readme, dnd5e)).toBeUndefined();
   });
 });
+
+describe("a set added twice", () => {
+  it("adds nothing the second time, and finds nothing of its own written differently", async () => {
+    const book = await loadBook(memorySource(files()));
+    const builtin = (t: string) => book.entityTypes.find((x) => x.key === t)?.builtin ?? false;
+    const once = manifestWithSet(files()["book.yaml"]!, dnd5e, planSet(dnd5e, book.entityTypes, ["pc.class", "pc.level"]), builtin);
+    const after = await loadBook(memorySource({ ...files(), "book.yaml": once }));
+    const again = planSet(dnd5e, after.entityTypes);
+    expect(again.types.map((t) => [t.type, t.added, t.adds.length, t.differs.map((d) => d.key)])).toEqual([
+      ["pc", false, 0, []],
+      ["npc", false, 0, []],
+      ["monster", false, 0, []],
+    ]);
+    expect(manifestWithSet(once, dnd5e, again, builtin)).toBe(once);
+  });
+});
