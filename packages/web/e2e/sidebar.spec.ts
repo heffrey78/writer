@@ -54,6 +54,42 @@ test("the sidebar groups the views, collapses to a strip of icons with Ctrl+\\, 
   await expect(sidebar.getByRole("button", { name: "Collapse the sidebar" })).toBeVisible();
 });
 
+test("the sidebar's sections fold shut and open, remembered; the views take at most half of it, so Write keeps its room", async ({ page, app }) => {
+  await app.restart(app.novelRepo("varn"));
+  await page.goto(app.launchUrl);
+  await expect(page.getByRole("textbox", { name: "Chapter text" })).toBeFocused();
+  const sidebar = page.getByRole("complementary", { name: "Sidebar" });
+  const views = page.getByRole("navigation", { name: "Views" });
+  const write = sidebar.getByRole("button", { name: "Write" });
+  const plan = views.getByRole("button", { name: "Plan" });
+  await expect(write).toHaveAttribute("aria-expanded", "true");
+  const height = async (l: typeof views) => (await l.boundingBox())!.height;
+  // (The book's sidebar: the right one is named Sidebar too.)
+  expect(await height(views)).toBeLessThanOrEqual((await height(sidebar.filter({ has: views }))) / 2 + 1);
+
+  // Plan folded, by keyboard: its views go, the group's heading stays.
+  await plan.focus();
+  await page.keyboard.press("Enter");
+  await expect(plan).toHaveAttribute("aria-expanded", "false");
+  await expect(views.getByRole("link", { name: "Outline" })).toHaveCount(0);
+  await expect(views.getByRole("link", { name: "Compare" })).toBeVisible();
+  // Write folded: its tree goes, and the views have the room.
+  await write.click();
+  await expect(sidebar.getByRole("tree", { name: "Manuscript" })).toHaveCount(0);
+  await axe(page);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await axe(page);
+
+  // Remembered next time.
+  await page.reload();
+  await expect(sidebar.getByRole("button", { name: "Write" })).toHaveAttribute("aria-expanded", "false");
+  await expect(views.getByRole("button", { name: "Plan" })).toHaveAttribute("aria-expanded", "false");
+  await sidebar.getByRole("button", { name: "Write" }).click();
+  await views.getByRole("button", { name: "Plan" }).click();
+  await expect(sidebar.getByRole("tree", { name: "Manuscript" })).toBeVisible();
+  await expect(views.getByRole("link", { name: "Outline" })).toBeVisible();
+});
+
 test("too narrow for it beside the text, there's no sidebar: the book's bar at the bottom, and the top bar fits (#100)", async ({ page, app }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await app.restart(app.novelRepo("varn"));
