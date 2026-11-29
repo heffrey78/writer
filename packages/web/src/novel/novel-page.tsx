@@ -59,6 +59,7 @@ import { unlink } from "../bible/quick-entry.ts";
 import { useEntryPanel } from "./entry-tab.tsx";
 import { useNotice } from "./notice.tsx";
 import { useWritingEditor } from "./writing-view.tsx";
+import { PlacingBar } from "../dictation/placing-bar.tsx";
 import { useGitHubRepo } from "../github/repo.ts";
 import { IssuePage } from "../issues/issue-page.tsx";
 import { IssuesPage } from "../issues/issues-page.tsx";
@@ -421,6 +422,7 @@ export function NovelPage() {
         <ModuleCommands novelId={novelId} novel={book} workspace={workspace} />
         <NoticeBar />
         <DictationControls />
+        {workspace && <PlacingBar novelId={novelId} novel={book} workspace={workspace} />}
         <NotesLeftDialog />
         {newFormat.dialog}
         {conversions.dialog}

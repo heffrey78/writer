@@ -6,6 +6,7 @@ export { insertTable, setHeading, structureCommands } from "./structure.ts";
 export { insertPicture, movePicture, pictureAt, PicturesExtension, removePicture, setPicture, type PictureAttrs, type PictureCallbacks } from "./pictures.ts";
 export { getMarkdown, loadMarkdown, setInitialMarkdown } from "./editor.ts";
 export { sound, spellNames, spokenPhrase, type Spoken, type SpokenName } from "./spoken.ts";
+export { nextParagraphBreak, placeWords, placeWordsTr, showPlaceMarker } from "./place-words.ts";
 export { DICTATE_KEYS, DictationExtension, heardText, holdHeard, joinPhrase, leaveDictation, offerDictation, settleHeard, showHeard, type DictationOffer, type HeldPhrase } from "./dictation.ts";
 export {
   chapterContent,

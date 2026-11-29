@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router";
 import { api, keys } from "../api.ts";
+import { desktop, useOpenNovel } from "../desktop.ts";
 import { Shell } from "../layout.tsx";
 import { webModulesByIds, type PlaceTarget } from "../modules.tsx";
 import { NotePicker } from "../share/save-to-writer.tsx";
@@ -46,6 +47,7 @@ const FIELD = "min-h-10 w-full rounded-md border border-rule bg-raised px-3 text
 
 function Picker({ id, text, books }: { id: string; text: string; books: LibraryEntry[] }) {
   const navigate = useNavigate();
+  const openNovel = useOpenNovel();
   const queryClient = useQueryClient();
   const ids = { book: useId(), place: useId(), piece: useId(), where: useId(), section: useId(), title: useId(), search: useId(), notes: useId() };
   // The book used last comes first: the shelf lists them so.
@@ -63,7 +65,7 @@ function Picker({ id, text, books }: { id: string; text: string; books: LibraryE
   // A new book: its first place, and nothing chosen in the last.
   useEffect(() => setPlaceKey(undefined), [bookId]);
   const [pieceId, setPieceId] = useState<string>();
-  const [where, setWhere] = useState<Where>("end");
+  const [where, setWhere] = useState<Where | "choose">("end");
   const [sectionId, setSectionId] = useState<string>();
   const [title, setTitle] = useState("");
   const [noteId, setNoteId] = useState<string>();
@@ -89,7 +91,7 @@ function Picker({ id, text, books }: { id: string; text: string; books: LibraryE
   const action = (): string => {
     if (!w || !place) return "Place";
     if (place.kind === "module") return `Add to ${place.target.label(w).replace(/^T/, "t")}`;
-    if (place.kind === "piece") return piece ? `Add to the ${where} of ${named(piece)}` : `Choose ${w.piece.a}`;
+    if (place.kind === "piece") return !piece ? `Choose ${w.piece.a}` : where === "choose" ? `Open ${named(piece)} to choose the place` : `Add to the ${where} of ${named(piece)}`;
     if (place.kind === "new-piece") return `Make a new ${w.piece.one}${section?.title ? ` in ‘${section.title}’` : ""}`;
     if (place.kind === "new-note") return "Make a new note of it";
     const note = novel?.notes.find((n) => n.id === noteId);
@@ -112,8 +114,14 @@ function Picker({ id, text, books }: { id: string; text: string; books: LibraryE
         await addToPiece(bookId, made, text, "end");
         open = `scene/${made}`;
         said = `Added to ${place.target.label(w).replace(/^T/, "t")} in ${entry!.title}.`;
+      } else if (place.kind === "piece" && where === "choose") {
+        // The writer puts the caret where the words go, in the piece itself (placing-bar.tsx).
+        openNovel(bookId, `scene/${piece!.id}?placing=${encodeURIComponent(id)}`);
+        // In the desktop app the book has a window of its own: this one goes back to the shelf.
+        if (desktop) void navigate("/", { state: { said: `Choose the place in ${named(piece!)}, in its window.` } });
+        return;
       } else if (place.kind === "piece") {
-        await addToPiece(bookId, piece!.id, text, where);
+        await addToPiece(bookId, piece!.id, text, where as Where);
         open = `scene/${piece!.id}`;
         said = `Added to the ${where} of ${named(piece!)} in ${entry!.title}.`;
       } else if (place.kind === "new-piece") {
@@ -210,10 +218,10 @@ function Picker({ id, text, books }: { id: string; text: string; books: LibraryE
                   </fieldset>
                   <fieldset className="flex flex-wrap gap-2">
                     <legend className="mb-1 text-sm font-medium">Where in the {w.piece.one}</legend>
-                    {(["start", "end"] as const).map((at) => (
+                    {(["start", "end", "choose"] as const).map((at) => (
                       <label key={at} className={cn("flex min-h-10 cursor-pointer items-center gap-2 rounded-full border px-3 text-sm", where === at ? "border-accent bg-accent-soft font-medium" : "border-rule")}>
                         <input type="radio" name={ids.where} checked={where === at} onChange={() => setWhere(at)} className="size-4" />
-                        At the {at}
+                        {at === "choose" ? "At a place I choose…" : `At the ${at}`}
                       </label>
                     ))}
                   </fieldset>

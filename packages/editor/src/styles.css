@@ -1053,3 +1053,19 @@ img.ProseMirror-separator {
 .ghw-footnote-text p {
   margin: 0;
 }
+
+/* Where a dictation will be placed, at the caret, while the writer chooses (#260). */
+.ghw-place-marker {
+  display: inline-block;
+  margin-inline: 0.15em;
+  padding: 0 0.4em;
+  border-radius: 0.25em;
+  border-left: 3px solid var(--ghw-accent);
+  background: var(--ghw-accent-soft);
+  color: var(--ghw-ink);
+  font-family: var(--ghw-ui-font, system-ui, sans-serif);
+  font-size: 0.8em;
+  font-style: italic;
+  pointer-events: none;
+  user-select: none;
+}
