@@ -28,14 +28,14 @@ const ops = (dir: string, kind = "campaign") => ({ manuscript: new ManuscriptOpe
 const read = (dir: string, path: string) => readFileSync(join(dir, path), "utf8");
 
 describe("a new session", () => {
-  it("starts with one scene, Prep: the Campaign's prep, then the place for what happened at the table", async () => {
+  it("starts with one scene, Prep, empty: the game master writes their own prep", async () => {
     const dir = bookRepo(fresh("campaign"), SAMPLE);
     const { id } = await ops(dir).manuscript.createSection("session", ARC, { title: "Session 3" });
     const folder = "sessions/01-the-drowned-bell/03-session-3";
     const book = await loadBook(nodeSource(dir));
     const [prep] = book.allPieces.filter((p) => p.sectionId === id);
     expect(read(dir, `${folder}/_session.yaml`)).toBe(`id: ${id}\ntitle: Session 3\nstatus: planned\nscenes:\n  - ${prep!.id}\n`);
-    expect(read(dir, `${folder}/01-prep.md`)).toBe(`---\nid: ${prep!.id}\ntitle: Prep\nstatus: planned\n---\n${PREP}`);
+    expect(read(dir, `${folder}/01-prep.md`)).toBe(`---\nid: ${prep!.id}\ntitle: Prep\nstatus: planned\n---\n`);
     expect(gitIn(dir, "log", "-1", "--format=%s").trim()).toBe("Campaign: add session “Session 3”, with its first scene, Prep");
     expect(validateBook(book)).toEqual([]);
     // A scene added after it starts empty.

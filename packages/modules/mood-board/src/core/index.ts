@@ -13,8 +13,10 @@ import boardSchema from "../../schemas/board.schema.json" with { type: "json" };
 /** Where a card's top left corner is and how big it is, in the board's own units: the same on every screen. */
 export type Pair = [number, number];
 
-/** A card on a board, as the module reads it. */
-export type BoardCard =
+/** A card on a board, as the module reads it. Locked, it stays where it is: a map under the cards on it. */
+export type BoardCard = Card & { locked?: true };
+
+type Card =
   /** A picture alone, in images/: no border and no note, its description kept on the board. */
   | { kind: "picture"; picture: string; description?: string; at: Pair; size: Pair }
   /** A note: its first picture and its words cut short, or its words only. */
@@ -43,6 +45,11 @@ const text = (v: unknown) => (typeof v === "string" ? v : undefined);
  * entry, each with where it is and its size. The schema has checked each key's own value.
  */
 export function readCard(raw: unknown): BoardCard | { malformed: string; schema?: true } {
+  const card = readUnlocked(raw);
+  return "malformed" in card || (raw as Record<string, unknown>)["locked"] !== true ? card : { ...card, locked: true };
+}
+
+function readUnlocked(raw: unknown): Card | { malformed: string; schema?: true } {
   // What the schema says of a card (a mapping, with where it is and its size) it reports itself.
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return { malformed: "isn't a card: a picture, a note, a note's picture or an entry", schema: true };
   const c = raw as Record<string, unknown>;
@@ -124,7 +131,7 @@ export function cardLine(card: BoardCard): string {
     : card.kind === "note" ? { note: card.note, ...(card.wordsOnly ? { picture: WORDS_ONLY } : {}) }
     : card.kind === "note-picture" ? { note: card.note, picture: card.picture }
     : { entry: card.entry };
-  const flow = stringify({ ...fields, at: card.at, size: card.size }, { collectionStyle: "flow", flowCollectionPadding: true, lineWidth: 0 }).trim();
+  const flow = stringify({ ...fields, at: card.at, size: card.size, ...(card.locked ? { locked: true } : {}) }, { collectionStyle: "flow", flowCollectionPadding: true, lineWidth: 0 }).trim();
   return `  - ${flow}\n`;
 }
 
@@ -137,6 +144,11 @@ export function boardFile(board: Omit<Board, "file">): string {
 /** A board's file with card `index` moved and sized: only that card's line changes, and comments stay. */
 export function placeCard(fileText: string, index: number, { at, size }: { at?: Pair; size?: Pair }): string {
   return editYaml(fileText, [...(at ? [{ path: ["cards", index, "at"], value: at }] : []), ...(size ? [{ path: ["cards", index, "size"], value: size }] : [])]);
+}
+
+/** A board's file with card `index` locked where it is, or unlocked: only that card's line changes. */
+export function lockCard(fileText: string, index: number, locked: boolean): string {
+  return editYaml(fileText, [locked ? { path: ["cards", index, "locked"], value: true } : { path: ["cards", index, "locked"], remove: true }]);
 }
 
 /** Where card `index`'s lines are in a board's file, from the start of its first line to the end of its last; none in a flow list. */

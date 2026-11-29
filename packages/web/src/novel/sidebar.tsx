@@ -1,7 +1,7 @@
 import { useTidyRose } from "../bible/tidy-state.ts";
 import { useNarrow } from "../narrow.ts";
 import { arrangeSidebar, MANIFEST, vocabulary, type Book, type BookKind, type SidebarFile } from "@writer/core";
-import { BookOpen, CircleDot, Columns2, Goal, ListTree, Map as MapIcon, Network, PanelLeftClose, PanelLeftOpen, PenLine, StickyNote, type LucideIcon } from "lucide-react";
+import { BookOpen, ChevronDown, ChevronRight, CircleDot, Columns2, Goal, ListTree, Map as MapIcon, Network, PanelLeftClose, PanelLeftOpen, PenLine, StickyNote, type LucideIcon } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router";
@@ -43,6 +43,31 @@ export const useSidebar = create<{ collapsed: boolean; toggle: () => void }>((se
       // Not remembered where storage is blocked.
     }
     set({ collapsed });
+  },
+}));
+
+/** The sidebar's sections folded shut (Write, and each group of views), by key: remembered in this browser. */
+const FOLDED = "ghw.sidebar.folded";
+
+function loadFolded(): string[] {
+  try {
+    const kept: unknown = JSON.parse(localStorage.getItem(FOLDED) ?? "[]");
+    return Array.isArray(kept) ? kept.filter((k): k is string => typeof k === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export const useFoldedSections = create<{ folded: string[]; toggle: (key: string) => void }>((set, get) => ({
+  folded: loadFolded(),
+  toggle: (key) => {
+    const folded = get().folded.includes(key) ? get().folded.filter((k) => k !== key) : [...get().folded, key];
+    try {
+      localStorage.setItem(FOLDED, JSON.stringify(folded));
+    } catch {
+      // Not remembered where storage is blocked.
+    }
+    set({ folded });
   },
 }));
 
@@ -173,20 +198,26 @@ function ToggleButton({ collapsed, toggle }: { collapsed: boolean; toggle: () =>
 
 function Expanded({ novelId, novel, workspace, current, onGitHub, toggle }: { novelId: string; novel: Book; workspace: Workspace; current: string | undefined; onGitHub: boolean; toggle: () => void }) {
   const writeId = useId();
+  const writeShut = useFoldedSections((f) => f.folded.includes("write"));
   return (
     <aside aria-label="Sidebar" className="flex min-h-0 flex-col border-rule bg-panel md:border-r">
-      <section aria-labelledby={writeId} className="flex min-h-0 flex-1 flex-col">
+      <section aria-labelledby={writeId} className={cn("flex min-h-0 flex-col", writeShut ? "shrink-0" : "flex-1")}>
         <div className="flex items-center justify-between gap-2 px-3 pt-3">
-          <Heading id={writeId}>Write</Heading>
+          <Heading id={writeId} fold="write">
+            Write
+          </Heading>
           <ToggleButton collapsed={false} toggle={toggle} />
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-2">
-          <ManuscriptSidebar novelId={novelId} novel={novel} workspace={workspace} current={current} />
-        </div>
+        {!writeShut && (
+          <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-2">
+            <ManuscriptSidebar novelId={novelId} novel={novel} workspace={workspace} current={current} />
+          </div>
+        )}
       </section>
-      <nav aria-label="Views" className="grid shrink-0 gap-3 border-t border-rule px-3 py-3 text-sm">
+      {/* The views take at most half the height while Write is open, and scroll: a long list of recent entries no longer squeezes the book's tree. */}
+      <nav aria-label="Views" className={cn("grid shrink-0 content-start gap-3 overflow-y-auto border-t border-rule px-3 py-3 text-sm", writeShut ? "min-h-0 flex-1" : "max-h-[50%]")}>
         {groups(onGitHub, novel.kind, arrangedBy(novel)).map((g) => (
-          <Group key={g.key} label={g.label}>
+          <Group key={g.key} fold={`group:${g.key}`} label={g.label}>
             {g.places.map((p) => (
               <li key={p.path}>
                 <NavLink to={`/novels/${novelId}/${p.path}`} className={({ isActive }) => cn("flex items-center gap-2 rounded-md px-2 py-1 hover:bg-paper", isActive && "bg-accent-soft font-medium")}>
@@ -239,20 +270,30 @@ function ModuleItems({ novelId, novel, path }: { novelId: string; novel: Book; p
   );
 }
 
-function Heading({ id, children }: { id: string; children: ReactNode }) {
+/** A section's heading, and the button that folds it shut or open. */
+function Heading({ id, fold, children }: { id: string; fold: string; children: ReactNode }) {
+  const shut = useFoldedSections((f) => f.folded.includes(fold));
+  const toggle = useFoldedSections((f) => f.toggle);
+  const Icon = shut ? ChevronRight : ChevronDown;
   return (
-    <h2 id={id} className="px-2 text-xs font-semibold tracking-wide text-muted uppercase">
-      {children}
+    <h2 id={id} className="text-xs font-semibold tracking-wide text-muted uppercase">
+      <button type="button" aria-expanded={!shut} onClick={() => toggle(fold)} className="flex items-center gap-1 rounded px-1 py-0.5 tracking-wide uppercase hover:bg-paper hover:text-ink max-md:py-2">
+        <Icon className="size-3.5" aria-hidden />
+        {children}
+      </button>
     </h2>
   );
 }
 
-function Group({ label, children }: { label: string; children: ReactNode }) {
+function Group({ label, fold, children }: { label: string; fold: string; children: ReactNode }) {
   const id = useId();
+  const shut = useFoldedSections((f) => f.folded.includes(fold));
   return (
     <div role="group" aria-labelledby={id} className="grid gap-1">
-      <Heading id={id}>{label}</Heading>
-      <ul className="grid gap-0.5">{children}</ul>
+      <Heading id={id} fold={fold}>
+        {label}
+      </Heading>
+      {!shut && <ul className="grid gap-0.5">{children}</ul>}
     </div>
   );
 }

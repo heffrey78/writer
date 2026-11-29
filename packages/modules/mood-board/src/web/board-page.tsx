@@ -31,11 +31,11 @@ import { Button } from "@writer/web/ui/button.tsx";
 import { Confirm } from "@writer/web/ui/confirm.tsx";
 import { PictureInTextDialog } from "@writer/web/novel/picture-in-text.tsx";
 import { SheetHandle } from "@writer/web/ui/sheet-handle.tsx";
-import { BringToFront, ImagePlus, Library, SendToBack, SquareArrowOutUpRight, StickyNote, Trash2, type LucideIcon } from "lucide-react";
+import { BringToFront, ImagePlus, Library, Lock, LockOpen, SendToBack, SquareArrowOutUpRight, StickyNote, Trash2, type LucideIcon } from "lucide-react";
 import { create } from "zustand";
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { addCard as putLine, ENTRY_SIZE, NOTE_SIZE, pictureSize, placeCard, readBoardText, reorderCard, takeOffCard, type Board, type BoardCard, type Pair } from "../core/index.ts";
+import { addCard as putLine, ENTRY_SIZE, lockCard, NOTE_SIZE, pictureSize, placeCard, readBoardText, reorderCard, takeOffCard, type Board, type BoardCard, type Pair } from "../core/index.ts";
 import { CardFace, shown } from "./cards.tsx";
 import { boards, changeBoard } from "./client.ts";
 import { BoardNameDialog } from "./board-name.tsx";
@@ -75,6 +75,7 @@ interface BoardActions {
   reorder(index: number, to: "front" | "back"): void;
   takeOff(index: number): void;
   resized(index: number, at: Pair, size: Pair): void;
+  lock(index: number, locked: boolean): void;
 }
 
 const Actions = createContext<BoardActions | null>(null);
@@ -99,6 +100,8 @@ function CardActions({ index, card }: { index: number; card: BoardCard }) {
   return (
     <>
       {what.opens && <CardAction label={what.opens.label} icon={SquareArrowOutUpRight} onClick={() => actions.open(what.opens!.path)} />}
+      {/* Locked, a card stays put and the board moves under a finger or the mouse on it: a map under the cards on it. */}
+      <CardAction label={card.locked ? "Unlock" : "Lock in place"} icon={card.locked ? LockOpen : Lock} onClick={() => actions.lock(index, !card.locked)} />
       <CardAction label="Bring to front" icon={BringToFront} disabled={index === actions.count - 1} onClick={() => actions.reorder(index, "front")} />
       <CardAction label="Send to back" icon={SendToBack} disabled={index === 0} onClick={() => actions.reorder(index, "back")} />
       <CardAction label="Take off the board" icon={Trash2} onClick={() => actions.takeOff(index)} />
@@ -151,7 +154,16 @@ const CardView = memo(function CardView({ id: nodeId, data, selected }: NodeProp
   const onResizeEnd = useCallback((_: unknown, p: { x: number; y: number; width: number; height: number }) => latest.current.actions.resized(latest.current.index, [round(p.x), round(p.y)], [round(p.width), round(p.height)]), []);
   return (
     <>
-      {actions.narrow ? (
+      {card.locked ? (
+        // Nothing to resize by: only its actions, to unlock it.
+        !actions.narrow && (
+          <NodeToolbar isVisible={selected} position={Position.Bottom} align="start">
+            <div role="toolbar" aria-label="Card" className="flex gap-0.5 rounded-lg border border-rule bg-raised p-1 text-ink shadow-md">
+              <CardActions index={index} card={card} />
+            </div>
+          </NodeToolbar>
+        )
+      ) : actions.narrow ? (
         selected && (
           <NodeResizeControl
             position="bottom-right"
@@ -181,6 +193,12 @@ const CardView = memo(function CardView({ id: nodeId, data, selected }: NodeProp
       <div className="size-full" data-card={nodeId} onDoubleClick={() => what.opens && actions.open(what.opens.path)}>
         <CardFace novelId={actions.novelId} book={actions.book} card={card} cards={actions.cards} notesShown={actions.notesShown} />
       </div>
+      {/* Why it doesn't move, once picked up. */}
+      {card.locked && selected && (
+        <span aria-hidden className="pointer-events-none absolute top-1.5 right-1.5 grid size-6 place-items-center rounded-full bg-raised text-muted shadow">
+          <Lock className="size-3.5" />
+        </span>
+      )}
     </>
   );
 });
@@ -208,8 +226,10 @@ function toNodes(cards: readonly (BoardCard | undefined)[], selected: ReadonlySe
           zIndex: index,
           data: { card, index },
           selected: selected.has(id(index)),
-          ariaLabel: shown(book, card).label,
-          className: "!cursor-grab",
+          ariaLabel: card.locked ? `${shown(book, card).label}, locked` : shown(book, card).label,
+          // Locked: not dragged, so a drag on it pans the board (React Flow pans over a card it can't drag).
+          draggable: !card.locked,
+          className: card.locked ? "" : "!cursor-grab",
         }]
       : [],
   );
@@ -388,6 +408,7 @@ function Canvas({ novelId, book, board, text, setText }: { novelId: string; book
         );
       },
       resized: (index, at, size) => change((t) => placeCard(t, index, { at, size })),
+      lock: (index, locked) => change((t) => lockCard(t, index, locked)),
     }),
     [novelId, book, cards, notesShown, narrow, navigate, change, show],
   );

@@ -28,7 +28,7 @@ export function SetsDialog({ novelId, novel, onNewFormat }: { novelId: string; n
   const { open, close } = useSetsDialog();
   if (!open) return null;
   return (
-    <Modal title="Add a set of types" onClose={close} className="w-[min(44rem,calc(100vw-2rem))]">
+    <Modal title={`Import ${vocabulary(novel.kind).codex.one} types`} onClose={close} className="w-[min(44rem,calc(100vw-2rem))]">
       {onNewFormat ? (
         <>
           <p className="text-sm text-muted">A set's fields are kept in the book's settings, which this book has in gh-writer's format. Move it to the new format first.</p>

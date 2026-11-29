@@ -30,9 +30,14 @@ async function open(page: Page, app: App) {
 /** A month folded in the tree, unfolded from the keyboard. */
 async function unfold(page: Page, month: string) {
   const item = page.getByRole("tree").getByRole("treeitem", { name: new RegExp(`^${month},`) });
-  await item.focus();
-  await page.keyboard.press("ArrowRight");
-  await expect(item).toHaveAttribute("aria-expanded", "true");
+  // The journal page can still take the focus back as it opens: then ArrowRight went to its text. Until
+  // the month is open, focus it and try again.
+  await expect(async () => {
+    await item.focus();
+    await expect(item).toBeFocused({ timeout: 1_000 });
+    await page.keyboard.press("ArrowRight");
+    await expect(item).toHaveAttribute("aria-expanded", "true", { timeout: 1_000 });
+  }).toPass({ timeout: 10_000 });
 }
 
 test("opens on its journal page, in its months and entries, in a journal's words", async ({ page, app }) => {
