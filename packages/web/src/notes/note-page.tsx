@@ -1,16 +1,16 @@
-import { isNoteColor, NOTE_COLORS, pieceSections, plural, readFrontMatter, vocabulary, word, type Book, type Note, type NoteColor } from "@writer/core";
+import { firstWords, isNoteColor, MANIFEST, NOTE_COLORS, UNTITLED_NOTE, untitledNote, pieceSections, plural, readFrontMatter, vocabulary, word, type Book, type Note, type NoteColor } from "@writer/core";
 import { joinSceneFile } from "@writer/editor";
 import { SceneEditor, type SpellService } from "@writer/editor/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { Editor } from "@tiptap/core";
-import { ArrowUpRight, ImagePlus, Palette, Trash2 } from "lucide-react";
+import { ArrowUpRight, ImagePlus, Palette, Paperclip, Tag, Trash2, type LucideIcon } from "lucide-react";
 import { Dialog, Popover } from "radix-ui";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { useStore } from "zustand";
 import { api, keys } from "../api.ts";
 import { realDay } from "../format.ts";
-import { AddButton, EditorButtons, EditorFrame, PencilButton, TextEditor, useInPlace } from "../bible/profile.tsx";
+import { EditorButtons, EditorFrame, OpenParts, PencilButton, useInPlace, type InPlace } from "../bible/profile.tsx";
 import { chapterTitle } from "@writer/core/diagrams";
 import { Chips, Group } from "../novel/scene-details.tsx";
 import { Picker } from "../ui/picker.tsx";
@@ -34,7 +34,10 @@ import { SheetHandle } from "../ui/sheet-handle.tsx";
  * A writer's note (heffrey78/gh-writer#205): its title, tags and prose, each edited in place, and what it became if it
  * was promoted. Making it a scene (or what the kind's modules make of a note, an event) turns it into
  * story; Delete takes it away.
- * The prose and tags save to its file as they're made; a new title moves the file.
+ * As in Keep, the note is its text: a click anywhere under the words puts the caret in them, and the
+ * title (its Subject) may be left out, its first words standing for it. The prose, title and tags save
+ * to its file as they're made; the file is named when the note is left (settleNote): from a new
+ * title, or an untitled note's first words, or, untitled with nothing in it, it's removed.
  */
 export function NotePage({
   novelId,
@@ -64,6 +67,12 @@ export function NotePage({
   const w = vocabulary(novel.kind);
   const proseId = useId();
   const place = useInPlace();
+  // Its title as its file has it now, if it has one: the Subject field's. Without one, its first words stand for it.
+  const fileTitle = file ? (untitledNote(fm.title, note.file, note.id) ? undefined : String(fm.title)) : note.untitled ? undefined : note.title;
+  const shownTitle = fileTitle ?? (firstWords(file?.body ?? note.body) || UNTITLED_NOTE);
+  // A new title, while it's open: the file follows it once the note is left.
+  const named = useRef(false);
+  useSettleOnLeave(novelId, note, workspace, named);
   const [promoting, setPromoting] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -105,10 +114,23 @@ export function NotePage({
     await workspace.autosave.flush();
     return workspace.store.getState().files[note.file]?.hash;
   };
-  const rename = async (title: string) => {
-    const { file: path } = await api.notes.update(novelId, note.id, { title }, await base());
-    await workspace.open([path]);
-    await refresh();
+  // The title, written into its file as tags are; the file isn't moved under the words being written, but when the note is left.
+  const retitle = async (typed: string) => {
+    const title = typed.trim();
+    if (title === (fileTitle ?? "")) return true;
+    // A gh-writer novel's notes keep a title: its tools need one.
+    if (!title && novel.manifest !== MANIFEST) return false;
+    try {
+      await workspace.editFrontMatter(note.file, [title ? { path: ["title"], value: title } : { path: ["title"], remove: true }]);
+      if (title) named.current = true;
+      // Written now, so the gallery and the palette have it at once.
+      await workspace.autosave.flush();
+      await refresh();
+      return true;
+    } catch (e) {
+      show({ message: `Couldn't change the title: ${e instanceof Error ? e.message : String(e)}` });
+      return false;
+    }
   };
   const setTags = async (chosen: string[]) => {
     const list = [...new Set(chosen.map((t) => t.trim()).filter(Boolean))];
@@ -169,21 +191,16 @@ export function NotePage({
             <Trash2 className={narrow ? "size-5" : "size-4"} aria-hidden /> {!narrow && "Delete"}
           </Button>
         </div>
-        {place.editing === "title" ? (
-          <>
-            <Heading id={embedded?.headingId} className="sr-only">
-              {note.title}
-            </Heading>
-            <TextEditor place={place} label="Title" value={note.title} required onSave={rename} />
-          </>
-        ) : (
-          <div className="group flex items-center gap-1">
-            <Heading id={embedded?.headingId} className={embedded && !embedded.modal ? "text-xl font-semibold" : "text-2xl font-semibold"}>
-              {note.title}
-            </Heading>
-            <PencilButton place={place} part="title" label="title" />
-          </div>
-        )}
+        <Heading id={embedded?.headingId} className="sr-only">
+          {shownTitle}
+        </Heading>
+        <SubjectField
+          key={note.id}
+          title={fileTitle ?? ""}
+          onSave={retitle}
+          onEnter={() => editor?.commands.focus("start")}
+          className={embedded && !embedded.modal ? "text-xl font-semibold" : "text-2xl font-semibold"}
+        />
         {place.editing === "tags" ? (
           // The tags the book already has, to choose from as well as new ones: one tag isn't written two ways.
           <EditorFrame place={place}>
@@ -212,11 +229,7 @@ export function NotePage({
             </ul>
             <PencilButton place={place} part="tags" label="tags" />
           </div>
-        ) : (
-          <AddButton place={place} part="tags">
-            Add tags
-          </AddButton>
-        )}
+        ) : null}
         {place.editing === "scenes" ? (
           <EditorFrame place={place}>
             <Group label={w.piece.Many}>
@@ -247,10 +260,13 @@ export function NotePage({
             ))}
             <PencilButton place={place} part="scenes" label={w.piece.many} />
           </div>
-        ) : (
-          <AddButton place={place} part="scenes">
-            Put it on {w.piece.a}
-          </AddButton>
+        ) : null}
+        {/* What it hasn't yet, as icons on one line : words for them crowded the note. */}
+        {((!tags.length && place.editing !== "tags") || (!note.scenes.length && place.editing !== "scenes")) && (
+          <div className="flex items-center gap-1">
+            {!tags.length && place.editing !== "tags" && <PartIcon place={place} part="tags" label="Add tags" icon={Tag} narrow={narrow} />}
+            {!note.scenes.length && place.editing !== "scenes" && <PartIcon place={place} part="scenes" label={`Attach to ${w.piece.a}`} icon={Paperclip} narrow={narrow} />}
+          </div>
         )}
         {(becameScene || (becameRecord && becameType)) && (
           <p className="text-sm">
@@ -266,7 +282,8 @@ export function NotePage({
         )}
       </div>
 
-      <section aria-labelledby={proseId} className="grid gap-1">
+      {/* The whole of it, under the words too, is the note's text (as Keep's): a click there puts the caret at their end. */}
+      <section aria-labelledby={proseId} className="grid cursor-text gap-1" onMouseDown={(e) => caretToEnd(e, editor)}>
         <h2 id={proseId} className="sr-only">
           The note
         </h2>
@@ -275,15 +292,15 @@ export function NotePage({
             <SceneEditor
               key={note.file}
               sceneId={note.file}
-              label={`Note: ${note.title}`}
-              placeholder="What if…"
+              label={note.untitled ? "Note" : `Note: ${note.title}`}
+              placeholder=""
               markdown={file.body}
               onChange={(md) => workspace.change(note.file, md)}
               entities={mentions}
               pictureUrl={pictureUrl}
               pictures={picturesFor(() => editor)}
               onReady={setEditor}
-              className="ghw-notes"
+              className="ghw-notes ghw-note-page"
               {...(spell ? { spell } : {})}
             />
           </div>
@@ -299,10 +316,111 @@ export function NotePage({
       )}
       {pictureDialog}
       {promoting && <PromoteNoteDialog novelId={novelId} novel={novel} workspace={workspace} note={note} flush={() => workspace.autosave.flush()} open onOpenChange={setPromoting} />}
-      <Confirm open={deleting} onOpenChange={setDeleting} title={`Delete “${note.title}”?`} description={`The note goes from the ${w.book.one}. It stays in the history.`} action="Delete" danger onConfirm={() => remove.mutate()} />
+      <Confirm open={deleting} onOpenChange={setDeleting} title={`Delete “${shownTitle}”?`} description={`The note goes from the ${w.book.one}. It stays in the history.`} action="Delete" danger onConfirm={() => remove.mutate()} />
       {remove.isError && <ErrorAlert title="Couldn't delete it">{remove.error.message}</ErrorAlert>}
     </div>
   );
+}
+
+/**
+ * A click on the note's bare ground, not in its words (under them, beside them): the caret goes to
+ * their end. Not on what's drawn over them (a link's bar), which acts on its own.
+ */
+function caretToEnd(e: MouseEvent, editor: Editor | undefined) {
+  if (!editor || e.button !== 0 || !(e.target instanceof HTMLElement) || editor.view.dom.contains(e.target)) return;
+  if (e.target.closest("button, a, input, textarea, select, label, [role=toolbar], [role=dialog], [role=listbox], [role=menu]")) return;
+  e.preventDefault();
+  editor.commands.focus("end");
+}
+
+/**
+ * The note's title, always there to type in, as Keep's is: "Subject" until it has one. Saved when the
+ * focus leaves it, or with Enter, which goes on to the words; a modal closing (Escape) saves it first. Emptied, the note's first words stand for it again.
+ */
+function SubjectField({ title, onSave, onEnter, className }: { title: string; onSave: (title: string) => Promise<boolean>; onEnter: () => void; className: string }) {
+  const [value, setValue] = useState(title);
+  const editing = useRef(false);
+  // From elsewhere (another device, the file), while it isn't being typed in.
+  useEffect(() => {
+    if (!editing.current) setValue(title);
+  }, [title]);
+  const latest = useRef({ value, title, onSave });
+  latest.current = { value, title, onSave };
+  const save = useRef(async () => {
+    const { value, title, onSave } = latest.current;
+    if (value.trim() === title.trim()) return true;
+    const ok = await onSave(value);
+    if (!ok) setValue(title);
+    return true;
+  }).current;
+  const parts = useContext(OpenParts);
+  useEffect(() => {
+    parts?.add(save);
+    return () => void parts?.delete(save);
+  }, [parts, save]);
+  return (
+    <input
+      aria-label="Title"
+      placeholder="Subject"
+      value={value}
+      onFocus={() => (editing.current = true)}
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={() => {
+        editing.current = false;
+        void save();
+      }}
+      onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        void save();
+        onEnter();
+      }}
+      className={`w-full min-w-0 rounded-sm bg-transparent py-0.5 text-ink outline-none placeholder:font-normal placeholder:text-muted focus-visible:ring-2 focus-visible:ring-accent/40 ${className}`}
+    />
+  );
+}
+
+/** Tags or pieces the note hasn't yet, as an icon named for what it adds (as a mood board's card actions are): a finger's size on a phone. */
+function PartIcon({ place, part, label, icon: Icon, narrow }: { place: InPlace; part: string; label: string; icon: LucideIcon; narrow: boolean }) {
+  return (
+    <Button ref={place.trigger(part)} variant="ghost" size="sm" aria-label={label} title={label} onClick={() => place.start(part)} className={narrow ? "size-12 justify-center p-0 text-muted" : "size-8 justify-center p-0 text-muted"}>
+      <Icon className={narrow ? "size-6" : "size-4"} aria-hidden />
+    </Button>
+  );
+}
+
+/** How many of a note's pages are showing it: under StrictMode, or reopened at once, it isn't left. */
+const showing = new Map<string, number>();
+
+/**
+ * Settle the note once it's left (settleNote): its file named from a new title or its first words,
+ * or, untitled and empty, removed, as Keep drops an empty note. What's typed is saved first. Should it
+ * fail (changed elsewhere meanwhile), nothing's lost: it settles the next time it's left.
+ */
+function useSettleOnLeave(novelId: string, note: Note, workspace: Workspace, named: { current: boolean }) {
+  const queryClient = useQueryClient();
+  const latest = useRef(note);
+  latest.current = note;
+  useEffect(() => {
+    const id = note.id;
+    showing.set(id, (showing.get(id) ?? 0) + 1);
+    return () => {
+      showing.set(id, (showing.get(id) ?? 1) - 1);
+      // After the editor's own leaving has handed over its last words.
+      setTimeout(() => {
+        if (showing.get(id)) return;
+        showing.delete(id);
+        void (async () => {
+          await workspace.flush();
+          const { file } = latest.current;
+          const base = workspace.store.getState().files[file]?.hash;
+          await api.notes.settle(novelId, id, { base, named: named.current });
+          named.current = false;
+          await queryClient.invalidateQueries({ queryKey: keys.novel(novelId) });
+        })().catch(() => undefined);
+      });
+    };
+  }, [novelId, note.id]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /**

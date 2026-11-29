@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { axe, caretAtEnd, expect, palette, proseOnItsGround, test, type App } from "./fixtures.ts";
@@ -6,6 +6,16 @@ import { axe, caretAtEnd, expect, palette, proseOnItsGround, test, type App } fr
 /** The writer's notes (heffrey78/gh-writer#205). */
 
 const IDEA = "notes/what-if-ben-never-sold.md";
+
+/** A new note from the palette, as Keep makes one: the caret in its words; then its title, if one's given (Enter goes back to the words). */
+async function newNote(page: Page, title?: string) {
+  await palette(page, "new note");
+  await expect(page.getByRole("textbox", { name: "Note", exact: true })).toBeFocused();
+  if (!title) return;
+  await page.getByRole("dialog").getByRole("textbox", { name: "Title" }).fill(title);
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("textbox", { name: `Note: ${title}` })).toBeFocused();
+}
 
 async function openNovel(page: Page, app: App) {
   const dir = app.novelRepo("varn");
@@ -39,18 +49,23 @@ test("a note's page: its title, tags and prose edited in place, mentions include
   // The prose, with a mention.
   const prose = page.getByRole("textbox", { name: "Note: What if Ben never sold the plans?" });
   // On the modal's own ground, the caret in it or not: no box appears around the words (#127).
-  await proseOnItsGround(page, prose, page.getByRole("dialog"), page.getByRole("button", { name: "Edit title" }));
+  const title = page.getByRole("dialog").getByRole("textbox", { name: "Title" });
+  await proseOnItsGround(page, prose, page.getByRole("dialog"), title);
   await caretAtEnd(page, prose);
   await page.keyboard.type(" Ask @tomas");
   await expect(page.getByRole("listbox", { name: "Mention suggestions" })).toBeVisible();
   await page.keyboard.press("Enter");
   await expect.poll(() => readFileSync(join(dir, IDEA), "utf8")).toMatch(/goes back to \[the flood\]\(#evt_9ab3kd\)\. Ask \[Tomas[^\]]*\]\(#char_t0ma5h\)/);
 
-  // A new title moves the file.
-  await page.getByRole("button", { name: "Edit title" }).click();
-  await page.getByRole("textbox", { name: "Title" }).fill("Ben keeps the plans");
+  // A new title is written at once; the file moves to match once the note is left, not under the words.
+  await expect(title).toHaveValue("What if Ben never sold the plans?");
+  await title.fill("Ben keeps the plans");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { level: 1, name: "Ben keeps the plans" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Ben keeps the plans" })).toBeAttached();
+  await expect(page.getByRole("textbox", { name: "Note: Ben keeps the plans" })).toBeFocused();
+  await expect.poll(() => readFileSync(join(dir, IDEA), "utf8")).toContain("\ntitle: Ben keeps the plans\n");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect.poll(() => existsSync(join(dir, "notes/ben-keeps-the-plans.md"))).toBe(true);
   expect(existsSync(join(dir, IDEA))).toBe(false);
 });
@@ -58,14 +73,12 @@ test("a note's page: its title, tags and prose edited in place, mentions include
 test("notes are made from the palette, made into an event or a scene, and deleted", async ({ page, app }) => {
   const dir = await openNovel(page, app);
   await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Outline" }).click();
-  await palette(page, "new note");
-  await page.getByRole("dialog", { name: "New note" }).getByRole("textbox", { name: "Title" }).fill("A toll on the bridge");
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { level: 1, name: "A toll on the bridge" })).toBeVisible();
-  expect(existsSync(join(dir, "notes/a-toll-on-the-bridge.md"))).toBe(true);
+  await newNote(page, "A toll on the bridge");
+  await expect(page.getByRole("heading", { level: 1, name: "A toll on the bridge" })).toBeAttached();
 
-  // An event, the note kept and pointing at it.
+  // An event, the note kept and pointing at it. The note left is named for its title.
   await palette(page, "note: what if ben");
+  await expect.poll(() => existsSync(join(dir, "notes/a-toll-on-the-bridge.md"))).toBe(true);
   await page.getByRole("button", { name: "Make it an event or a scene" }).click();
   const dialog = page.getByRole("dialog", { name: "Make “What if Ben never sold the plans?” part of the manuscript" });
   await axe(page);
@@ -96,13 +109,49 @@ test("notes are made from the palette, made into an event or a scene, and delete
   await expect.poll(() => app.git(dir, "log", "-1", "--format=%s").trim()).toBe("Notes: remove “What if Ben never sold the plans?”");
 });
 
-test("a new note, from the palette while writing, opens on its page ready to write", async ({ page, app }) => {
-  await openNovel(page, app);
-  await palette(page, "new note");
-  await page.getByRole("dialog", { name: "New note" }).getByRole("textbox", { name: "Title" }).fill("A toll on the bridge");
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { level: 1, name: "A toll on the bridge" })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Note: A toll on the bridge" })).toBeFocused();
+test("a new note, as Keep makes one: the caret in its words, no title needed, its first words its title and its file's name; empty, it's not kept", async ({ page, app }) => {
+  const dir = await openNovel(page, app);
+  const before = readdirSync(join(dir, "notes")).sort();
+  await newNote(page);
+  const dialog = page.getByRole("dialog");
+  const prose = dialog.getByRole("textbox", { name: "Note", exact: true });
+  const id = /\/note\/(note_[0-9a-z]{6})$/.exec(page.url())![1]!;
+  // "Subject" for its title, and nothing at all in its words, but the caret.
+  await expect(dialog.getByRole("textbox", { name: "Title" })).toHaveAttribute("placeholder", "Subject");
+  await expect(dialog.getByRole("textbox", { name: "Title" })).toHaveValue("");
+  expect(await prose.locator("p").first().evaluate((p) => getComputedStyle(p, "::before").content)).toMatch(/^(none|normal|""|)$/);
+  // Tags and pieces as icons, named and with a tooltip.
+  for (const name of ["Add tags", "Attach to a scene"]) await expect(dialog.getByRole("button", { name })).toHaveAttribute("title", name);
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await axe(page);
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+
+  // A click anywhere in the note, well under its words, puts the caret at their end.
+  await page.keyboard.type("Count the flags on the bridge, all nine of them.");
+  await dialog.getByRole("textbox", { name: "Title" }).click();
+  const box = (await prose.boundingBox())!;
+  expect(box.height).toBeGreaterThan(150);
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height - 10);
+  await expect(prose).toBeFocused();
+  await page.keyboard.type(" One is missing.");
+  await expect.poll(() => readFileSync(join(dir, `notes/${id}.md`), "utf8")).toMatch(/---\n\n?Count the flags on the bridge, all nine of them\. One is missing\.\n$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Count the flags on the bridge…" })).toBeAttached();
+
+  // Left, it's named for its first words, which are its title (in a gh-writer novel, written in).
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  const named = "notes/count-the-flags-on-the-bridge.md";
+  await expect.poll(() => existsSync(join(dir, named))).toBe(true);
+  expect(readFileSync(join(dir, named), "utf8")).toContain("\ntitle: Count the flags on the bridge…\n");
+  expect(existsSync(join(dir, `notes/${id}.md`))).toBe(false);
+
+  // A new note left with nothing in it isn't kept.
+  await newNote(page);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(() => readdirSync(join(dir, "notes")).sort()).toEqual([...before, "count-the-flags-on-the-bridge.md"].sort());
 });
 
 test("an entry's and an event's profiles list the notes that mention them", async ({ page, app }) => {
@@ -129,10 +178,7 @@ test("an entry's and an event's profiles list the notes that mention them", asyn
 
 test("the note just written is found by its words in the gallery, and its mentions list it on the profile", async ({ page, app }) => {
   await openNovel(page, app);
-  await palette(page, "new note");
-  await page.getByRole("dialog", { name: "New note" }).getByRole("textbox", { name: "Title" }).fill("A toll on the bridge");
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("textbox", { name: "Note: A toll on the bridge" })).toBeFocused();
+  await newNote(page, "A toll on the bridge");
   await page.keyboard.type("Who collects it? Maybe @mirela");
   await page.keyboard.press("Enter");
 
@@ -152,10 +198,7 @@ test("the note just written is found by its words in the gallery, and its mentio
 
 test("the Notes gallery: every note as a card, by tag and words, newest or by title", async ({ page, app }) => {
   await openNovel(page, app);
-  await palette(page, "new note");
-  await page.getByRole("dialog", { name: "New note" }).getByRole("textbox", { name: "Title" }).fill("A toll on the bridge");
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { level: 1, name: "A toll on the bridge" })).toBeVisible();
+  await newNote(page, "A toll on the bridge");
 
   await page.keyboard.press("Escape");
   await expect(page.getByRole("heading", { level: 1, name: /^Notes/ })).toBeVisible();

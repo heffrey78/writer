@@ -1,15 +1,17 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { loadBook, relationshipsAt, relationshipStyle, validateBook } from "@writer/core";
 import { nodeSource } from "@writer/core/node";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { BibleOperations, createServer, hashText, Library, ManuscriptOperations, sessionCookie, transaction } from "../src/index.ts";
-import { asFormatV1, gitIn, novelRepo, scratch } from "./fixtures.ts";
+import { asFormatV1, bookRepo, gitIn, novelRepo, scratch } from "./fixtures.ts";
 import { send } from "./http.ts";
 
 const ADA = "char_7f3k2q";
 const BEN = "char_b3n0vs";
 const ADA_FILE = "bible/characters/ada.md";
+const JOURNAL = fileURLToPath(new URL("../../../examples/sample-journal", import.meta.url));
 
 let fresh: (name: string) => string;
 let cleanUp: () => void;
@@ -680,6 +682,60 @@ describe("notes (D12)", () => {
     writeFileSync(join(dir, IDEA), `${read(IDEA).trimEnd()}\n\n![The plans](/images/plans.jpg "Ben's copy")\n\nAnd more.\n\n![The bridge](/images/bridge.png)\n`);
     const { id, file } = await bible.promoteNote("note_w1fben", "ch_h01d50", { keep: false }, new ManuscriptOperations(dir, (fn) => fn()));
     expect(read(file)).toMatch(new RegExp(`^---\\nid: ${id}\\n[^]*\\n---\\n!\\[The plans\\]\\(/images/plans.jpg "Ben's copy"\\)\\n\\n!\\[The bridge\\]\\(/images/bridge.png\\)\\n$`));
+  });
+
+  it("makes an untitled note, as Keep does, titled by its first words; left, its file is named from them once, or, empty, it's removed", async () => {
+    // A gh-writer novel: its tools need a title, "Untitled note" in a file named by its ID until it settles.
+    const empty = await bible.createNote({});
+    expect(empty.file).toBe(`notes/${empty.id}.md`);
+    expect(read(empty.file)).toMatch(new RegExp(`^---\nid: ${empty.id}\ntitle: Untitled note\ncreated: [^\n]+\n---\n$`));
+    expect(lastCommit()).toBe("Notes: add “Untitled note”");
+    expect((await valid()).notes.find((n) => n.id === empty.id)).toMatchObject({ title: "Untitled note", untitled: true });
+    expect(await bible.settleNote(empty.id, { base: hash(empty.file) })).toMatchObject({ file: null });
+    expect(existsSync(join(dir, empty.file))).toBe(false);
+    expect(lastCommit()).toBe("Notes: remove an empty note");
+
+    const { id, file } = await bible.createNote({});
+    writeFileSync(join(dir, file), `${read(file)}\nCount the flags on the bridge, all nine of them.\n`);
+    expect((await model()).notes.find((n) => n.id === id)).toMatchObject({ title: "Count the flags on the bridge…", untitled: true });
+    const settled = await bible.settleNote(id);
+    expect(settled.file).toBe("notes/count-the-flags-on-the-bridge.md");
+    expect(existsSync(join(dir, file))).toBe(false);
+    expect(read(settled.file!)).toMatch(/\ntitle: Count the flags on the bridge…\n[^]*\nCount the flags on the bridge, all nine of them\.\n$/);
+    expect(lastCommit()).toBe("Notes: name “Count the flags on the bridge…”");
+    clean();
+    // Named once: it's the writer's title now, and leaving it again moves nothing.
+    expect((await valid()).notes.find((n) => n.id === id)).not.toHaveProperty("untitled");
+    expect(await bible.settleNote(id)).toEqual({ commit: null, files: [], file: settled.file });
+    // An untitled note with tags isn't empty: it stays, still named by its ID.
+    const tagged = await bible.createNote({ tags: ["flags"] });
+    expect(await bible.settleNote(tagged.id)).toEqual({ commit: null, files: [], file: tagged.file });
+  });
+
+  it("a title given while the note was open moves its file once it's left (named), and only then", async () => {
+    writeFileSync(join(dir, IDEA), read(IDEA).replace("title: What if Ben never sold the plans?", "title: Ben keeps the plans"));
+    expect(await bible.settleNote("note_w1fben")).toMatchObject({ commit: null, file: IDEA });
+    expect(await bible.settleNote("note_w1fben", { named: true })).toMatchObject({ file: "notes/ben-keeps-the-plans.md" });
+    expect(existsSync(join(dir, IDEA))).toBe(false);
+    expect(lastCommit()).toBe("Notes: name “Ben keeps the plans”");
+    await expect(bible.settleNote("note_w1fben", { base: "stale" })).rejects.toMatchObject({ code: "STALE" });
+  });
+
+  it("in a format 3 book, an untitled note has no title in its file, and the book's validator reads it", async () => {
+    const journal = bookRepo(fresh("journal"), JOURNAL);
+    const ops = new BibleOperations(journal, (fn) => fn());
+    const { id, file } = await ops.createNote({ note: "A heron on the weir again." });
+    expect(readFileSync(join(journal, file), "utf8")).toMatch(new RegExp(`^---\nid: ${id}\ncreated: [^\n]+\n---\n\nA heron on the weir again\.\n$`));
+    expect(gitIn(journal, "log", "-1", "--format=%s").trim()).toBe("Notes: add “A heron on the weir again.”");
+    const book = await loadBook(nodeSource(journal));
+    expect(validateBook(book).filter((d) => d.severity === "error")).toEqual([]);
+    expect(book.notes.find((n) => n.id === id)).toMatchObject({ title: "A heron on the weir again.", untitled: true });
+    const { file: named } = await ops.settleNote(id);
+    expect(named).toBe("notes/a-heron-on-the-weir-again.md");
+    // Still untitled: its first words stand for its title as it changes; the file stays where it was named.
+    writeFileSync(join(journal, named!), readFileSync(join(journal, named!), "utf8").replace("A heron", "Two herons"));
+    expect((await loadBook(nodeSource(journal))).notes.find((n) => n.id === id)).toMatchObject({ title: "Two herons on the weir again.", untitled: true });
+    expect(await ops.settleNote(id)).toMatchObject({ commit: null, file: named });
   });
 
   it("an entry a note mentions is only deleted once confirmed", async () => {

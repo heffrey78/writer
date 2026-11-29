@@ -1,18 +1,19 @@
 import { vocabulary, type Book } from "@writer/core";
 import { useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { api, keys } from "../api.ts";
 import type { moduleRecordTypes } from "../modules.tsx";
 import { NotePage } from "../notes/note-page.tsx";
 import { NOTE_BG } from "../notes/note-colors.tsx";
+import { ErrorAlert } from "../ui/alert.tsx";
 import { ItemModal, NewItem, useCloseTo, type OverState } from "../ui/item-modal.tsx";
 import type { useSpell } from "./spell.ts";
 import type { Workspace } from "./workspace.ts";
 
 /*
- * The modals over the galleries (heffrey78/gh-writer#233): /note/<id> over Notes; /note/new, /bible/new (?new=)
- * and a module's /event/new make one, starting from its title. An entry or a record, once made, opens
+ * The modals over the galleries (heffrey78/gh-writer#233): /note/<id> over Notes; /note/new makes a note at once,
+ * untitled; /bible/new (?new=) and a module's /event/new make one, starting from its title. An entry or a record, once made, opens
  * beside the index's list (#134).
  */
 
@@ -56,7 +57,7 @@ export function NoteOver({ novelId, novel, workspace, spell }: Props) {
   return (
     <ItemModal title={noteId === "new" ? "New note" : (note?.title ?? "Note")} onClose={close} className={note?.color && NOTE_BG[note.color]}>
       {noteId === "new" ? (
-        <NewItem heading="New note" label="Title" placeholder="What if…" make={async (title) => made((await api.notes.create(novelId, { title })).id)} />
+        <NewNote novelId={novelId} made={made} />
       ) : note ? (
         <NotePage key={note.id} novelId={novelId} novel={novel} note={note} workspace={workspace} spell={spell} embedded={{ headingId, modal: true }} />
       ) : (
@@ -64,6 +65,44 @@ export function NoteOver({ novelId, novel, workspace, spell }: Props) {
       )}
     </ItemModal>
   );
+}
+
+/** The notes being made, by the visit to /note/new that asked: one each, though StrictMode mounts it twice. */
+const making = new Map<string, { note: Promise<{ id: string }>; showing: number; opened: boolean }>();
+
+/**
+ * A new note, as Keep makes one: at once, untitled, the caret in its words. Its title is its first
+ * words until it's given one. Closed before it's made, it's left at once, so empty it's removed.
+ */
+function NewNote({ novelId, made }: { novelId: string; made: (id: string) => Promise<void> }) {
+  const { key } = useLocation();
+  const [problem, setProblem] = useState<string>();
+  useEffect(() => {
+    let asked = making.get(key);
+    if (!asked) making.set(key, (asked = { note: api.notes.create(novelId, {}), showing: 0, opened: false }));
+    const one = asked;
+    one.showing++;
+    let here = true;
+    one.note.then(
+      ({ id }) => {
+        if (!here) return;
+        one.opened = true;
+        void made(id);
+      },
+      (e: unknown) => here && setProblem(e instanceof Error ? e.message : String(e)),
+    );
+    return () => {
+      here = false;
+      one.showing--;
+      setTimeout(() => {
+        if (one.showing) return;
+        making.delete(key);
+        // Gone before it opened (its page settles it once it's left): left as it is, empty.
+        if (!one.opened) void one.note.then(({ id }) => api.notes.settle(novelId, id, {})).catch(() => undefined);
+      });
+    };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return problem ? <ErrorAlert title="Couldn't make the note">{problem}</ErrorAlert> : <p className="text-sm text-muted">New note…</p>;
 }
 
 /** A new module's record (an off-page event) over the Story bible, made from its title (heffrey78/gh-writer#236); then it opens beside the list. */

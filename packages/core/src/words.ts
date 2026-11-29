@@ -71,3 +71,32 @@ export function countWords(markdown: string): number {
 export function markdownWords(markdown: string): string[] {
   return wordList(proseText(markdown));
 }
+
+/** A note's title while it has neither a title nor words. */
+export const UNTITLED_NOTE = "Untitled note";
+
+/**
+ * Whether a note has no title of the writer's: none in its file, or, in a gh-writer novel (whose tools
+ * need one), "Untitled note" in a file still named by its ID, as the app makes one there.
+ */
+export function untitledNote(title: unknown, file: string, id: string): boolean {
+  if (typeof title !== "string" || !title.trim()) return true;
+  return title === UNTITLED_NOTE && file.slice(file.lastIndexOf("/") + 1) === `${id}.md`;
+}
+
+/**
+ * A note's first words, as its title when the writer gave it none (as Keep does): from the first line
+ * with words, as a reader sees them, up to `most` words and 60 characters, "…" where the line goes on.
+ * No words, "".
+ */
+export function firstWords(markdown: string, most = 6): string {
+  const line = proseText(markdown)
+    .split("\n")
+    .map((l) => l.replace(/^[\s>#*+-]+/, "").replace(/[*_~`]+/g, "").trim())
+    .find((l) => /[\p{L}\p{N}]/u.test(l));
+  if (!line) return "";
+  const words = line.split(/\s+/);
+  let title = words.slice(0, most).join(" ");
+  if (title.length > 60) title = title.slice(0, 60).replace(/\s+\S*$/, "") || title.slice(0, 60);
+  return title.length < line.length ? `${title.replace(/[\s,;:.–—-]+$/, "")}…` : title;
+}

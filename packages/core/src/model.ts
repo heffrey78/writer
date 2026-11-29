@@ -184,7 +184,10 @@ export function isNoteColor(v: unknown): v is NoteColor {
 /** A writer's note: notes/<slug>.md (D12). */
 export interface Note {
   id: string;
+  /** Its title, or, without one (`untitled`), its first words, as Keep shows a note. */
   title: string;
+  /** No title in its file: `title` is its first words (or "Untitled note" while it has none). */
+  untitled?: true;
   tags: string[];
   /** The scenes it belongs to (heffrey78/gh-writer#222). */
   scenes: string[];

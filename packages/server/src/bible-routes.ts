@@ -41,8 +41,9 @@ export async function body(c: Context): Promise<Record<string, unknown>> {
  * POST  /:id/bible/relationships/:rel/change   { at, type?, note? } → { id, commit }
  * POST  /:id/bible/relationships/:rel/end      { at }
  * POST  /:id/bible/relationships/:rel/delete
- * POST  /:id/notes                              { title, tags?, scenes?, note? } → 201 { id, file }: a writer's note (D12)
+ * POST  /:id/notes                              { title?, tags?, scenes?, note? } → 201 { id, file }: a writer's note (D12); untitled, its first words are its title
  * PATCH /:id/notes/:note                       { changes: { title?, tags?, scenes?, color?, note? }, base? } → { file }
+ * POST  /:id/notes/:note/settle                { base?, named? } → { file }: left; untitled and empty, removed (file null); untitled, named from its first words; `named`, its file follows its new title
  * POST  /:id/notes/:note/pin                   { scene, pinned }: pinned to the top of the scene's notes (its other unpinned), or not
  * POST  /:id/notes/:note/delete                { base? }
  * POST  /:id/notes/:note/promote               { chapter, keep } → 201 { id, file }: the scene it became (what a module makes of one is the module's route)
@@ -122,6 +123,10 @@ export function bibleRoutes(routes: Hono<Env>): void {
   routes.patch("/:id/notes/:note", async (c) => {
     const { changes, base } = await body(c);
     return operation(c, () => bible(c).updateNote(c.req.param("note"), (changes ?? {}) as never, typeof base === "string" ? { base } : {}));
+  });
+  routes.post("/:id/notes/:note/settle", async (c) => {
+    const { base, named } = await body(c);
+    return operation(c, () => bible(c).settleNote(c.req.param("note"), { ...(typeof base === "string" ? { base } : {}), named: named === true }));
   });
   routes.post("/:id/notes/:note/pin", async (c) => {
     const { scene, pinned } = await body(c);

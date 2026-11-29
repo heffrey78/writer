@@ -8,7 +8,8 @@
       "$ref": "common.schema.json#/$defs/id"
     },
     "title": {
-      "$ref": "common.schema.json#/$defs/nonEmptyText"
+      "$ref": "common.schema.json#/$defs/nonEmptyText",
+      "description": "Without one, the app shows the note's first words."
     },
     "tags": {
       "$ref": "common.schema.json#/$defs/tags"
@@ -35,8 +36,7 @@
     }
   },
   "required": [
-    "id",
-    "title"
+    "id"
   ],
   "additionalProperties": false
 }

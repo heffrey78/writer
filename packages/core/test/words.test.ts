@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { countText, countWords, loadBook, proseText } from "../src/index.ts";
+import { countText, countWords, firstWords, loadBook, proseText, UNTITLED_NOTE, untitledNote } from "../src/index.ts";
 import { nodeSource } from "../src/node.ts";
 
 describe("countText", () => {
@@ -60,5 +60,26 @@ describe("countWords", () => {
     // Front matter is never part of a body.
     expect(station.body).not.toContain("title:");
     expect(readFileSync(join(root, station.file), "utf8")).toContain("title:");
+  });
+});
+
+describe("an untitled note's title, from its first words (as Keep's)", () => {
+  test("up to six words of the first line with words, as a reader sees them, “…” where it goes on", () => {
+    expect(firstWords("Nine flags, one missing.")).toBe("Nine flags, one missing.");
+    expect(firstWords("Count the flags on the bridge, all nine of them.")).toBe("Count the flags on the bridge…");
+    expect(firstWords("\n\n## *Ask* [Tomas](#char_t0ma5h) about the toll\n\nAnd more.")).toBe("Ask Tomas about the toll");
+    expect(firstWords('![The plans](images/plans.jpg "Ben\'s copy")\n\nThe plans, again.')).toBe("Ben's copy");
+    expect(firstWords("Supercalifragilisticexpialidocious-and-then-some-more-words-run-together-past-sixty x")).toMatch(/^Supercalifragilisticexpialidocious-and-then-some-more-words…$/);
+    expect(firstWords("")).toBe("");
+    expect(firstWords("![](images/a.jpg)\n\n---\n")).toBe("");
+  });
+
+  test("a note is untitled without a title, or with a gh-writer novel's “Untitled note” in a file named by its ID", () => {
+    expect(untitledNote(undefined, "notes/note_4k8h2c.md", "note_4k8h2c")).toBe(true);
+    expect(untitledNote("  ", "notes/a.md", "note_4k8h2c")).toBe(true);
+    expect(untitledNote(UNTITLED_NOTE, "notes/note_4k8h2c.md", "note_4k8h2c")).toBe(true);
+    // Named so by the writer, or settled: their title.
+    expect(untitledNote(UNTITLED_NOTE, "notes/untitled-note.md", "note_4k8h2c")).toBe(false);
+    expect(untitledNote("Flags", "notes/note_4k8h2c.md", "note_4k8h2c")).toBe(false);
   });
 });
