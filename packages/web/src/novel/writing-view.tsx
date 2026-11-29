@@ -1,5 +1,6 @@
 import { pieceLevel, pieceSections, readFrontMatter, recordType, type Section, type Book, type Piece } from "@writer/core";
 import { passageOf } from "../issues/anchors.ts";
+import { SectionPanel } from "./section-panel.tsx";
 import { countWords, vocabulary, word } from "@writer/core";
 import {
   appContextMenu,
@@ -95,6 +96,8 @@ export function WritingView({ novelId, novel, workspace, view, spell, entries }:
   const words = useMemo(() => editorWords(novel.kind), [novel.kind]);
   const files = useStore(workspace.store, (s) => s.files);
   const [editor, setEditor] = useState<Editor>();
+  // Pieces folded on a section's page (#217), for as long as it's open.
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const byId = useMemo(() => new Map(novel.allPieces.map((s) => [s.id, s])), [novel]);
   const scenes = useMemo(
     () => ("run" in view ? view.run.pieces : "scene" in view ? [view.scene] : view.chapter.childIds.map((id) => byId.get(id)).filter((s): s is Piece => s !== undefined)),
@@ -493,6 +496,8 @@ export function WritingView({ novelId, novel, workspace, view, spell, entries }:
     else void navigate(`/novels/${novelId}/scene/${scene.id}`);
   };
 
+  // A section's own page: its pieces, together (not one of them, nor a run of a module's).
+  const sectionView = "run" in view || "scene" in view ? undefined : view.chapter;
   const heading = "run" in view ? view.run.heading : "scene" in view ? view.scene.title : chapterTitle(novel, view.chapter);
 
   // The pinned details under each scene's title, following the details as they change (not the text).
@@ -546,6 +551,9 @@ export function WritingView({ novelId, novel, workspace, view, spell, entries }:
           {"run" in view ? view.run.controls : <WordCount show={"scene" in view ? ["scene"] : ["chapter"]} words={words} />}
         </div>
         {"scene" in view && pinned[view.scene.file] && <p className="ghw-pinned -mt-2 text-[13px] text-muted">{pinned[view.scene.file]}</p>}
+        {sectionView && <SectionPanel novelId={novelId} novel={novel} workspace={workspace} section={sectionView} structure={structure} folded={folded} onFold={(id, fold) => setFolded((was) => (fold ? new Set([...was, id]) : new Set([...was].filter((x) => x !== id))))} />}
+        {/* A folded piece's text is out of the way until it's unfolded (#217). */}
+        {sectionView && folded.size > 0 && <style>{[...folded].flatMap((id) => (byId.get(id) ? [`.ghw-scene[data-scene="${CSS.escape(byId.get(id)!.file)}"]{display:none}`] : [])).join("\n")}</style>}
         {splitting && (
           <TitleDialog
             title={`Split the ${w.piece.one} here`}

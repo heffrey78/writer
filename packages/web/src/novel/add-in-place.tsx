@@ -12,7 +12,7 @@ import { newSectionAtEnd, usableLevels, type Structure } from "./structure.ts";
  * the order they were typed, and one that can't be added comes back to the field. A title is always
  * needed: Enter on an empty field adds nothing.
  */
-function AddInPlace({ label, name, add, opened }: { label: string; name: string; add: (title: string) => Promise<boolean>; opened?: boolean }) {
+export function AddInPlace({ label, name, add, opened }: { label: string; name: string; add: (title: string) => Promise<boolean>; opened?: boolean }) {
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");
   const [said, setSaid] = useState("");

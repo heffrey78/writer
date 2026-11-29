@@ -52,3 +52,83 @@ test("a new session starts with one scene, Prep, from the prep, and a note from 
   expect(read(file)).toMatch(/## At the table\n$/);
   await axe(page);
 });
+
+test("a session's page: its status, day and party, its scenes in order, folded, added, reordered by keyboard and drag, and an offer to mark it played (#217)", async ({ page, app }) => {
+  const read = await open(page, app);
+  await page.getByRole("tree").getByRole("treeitem", { name: /^Session 2/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Session 2" })).toBeVisible();
+  // Its text takes the focus as it opens: only then is it settled.
+  await expect(page.getByRole("textbox", { name: "Session text" })).toBeFocused();
+  const panel = page.getByRole("region", { name: "The session" });
+  const yaml = "sessions/01-the-drowned-bell/02-session-2/_session.yaml";
+  // The session's own: its status, day and party; and who and what its scenes name.
+  await expect(panel.getByRole("combobox", { name: "Session status" })).toHaveValue("prepped");
+  await expect(panel).toContainText("Day 3");
+  await expect(panel).toContainText("Kith, Aya");
+  await expect(panel).toContainText("Marta Hollin, Voss");
+
+  // Two more scenes, added in place: the field stays open for the next.
+  await panel.getByRole("button", { name: "Add a scene to Session 2", exact: true }).click();
+  const adding = page.getByRole("textbox", { name: "Title: Add a scene to Session 2" });
+  for (const title of ["The ambush", "The bargain"]) {
+    await adding.fill(title);
+    await page.keyboard.press("Enter");
+    await expect(panel.getByRole("listitem", { name: new RegExp(`\\. ${title}$`) })).toBeVisible();
+  }
+  await expect(adding).toBeFocused();
+  await page.keyboard.press("Escape");
+  const rows = panel.getByRole("list").getByRole("listitem");
+  const order = () => rows.evaluateAll((items) => items.map((i) => i.getAttribute("aria-label")));
+  await expect.poll(order).toEqual(["1. Prep", "2. The ambush", "3. The bargain"]);
+  // Its order as the file wrote it: one line.
+  expect(read(yaml)).toMatch(/\nscenes: \[scn_tw0002, scn_\w{6}, scn_\w{6}\]\n$/);
+
+  // Folded: its text out of the way, said so.
+  const text = page.getByRole("textbox", { name: "Session text" });
+  await expect(text.getByText(/^In the belfry/)).toBeVisible();
+  await panel.getByRole("button", { name: "Fold “Prep”" }).click();
+  await expect(text.getByText(/^In the belfry/)).toBeHidden();
+  await expect(panel.getByRole("button", { name: "Unfold “Prep”" })).toHaveAttribute("aria-expanded", "false");
+  await panel.getByRole("button", { name: "Unfold “Prep”" }).click();
+  await expect(text.getByText(/^In the belfry/)).toBeVisible();
+
+  // Reordered from the keyboard, then by dragging.
+  await panel.getByRole("combobox", { name: "Status of “The bargain”" }).focus();
+  await page.keyboard.press("Alt+ArrowUp");
+  await expect.poll(order).toEqual(["1. Prep", "2. The bargain", "3. The ambush"]);
+  await panel.getByRole("listitem", { name: "3. The ambush" }).dragTo(panel.getByRole("listitem", { name: "1. Prep" }), { sourcePosition: { x: 12, y: 12 }, targetPosition: { x: 12, y: 12 } });
+  await expect.poll(order).toEqual(["1. The ambush", "2. Prep", "3. The bargain"]);
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await axe(page);
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+
+  // Every scene played or skipped: Writer offers to mark the session played, and only when asked does.
+  for (const [title, status] of [["The ambush", "played"], ["Prep", "played"], ["The bargain", "skipped"]] as const) {
+    await panel.getByRole("combobox", { name: `Status of “${title}”` }).selectOption(status);
+  }
+  const mark = panel.getByRole("button", { name: "Mark Session 2 played" });
+  await expect(mark).toBeVisible();
+  expect(read(yaml)).toMatch(/^status: prepped$/m);
+  await mark.click();
+  await expect(panel.getByRole("combobox", { name: "Session status" })).toHaveValue("played");
+  await expect.poll(() => read(yaml)).toMatch(/^status: played$/m);
+  await expect(mark).toHaveCount(0);
+  // The sidebar's tree shows the session's scenes.
+  await expect(page.getByRole("tree").getByRole("treeitem", { name: /^The bargain/ })).toBeVisible();
+});
+
+test("on a phone, a session's page and its scenes in the dropdown (#217)", async ({ page, app }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, app);
+  const panel = page.getByRole("region", { name: "The session" });
+  await expect(panel.getByRole("listitem", { name: "1. Prep" })).toBeVisible();
+  await page.getByRole("banner").getByRole("button", { name: /go to a scene$/ }).click();
+  const goTo = page.getByRole("dialog", { name: "Go to a scene" });
+  await goTo.getByRole("button", { name: /^Session 2/ }).click();
+  await expect(goTo.getByRole("button", { name: /^Session 2/ })).toHaveAttribute("aria-expanded", "true");
+  await expect(goTo.getByRole("link", { name: /^Prep/ })).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await axe(page);
+});
