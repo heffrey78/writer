@@ -2,7 +2,8 @@ import { editYaml, entriesOf, entryIds, levelOf, pieceLevel, storyTimeValue, voc
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, GripVertical } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
+import { useCommands } from "../commands.ts";
 import { api, keys } from "../api.ts";
 import { Button } from "../ui/button.tsx";
 import { cn } from "../ui/cn.ts";
@@ -54,6 +55,11 @@ export function SectionPanel({ novelId, novel, workspace, section, structure, fo
   const ids = useId();
   const [said, setSaid] = useState("");
   const [dragging, setDragging] = useState<string>();
+  const navigate = useNavigate();
+  useCommands(
+    () => (level?.play && level.key === pieceLevel(novel) ? [{ id: "section.table", title: `${level.play.label}: ${section.title}`, group: vocabulary(novel.kind).level(level.key).One, run: () => void navigate(`/novels/${novelId}/table/${section.id}`) }] : []),
+    [level, section.id, section.title],
+  );
   if (!level || level.key !== pieceLevel(novel)) return null;
   const w = vocabulary(novel.kind);
   const levelWords = w.level(level.key);
@@ -89,6 +95,13 @@ export function SectionPanel({ novelId, novel, workspace, section, structure, fo
       <p role="status" className="sr-only">
         {said}
       </p>
+      {level.play && (
+        <div className="flex flex-wrap gap-2">
+          <Link to={`/novels/${novelId}/table/${section.id}`} className="inline-flex h-8 items-center rounded-md border border-rule bg-raised px-3 font-medium hover:bg-paper max-md:h-11">
+            {level.play.label}
+          </Link>
+        </div>
+      )}
       <dl className="grid gap-1.5 sm:grid-cols-[8rem_minmax(0,1fr)] sm:items-baseline">
         {level.statuses?.length ? (
           <>

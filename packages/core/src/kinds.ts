@@ -57,6 +57,24 @@ export interface LevelDef extends Noun {
    * with the session's prep as its Markdown. Without it, a new section is empty.
    */
   firstPiece?: { title: string; template?: string };
+  /**
+   * Running a section of the innermost level piece by piece (#218), as a session is played at the
+   * table: the words, and the piece statuses it moves through (`done` when a piece is through, `skip`
+   * when it's left for later, `back` to put a skipped one back as it was).
+   */
+  play?: {
+    /** The command and the page's name: "Run at the table". */
+    label: string;
+    /** The piece being played: "Playing now". */
+    now: string;
+    /** Marks it done and opens the next: "Played: next scene". */
+    next: string;
+    /** "Skip it". */
+    skip: string;
+    done: string;
+    skipped: string;
+    back: string;
+  };
 }
 
 /**

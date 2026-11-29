@@ -152,3 +152,22 @@ describe("an NPC on a stat block (#214)", () => {
     expect(validateBook(book)).toEqual([]);
   });
 });
+
+describe("a scene moved to another session (#218)", () => {
+  it("keeps its ID and everything that names it, its file in the other session's folder and order", async () => {
+    const dir = bookRepo(fresh("campaign"), SAMPLE);
+    const { manuscript } = ops(dir);
+    const { id: session3 } = await manuscript.createSection("session", ARC, { title: "Session 3" });
+    // Session 2's Prep is where Marta changes sides and the note from the table is.
+    await manuscript.move(SCENE_2, { to: session3, index: 0 });
+    const book = await loadBook(nodeSource(dir));
+    const scene = book.allPieces.find((p) => p.id === SCENE_2)!;
+    expect(scene.file).toMatch(/^sessions\/01-the-drowned-bell\/03-session-3\/0\d-prep\.md$/);
+    // First in Session 3's order, ahead of its own Prep.
+    expect(book.allSections.find((s) => s.id === session3)!.childIds[0]).toBe(SCENE_2);
+    expect(book.pieces.filter((p) => p.sectionId === session3).map((p) => p.id)[0]).toBe(SCENE_2);
+    expect(book.allSections.find((s) => s.id === "ses_tw0002")!.childIds).toEqual([]);
+    expect(book.relationships.filter((r) => r.since === SCENE_2 || r.until === SCENE_2).length).toBe(2);
+    expect(validateBook(book).filter((d) => d.severity === "error")).toEqual([]);
+  });
+});

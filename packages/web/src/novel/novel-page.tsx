@@ -1,5 +1,5 @@
 import type { SyncStatus } from "@writer/client";
-import { pieceLevel, pieceSections, sectionById, unreadable, vocabulary, type Book } from "@writer/core";
+import { levelOf, pieceLevel, pieceSections, sectionById, unreadable, vocabulary, type Book } from "@writer/core";
 import { joinSceneFile, writingModes } from "@writer/editor";
 import { useWritingModes } from "@writer/editor/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -31,6 +31,7 @@ import { DraftsButton, useDrafts } from "./drafts.tsx";
 import { ArrangeSidebar } from "./arrange-sidebar.tsx";
 import { FieldsDialog, fieldsTitle, useFieldsDialog } from "../bible/fields-dialog.tsx";
 import { SetsDialog, useSetsDialog } from "../bible/sets-dialog.tsx";
+import { TablePage } from "./table-page.tsx";
 import { CompileDialog } from "./compile.tsx";
 import { ComparePage } from "./compare-page.tsx";
 import { StoryMapPage, storyMapTabs } from "./story-map.tsx";
@@ -375,6 +376,7 @@ export function NovelPage() {
                 <Route index element={home ? <Navigate to={`/novels/${novelId}/${home}`} replace /> : pieceSections(book)[0] ? <Navigate to={`/novels/${novelId}/chapter/${pieceSections(book)[0]!.id}`} replace /> : <EmptyManuscript novel={book} />} />
                 <Route path="chapter/:chapterId" element={<ChapterRoute novelId={novelId} novel={book} workspace={workspace} spell={spell} entries={entries} />} />
                 <Route path="scene/:sceneId" element={<SceneRoute novelId={novelId} novel={book} workspace={workspace} spell={spell} entries={entries} />} />
+                <Route path="table/:sectionId" element={<TableRoute novelId={novelId} novel={book} workspace={workspace} spell={spell} entries={entries} />} />
                 <Route
                   path="relationships"
                   element={
@@ -462,6 +464,13 @@ function ChapterRoute(props: RouteProps) {
   const { chapterId } = useParams();
   const chapter = pieceSections(props.novel).find((c) => c.id === chapterId) ?? props.novel.allSections.find((c) => c.id === chapterId && c.level === pieceLevel(props.novel));
   return chapter ? <WritingView {...props} view={{ chapter }} /> : <Missing what={vocabulary(props.novel.kind).level(pieceLevel(props.novel)).one} />;
+}
+
+/** A section run at the table (#218), where its level says how. */
+function TableRoute(props: RouteProps) {
+  const { sectionId } = useParams();
+  const section = props.novel.allSections.find((c) => c.id === sectionId && c.level === pieceLevel(props.novel));
+  return section && levelOf(props.novel.kind, section.level).play ? <TablePage {...props} section={section} /> : <Missing what={vocabulary(props.novel.kind).level(pieceLevel(props.novel)).one} />;
 }
 
 function SceneRoute(props: RouteProps) {
