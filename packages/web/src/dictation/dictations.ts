@@ -49,9 +49,26 @@ export class DictationSaver {
     return this.written;
   }
 
+  /** Handed over to Android's app (#262): its file is the app's to write until `resume`. */
+  private held = false;
+
+  /** Stop writing: what's asked for meanwhile waits. */
+  async hold(): Promise<void> {
+    this.held = true;
+    await this.settled();
+  }
+
+  /** Write again, over the file as it's been read now. */
+  resume(file: DictationFile | null): void {
+    this.held = false;
+    this.base = file?.hash ?? null;
+    this.written = file?.text ?? "";
+  }
+
   /** Keep `text`: written at once, or once the write under way is done. */
   save(text: string): Promise<void> {
     this.text = text;
+    if (this.held) return Promise.resolve();
     if (text === this.written && this.base !== null) return this.running ?? Promise.resolve();
     useKept.setState({ state: "keeping", error: undefined });
     this.running ??= this.run();

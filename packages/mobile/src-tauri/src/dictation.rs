@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use dictation::mic::{self, Dictation, Failure, Update};
-use dictation::{download, model, Event, Listener, Options};
+use dictation::{download, kept, model, Event, Listener, Options};
 use serde_json::{json, Value};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, Runtime};
@@ -26,6 +26,9 @@ pub struct Dictating {
     running: Mutex<Option<Running>>,
     /// Set to stop the download under way.
     cancel: Mutex<Option<Arc<AtomicBool>>>,
+    /// The dictation the page handed over on going to the background (#262): settled phrases are
+    /// added to its file here, not sent to the page, until the page takes it back.
+    sink: Arc<Mutex<Option<PathBuf>>>,
 }
 
 struct Running {
@@ -88,12 +91,29 @@ fn start<R: Runtime>(app: &AppHandle<R>, language: String, events: Channel<Value
     };
     let on = || {
         let sender = events.clone();
+        let sink = state.sink.clone();
+        let app = app.clone();
         move |update: Update| {
-            let _ = sender.send(match update {
+            let kept = sink.lock().unwrap().clone();
+            let event = match update {
+                // Handed over (#262): the page is asleep; what it would have shown is nothing to it.
+                Update::Event(Event::Heard(_)) if kept.is_some() => return,
                 Update::Event(Event::Heard(text)) => json!({ "kind": "heard", "text": text }),
-                Update::Event(Event::Settled(text)) => json!({ "kind": "settled", "text": text }),
+                Update::Event(Event::Settled(text)) => {
+                    notify(&app, &text);
+                    match kept {
+                        Some(file) => {
+                            if let Err(e) = kept::add_phrase(&file, &text) {
+                                eprintln!("Couldn't keep a dictated phrase: {e}");
+                            }
+                            return;
+                        }
+                        None => json!({ "kind": "settled", "text": text }),
+                    }
+                }
                 Update::Failed(failure) => failure_event(&failure),
-            });
+            };
+            let _ = sender.send(event);
         }
     };
     // The microphone chosen, else a headset, else the phone's (#261), with audio focus held: for a
@@ -115,6 +135,10 @@ fn start<R: Runtime>(app: &AppHandle<R>, language: String, events: Channel<Value
         Ok(dictation) => {
             *state.running.lock().unwrap() = Some(Running { dictation, events });
             keep_screen_on(app, true);
+            // Listening on if the screen's locked or the app goes (#262): started now, while it's in front.
+            if let Some(android) = app.try_state::<writer_android::Android<R>>() {
+                let _ = android.listen_in_background(true, String::new());
+            }
         }
         Err((failure, listener)) => {
             *state.listener.lock().unwrap() = Some(listener);
@@ -161,6 +185,56 @@ fn failure_event(failure: &Failure) -> Value {
     }
 }
 
+/// The notification's last phrase kept, while listening.
+fn notify<R: Runtime>(app: &AppHandle<R>, text: &str) {
+    if let Some(android) = app.try_state::<writer_android::Android<R>>() {
+        let _ = android.listen_in_background(true, text.to_string());
+    }
+}
+
+/// A dictation's file: `dictations/<id>.md` in the engine's config folder (D25).
+fn dictation_file<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<PathBuf, String> {
+    if id.is_empty() || id.len() > 64 || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        return Err("That isn't a dictation.".into());
+    }
+    Ok(root(app)?.join("config").join("dictations").join(format!("{id}.md")))
+}
+
+/// The page going to the background hands its dictation over (#262): its words written to the
+/// file as it has them, and from now each settled phrase added to the file here, until it's taken back.
+#[tauri::command]
+pub async fn dictation_hand_over<R: Runtime>(app: AppHandle<R>, id: String, text: String, created: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let file = dictation_file(&app, &id)?;
+        let state = app.state::<Dictating>();
+        // Under the sink's lock: a phrase settles into the page's words or after them, never lost between.
+        let mut sink = state.sink.lock().unwrap();
+        kept::write_text(&file, &created, &text).map_err(|e| format!("Couldn't keep the dictation: {e}"))?;
+        *sink = Some(file);
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Back in front: phrases go to the page again, which reads the file for those kept meanwhile.
+#[tauri::command]
+pub fn dictation_take_back<R: Runtime>(app: AppHandle<R>) {
+    app.state::<Dictating>().sink.lock().unwrap().take();
+}
+
+/// Whether Writer may show its notification while it listens; with `ask`, Android's prompt.
+#[tauri::command]
+pub async fn dictation_notifications<R: Runtime>(app: AppHandle<R>, ask: bool) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || app.try_state::<writer_android::Android<R>>().ok_or("No notifications here.")?.notifications(ask)).await.map_err(|e| e.to_string())?
+}
+
+/// Whether the launcher's Dictate opened the app (#262), once.
+#[tauri::command]
+pub fn dictate_asked<R: Runtime>(app: AppHandle<R>) -> bool {
+    app.try_state::<writer_android::Android<R>>().and_then(|a| a.dictate_asked().ok()).unwrap_or(false)
+}
+
 /// Stop hearing: the phrase being heard is settled and sent, then `stopped`.
 #[tauri::command]
 pub async fn dictate_stop<R: Runtime>(app: AppHandle<R>) {
@@ -175,7 +249,11 @@ fn stop_running<R: Runtime>(app: &AppHandle<R>) {
         if let Some(android) = app.try_state::<writer_android::Android<R>>() {
             let _ = android.release_input();
         }
+        // The last phrase settles as it stops: into the file still, if it's handed over.
         *state.listener.lock().unwrap() = Some(running.dictation.stop());
+        if let Some(android) = app.try_state::<writer_android::Android<R>>() {
+            let _ = android.listen_in_background(false, String::new());
+        }
         let _ = running.events.send(json!({ "kind": "stopped" }));
     }
 }

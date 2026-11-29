@@ -112,13 +112,29 @@ function settleNow(): void {
 }
 
 /**
+ * Whether dictation into `editor` goes on with the page in the background: the shelf's, on Android,
+ * whose app keeps the phrases itself (#262). It's the shelf's page that hands it over.
+ */
+let goesOn: ((editor: Editor) => boolean) | undefined;
+export function keepListeningBehind(test: ((editor: Editor) => boolean) | undefined): void {
+  goesOn = test;
+}
+
+/** Handed over to the app, no phrases come to the page: listening isn't stopped for their silence. */
+export function handedOver(on: boolean): void {
+  clearTimeout(silence);
+  if (!on && get().state === "listening") quiet();
+}
+
+/**
  * The page is going (hidden, the app to the background, the editor's page left, quitting): the words
  * heard so far are written at once, and stopped. The host settles them as it stops, a moment later,
  * and if the editor's still there the settled phrase takes their place (#97).
  */
-function leave(): void {
+function leave(behind = false): void {
   if (get().state === "off") return;
   const editor = live(get().editor);
+  if (behind && editor && goesOn?.(editor)) return;
   const phrase = editor && holdHeard(editor);
   const of = session;
   end();
@@ -292,8 +308,8 @@ const offer: DictationOffer = {
     set({ editor });
     showHeard(editor, heard);
   },
-  left(editor) {
-    if (get().editor === editor) leave();
+  left(editor, behind) {
+    if (get().editor === editor) leave(behind);
   },
 };
 
@@ -335,10 +351,10 @@ export function initDictation(): Promise<void> {
     if (!available) return;
     void dictationSettings().then((setup) => setup && set({ settings: { ...DEFAULT_DICTATION_SETTINGS, ...setup.settings } }));
     offerDictation(offer);
-    settleOnQuit(leave);
-    document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && leave());
+    settleOnQuit(() => leave());
+    document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && leave(true));
     // Android's app goes to the background without hiding its page: its plugin says so instead.
-    window.addEventListener("writer-background", leave);
+    window.addEventListener("writer-background", () => leave(true));
     window.addEventListener("writer-dictation-interrupted", interrupt);
     window.addEventListener("writer-dictation-resumed", resume);
   });

@@ -30,6 +30,7 @@ import { NovelPage } from "./novel/novel-page.tsx";
 import { NotFound } from "./not-found.tsx";
 import { DictatePage } from "./dictation/dictate-page.tsx";
 import { PlacePage } from "./dictation/place-page.tsx";
+import { DictateFromLauncher } from "./dictation/on-the-shelf.tsx";
 import { SaveToWriterPage, ShareWatcher } from "./share/save-to-writer.tsx";
 import { onAndroid } from "./platform.ts";
 import { apply } from "./theme.ts";
@@ -80,6 +81,7 @@ void ready.then(() =>
             <FirstRunIdentity />
             <DesktopBridge />
             <ShareWatcher />
+            <DictateFromLauncher />
             <ErrorBoundary what="this page">
               <Routes>
                 <Route path="/" element={<LibraryPage />} />

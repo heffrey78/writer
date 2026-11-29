@@ -4,6 +4,7 @@ import { Mic, Share2, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { api } from "../api.ts";
+import { dictateAsked } from "../desktop.ts";
 import { keyCaps, useCommands } from "../commands.ts";
 import { useNarrow } from "../narrow.ts";
 import { onShared, pendingShares, sharedTitle, type Share } from "../share/shares.ts";
@@ -156,4 +157,16 @@ export function WaitingToBePlaced({ onSaid }: { onSaid: (said: string) => void }
       />
     </section>
   );
+}
+
+/** Dictate from the launcher's shortcut (#262): on Android, a long press on Writer's icon opens it listening. */
+export function DictateFromLauncher() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    const go = () => void dictateAsked().then((asked) => asked && navigate("/dictate"));
+    go();
+    window.addEventListener("writer-dictate", go);
+    return () => window.removeEventListener("writer-dictate", go);
+  }, [navigate]);
+  return null;
 }

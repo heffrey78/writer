@@ -333,19 +333,22 @@ export function useWritingModes<T>(select: (modes: WritingModes) => T = (m) => m
  */
 function useFlushOnLeave(flush: () => void, editor: Editor | null) {
   useEffect(() => {
-    const leave = () => {
-      if (editor) leaveDictation(editor);
+    const leave = (behind = false) => {
+      if (editor) leaveDictation(editor, behind);
       flush();
     };
-    const onHide = () => document.visibilityState === "hidden" && leave();
-    document.addEventListener("visibilitychange", onHide);
-    window.addEventListener("pagehide", leave);
+    // Hidden, the page is still there behind: only the app knows whether dictation goes on (#262).
+    const onHide = () => document.visibilityState === "hidden" && leave(true);
+    const onPageHide = () => leave();
     // Android's app goes to the background without hiding its page: its plugin says so instead.
-    window.addEventListener("writer-background", leave);
+    const onBehind = () => leave(true);
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("writer-background", onBehind);
     return () => {
       document.removeEventListener("visibilitychange", onHide);
-      window.removeEventListener("pagehide", leave);
-      window.removeEventListener("writer-background", leave);
+      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("writer-background", onBehind);
       leave();
     };
   }, [flush, editor]);

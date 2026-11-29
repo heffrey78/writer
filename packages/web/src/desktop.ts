@@ -174,6 +174,29 @@ export async function startDictation(language: string, hints: string[], onEvent:
   return host.invoke("dictate_start", { language, hints, events });
 }
 
+/**
+ * Android's app going to the background while the shelf's dictation listens (#262): its words as the
+ * page has them written to its file, and from then the app adds each settled phrase there itself.
+ */
+export async function handOverDictation(id: string, text: string, created: string): Promise<boolean> {
+  return ((await hearer())?.invoke<void>("dictation_hand_over", { id, text, created }).then(() => true, () => false)) ?? false;
+}
+
+/** Back in front: settled phrases come to the page again. */
+export async function takeBackDictation(): Promise<void> {
+  await (await hearer())?.invoke<void>("dictation_take_back").catch(() => {});
+}
+
+/** Whether Android lets Writer show its notification while it listens (#262); with `ask`, its prompt. */
+export async function dictationNotifications(ask: boolean): Promise<"granted" | "prompt" | "denied"> {
+  return ((await hearer())?.invoke<"granted" | "prompt" | "denied">("dictation_notifications", { ask }).catch(() => "granted" as const)) ?? "granted";
+}
+
+/** Whether the launcher's Dictate opened the app (#262), once. */
+export async function dictateAsked(): Promise<boolean> {
+  return onAndroid ? ((await (await hearer())?.invoke<boolean>("dictate_asked").catch(() => false)) ?? false) : false;
+}
+
 /** Ask the shell to stop: it settles the phrase it's hearing, then says it has stopped. */
 export async function stopDictation(): Promise<void> {
   await (await hearer())?.invoke<void>("dictate_stop").catch(() => {});

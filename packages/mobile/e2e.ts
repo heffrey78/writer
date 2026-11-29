@@ -725,6 +725,74 @@ try {
   if (varnHere()) throw new Error("The deleted novel's folder is still in the app's storage.");
   step("books on the phone: one taken off the shelf offered to add back, and one deleted, folder and all");
 
+  // Dictate from the shelf, then the phone put away (#254, #262): the notification asked for in
+  // Writer's words; with the app behind, it goes on listening in a microphone service, the app
+  // keeping each phrase in the dictation's file; Pause from the notification stops it, and back in
+  // front the page has every word. Killed while listening behind, every phrase kept is waiting on the
+  // shelf. And the launcher's Dictate opens straight into listening.
+  await again.goto("http://tauri.localhost/");
+  await again.getByRole("button", { name: "Dictate", exact: true }).click();
+  const shelfDictation = again.getByRole("region", { name: "Dictation" });
+  await expect(shelfDictation).toContainText("Listening…", { timeout: 30_000 });
+  // The notification, asked for in Writer's words the first time it listens, then Android's prompt.
+  // (Granted here rather than tapped: the listening page's clock keeps Android's UI dump from
+  // settling while its prompt is up.)
+  const allowNote = again.getByRole("status").filter({ hasText: "Allow Writer's notification" });
+  await expect(allowNote.getByRole("button", { name: "Allow notifications" })).toBeVisible();
+  adb("shell", "pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS");
+  await allowNote.getByRole("button", { name: "Not now" }).click();
+  adb("shell", "input", "keyevent", "KEYCODE_HOME");
+  const service = () => /DictationService[\s\S]*isForeground=true/.test(adb("shell", "dumpsys", "activity", "services", PACKAGE));
+  await expect.poll(service, { timeout: 10_000, message: "the microphone service running behind" }).toBe(true);
+  const keptNow = () => inApp("cat config/dictations/*.md 2>/dev/null || true");
+  await expect.poll(keptNow, { timeout: 60_000, message: "the phrases kept by the app while it's behind" }).toMatch(/away from home/i);
+  // Pause from the notification: Playwright let go of the device first (its connection holds the UI
+  // automation that reads the shade), and the shade opened each time it's looked in.
+  await android!.close();
+  adb("shell", "am", "force-stop", "com.microsoft.playwright.androiddriver");
+  for (let i = 0; ; i++, await sleep(500)) {
+    adb("shell", "cmd", "statusbar", "expand-notifications");
+    const pause = androidUi().find((n) => /^pause$/i.test(n.text));
+    if (pause) {
+      tapAt(pause);
+      break;
+    }
+    if (i > 30) throw new Error("The notification has no Pause.");
+  }
+  await expect.poll(service, { timeout: 10_000, message: "the service stopped by Pause" }).toBe(false);
+  adb("shell", "cmd", "statusbar", "collapse");
+  adb("shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1");
+  android = await attach();
+  const onShelf: Page = await (await android!.webView({ pkg: PACKAGE }, { timeout: 30_000 })).page();
+  const shelfWords = onShelf.getByRole("textbox", { name: "Dictation" });
+  await expect(shelfWords).toContainText(/kinder to her than ever/i, { timeout: 20_000 });
+  await expect(shelfWords).toContainText(/away from home/i);
+  await expect(onShelf.getByRole("region", { name: "Dictation" })).toContainText("Paused");
+  step("dictated from the shelf with the app behind: the service kept it listening, the app kept each phrase, Pause from the notification, every word there on return");
+
+  await onShelf.getByRole("button", { name: "Go on" }).click();
+  await expect(onShelf.getByRole("region", { name: "Dictation" })).toContainText("Listening…", { timeout: 30_000 });
+  adb("shell", "input", "keyevent", "KEYCODE_HOME");
+  await expect.poll(service, { timeout: 10_000 }).toBe(true);
+  const before = keptNow().split(/kinder to her than ever/i).length;
+  await expect.poll(() => keptNow().split(/kinder to her than ever/i).length, { timeout: 60_000, message: "heard again behind" }).toBeGreaterThan(before);
+  adb("shell", "am", "force-stop", PACKAGE);
+  await expect.poll(() => android!.webViews().filter((w) => w.pkg() === PACKAGE).length).toBe(0);
+  adb("shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1");
+  const back: Page = await (await android!.webView({ pkg: PACKAGE }, { timeout: 30_000 })).page();
+  const waitingHere = back.getByRole("region", { name: /^Waiting to be placed/ });
+  await expect(waitingHere).toContainText(/kinder to her than ever/i, { timeout: 30_000 });
+  const words = Number(/words: (\d+)/.exec(keptNow())?.[1]);
+  await expect(waitingHere).toContainText(`${words} words`);
+  step("killed while listening behind: every phrase the app kept is waiting on the shelf");
+
+  adb("shell", "am", "start", "-a", "io.github.heffrey78.writer.DICTATE", "-n", `${PACKAGE}/${PACKAGE}.MainActivity`);
+  await expect(back.getByRole("region", { name: "Dictation" })).toContainText("Listening…", { timeout: 30_000 });
+  await expect(back.getByRole("textbox", { name: "Dictation" })).toContainText(/kinder to her than ever/i, { timeout: 30_000 });
+  await back.getByRole("button", { name: "Done: choose where it goes" }).click();
+  await expect(back.getByRole("heading", { level: 1, name: "Where do these words go?" })).toBeVisible({ timeout: 20_000 });
+  step("the launcher's Dictate: straight into listening; Done asks where it goes");
+
   console.log(`\nAll ${steps.length} steps passed on ${device.split("\t")[0]}.`);
 } catch (e) {
   console.error(`FAIL ${e instanceof Error ? e.message : String(e)}`);

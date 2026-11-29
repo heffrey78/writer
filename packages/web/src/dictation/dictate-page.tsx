@@ -1,6 +1,6 @@
 import type { Editor } from "@tiptap/core";
 import type { DictationFile } from "@writer/client";
-import { getMarkdown } from "@writer/editor";
+import { getMarkdown, loadMarkdown } from "@writer/editor";
 import { SceneEditor } from "@writer/editor/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Mic, Pause, Trash2 } from "lucide-react";
@@ -9,13 +9,14 @@ import { useLocation, useNavigate, useParams } from "react-router";
 import { api } from "../api.ts";
 import { useCommands } from "../commands.ts";
 import { Shell } from "../layout.tsx";
-import { NoticeBar } from "../novel/notice.tsx";
+import { dictationNotifications, handOverDictation, takeBackDictation } from "../desktop.ts";
+import { NoticeBar, useNotice } from "../novel/notice.tsx";
 import { onAndroid } from "../platform.ts";
 import { ErrorAlert } from "../ui/alert.tsx";
 import { Button } from "../ui/button.tsx";
 import { cn } from "../ui/cn.ts";
 import { Confirm } from "../ui/confirm.tsx";
-import { DEVICE, initDictation, start, stop, useDictation } from "./dictation.ts";
+import { DEVICE, handedOver, initDictation, keepListeningBehind, start, stop, useDictation } from "./dictation.ts";
 import { DictationSaver, dictationKeys, newDictationId, useKept } from "./dictations.ts";
 
 /**
@@ -82,6 +83,85 @@ function Dictating({ id, file }: { id: string; file: DictationFile | null }) {
     void navigate(`/dictate/${id}`, { replace: true });
     void start(editor);
   }, [editor, available, listen, id, navigate]);
+
+  // On Android, listening goes on with the screen locked or the app behind (#262): the page hands
+  // the dictation to the app, which keeps each phrase in its file, and takes it back on return.
+  const handed = useRef<{ text: string } | undefined>(undefined);
+  const doneBehind = useRef(false);
+  useEffect(() => {
+    if (!onAndroid || !editor) return;
+    keepListeningBehind((e) => e === editor);
+    const behind = async () => {
+      if (handed.current || useDictation.getState().state === "off" || useDictation.getState().editor !== editor) return;
+      const text = getMarkdown(editor);
+      handed.current = { text };
+      handedOver(true);
+      await saver.hold();
+      if (!(await handOverDictation(id, text, file?.created ?? new Date().toISOString()))) {
+        // Not handed over: as before, what's heard is written and listening stops.
+        handed.current = undefined;
+        handedOver(false);
+        saver.resume({ id, created: "", text: saver.kept, hash: "" });
+        await stop();
+      }
+    };
+    const front = async () => {
+      const was = handed.current;
+      if (!was) return;
+      handed.current = undefined;
+      await takeBackDictation();
+      const kept = await api.dictations.read(id).catch(() => null);
+      // Phrases the page heard after it handed over came before those the app kept: theirs go after.
+      const now = getMarkdown(editor);
+      const late = now.startsWith(was.text) ? now.slice(was.text.length).trim() : "";
+      const text = !kept ? now : late && kept.text.startsWith(was.text) ? `${was.text}${was.text && !/\s$/.test(was.text) ? " " : ""}${late}${kept.text.slice(was.text.length)}` : kept.text;
+      saver.resume(kept);
+      if (text !== now) loadMarkdown(editor, text);
+      void saver.save(text);
+      editor.commands.focus("end");
+      handedOver(false);
+      if (doneBehind.current) {
+        doneBehind.current = false;
+        void done();
+      }
+    };
+    const pauseBehind = () => void stop();
+    const doneFromNote = () => {
+      doneBehind.current = !!handed.current;
+      void (handed.current ? stop() : done());
+    };
+    // Android says so, and may hide the page as well: either is going behind, or coming back.
+    const seen = () => void (document.visibilityState === "hidden" ? behind() : front());
+    window.addEventListener("writer-background", behind);
+    window.addEventListener("writer-foreground", front);
+    document.addEventListener("visibilitychange", seen);
+    window.addEventListener("writer-dictation-pause", pauseBehind);
+    window.addEventListener("writer-dictation-done", doneFromNote);
+    return () => {
+      keepListeningBehind(undefined);
+      window.removeEventListener("writer-background", behind);
+      window.removeEventListener("writer-foreground", front);
+      document.removeEventListener("visibilitychange", seen);
+      window.removeEventListener("writer-dictation-pause", pauseBehind);
+      window.removeEventListener("writer-dictation-done", doneFromNote);
+    };
+  });
+
+  // Once, the first time it listens on a phone: Android 13 and later ask before Writer may show the
+  // notification that lets dictation be seen and stopped with the screen locked.
+  const askedNotifications = useRef(false);
+  useEffect(() => {
+    if (!onAndroid || state !== "listening" || askedNotifications.current) return;
+    askedNotifications.current = true;
+    void dictationNotifications(false).then((allowed) => {
+      if (allowed !== "prompt") return;
+      useNotice.getState().show({
+        message: "Dictation goes on with the screen locked. Allow Writer's notification to see it there, and to pause or finish it.",
+        action: { label: "Allow notifications", run: () => void dictationNotifications(true) },
+        secondary: { label: "Not now", run: () => {} },
+      });
+    });
+  }, [state]);
 
   // "Listening" as it starts, "Paused" when it stops: never on arrival.
   const was = useRef(false);

@@ -47,6 +47,9 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+/** The launcher shortcut's action (writer_shortcuts.xml). */
+const val DICTATE = "io.github.heffrey78.writer.DICTATE"
+
 @InvokeArg
 class UrlArgs {
     lateinit var url: String
@@ -67,6 +70,13 @@ class ScreenArgs {
 class InputArgs {
     /** The input chosen in dictation's settings (an AudioDeviceInfo's id), or -1 for a headset if there is one. */
     var id: Int = -1
+}
+
+@InvokeArg
+class BackgroundArgs {
+    /** Listening: the service started, or its notification given the last phrase kept. */
+    var on: Boolean = false
+    var text: String = ""
 }
 
 @InvokeArg
@@ -97,7 +107,12 @@ class BytesArgs {
  * service worker given the app's own files, the microphone asked for, for dictation (#86), and
  * what other apps share with Writer kept for the page (#204).
  */
-@TauriPlugin(permissions = [Permission(strings = [Manifest.permission.RECORD_AUDIO], alias = "microphone")])
+@TauriPlugin(
+    permissions = [
+        Permission(strings = [Manifest.permission.RECORD_AUDIO], alias = "microphone"),
+        Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = "notifications"),
+    ],
+)
 class WriterPlugin(private val activity: Activity) : Plugin(activity) {
     private var webView: WebView? = null
 
@@ -120,8 +135,17 @@ class WriterPlugin(private val activity: Activity) : Plugin(activity) {
      * written it into a book (`shareDone`): nothing's lost if the app is closed first. The page hears
      * of it with a `writer-shared` event, and asks for what's kept (`shares`) as it starts, too.
      */
+    /** Dictate from the launcher's shortcut (#262), not yet taken by the page. */
+    private var dictateAsked = false
+
     private fun received(intent: Intent?) {
         if (intent == null) return
+        if (intent.action == DICTATE) {
+            intent.action = null
+            dictateAsked = true
+            webView?.post { webView?.evaluateJavascript("dispatchEvent(new Event('writer-dictate'))", null) }
+            return
+        }
         val streams: List<Uri> = when (intent.action) {
             Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
             Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java) ?: emptyList()
@@ -265,6 +289,11 @@ class WriterPlugin(private val activity: Activity) : Plugin(activity) {
      */
     override fun onPause() {
         webView?.evaluateJavascript("dispatchEvent(new Event('writer-background'))", null)
+    }
+
+    /** Back in front (#262): a dictation kept by the app while the page slept is taken back. */
+    override fun onResume() {
+        webView?.evaluateJavascript("dispatchEvent(new Event('writer-foreground'))", null)
     }
 
     /**
@@ -445,6 +474,62 @@ class WriterPlugin(private val activity: Activity) : Plugin(activity) {
 
     private fun tellPage(event: String) {
         activity.runOnUiThread { webView?.evaluateJavascript("dispatchEvent(new Event('$event'))", null) }
+    }
+
+    /**
+     * Dictation listening on with the screen locked (#262): the microphone service started (from the
+     * app in front, as Android 14 requires), its notification given the last phrase kept, or stopped.
+     */
+    @Command
+    fun listenInBackground(invoke: Invoke) {
+        val args = invoke.parseArgs(BackgroundArgs::class.java)
+        val intent = Intent(activity, DictationService::class.java)
+        try {
+            if (!args.on) {
+                if (DictationService.running) activity.startService(intent.setAction(DictationService.STOP))
+                DictationService.running = false
+            } else {
+                DictationService.onAction = { action -> tellPage(if (action == "pause") "writer-dictation-pause" else "writer-dictation-done") }
+                intent.putExtra(DictationService.TEXT, args.text)
+                if (Build.VERSION.SDK_INT >= 26) activity.startForegroundService(intent) else activity.startService(intent)
+                DictationService.running = true
+            }
+        } catch (e: Exception) {
+            // Not allowed now (Android refuses a microphone service started from behind): dictation
+            // still works in front, and stops when the app goes, as before.
+            Log.w("Writer", "Dictation's service: ${e.message}")
+        }
+        invoke.resolve()
+    }
+
+    /**
+     * Whether Writer may show its notification while it listens (Android 13 and later ask): "granted",
+     * "prompt" or "denied". With `ask`, Android's prompt first, where it would show one.
+     */
+    @Command
+    fun notifications(invoke: Invoke) {
+        if (Build.VERSION.SDK_INT < 33) return invoke.resolve(JSObject().put("state", "granted"))
+        val state = getPermissionState("notifications")
+        if (state == PermissionState.GRANTED || state == PermissionState.DENIED || !invoke.parseArgs(MicrophoneArgs::class.java).ask) return notificationsAnswered(invoke)
+        requestPermissionForAlias("notifications", invoke, "notificationsAnswered")
+    }
+
+    @PermissionCallback
+    private fun notificationsAnswered(invoke: Invoke) {
+        val state = when (getPermissionState("notifications")) {
+            PermissionState.GRANTED -> "granted"
+            PermissionState.DENIED -> "denied"
+            else -> "prompt"
+        }
+        invoke.resolve(JSObject().put("state", state))
+    }
+
+    /** Whether the launcher's Dictate opened the app, once: the page asks as it starts. */
+    @Command
+    fun dictateAsked(invoke: Invoke) {
+        val asked = dictateAsked
+        dictateAsked = false
+        invoke.resolve(JSObject().put("asked", asked))
     }
 
     @Command
