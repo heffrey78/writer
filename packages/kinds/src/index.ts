@@ -1,4 +1,4 @@
-import { registerKind, registerModule, type BookKind, type BookModule } from "@writer/core";
+import { registerKind, registerModule, registerSet, type BookKind, type BookModule, type TypeSet } from "@writer/core";
 import { plotlines } from "@writer/module-plotlines/core";
 import { pointOfView } from "@writer/module-point-of-view/core";
 import { presenceModule } from "@writer/module-presence/core";
@@ -11,17 +11,21 @@ import { offPageEvents } from "@writer/module-off-page-events/core";
 import { storyTime } from "@writer/module-story-time/core";
 import { toJournalModule } from "@writer/module-to-journal/core";
 import { campaign } from "./campaign.ts";
+import { dnd5e } from "./dnd-5e.ts";
 import { journal } from "./journal.ts";
 import { nonfiction } from "./nonfiction.ts";
 import { novel } from "./novel.ts";
 
-export { campaign, journal, nonfiction, novel };
+export { campaign, dnd5e, journal, nonfiction, novel };
 
 /** Every kind of book the app ships: the Novel first. */
 export const KINDS: readonly BookKind[] = [novel, journal, campaign, nonfiction];
 
 /** The core halves of the modules the shipped kinds use (D14), from packages/modules. */
 export const MODULES: readonly BookModule[] = [pointOfView, plotlines, presenceModule, storyTime, offPageEvents, draftingBoard, manuscriptFormat, daily, toJournalModule, citations, moodBoard];
+
+/** The sets of types the app ships (#196), each for one of the kinds. */
+export const SETS: readonly TypeSet[] = [dnd5e];
 
 /**
  * Make the shipped modules and kinds known to the base, the modules first: each of the app's entry
@@ -30,4 +34,5 @@ export const MODULES: readonly BookModule[] = [pointOfView, plotlines, presenceM
 export function registerKinds(): void {
   for (const module of MODULES) registerModule(module);
   for (const kind of KINDS) registerKind(kind);
+  for (const set of SETS) registerSet(set);
 }
