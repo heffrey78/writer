@@ -2,7 +2,12 @@ package io.github.heffrey78.writer.android
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
@@ -56,6 +61,12 @@ class MicrophoneArgs {
 @InvokeArg
 class ScreenArgs {
     var on: Boolean = false
+}
+
+@InvokeArg
+class InputArgs {
+    /** The input chosen in dictation's settings (an AudioDeviceInfo's id), or -1 for a headset if there is one. */
+    var id: Int = -1
 }
 
 @InvokeArg
@@ -331,6 +342,109 @@ class WriterPlugin(private val activity: Activity) : Plugin(activity) {
             else activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             invoke.resolve()
         }
+    }
+
+    private val audio by lazy { activity.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    private var focus: AudioFocusRequest? = null
+    private var routed = false
+    /** Dictation is listening (between useInput and releaseInput). */
+    private var using = false
+    /** A call or another recorder took the microphone, and hasn't given it back. */
+    private var interrupted = false
+
+    private fun inputsNow(): List<Input> =
+        audio.getDevices(AudioManager.GET_DEVICES_INPUTS).mapNotNull { d ->
+            val kind = when (d.type) {
+                AudioDeviceInfo.TYPE_BUILTIN_MIC -> InputKind.PHONE
+                AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> InputKind.BLUETOOTH
+                AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_USB_DEVICE -> InputKind.WIRED
+                else -> if (Build.VERSION.SDK_INT >= 31 && d.type == AudioDeviceInfo.TYPE_BLE_HEADSET) InputKind.BLUETOOTH else null
+            } ?: return@mapNotNull null
+            val name = if (kind == InputKind.PHONE) "This phone's microphone" else d.productName?.toString()?.ifBlank { null } ?: if (kind == InputKind.BLUETOOTH) "Bluetooth headset" else "Headset"
+            Input(d.id, name, kind, if (Build.VERSION.SDK_INT >= 28) d.address ?: "" else "")
+        }
+            // The phone's own once, however many microphones it has inside.
+            .distinctBy { if (it.kind == InputKind.PHONE) "phone" else "${it.kind}:${it.address}:${it.name}:${it.id}" }
+
+    /** The microphones dictation can hear through now (#261): the phone's and any headset connected. */
+    @Command
+    fun inputs(invoke: Invoke) {
+        val list = JSONArray()
+        for (i in inputsNow()) list.put(JSONObject().put("id", i.id).put("name", i.name).put("bluetooth", i.kind == InputKind.BLUETOOTH))
+        invoke.resolve(JSObject().put("inputs", list))
+    }
+
+    /**
+     * Before dictation listens (#261): the input to hear through, chosen or a headset, made the
+     * phone's communication device where it's Bluetooth (its microphone is only heard once Android
+     * opens the headset's voice link), and audio focus held, so a call or another recorder pauses
+     * dictation, not ends it. Its id, or -1 for Android's default.
+     */
+    @Command
+    fun useInput(invoke: Invoke) {
+        val input = chooseInput(inputsNow(), invoke.parseArgs(InputArgs::class.java).id.takeIf { it >= 0 })
+        if (input?.kind == InputKind.BLUETOOTH) routed = routeTo(input)
+        using = true
+        holdFocus()
+        invoke.resolve(JSObject().put("id", input?.id ?: -1))
+    }
+
+    /** Dictation stopped: the headset's voice link let go, and audio focus given back. */
+    @Command
+    fun releaseInput(invoke: Invoke) {
+        if (routed) {
+            if (Build.VERSION.SDK_INT >= 31) audio.clearCommunicationDevice() else @Suppress("DEPRECATION") audio.stopBluetoothSco()
+            routed = false
+        }
+        using = false
+        // Stopped by an interruption, focus is kept to hear it end: the page goes on then.
+        if (!interrupted) letFocusGo()
+        invoke.resolve()
+    }
+
+    private fun letFocusGo() {
+        focus?.let { if (Build.VERSION.SDK_INT >= 26) audio.abandonAudioFocusRequest(it) }
+        focus = null
+    }
+
+    private fun routeTo(input: Input): Boolean {
+        if (Build.VERSION.SDK_INT >= 31) {
+            // The communication device is the headset's output side: the same headset, by its address.
+            val device = audio.availableCommunicationDevices.firstOrNull { (it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET) && it.address == input.address }
+                ?: audio.availableCommunicationDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET }
+            return device != null && audio.setCommunicationDevice(device)
+        }
+        @Suppress("DEPRECATION") audio.startBluetoothSco()
+        @Suppress("DEPRECATION") audio.isBluetoothScoOn = true
+        return true
+    }
+
+    private fun holdFocus() {
+        if (Build.VERSION.SDK_INT < 26 || focus != null) return
+        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            .setOnAudioFocusChangeListener { change ->
+                when (focusChange(change)) {
+                    FocusChange.INTERRUPTED -> {
+                        interrupted = true
+                        tellPage("writer-dictation-interrupted")
+                    }
+                    FocusChange.RESUMED -> if (interrupted) {
+                        interrupted = false
+                        // Given back: the page dictates again, asking for focus anew.
+                        if (!using) letFocusGo()
+                        tellPage("writer-dictation-resumed")
+                    }
+                    FocusChange.NONE -> {}
+                }
+            }
+            .build()
+        focus = request
+        audio.requestAudioFocus(request)
+    }
+
+    private fun tellPage(event: String) {
+        activity.runOnUiThread { webView?.evaluateJavascript("dispatchEvent(new Event('$event'))", null) }
     }
 
     @Command

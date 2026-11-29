@@ -86,18 +86,30 @@ fn start<R: Runtime>(app: &AppHandle<R>, language: String, events: Channel<Value
             }
         },
     };
-    let sender = events.clone();
-    let on = move |update: Update| {
-        let _ = sender.send(match update {
-            Update::Event(Event::Heard(text)) => json!({ "kind": "heard", "text": text }),
-            Update::Event(Event::Settled(text)) => json!({ "kind": "settled", "text": text }),
-            Update::Failed(failure) => failure_event(&failure),
-        });
+    let on = || {
+        let sender = events.clone();
+        move |update: Update| {
+            let _ = sender.send(match update {
+                Update::Event(Event::Heard(text)) => json!({ "kind": "heard", "text": text }),
+                Update::Event(Event::Settled(text)) => json!({ "kind": "settled", "text": text }),
+                Update::Failed(failure) => failure_event(&failure),
+            });
+        }
     };
+    // The microphone chosen, else a headset, else the phone's (#261), with audio focus held: for a
+    // recording too, so a call pauses it as it would the microphone.
+    let chosen = input(app);
     let started = match test_clip(app) {
-        Some(Ok(samples)) => Dictation::play(listener, samples, on),
+        Some(Ok(samples)) => Dictation::play(listener, samples, on()),
         Some(Err(e)) => Err((Failure::Other(e), listener)),
-        None => Dictation::start(listener, None, on),
+        // One that's gone since: Android's default.
+        None => match chosen {
+            Some(chosen) => Dictation::start(listener, Some(chosen), on()).or_else(|(failure, listener)| match failure {
+                Failure::NotConnected(_) => Dictation::start(listener, None, on()),
+                failure => Err((failure, listener)),
+            }),
+            None => Dictation::start(listener, None, on()),
+        },
     };
     match started {
         Ok(dictation) => {
@@ -106,9 +118,31 @@ fn start<R: Runtime>(app: &AppHandle<R>, language: String, events: Channel<Value
         }
         Err((failure, listener)) => {
             *state.listener.lock().unwrap() = Some(listener);
+            if let Some(android) = app.try_state::<writer_android::Android<R>>() {
+                let _ = android.release_input();
+            }
             let _ = events.send(failure_event(&failure));
         }
     }
+}
+
+/// cpal's name for an Android input, by its AudioDeviceInfo id: what the settings keep.
+fn input_id(id: i32) -> String {
+    format!("aaudio:{id}")
+}
+
+/// The AudioDeviceInfo id in what the settings keep, if it's one of the phone's.
+fn chosen_input(kept: &Value) -> Option<i32> {
+    kept.get("microphone")?.get("id")?.as_str()?.strip_prefix("aaudio:")?.parse().ok()
+}
+
+/// The input to hear through (#261), routed by the plugin: the one chosen, else a headset; none
+/// for Android's default, the phone's own. Audio focus is held from here, so a call pauses dictation.
+fn input<R: Runtime>(app: &AppHandle<R>) -> Option<mic::Chosen> {
+    let android = app.try_state::<writer_android::Android<R>>()?;
+    let kept = root(app).ok().and_then(|root| fs::read_to_string(settings_file(&root)).ok()).and_then(|s| serde_json::from_str::<Value>(&s).ok());
+    let id = android.use_input(kept.as_ref().and_then(chosen_input)).ok()?;
+    (id >= 0).then(|| mic::Chosen { id: input_id(id), name: format!("microphone {id}") })
 }
 
 /// The e2e's recording, if env.json names one, to hear in place of the microphone.
@@ -138,6 +172,9 @@ fn stop_running<R: Runtime>(app: &AppHandle<R>) {
     let running = state.running.lock().unwrap().take();
     if let Some(running) = running {
         keep_screen_on(app, false);
+        if let Some(android) = app.try_state::<writer_android::Android<R>>() {
+            let _ = android.release_input();
+        }
         *state.listener.lock().unwrap() = Some(running.dictation.stop());
         let _ = running.events.send(json!({ "kind": "stopped" }));
     }
@@ -191,8 +228,7 @@ fn settings_file(root: &Path) -> PathBuf {
     root.join("dictation.json")
 }
 
-/// The settings kept (#80), the one recognizer, and no microphones to choose from: a phone hears
-/// with the one Android gives it.
+/// The settings kept (#80), the one recognizer, and the microphones to choose from.
 #[tauri::command]
 pub fn dictation_settings<R: Runtime>(app: AppHandle<R>) -> Result<Value, String> {
     let kept = fs::read_to_string(settings_file(&root(&app)?)).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok());
@@ -204,7 +240,15 @@ pub fn dictation_settings<R: Runtime>(app: AppHandle<R>) -> Result<Value, String
             }
         }
     }
-    Ok(json!({ "settings": settings, "recognizers": [{ "id": "writer", "words": "On this phone, with Writer's speech model" }], "microphones": [] }))
+    // The phone's microphone and any headset connected now (#261), by cpal's names for them.
+    let microphones: Vec<Value> = app
+        .try_state::<writer_android::Android<R>>()
+        .and_then(|android| android.inputs().ok())
+        .unwrap_or_default()
+        .into_iter()
+        .map(|i| json!({ "id": input_id(i.id), "name": i.name, "bluetooth": i.bluetooth }))
+        .collect();
+    Ok(json!({ "settings": settings, "recognizers": [{ "id": "writer", "words": "On this phone, with Writer's speech model" }], "microphones": microphones }))
 }
 
 #[tauri::command]

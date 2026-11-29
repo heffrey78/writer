@@ -344,6 +344,14 @@ try {
   console.log(`     after the background: ${inApp(`cat ${dictated}`).split("Think what it would").at(-1)?.trim().slice(0, 60)}`);
   step("to the background mid-phrase: the screen kept on till then; what was heard saved, settled in place, and listening stopped");
 
+  // Dictation's settings list the phone's microphone, and a headset first when one's connected (#261).
+  await page.getByRole("banner").getByRole("button", { name: /^More/ }).click();
+  await page.getByRole("menuitem", { name: "Dictation…" }).click();
+  const choice = page.getByRole("combobox", { name: "Microphone" });
+  await expect(choice.locator("option")).toContainText(["A headset when one's connected, else this phone's", "This phone's microphone"]);
+  await page.keyboard.press("Escape");
+  step("dictation's settings: a headset when connected, else the phone's, or the phone's chosen");
+
   // Put on GitHub, then synced.
   const badge = page.getByRole("button", { name: /^Sync: / });
   await badge.click();

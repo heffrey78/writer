@@ -44,6 +44,26 @@ struct Allowed {
     state: String,
 }
 
+/// A microphone dictation can hear through (#261): its AudioDeviceInfo id, its name, and whether it's Bluetooth.
+#[derive(Clone, Deserialize, Serialize)]
+pub struct Input {
+    pub id: i32,
+    pub name: String,
+    pub bluetooth: bool,
+}
+
+#[derive(Deserialize)]
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+struct Inputs {
+    inputs: Vec<Input>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+struct InputId {
+    id: i32,
+}
+
 /// One of Writer's actions on selected text, for Android's selection toolbar.
 #[derive(Clone, Deserialize, Serialize)]
 pub struct SelectionAction {
@@ -104,6 +124,31 @@ impl<R: Runtime> Android<R> {
             let _ = on;
             Ok(())
         };
+    }
+
+    /// The microphones connected now: the phone's, and any headset (#261).
+    pub fn inputs(&self) -> Result<Vec<Input>, String> {
+        #[cfg(target_os = "android")]
+        return self.0.run_mobile_plugin::<Inputs>("inputs", ()).map(|i| i.inputs).map_err(|e| e.to_string());
+        #[cfg(not(target_os = "android"))]
+        return Ok(vec![]);
+    }
+
+    /// Before listening: the input to hear through (`chosen`, else a headset), routed to where it's
+    /// Bluetooth, and audio focus held. Its id, or -1 for Android's default.
+    pub fn use_input(&self, chosen: Option<i32>) -> Result<i32, String> {
+        #[cfg(target_os = "android")]
+        return self.0.run_mobile_plugin::<InputId>("useInput", InputId { id: chosen.unwrap_or(-1) }).map(|i| i.id).map_err(|e| e.to_string());
+        #[cfg(not(target_os = "android"))]
+        return Ok(chosen.unwrap_or(-1));
+    }
+
+    /// After listening: the headset's voice link and audio focus let go.
+    pub fn release_input(&self) -> Result<(), String> {
+        #[cfg(target_os = "android")]
+        return self.0.run_mobile_plugin::<()>("releaseInput", ()).map_err(|e| e.to_string());
+        #[cfg(not(target_os = "android"))]
+        return Ok(());
     }
 
     /// The page's actions on selected text (#95), added to Android's own selection toolbar from now
