@@ -104,7 +104,7 @@ export function NewNovelDialog({
               <input type="radio" name="set" value="" checked={!sets.some((s) => s.key === set)} onChange={() => setSet("")} className="mt-1" />
               <span>
                 The {kindLabel}'s own
-                <span className="block text-muted">Its usual types, with a few fields each. Add a set later from the {kindLabel.toLowerCase()}.</span>
+                <span className="block text-muted">Its usual types, with a few fields each. You can import a set of types later, from the palette.</span>
               </span>
             </label>
             {sets.map((s) => (

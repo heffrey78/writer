@@ -364,8 +364,8 @@ test("the D&D 5.5e set added to a campaign under way: what it adds, what of your
   await app.restart(dir);
   await page.goto(app.launchUrl);
   await expect(page.getByRole("textbox", { name: "Session text" })).toBeFocused();
-  await palette(page, "add a set of types");
-  const dialog = page.getByRole("dialog", { name: "Add a set of types" });
+  await palette(page, "import codex types");
+  const dialog = page.getByRole("dialog", { name: "Import codex types" });
   const pcs = dialog.getByRole("region", { name: "Player characters" });
   await expect(pcs).toContainText("Keeps yours Player, Class, Level");
   await expect(pcs).toContainText("Adds Species, Subclass, Background");
@@ -405,8 +405,8 @@ test("the D&D 5.5e set added to a campaign under way: what it adds, what of your
   await app.restart(dir);
   await page.goto(app.launchUrl);
   await expect(page.getByRole("textbox", { name: "Session text" })).toBeFocused();
-  await palette(page, "add a set of types");
-  await page.getByRole("dialog", { name: "Add a set of types" }).getByRole("button", { name: "Add the D&D 5.5e set" }).click();
+  await palette(page, "import codex types");
+  await page.getByRole("dialog", { name: "Import codex types" }).getByRole("button", { name: "Add the D&D 5.5e set" }).click();
   await page.getByRole("button", { name: "Undo" }).click();
   await expect.poll(() => readFileSync(join(dir, "book.yaml"), "utf8")).toBe(manifest);
   // The change's files are put back one after another: the README may come a moment after.
@@ -418,8 +418,8 @@ test("an NPC on a stat block shows the monster's numbers, marked as its; the mon
   await app.restart(dir);
   await page.goto(app.launchUrl);
   await expect(page.getByRole("textbox", { name: "Session text" })).toBeFocused();
-  await palette(page, "add a set of types");
-  await page.getByRole("dialog", { name: "Add a set of types" }).getByRole("button", { name: "Add the D&D 5.5e set" }).click();
+  await palette(page, "import codex types");
+  await page.getByRole("dialog", { name: "Import codex types" }).getByRole("button", { name: "Add the D&D 5.5e set" }).click();
   await expect(page.getByText("Added the D&D 5.5e set.")).toBeVisible();
   mkdirSync(join(dir, "codex/monsters"), { recursive: true });
   writeFileSync(join(dir, "codex/monsters/bandit-captain.md"), "---\nid: mon_bc0001\nname: Bandit Captain\nfields:\n  strength: 15\n  dexterity: 16\n  constitution: 14\n  armor_class: 15\n  hit_points: 52\n  speed: 30 ft.\n---\n");

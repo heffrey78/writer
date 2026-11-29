@@ -48,7 +48,6 @@ export function useNewFormat(novelId: string, novel: Book | undefined) {
     ...(notesLeft ? [{ id: "novel.entryNotes", title: `Move ${theirs} notes into your notes…`, group: "Book", run: notes.ask }] : []),
     ...(moveOn
       ? [
-          { id: "novel.shapeMove", title: moveOn.label, group: "Book", run: () => shape.ask("move") },
           { id: "novel.shapeAdding", title: moveOn.adding, group: vocabulary(novel!.kind).content.One, run: () => shape.ask("adding") },
         ]
       : []),
