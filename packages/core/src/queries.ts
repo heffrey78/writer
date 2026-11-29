@@ -1,7 +1,8 @@
 import { entriesNaming } from "./entry-fields.ts";
 import { carryingField, entryIds, roleOf } from "./fields.ts";
 import type { EntryFieldDef } from "./ids.ts";
-import { mentions, pieceById, type Note, type Book, type Entity, type ModuleRecord, type Relationship, type Piece } from "./model.ts";
+import { levelFields, readFields, type FieldDef } from "./kinds.ts";
+import { mentions, pieceById, pieceValues, type Note, type Book, type Entity, type ModuleRecord, type Relationship, type Piece } from "./model.ts";
 import { recordType, recordTypesOf } from "./modules.ts";
 
 /** How a scene refers to an entity: by a field of its kind, by key ("pov", "characters"), or a mention in its prose. */
@@ -23,7 +24,8 @@ export function backlinks(novel: Book, id: string): Backlinks {
   const ordered = [...novel.pieces, ...novel.allPieces.filter((s) => s.position < 0)];
   const scenes: Backlinks["scenes"] = [];
   for (const scene of ordered) {
-    const via: SceneLink[] = novel.kind.fields.filter((f) => entryIds(f, scene.fields[f.key]).includes(id)).map((f) => f.key);
+    const values = pieceValues(novel, scene);
+    const via: SceneLink[] = readFields(novel.kind).filter((f) => entryIds(f, values[f.key]).includes(id)).map((f) => f.key);
     if (mentions(scene.body).some((m) => m.id === id)) via.push("mention");
     if (via.length) scenes.push({ scene, via });
   }
@@ -144,9 +146,14 @@ export function entriesInPiece(book: Book, pieceId: string): InPiece[] {
   const piece = pieceById(book, pieceId);
   if (!piece) return [];
   const carrying = carryingField(book.kind);
-  const fields = carrying ? [carrying, ...book.kind.fields.filter((f) => f !== carrying)] : book.kind.fields;
+  const all = readFields(book.kind);
+  const fields = carrying ? [carrying, ...all.filter((f) => f !== carrying)] : all;
+  const values = pieceValues(book, piece);
   const found = new Map<string, InPiece>();
-  for (const f of fields) for (const id of entryIds(f, piece.fields[f.key])) if (!found.has(id)) found.set(id, { id, via: f.key, role: roleOf(f) });
+  // A field its section holds (D23) says so: "playing, from the session".
+  const fromLevel = new Map(levelFields(book.kind).map(({ level, field }) => [field.key, level.label.toLowerCase()]));
+  const role = (f: FieldDef) => (fromLevel.has(f.key) ? `${roleOf(f)}, from the ${fromLevel.get(f.key)}` : roleOf(f));
+  for (const f of fields) for (const id of entryIds(f, values[f.key])) if (!found.has(id)) found.set(id, { id, via: f.key, role: role(f) });
   for (const m of mentions(piece.body)) if (!found.has(m.id)) found.set(m.id, { id: m.id, via: "mention", role: "mentioned" });
 
   const types = book.entityTypes.length;

@@ -1,4 +1,4 @@
-import { carryingField, entryPresence, fieldLabel, fieldsAt, fieldsOfType, fieldText, recordTypesOf, roleOf, vocabulary, type BookKind, type Entity, type EntryPresence, type Book, type PresenceMark, type Vocabulary } from "@writer/core";
+import { carryingField, entryPresence, readFields, fieldLabel, fieldsAt, fieldsOfType, fieldText, recordTypesOf, roleOf, vocabulary, type BookKind, type Entity, type EntryPresence, type Book, type PresenceMark, type Vocabulary } from "@writer/core";
 import { useMemo, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router";
 import { cn } from "../ui/cn.ts";
@@ -15,7 +15,7 @@ import { ProfileSection } from "./profile.tsx";
  * say ("a major beat", "set here"), or the carrier's role where it carries the piece ("point of view").
  */
 export function markWords(kind: BookKind, type: string, w: Vocabulary): Record<Exclude<PresenceMark, "absent">, string | undefined> {
-  const field = kind.fields.find((f) => "entityType" in f.type && f.type.entityType === type && f.marks);
+  const field = readFields(kind).find((f) => "entityType" in f.type && f.type.entityType === type && f.marks);
   const carrying = carryingField(kind);
   const carrier = carrying && "entityType" in carrying.type && carrying.type.entityType === type ? roleOf(carrying) : undefined;
   return { carries: field?.marks?.carries ?? carrier, present: field?.marks?.present ?? `in the ${w.piece.one}`, mentioned: "mentioned" };

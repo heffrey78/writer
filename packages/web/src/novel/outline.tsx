@@ -1,4 +1,4 @@
-import { countWords, entryIds, outerSections, pieceLevel, pieceSections, vocabulary, type Book, type Piece } from "@writer/core";
+import { countWords, entryIds, outerSections, pieceLevel, pieceValues, readFields, pieceSections, vocabulary, type Book, type Piece } from "@writer/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { GripVertical } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
@@ -65,7 +65,7 @@ export function OutlineTable({ novelId, novel, workspace }: { novelId: string; n
   };
 
   // The kind's fields it shows as columns (a novel's point of view, characters and plotlines).
-  const columns = novel.kind.fields.filter((f) => f.outline?.column);
+  const columns = readFields(novel.kind).filter((f) => f.outline?.column);
   const span = 5 + columns.length;
   const groups = pieceSections(novel).map((c) => ({
     chapter: c,
@@ -166,7 +166,7 @@ export function OutlineTable({ novelId, novel, workspace }: { novelId: string; n
                     </td>
                     {columns.map((f) => (
                       <td key={f.key} className="py-2 pr-3">
-                        {entryIds(f, scene.fields[f.key]).map(name).filter(Boolean).join(", ") || <span className="text-muted">—</span>}
+                        {entryIds(f, pieceValues(novel, scene)[f.key]).map(name).filter(Boolean).join(", ") || <span className="text-muted">—</span>}
                       </td>
                     ))}
                     <td className="py-2 text-right tabular-nums">{number.format(countWords(scene.body))}</td>

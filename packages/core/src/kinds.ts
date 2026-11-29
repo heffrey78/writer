@@ -25,7 +25,8 @@ export interface Noun {
 /**
  * A level of sections above the pieces, such as a part or a chapter. A section is a folder with
  * _<key>.yaml in it: its ID, title and synopsis, and its children in order under the next level's
- * `list` (the pieces' at the innermost level).
+ * `list` (the pieces' at the innermost level). A level may declare statuses and fields as the piece
+ * does (D23): a section's values are written in its _<key>.yaml, and its pieces read them through.
  */
 export interface LevelDef extends Noun {
   key: string;
@@ -41,6 +42,15 @@ export interface LevelDef extends Noun {
   titled?: boolean;
   /** Prefixes its sections' IDs may still have from before the book was of this kind: a journal's months, once a novel's chapters (ch). */
   formerPrefixes?: readonly string[];
+  /** The stages its sections move through, in order (D23): a session planned, prepped, played. Without them, a section has no status. */
+  statuses?: readonly StatusDef[];
+  /**
+   * Its sections' fields (D23), declared as a piece's are: a session's party. A piece reads one from
+   * its nearest section that has the level. A field is declared on a level or on the piece, never both.
+   */
+  fields?: readonly FieldDef[];
+  /** Fields of the kind's modules its sections keep, by key, in place of the piece (a session's `when`): after its own fields. */
+  moduleFields?: readonly string[];
 }
 
 /**
@@ -246,8 +256,27 @@ const registry = new Map<string, BookKind>();
  * modules it lists. It's known with what its modules add.
  */
 export function registerKind(kind: BookKind): void {
-  registry.set(kind.key, withModules(kind));
+  const full = withModules(kind);
+  // D23: a field is declared on a level or on the piece, never both, and on one level at most.
+  const seen = new Map(full.fields.map((f) => [f.key, `the ${full.piece.label.toLowerCase()}`]));
+  for (const l of full.levels) {
+    for (const f of l.fields ?? []) {
+      const clash = seen.get(f.key);
+      if (clash) throw new Error(`The ${full.label} kind declares the field “${f.key}” on the ${l.label.toLowerCase()} and on ${clash}: a field is declared once`);
+      seen.set(f.key, `the ${l.label.toLowerCase()}`);
+    }
+  }
+  registry.set(kind.key, full);
 }
+
+/** The fields its levels declare (D23), outermost first, each with its level. */
+export const levelFields = (kind: BookKind): { level: LevelDef; field: FieldDef }[] => kind.levels.flatMap((level) => (level.fields ?? []).map((field) => ({ level, field })));
+
+/**
+ * Every field a piece reads: its own, in the card's order, then those of its levels (D23), whose
+ * values are its sections'. What the base and the modules read a piece by; a piece's file has its own.
+ */
+export const readFields = (kind: BookKind): readonly FieldDef[] => (kind.levels.some((l) => l.fields?.length) ? [...kind.fields, ...levelFields(kind).map((x) => x.field)] : kind.fields);
 
 /** Every registered kind of book, in the order the entry points registered them (the Novel first). */
 export const knownKinds = (): BookKind[] => [...registry.values()];

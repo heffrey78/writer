@@ -227,6 +227,7 @@ export async function loadBook(source: FileSource, kind?: BookKind): Promise<Boo
         level: level.key,
         title: level.titled ? (str(data["title"]) ?? "") : str(data["title"]),
         synopsis: str(data["synopsis"]),
+        ...sectionValues(level, data),
         childIds: strList(data[inner ? piece.list : next!.list]),
         parentId,
         dir,
@@ -247,6 +248,15 @@ export async function loadBook(source: FileSource, kind?: BookKind): Promise<Boo
       }
       return section;
     }
+  }
+
+  /** A section's status and its level's fields (D23), as its file has them; none for a level that declares neither. */
+  function sectionValues(level: LevelDef, data: Record<string, unknown>): Pick<Section, "status" | "fields"> {
+    const keys = (level.fields ?? []).flatMap((f) => (f.type.kind === "story-time" ? [f.key, f.type.durationKey] : [f.key]));
+    const fields = Object.fromEntries(keys.filter((k) => data[k] !== undefined).map((k) => [k, data[k]]));
+    if (!level.statuses?.length) return { fields };
+    const status = str(data["status"]);
+    return { status: level.statuses.some((s) => s.key === status) ? status : level.statuses[0]!.key, fields };
   }
 
   async function loadScene(file: string, chapterId: string) {

@@ -1,4 +1,4 @@
-import { fieldText, roleOf, typePlural, vocabulary, type Book, type EntryFilters } from "@writer/core";
+import { fieldText, readFields, roleOf, typePlural, vocabulary, type Book, type EntryFilters } from "@writer/core";
 import { Plus, X } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useId, useState, type KeyboardEvent } from "react";
@@ -33,7 +33,7 @@ export const anyFilter = (f: EntryFilters) => Object.keys(f).length > 0;
 type Kind = "type" | "tag" | "field" | "in" | "role" | "absent";
 
 /** The kind's fields that name entries, by the role they give: a novel's point of view, set here, present. */
-const roleFields = (novel: Book) => novel.kind.fields.filter((f) => f.type.kind === "entity" || f.type.kind === "entities" || f.type.kind === "own-entities");
+const roleFields = (novel: Book) => readFields(novel.kind).filter((f) => f.type.kind === "entity" || f.type.kind === "entities" || f.type.kind === "own-entities");
 const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** The parts and chapters (in the kind's words), outermost first, each with its level's word. */
@@ -91,7 +91,7 @@ export function FilterBar({ novel, filters, onChange, types = true }: { novel: B
     chips.push({ key: "in", label: `In “${s?.title || filters.in}”`, remove: { in: undefined } });
   }
   if (filters.role) {
-    const f = novel.kind.fields.find((x) => x.key === filters.role);
+    const f = readFields(novel.kind).find((x) => x.key === filters.role);
     chips.push({ key: "role", label: sentence(f ? roleOf(f) : filters.role), remove: { role: undefined } });
   }
   if (filters.absent) chips.push({ key: "absent", label: `Not in the ${w.content.one} yet`, remove: { absent: undefined } });

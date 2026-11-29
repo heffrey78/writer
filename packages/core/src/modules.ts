@@ -229,7 +229,19 @@ export function withModules(kind: BookKind): BookKind {
         files.push(f);
       }
     }
-    full = { ...kind, fields: ordered(fields, kind.fieldOrder), entityTypes: ordered(entityTypes, kind.entityTypeOrder) };
+    // A module's field a level keeps (D23) is the level's, after its own, and not the piece's.
+    const onLevels = new Set(kind.levels.flatMap((l) => l.moduleFields ?? []));
+    for (const key of onLevels) if (!fields.some((f) => f.key === key)) throw new Error(`The ${kind.label} kind keeps the field “${key}” on a level, but none of its modules declares it`);
+    const levels = kind.levels.map((l) => (l.moduleFields?.length ? { ...l, fields: [...(l.fields ?? []), ...l.moduleFields.map((k) => fields.find((f) => f.key === k)!)], moduleFields: [] } : l));
+    full = {
+      ...kind,
+      levels,
+      fields: ordered(
+        fields.filter((f) => !onLevels.has(f.key)),
+        kind.fieldOrder,
+      ),
+      entityTypes: ordered(entityTypes, kind.entityTypeOrder),
+    };
     withModulesOf.set(kind, full);
     complete.add(full);
   }

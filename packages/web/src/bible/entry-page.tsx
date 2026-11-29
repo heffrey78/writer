@@ -1,6 +1,6 @@
 import type { EntityFields, Reference } from "@writer/client";
 import { referenceText } from "./references.ts";
-import { entityOfLabel, fieldsOfType, notesMentioning, roleOf, vocabulary, type Entity, type Book, type Relationship } from "@writer/core";
+import { entityOfLabel, fieldsOfType, notesMentioning, readFields, roleOf, vocabulary, type Entity, type Book, type Relationship } from "@writer/core";
 import { useGitHubRepo } from "../github/repo.ts";
 import { EntryIssues } from "../issues/entry-issues.tsx";
 import { useIssueList } from "../issues/use-issues.ts";
@@ -70,7 +70,7 @@ export function EntryPage({
   const type = typeOf(novel, entity);
   /** How a piece refers to it, in the kind's words: a field's role ("point of view", "set here"), or a mention. */
   const via = (link: string) => {
-    const f = novel.kind.fields.find((x) => x.key === link);
+    const f = readFields(novel.kind).find((x) => x.key === link);
     return f ? roleOf(f) : link === "mention" ? "mentioned" : link;
   };
   const ids = { parts: useId(), left: useId() };

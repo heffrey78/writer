@@ -1,6 +1,9 @@
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
-import { backlinks, compileBook, entriesOf, loadBook, notesOfScene, pieceSections, registerKind, sceneFacts, schemaFor, sectionsAt, validate, vocabulary, withModules, type Book } from "../src/index.ts";
+import { backlinks, compileBook, editYaml, entriesInPiece, entriesOf, fieldAt, fieldSection, loadBook, memorySource, pieceValues, notesOfScene, pieceSections, registerKind, sceneFacts, schemaFor, sectionsAt, validate, vocabulary, withModules, type Book, type Piece } from "../src/index.ts";
+import fc from "fast-check";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { nodeSource } from "../src/node.ts";
 import { fieldGuide } from "./kinds.ts";
 
@@ -78,5 +81,87 @@ describe("a field guide", () => {
     expect(compiled).toMatchObject({ runningHead: "", spacing: 1.5, titlePage: { contact: [], wordCount: undefined } });
     expect(compiled.end).toBeUndefined();
     expect(compiled.words).toBeGreaterThan(40);
+  });
+});
+
+describe("a level with a status and fields (D23)", () => {
+  const MUDFLATS = "guide/01-the-estuary/01-mudflats/_habitat.yaml";
+  const REEDBEDS = "guide/01-the-estuary/02-reedbeds/_habitat.yaml";
+  const files = (): Record<string, string> =>
+    Object.fromEntries(
+      readdirSync(SAMPLE, { recursive: true, withFileTypes: true })
+        .filter((e) => e.isFile())
+        .map((e) => {
+          const path = join(e.parentPath, e.name);
+          return [path.slice(SAMPLE.length + 1), readFileSync(path, "utf8")];
+        }),
+    );
+
+  it("reads a section's status and values from its file, the level's first status where it has none", () => {
+    const [mudflats, reedbeds] = sectionsAt(book, "habitat");
+    expect([mudflats!.status, mudflats!.fields]).toEqual(["surveyed", { surveyed_by: ["obs_m1ra00"] }]);
+    expect([reedbeds!.status, reedbeds!.fields]).toEqual(["unsurveyed", {}]);
+    // Levels that declare nothing have no status.
+    expect(sectionsAt(book, "family").map((s) => s.status)).toEqual([undefined, undefined]);
+  });
+
+  it("is read through by its pieces, from their nearest section of the level, and not written in them", () => {
+    const [curlew, , sedge] = book.pieces;
+    expect(fieldAt(book, curlew!, "surveyed_by")).toEqual(["obs_m1ra00"]);
+    expect(curlew!.fields).not.toHaveProperty("surveyed_by");
+    expect(fieldSection(book, curlew!, "surveyed_by")?.title).toBe("Mudflats");
+    expect(fieldAt(book, sedge!, "surveyed_by")).toBeUndefined();
+    expect(fieldSection(book, curlew!, "seen_at")).toBeUndefined();
+    // What's in a piece, and who names it, read it too, saying where it's from.
+    expect(entriesOf(book, curlew!, "observer")).toEqual(["obs_m1ra00"]);
+    expect(entriesInPiece(book, curlew!.id).find((x) => x.id === "obs_m1ra00")).toEqual({ id: "obs_m1ra00", via: "surveyed_by", role: "surveying, from the habitat" });
+    expect(backlinks(book, "obs_m1ra00").scenes.map((x) => [x.scene.title, x.via])).toEqual([["Curlew", ["surveyed_by", "mention"]], ["Redshank", ["surveyed_by"]]]);
+  });
+
+  it("agrees with a reading that walks every section, over any values", async () => {
+    const habitats = [MUDFLATS, REEDBEDS];
+    const base = files();
+    const brute = (b: Book, p: Piece) => {
+      let s = b.allSections.find((x) => x.id === p.sectionId);
+      while (s && s.level !== "habitat") s = b.allSections.find((x) => x.id === s!.parentId);
+      return s?.fields["surveyed_by"];
+    };
+    await fc.assert(
+      fc.asyncProperty(fc.tuple(fc.boolean(), fc.boolean()), async (has) => {
+        const changed = { ...base };
+        habitats.forEach((h, i) => {
+          if (!has[i]) changed[h] = changed[h]!.replace(/surveyed_by: .*\n/, "");
+          else if (!changed[h]!.includes("surveyed_by")) changed[h] = changed[h]!.replace("families:", "surveyed_by: [obs_m1ra00]\nfamilies:");
+        });
+        const b = await loadBook(memorySource(changed));
+        for (const p of b.allPieces) expect(pieceValues(b, p)["surveyed_by"]).toEqual(brute(b, p));
+      }),
+      { numRuns: 8 },
+    );
+  });
+
+  it("validates its values as a piece's: a status it doesn't have, an entry of another type or none", async () => {
+    const said = async (text: string) => (await validate(memorySource({ ...files(), [MUDFLATS]: text }))).diagnostics.map((d) => [d.code, d.file, d.pointer ?? ""]);
+    const base = files()[MUDFLATS]!;
+    expect(await said(base.replace("status: surveyed", "status: flooded"))).toEqual([["E_SCHEMA", MUDFLATS, "/status"]]);
+    expect(await said(base.replace("[obs_m1ra00]", "[site_n0rth5]"))).toEqual([["E_REF_TYPE", MUDFLATS, "/surveyed_by/0"]]);
+    expect(await said(base.replace("[obs_m1ra00]", "[obs_zzzzzz]"))).toEqual([["E_DANGLING_REF", MUDFLATS, "/surveyed_by/0"]]);
+    expect(schemaFor("habitat", book.kind)).toMatchObject({ properties: { status: { enum: ["unsurveyed", "surveyed"] }, surveyed_by: {} } });
+  });
+
+  it("round-trips byte for byte through an edit of a section's values, comments kept", () => {
+    const text = "id: hab_m0dfa7\ntitle: Mudflats\n# walked in March\nstatus: surveyed   # twice\nsurveyed_by: [obs_m1ra00]\nfamilies: [fam_wader5]\n";
+    fc.assert(
+      fc.property(fc.constantFrom("unsurveyed", "surveyed"), (status) => {
+        const edited = editYaml(text, [{ path: ["status"], value: status }]);
+        expect(edited.replace(/status: \w+/, "status: surveyed")).toBe(text);
+        expect(editYaml(edited, [{ path: ["status"], value: "surveyed" }])).toBe(text);
+      }),
+    );
+  });
+
+  it("is declared on a level or on the piece, never both", () => {
+    const both = { ...fieldGuide, key: "both", levels: fieldGuide.levels.map((l) => (l.key === "habitat" ? { ...l, fields: [...(l.fields ?? []), fieldGuide.fields[0]!] } : l)) };
+    expect(() => registerKind(both)).toThrow("The Field guide kind declares the field “seen_at” on the habitat and on the species: a field is declared once");
   });
 });

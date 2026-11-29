@@ -1,4 +1,4 @@
-import { entriesOf, recordEntries, recordType, recordTypesOf, storyTimeValue, typesThatAre, word, type Book, type BookKind, type FieldDef, type ModuleRecord, type Piece, type RecordTypeDef, type StoryTime, type Word } from "@writer/core";
+import { entriesOf, pieceValues, recordEntries, recordType, recordTypesOf, storyTimeValue, typesThatAre, word, type Book, type BookKind, type FieldDef, type ModuleRecord, type Piece, type RecordTypeDef, type StoryTime, type Word } from "@writer/core";
 
 /*
  * Story time (D14, #30): when each piece happens, a day of the story or a date, and how long it lasts,
@@ -78,16 +78,20 @@ export function apartInTime(timeline: StoryTimeline): TimelineItem[] {
 /** The module's field: when a piece happens, with how long under `duration`. */
 export const WHEN = { key: "when", durationKey: "duration" } as const;
 
-/** When a piece happens, and for how long: its `when` field, read as story time. */
-export function timeOf(piece: Piece): { when?: StoryTime; duration?: string } {
-  const when = storyTimeValue(piece.fields[WHEN.key]);
-  const duration = piece.fields[WHEN.durationKey];
+/**
+ * When a piece happens, and for how long: its `when` field, read as story time. With its book, read
+ * through to its section where the kind keeps `when` on a level (D23: a scene's is its session's).
+ */
+export function timeOf(piece: Piece, book?: Book): { when?: StoryTime; duration?: string } {
+  const values = book ? pieceValues(book, piece) : piece.fields;
+  const when = storyTimeValue(values[WHEN.key]);
+  const duration = values[WHEN.durationKey];
   return { ...(when ? { when } : {}), ...(typeof duration === "string" && duration ? { duration } : {}) };
 }
 
 /** Where a piece is in story time, through the book's calendar: undefined for one without a time. */
 export function pieceInstant(book: Book, piece: Piece): StoryInstant | undefined {
-  const { when, duration } = timeOf(piece);
+  const { when, duration } = timeOf(piece, book);
   return storyInstant(when, duration, book.config?.calendar?.start);
 }
 

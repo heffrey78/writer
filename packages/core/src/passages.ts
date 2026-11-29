@@ -7,7 +7,7 @@ import { recordTypesOf } from "./modules.ts";
 import { resolveAnchor } from "./anchor-match.ts";
 import { fieldNames } from "./index-search.ts";
 import { notNamesIn } from "./judgements.ts";
-import type { Book, NotName, Piece } from "./model.ts";
+import { pieceValues, type Book, type NotName, type Piece } from "./model.ts";
 
 /*
  * What the book says about an entry (#135): every passage that mentions it, linked or written as
@@ -505,7 +505,8 @@ export function passagesOf(book: Book, id: string): Passage[] {
   for (const piece of book.pieces) {
     // Most pieces never name it: skip them before parsing.
     if (!piece.body.includes(`(#${id})`) && !terms.some((t) => piece.body.includes(t))) continue;
-    const roles = Object.keys(piece.fields).filter((k) => fieldNames(piece.fields[k], id));
+    const values = pieceValues(book, piece);
+    const roles = Object.keys(values).filter((k) => fieldNames(values[k], id));
     const blocks = blocksOf(piece);
     blocks.forEach((b, i) => {
       if (!terms.some((t) => b.text.includes(t)) && !b.runs.some((r) => r.id === id)) return;
@@ -547,7 +548,8 @@ export function namesNotLinkedIn(book: Book, piece: Piece): { id: string; passag
     const hits = namesKept(book, piece, piece.body, b, matcher);
     for (const hit of hits) {
       if (hit.linked) continue;
-      const roles = Object.keys(piece.fields).filter((k) => fieldNames(piece.fields[k], hit.id));
+      const values = pieceValues(book, piece);
+      const roles = Object.keys(values).filter((k) => fieldNames(values[k], hit.id));
       byId.set(hit.id, [...(byId.get(hit.id) ?? []), passage(piece, blocks, i, hit, roles, hits)]);
     }
   });

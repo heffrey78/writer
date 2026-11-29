@@ -143,6 +143,12 @@ export function validateBook(novel: Book): Diagnostic[] {
     }
   }
 
+  // Sections' values (D23): their level's fields' entries, as a piece's are checked.
+  for (const s of novel.allSections) {
+    const level = kind.levels.find((l) => l.key === s.level);
+    if (level?.fields?.length) fieldRefs(level.fields, s.fields, s.file);
+  }
+
   // Pieces.
   for (const s of novel.allPieces) {
     fieldRefs(novel.kind.fields, s.fields, s.file);

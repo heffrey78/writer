@@ -11,7 +11,7 @@ import relationships from "../schemas/relationships.schema.json" with { type: "j
 import note from "../schemas/note.schema.json" with { type: "json" };
 import layouts from "../schemas/layouts.schema.json" with { type: "json" };
 import compile from "../schemas/compile.schema.json" with { type: "json" };
-import { kindByKey, startLevels, V2_KIND, type BookKind, type LevelDef } from "./kinds.ts";
+import { kindByKey, startLevels, V2_KIND, type BookKind, type FieldDef, type LevelDef } from "./kinds.ts";
 import { fileTypesOf, recordTypesOf } from "./modules.ts";
 import type { Diagnostic } from "./types.ts";
 
@@ -54,7 +54,7 @@ const ref = (def: string) => ({ $ref: `common.schema.json#/$defs/${def}` });
 /** Where the schemas' $ids are: common.schema.json's folder, so their $refs to it resolve. */
 const BASE = common.$id.slice(0, common.$id.lastIndexOf("/") + 1);
 
-/** _<level>.yaml: its ID, title, synopsis, and its children under the next level's (or the pieces') list. */
+/** _<level>.yaml: its ID, title, synopsis, its status and fields (D23), and its children under the next level's (or the pieces') list. */
 function sectionSchema(kind: BookKind, level: LevelDef): object {
   const next = kind.levels[kind.levels.indexOf(level) + 1];
   const list = next ? next.list : kind.piece.list;
@@ -63,7 +63,14 @@ function sectionSchema(kind: BookKind, level: LevelDef): object {
     $id: `${BASE}${level.key}.schema.json`,
     title: `_${level.key}.yaml`,
     type: "object",
-    properties: { id: ref("id"), title: ref(level.titled ? "nonEmptyText" : "text"), synopsis: ref("text"), [list]: ref("orderList") },
+    properties: {
+      id: ref("id"),
+      title: ref(level.titled ? "nonEmptyText" : "text"),
+      synopsis: ref("text"),
+      ...(level.statuses?.length ? { status: { enum: level.statuses.map((s) => s.key) } } : {}),
+      ...fieldProperties(level.fields ?? []),
+      [list]: ref("orderList"),
+    },
     required: ["id", ...(level.titled ? ["title"] : []), list],
     additionalProperties: false,
   };
@@ -77,7 +84,15 @@ function pieceSchema(kind: BookKind): object {
     synopsis: ref("text"),
     status: { enum: kind.statuses.map((s) => s.key) },
   };
-  for (const f of kind.fields) {
+  Object.assign(properties, fieldProperties(kind.fields));
+  properties["tags"] = ref("tags");
+  return { $schema: scene.$schema, $id: scene.$id, title: scene.title, type: "object", properties, required: ["id", "title"], additionalProperties: false };
+}
+
+/** The schema of declared fields' values, by key, a piece's or a section's. */
+function fieldProperties(fields: readonly FieldDef[]): Record<string, object> {
+  const properties: Record<string, object> = {};
+  for (const f of fields) {
     const t = f.type;
     if (t.kind === "entity") properties[f.key] = ref("id");
     else if (t.kind === "own-entities") properties[f.key] = ref("idList");
@@ -96,8 +111,7 @@ function pieceSchema(kind: BookKind): object {
       };
     }
   }
-  properties["tags"] = ref("tags");
-  return { $schema: scene.$schema, $id: scene.$id, title: scene.title, type: "object", properties, required: ["id", "title"], additionalProperties: false };
+  return properties;
 }
 
 /**

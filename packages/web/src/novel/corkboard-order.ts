@@ -1,4 +1,4 @@
-import { entryIds, type Book, type Piece } from "@writer/core";
+import { entryIds, pieceValues, readFields, type Book, type Piece } from "@writer/core";
 
 /** The cards' filters by their address's parameters: an entry's ID for each of filtersOf's, and `status`. */
 export type CorkboardFilter = Record<string, string>;
@@ -17,7 +17,7 @@ export interface FilterDef {
 }
 
 export function filtersOf(novel: Book): FilterDef[] {
-  return novel.kind.fields.flatMap((f): FilterDef[] => {
+  return readFields(novel.kind).flatMap((f): FilterDef[] => {
     if (!f.outline?.filter) return [];
     if (f.type.kind === "entity") return [{ param: f.key, label: f.label, entityType: f.type.entityType, field: f.key }];
     if (f.type.kind !== "entities") return [];
@@ -31,8 +31,9 @@ export const filterParams = (novel: Book) => [...filtersOf(novel).map((d) => d.p
 
 /** Whether a piece holds `id` in a filter's field, or in any field of its entry type. */
 function holds(novel: Book, scene: Piece, d: FilterDef, id: string): boolean {
-  return novel.kind.fields.some(
-    (f) => (d.field ? f.key === d.field : (f.type.kind === "entity" || f.type.kind === "entities") && f.type.entityType === d.entityType) && entryIds(f, scene.fields[f.key]).includes(id),
+  const values = pieceValues(novel, scene);
+  return readFields(novel.kind).some(
+    (f) => (d.field ? f.key === d.field : (f.type.kind === "entity" || f.type.kind === "entities") && f.type.entityType === d.entityType) && entryIds(f, values[f.key]).includes(id),
   );
 }
 

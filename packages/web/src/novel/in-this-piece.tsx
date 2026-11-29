@@ -1,4 +1,4 @@
-import { entriesInPiece, entryIds, itemText, namesNotLinkedIn, vocabulary, type Book, type InPiece, type Passage, type Piece } from "@writer/core";
+import { entriesInPiece, entryIds, itemText, readFields, namesNotLinkedIn, vocabulary, type Book, type InPiece, type Passage, type Piece } from "@writer/core";
 import { linkName, passageRange } from "@writer/editor";
 import { Pencil, Pin, PinOff, X } from "lucide-react";
 import { useDeferredValue, useId, useMemo, useState, type ReactNode } from "react";
@@ -178,7 +178,7 @@ function PieceCard({
   const wide = shapeForType(entity?.type ?? "").key === "wide";
 
   // What its field says of it here, as the rows did: " (minor) “First sign of the sale”".
-  const field = novel.kind.fields.find((f) => f.key === item.via);
+  const field = readFields(novel.kind).find((f) => f.key === item.via);
   const value = field ? piece.fields[field.key] : undefined;
   const listed = field && Array.isArray(value) ? value.find((v) => entryIds(field, [v])[0] === item.id) : undefined;
   const role = item.role + (field && listed !== undefined ? itemText(field, listed) : "");

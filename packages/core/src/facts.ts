@@ -1,6 +1,7 @@
 import { DEFAULT_GAP, presentIn } from "./diagrams.ts";
 import { entryIds, typesThatAre } from "./fields.ts";
-import type { Book, Piece, Relationship } from "./model.ts";
+import { pieceValues, type Book, type Piece, type Relationship } from "./model.ts";
+import { readFields } from "./kinds.ts";
 import { moduleFacts } from "./modules.ts";
 import { vocabulary } from "./vocabulary.ts";
 
@@ -44,8 +45,8 @@ export function sceneFacts(novel: Book, sceneId: string): string[] {
   }
 
   // Threads (plotlines) beginning or ending here.
-  const threads = novel.kind.fields.filter((f) => f.threads);
-  const threadsOf = (s: Piece) => threads.flatMap((f) => entryIds(f, s.fields[f.key]));
+  const threads = readFields(novel.kind).filter((f) => f.threads);
+  const threadsOf = (s: Piece) => threads.flatMap((f) => entryIds(f, pieceValues(novel, s)[f.key]));
   for (const id of threadsOf(scene)) {
     const scenesWith = scenes.flatMap((s, i) => (threadsOf(s).includes(id) ? [i] : []));
     const begins = scenesWith[0] === at;

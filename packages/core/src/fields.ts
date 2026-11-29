@@ -1,5 +1,5 @@
-import type { BookKind, FieldDef } from "./kinds.ts";
-import type { Book, ModuleRecord, Piece } from "./model.ts";
+import { readFields, type BookKind, type FieldDef } from "./kinds.ts";
+import { pieceValues, type Book, type ModuleRecord, type Piece } from "./model.ts";
 import { recordType } from "./modules.ts";
 import type { StoryTime } from "./types.ts";
 
@@ -64,7 +64,7 @@ export const graphTypes = (book: Book) => (book.kind.graphTypes ? book.entityTyp
  * or of any.
  */
 export function entriesOf(book: Book, piece: Piece, type?: string): string[] {
-  return entriesIn(book, book.kind.fields, piece.fields, type);
+  return entriesIn(book, readFields(book.kind), pieceValues(book, piece), type);
 }
 
 /** The entries a module's record names in its type's fields (an off-page event's people and places), as entriesOf reads a piece's. */
@@ -97,4 +97,4 @@ export function storyTimeValue(v: unknown): StoryTime | undefined {
 
 /** The kind's story-time field (when a piece happens), if it has one. */
 export const storyTimeField = (kind: BookKind): (FieldDef & { type: { kind: "story-time"; durationKey: string } }) | undefined =>
-  kind.fields.find((f): f is FieldDef & { type: { kind: "story-time"; durationKey: string } } => f.type.kind === "story-time");
+  readFields(kind).find((f): f is FieldDef & { type: { kind: "story-time"; durationKey: string } } => f.type.kind === "story-time");
