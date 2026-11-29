@@ -1,6 +1,7 @@
 import { pieceLevel, pieceSections, readFrontMatter, recordType, type Section, type Book, type Piece } from "@writer/core";
 import { passageOf } from "../issues/anchors.ts";
 import { SectionPanel } from "./section-panel.tsx";
+import { useShapeMove } from "./new-format.tsx";
 import { countWords, vocabulary, word } from "@writer/core";
 import {
   appContextMenu,
@@ -551,6 +552,16 @@ export function WritingView({ novelId, novel, workspace, view, spell, entries }:
           {"run" in view ? view.run.controls : <WordCount show={"scene" in view ? ["scene"] : ["chapter"]} words={words} />}
         </div>
         {"scene" in view && pinned[view.scene.file] && <p className="ghw-pinned -mt-2 text-[13px] text-muted">{pinned[view.scene.file]}</p>}
+        {/* A book in its kind's earlier shape (D23) has no scenes to add until it moves: said here, where
+            they'd be added, and not only in the palette. */}
+        {!("run" in view) && novel.kind.moveOn && (
+          <div>
+            <Button size="sm" onClick={() => useShapeMove.getState().ask("adding")}>
+              <Plus className="size-4" aria-hidden />
+              {novel.kind.moveOn.adding}
+            </Button>
+          </div>
+        )}
         {sectionView && <SectionPanel novelId={novelId} novel={novel} workspace={workspace} section={sectionView} structure={structure} folded={folded} onFold={(id, fold) => setFolded((was) => (fold ? new Set([...was, id]) : new Set([...was].filter((x) => x !== id))))} />}
         {/* A folded piece's text is out of the way until it's unfolded (#217). */}
         {sectionView && folded.size > 0 && <style>{[...folded].flatMap((id) => (byId.get(id) ? [`.ghw-scene[data-scene="${CSS.escape(byId.get(id)!.file)}"]{display:none}`] : [])).join("\n")}</style>}
