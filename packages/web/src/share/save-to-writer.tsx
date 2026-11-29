@@ -40,25 +40,6 @@ export function ShareWatcher() {
   return null;
 }
 
-/** On the shelf, what's been shared and left for later, to save. */
-export function SharesWaiting() {
-  const [shares, setShares] = useState<Share[]>([]);
-  useEffect(() => {
-    const load = () => void pendingShares().then(setShares);
-    load();
-    return onShared(load);
-  }, []);
-  if (!shares.length) return null;
-  return (
-    <p className="mt-4 rounded-md border border-rule bg-raised px-3 py-2 text-sm">
-      {shares.length === 1 ? "Something you shared with Writer isn't saved yet." : `${shares.length} things you shared with Writer aren't saved yet.`}{" "}
-      <Link to="/share" className="text-accent underline underline-offset-[3px]">
-        Save to Writer
-      </Link>
-    </p>
-  );
-}
-
 /** A finger's size for every control here: 48 px. */
 const FIELD = "min-h-12 w-full rounded-md border border-rule bg-raised px-3 text-base text-ink";
 

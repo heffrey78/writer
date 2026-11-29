@@ -993,14 +993,15 @@ test("Save to Writer: what's shared can be left for later, by Not now or Back, a
   await page.getByRole("button", { name: "Not now" }).tap();
   await expect(page.getByRole("heading", { level: 1, name: "Your books" })).toBeVisible();
   // Kept, and on the shelf; the app opened again doesn't go back to it.
-  await expect(page.getByText("Something you shared with Writer isn't saved yet.")).toBeVisible();
+  const waiting = page.getByRole("region", { name: "Waiting to be placed · 1" });
+  await expect(waiting).toContainText("The ford floods in spring.");
   await page.reload();
   await expect(page.getByRole("heading", { level: 1, name: "Your books" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1, name: "Save to Writer" })).toHaveCount(0);
   // Never let go: the app still keeps it as shared.
   expect(await left()).toBeUndefined();
   // From the shelf, and Back from there, as Android's back gesture: the shelf again, not Save to Writer.
-  await page.getByRole("link", { name: "Save to Writer" }).tap();
+  await waiting.getByRole("link", { name: "Save to Writer: The ford floods in spring.…" }).tap();
   await expect(page.getByRole("heading", { level: 1, name: "Save to Writer" })).toBeVisible();
   await page.goBack();
   await expect(page.getByRole("heading", { level: 1, name: "Your books" })).toBeVisible();
