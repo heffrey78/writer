@@ -74,7 +74,7 @@ test("Dictate on the shelf listens at once into a page of its own, keeps each ph
   }
 
   // Opened again from the shelf: its words, and not listening.
-  await waiting.getByRole("button", { name: /^Place the dictation/ }).click();
+  await waiting.getByRole("link", { name: /^Open the dictation/ }).click();
   await expect(words).toContainText("She told herself that was a kindness.");
   await expect(page.getByRole("region", { name: "Dictation" })).toContainText("Paused");
 

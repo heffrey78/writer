@@ -34,9 +34,10 @@ export function LibraryPage() {
   const [dismissed, setDismissed] = useState<string[]>([]);
   const notices = library.data?.notices.filter((n) => !dismissed.includes(n.path)) ?? [];
   // What a book's deletion, or adding one back, did: said where a screen reader hears it.
-  // Or what the page before it did (a dictation discarded, left to place).
-  const arrived = (useLocation().state as { said?: string } | null)?.said;
-  const [said, setSaid] = useState<string | undefined>(arrived);
+  // Or what the page before it did (a dictation discarded, placed, left to place), and where to open what it made.
+  const arrived = useLocation().state as { said?: string; open?: { book: string; path: string } } | null;
+  const [said, setSaid] = useState<string | undefined>(arrived?.said);
+  const [placed] = useState(arrived?.open);
   // A book to delete, chosen from the palette.
   const [deleting, setDeleting] = useState<{ path: string; title: string }>();
   const [params, setParams] = useSearchParams();
@@ -95,9 +96,16 @@ export function LibraryPage() {
         </ul>
       )}
 
-      <p role="status" className="mt-2 text-sm empty:hidden">
-        {said}
-      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-2 text-sm empty:hidden">
+        <p role="status" className="empty:hidden">
+          {said}
+        </p>
+        {said && said === arrived?.said && placed && (
+          <Button size="sm" aria-label="Open where the words went" onClick={() => openNovel(placed.book, placed.path)}>
+            Open
+          </Button>
+        )}
+      </div>
 
       <DictateOnShelf />
 

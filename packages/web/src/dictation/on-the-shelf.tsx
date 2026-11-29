@@ -90,7 +90,7 @@ export function WaitingToBePlaced({ onSaid }: { onSaid: (said: string) => void }
     ...shares.map((s): Waiting => ({ kind: "share", at: new Date(s.received).toISOString(), share: s })),
   ].sort((a, b) => b.at.localeCompare(a.at));
   useCommands(
-    () => (dictations.data ?? []).map((d) => ({ id: `dictation.place.${d.id}`, title: `Place a dictation: ${d.first || "(no words)"}`, group: "Writing", keywords: ["dictation", "place"], run: () => void navigate(`/dictate/${d.id}`) })),
+    () => (dictations.data ?? []).map((d) => ({ id: `dictation.place.${d.id}`, title: `Place a dictation: ${d.first || "(no words)"}`, group: "Writing", keywords: ["dictation", "place"], run: () => void navigate(`/dictate/${d.id}/place`) })),
     [dictations.data],
   );
   if (!items.length) return null;
@@ -113,13 +113,15 @@ export function WaitingToBePlaced({ onSaid }: { onSaid: (said: string) => void }
             <li key={`d:${item.dictation.id}`} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-4 py-2.5">
               <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent">Dictated</span>
               <span className="min-w-0">
-                <span className="block truncate font-medium">{item.dictation.first ? `“${item.dictation.first}”` : "No words yet"}</span>
+                <Link to={`/dictate/${item.dictation.id}`} className="block truncate font-medium hover:underline" aria-label={`Open the dictation “${item.dictation.first}”`}>
+                  {item.dictation.first ? `“${item.dictation.first}”` : "No words yet"}
+                </Link>
                 <span className="text-xs text-muted">
                   {dictatedWhen(item.dictation.created)} · {item.dictation.words} {item.dictation.words === 1 ? "word" : "words"}
                 </span>
               </span>
               <span className="flex gap-1">
-                <Button size="sm" onClick={() => void navigate(`/dictate/${item.dictation.id}`)} aria-label={`Place the dictation “${item.dictation.first}”…`}>
+                <Button size="sm" onClick={() => void navigate(`/dictate/${item.dictation.id}/place`)} aria-label={`Place the dictation “${item.dictation.first}”…`}>
                   Place…
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => setDiscarding(item.dictation)} aria-label={`Discard the dictation “${item.dictation.first}”…`}>

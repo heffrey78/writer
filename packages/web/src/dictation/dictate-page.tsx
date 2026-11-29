@@ -1,5 +1,6 @@
 import type { Editor } from "@tiptap/core";
 import type { DictationFile } from "@writer/client";
+import { getMarkdown } from "@writer/editor";
 import { SceneEditor } from "@writer/editor/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Mic, Pause, Trash2 } from "lucide-react";
@@ -115,14 +116,12 @@ function Dictating({ id, file }: { id: string; file: DictationFile | null }) {
       await stop();
       await stopped();
     }
-    // The editor's last change, written: a blur flushes it.
-    editor?.commands.blur();
-    await new Promise((r) => setTimeout(r, 0));
+    // The editor's last change, written now, not after its pause.
+    if (editor && !editor.isDestroyed) void saver.save(getMarkdown(editor));
     await saver.settled();
     await queryClient.invalidateQueries({ queryKey: dictationKeys.all });
     if (!saver.kept.trim()) return void navigate("/");
-    // Where it goes is chosen next (#259); until then it waits on the shelf.
-    void navigate("/", { state: { said: "The dictation is waiting to be placed." } });
+    void navigate(`/dictate/${id}/place`);
   };
 
   const discard = async () => {

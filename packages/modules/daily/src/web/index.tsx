@@ -1,5 +1,7 @@
 import { BookOpenText, CalendarDays, CalendarPlus } from "lucide-react";
+import { api } from "@writer/web/api.ts";
 import type { WebModule } from "@writer/web/modules.tsx";
+import { today } from "../core/index.ts";
 import { CalendarPage } from "./calendar-page.tsx";
 import { JOURNAL_PAGE, ReadPage } from "./read-page.tsx";
 import { TodayPage } from "./today.tsx";
@@ -18,6 +20,8 @@ export const dailyWeb: WebModule = {
     { path: "read", label: JOURNAL_PAGE, icon: BookOpenText, group: "Plan", render: (view) => <ReadPage {...view} /> },
   ],
   shelfActions: [{ label: "Today's entry", path: "today", command: "daily.today" }],
+  // A dictation placed in today's entry (#259): the day's, made with it where there's none yet.
+  placeTargets: [{ key: "today", label: (w) => `Today's ${w.piece.one}`, piece: async (bookId) => (await api.module<{ id: string }>(bookId, "daily", "POST", "today", { day: today() })).id }],
   // Straight to the journal page, not by /today: on the page already, a redirect would make it
   // afresh, and the place's first words, typed as the palette closed, went with the one before.
   commands: ({ novelId, navigate }) => [{ id: "daily.today", title: "Today's entry", group: "Write", keywords: ["today", "daily", "journal", "new entry"], run: () => navigate(`/novels/${novelId}/read`) }],

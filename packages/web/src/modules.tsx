@@ -1,4 +1,4 @@
-import { recordTypesOf, vocabulary, type Book, type BookKind, type Entity, type ModuleRecord, type Note, type RecordTypeDef } from "@writer/core";
+import { recordTypesOf, vocabulary, type Book, type BookKind, type Entity, type ModuleRecord, type Note, type RecordTypeDef, type Vocabulary } from "@writer/core";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useState } from "react";
@@ -113,6 +113,16 @@ export interface ShelfAction {
   command: string;
 }
 
+/**
+ * A place a module offers for words dictated before a place was chosen (#259): Today's entry. Its
+ * label in the book's words; `piece` finds the piece, or makes it, and says its ID.
+ */
+export interface PlaceTarget {
+  key: string;
+  label(words: Vocabulary): string;
+  piece(bookId: string): Promise<string>;
+}
+
 /** The note or entry a page shows, as a module's action on it sees it. */
 export type PageSubject = { note: Note } | { entity: Entity };
 
@@ -137,6 +147,8 @@ export interface WebModule {
   id: string;
   views?: readonly ModuleView[];
   shelfActions?: readonly ShelfAction[];
+  /** Places it offers a dictation, first in the picker (Today's entry). */
+  placeTargets?: readonly PlaceTarget[];
   records?: readonly WebRecordType[];
   storyMapTabs?: readonly StoryMapTab[];
   profileSections?: readonly ProfileSection[];
