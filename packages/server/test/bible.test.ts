@@ -453,6 +453,20 @@ describe("types", () => {
     clean();
   });
 
+  it("keeps a field's heading (D22), trimmed, and leaves an empty one out", async () => {
+    await bible.migrate(3);
+    await bible.setTypeFields("character", [
+      { key: "age", holds: "number", heading: " Vitals " },
+      { key: "home", holds: "text", heading: "  " },
+    ]);
+    expect(read("book.yaml")).toContain("entity_fields:\n  character:\n    - key: age\n      holds: number\n      heading: Vitals\n    - key: home\n      holds: text\n");
+    expect((await valid()).entityTypes.find((t) => t.key === "character")!.fields).toEqual([
+      { key: "age", holds: "number", heading: "Vitals" },
+      { key: "home", holds: "text" },
+    ]);
+    clean();
+  });
+
   it("adds a custom entity type, then entries of it, without code changes", async () => {
     await bible.createEntityType({ key: "vehicle", prefix: "veh", label: "Vehicle", color: "17becf" });
     expect(lastCommit()).toBe("Bible: add the Vehicle type");

@@ -1,4 +1,4 @@
-import { entriesNaming, fieldLabel, fieldsAt, fieldsOfType, fieldText, typePlural, uniqueId, vocabulary, type Book, type Entity, type EntryFieldDef, type FieldChange, type FieldValue } from "@writer/core";
+import { entriesNaming, fieldGroups, fieldLabel, fieldsAt, fieldsOfType, fieldText, typePlural, uniqueId, vocabulary, type Book, type Entity, type EntryFieldDef, type FieldChange, type FieldGroup, type FieldValue } from "@writer/core";
 import { X } from "lucide-react";
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link } from "react-router";
@@ -16,6 +16,9 @@ import { AddButton, EditorButtons, EditorFrame, FieldRows, PencilButton, readFie
  */
 
 type Fields = Record<string, FieldValue>;
+
+/** A heading's row of numbers (the six abilities) reads as tiles, side by side (D22: the app's layout, not the format's). */
+const isTiles = (g: FieldGroup): boolean => g.heading !== undefined && g.fields.length >= 3 && g.fields.every((f) => f.holds === "number");
 
 interface Props {
   novelId: string;
@@ -74,6 +77,68 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
     return Object.fromEntries(entries);
   };
 
+  const groups = fieldGroups(declared);
+  /** A declared field's row: its label, its value or Add…, its changes; as a tile, its label over its value. */
+  const fieldRow = (f: EntryFieldDef, tile: boolean) => {
+    const value = reading.fields[f.key];
+    const from = reading.from[f.key];
+    const part = `field:${f.key}`;
+    const label = fieldLabel(f);
+    const history = at === undefined ? changesOf(f.key) : [];
+    const hint = !f.changes ? undefined : at !== undefined ? `From “${title(at)}” on` : history.length ? `Its latest value, from “${title(history.at(-1)!.since)}”` : `From the start of the ${w.book.one}`;
+    return (
+      <div
+        key={f.key}
+        data-tile={tile || undefined}
+        className={cn(
+          tile
+            ? cn("group grid content-start justify-items-center gap-0.5 rounded-md border border-rule bg-paper px-1 py-1.5 text-center", place.editing === part && "col-span-full justify-items-stretch text-left")
+            : cn("group -mx-1.5 flex items-baseline gap-2.5 rounded-md px-1.5", compact ? "py-0.5" : "py-1"),
+        )}
+      >
+        <dt className={cn("text-[13px] text-muted", tile ? "max-w-full truncate text-xs" : cn("shrink-0", compact ? "w-24" : "w-32"))}>{label}</dt>
+        <dd className={cn("grid min-w-0 gap-0.5", tile ? "max-w-full" : "flex-1")}>
+          <div className={cn("flex min-w-0 items-baseline gap-1", tile && place.editing !== part && "justify-center text-base font-medium tabular-nums")}>
+            {place.editing === part ? (
+              <ValueEditor novelId={novelId} novel={novel} self={entity.id} place={place} field={f} value={value} hint={hint} onSave={(v) => setValue(f, v)} />
+            ) : value === undefined ? (
+              <button ref={place.trigger(part)} type="button" onClick={() => place.start(part)} aria-label={`Add ${label.toLowerCase()}`} className="rounded px-1 text-[13px] text-muted hover:bg-paper hover:text-ink">
+                Add…
+              </button>
+            ) : (
+              <>
+                <span className={cn("min-w-0 break-words whitespace-pre-line", !tile && "flex-1")}>
+                  {shown(novelId, novel, f, value)}
+                  {from && <span className="text-[13px] text-muted"> · from “{title(from)}”</span>}
+                </span>
+                <PencilButton place={place} part={part} label={label.toLowerCase()} />
+              </>
+            )}
+          </div>
+          {history.length > 0 && place.editing !== part && (
+            <ul aria-label={`Changes of ${label.toLowerCase()}`} className="grid gap-0.5 text-[13px] text-muted">
+              {history.map((c) => (
+                <li key={`${c.since}:${String(c.value)}`} className="flex items-center gap-1">
+                  <span className="min-w-0 flex-1">
+                    From “{title(c.since)}”: {c.value === null ? "nothing" : readField(c.value, novel)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void save({ changes: changes.filter((x) => x !== c) })}
+                    aria-label={`Remove the change of ${label.toLowerCase()} at “${title(c.since)}”`}
+                    className="rounded p-0.5 hover:bg-paper hover:text-ink"
+                  >
+                    <X className="size-3.5" aria-hidden />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </dd>
+      </div>
+    );
+  };
+
   return (
     <div className="grid gap-1">
       {changing && (
@@ -91,61 +156,17 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
           </select>
         </div>
       )}
-      {declared.length > 0 && (
-        <dl aria-label="Fields" className="grid gap-0.5">
-          {declared.map((f) => {
-            const value = reading.fields[f.key];
-            const from = reading.from[f.key];
-            const part = `field:${f.key}`;
-            const label = fieldLabel(f);
-            const history = at === undefined ? changesOf(f.key) : [];
-            const hint = !f.changes ? undefined : at !== undefined ? `From “${title(at)}” on` : history.length ? `Its latest value, from “${title(history.at(-1)!.since)}”` : `From the start of the ${w.book.one}`;
-            return (
-              <div key={f.key} className={cn("group -mx-1.5 flex items-baseline gap-2.5 rounded-md px-1.5", compact ? "py-0.5" : "py-1")}>
-                <dt className={cn("shrink-0 text-[13px] text-muted", compact ? "w-24" : "w-32")}>{label}</dt>
-                <dd className="grid min-w-0 flex-1 gap-0.5">
-                  <div className="flex min-w-0 items-baseline gap-1">
-                    {place.editing === part ? (
-                      <ValueEditor novelId={novelId} novel={novel} self={entity.id} place={place} field={f} value={value} hint={hint} onSave={(v) => setValue(f, v)} />
-                    ) : value === undefined ? (
-                      <button ref={place.trigger(part)} type="button" onClick={() => place.start(part)} aria-label={`Add ${label.toLowerCase()}`} className="rounded px-1 text-[13px] text-muted hover:bg-paper hover:text-ink">
-                        Add…
-                      </button>
-                    ) : (
-                      <>
-                        <span className="min-w-0 flex-1 break-words whitespace-pre-line">
-                          {shown(novelId, novel, f, value)}
-                          {from && <span className="text-[13px] text-muted"> · from “{title(from)}”</span>}
-                        </span>
-                        <PencilButton place={place} part={part} label={label.toLowerCase()} />
-                      </>
-                    )}
-                  </div>
-                  {history.length > 0 && place.editing !== part && (
-                    <ul aria-label={`Changes of ${label.toLowerCase()}`} className="grid gap-0.5 text-[13px] text-muted">
-                      {history.map((c) => (
-                        <li key={`${c.since}:${String(c.value)}`} className="flex items-center gap-1">
-                          <span className="min-w-0 flex-1">
-                            From “{title(c.since)}”: {c.value === null ? "nothing" : readField(c.value, novel)}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => void save({ changes: changes.filter((x) => x !== c) })}
-                            aria-label={`Remove the change of ${label.toLowerCase()} at “${title(c.since)}”`}
-                            className="rounded p-0.5 hover:bg-paper hover:text-ink"
-                          >
-                            <X className="size-3.5" aria-hidden />
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </dd>
-              </div>
-            );
-          })}
-        </dl>
-      )}
+      {groups.map((g) => {
+        const tiles = isTiles(g);
+        return (
+          <section key={g.heading ?? ""} aria-label={g.heading} className={cn(g.heading && "grid gap-1 pt-2")}>
+            {g.heading && <Sub className="text-xs font-semibold tracking-wide text-muted uppercase">{g.heading}</Sub>}
+            <dl aria-label={g.heading ?? "Fields"} className={tiles ? "grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] gap-1.5" : "grid gap-0.5"}>
+              {g.fields.map((f) => fieldRow(f, tiles))}
+            </dl>
+          </section>
+        );
+      })}
       {own.length > 0 && (
         <>
           {declared.length > 0 && <Sub className="pt-2 text-xs font-semibold tracking-wide text-muted uppercase">Other</Sub>}

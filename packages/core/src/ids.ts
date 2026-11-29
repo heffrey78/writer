@@ -30,6 +30,8 @@ export interface EntryFieldDef {
   type?: string;
   card?: boolean;
   changes?: boolean;
+  /** The heading it's shown under (D22): fields with the same heading are a group, for showing only. */
+  heading?: string;
 }
 
 export interface EntityTypeDef {

@@ -471,7 +471,7 @@ function fieldDecls(raw: unknown): EntryFieldDef[] {
     const key = str(d["key"]);
     const holds = HOLDS.find((h) => h === d["holds"]);
     if (!key || !holds) return [];
-    const label = str(d["label"]), type = str(d["type"]);
+    const label = str(d["label"]), type = str(d["type"]), heading = str(d["heading"])?.trim();
     return [
       {
         key,
@@ -481,6 +481,7 @@ function fieldDecls(raw: unknown): EntryFieldDef[] {
         ...(type ? { type } : {}),
         ...(d["card"] === true ? { card: true } : {}),
         ...(d["changes"] === true ? { changes: true } : {}),
+        ...(heading ? { heading } : {}),
       },
     ];
   });

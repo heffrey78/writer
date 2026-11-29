@@ -283,3 +283,66 @@ test("Quick look: any NPC over the session with one key, its card at a glance, a
   await page.keyboard.press("Control+Enter");
   await expect(page).toHaveURL(/\/bible\/npc_v0ss01$/);
 });
+
+test("fields under headings: those under none first, then each heading's, a row of numbers as tiles; a heading set in the Fields dialog is written in book.yaml (D22, #211)", async ({ page, app }) => {
+  const dir = app.bookRepo(sample, "campaign");
+  const manifest = join(dir, "book.yaml");
+  writeFileSync(
+    manifest,
+    `${readFileSync(manifest, "utf8")}entity_fields:\n  pc:\n    - key: str\n      label: STR\n      holds: number\n      heading: Abilities\n    - key: player\n      holds: text\n    - key: dex\n      label: DEX\n      holds: number\n      heading: Abilities\n    - key: hp\n      label: Hit points\n      holds: number\n      heading: At the table\n    - key: con\n      label: CON\n      holds: number\n      heading: Abilities\n    - key: class\n      holds: text\n`,
+  );
+  const aya = join(dir, "codex/player-characters/aya.md");
+  writeFileSync(aya, readFileSync(aya, "utf8").replace("(played by Jo).\n", "(played by Jo).\nfields:\n  player: Jo\n  str: 10\n  dex: 17\n  con: 12\n  hp: 24\n"));
+  app.git(dir, "commit", "-qam", "Aya's abilities");
+  await app.restart(dir);
+  await page.goto(app.launchUrl);
+  await expect(page.getByRole("textbox", { name: "Arc text" })).toBeFocused();
+  await palette(page, "player character: aya");
+  const profile = page.getByRole("region", { name: "Aya" });
+  await expect(profile.locator("dl[aria-label]")).toHaveCount(3);
+  expect(await profile.locator("dl[aria-label]").evaluateAll((dls) => dls.map((d) => d.getAttribute("aria-label")))).toEqual(["Fields", "Abilities", "At the table"]);
+  await expect(profile.locator('dl[aria-label="Fields"] dt')).toHaveText(["Player", "Class"]);
+  const abilities = profile.getByRole("region", { name: "Abilities" });
+  await expect(abilities.getByRole("heading", { name: "Abilities" })).toBeVisible();
+  await expect(abilities.locator("[data-tile]")).toHaveText([/STR\s*10/, /DEX\s*17/, /CON\s*12/]);
+  // One number alone under its heading is a row, not a tile.
+  await expect(profile.getByRole("region", { name: "At the table" }).locator("[data-tile]")).toHaveCount(0);
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await axe(page);
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+
+  // In the Fields dialog, in the same groups; Class given a heading moves under it once written.
+  await palette(page, "codex");
+  await page.getByRole("button", { name: "Fields of player characters" }).click();
+  const dialog = page.getByRole("dialog", { name: "Fields of player characters" });
+  const fields = dialog.getByRole("list", { name: "Fields of player characters" }).getByRole("listitem");
+  const names = () => fields.evaluateAll((items) => items.map((i) => i.getAttribute("aria-label")));
+  expect(await names()).toEqual(["Player", "Class", "STR", "DEX", "CON", "Hit points"]);
+  // Moved by keyboard, within its heading; at its edge, the whole group.
+  await dialog.getByRole("listitem", { name: "DEX" }).getByRole("textbox", { name: "Label" }).focus();
+  await page.keyboard.press("Alt+ArrowUp");
+  await expect(dialog.getByRole("status")).toHaveText("DEX moved to 1 of 3 under Abilities.");
+  await page.keyboard.press("Alt+ArrowUp");
+  await expect.poll(names).toEqual(["Player", "Class", "DEX", "STR", "CON", "Hit points"]);
+  await dialog.getByRole("listitem", { name: "Hit points" }).getByRole("textbox", { name: "Label" }).focus();
+  await page.keyboard.press("Alt+ArrowUp");
+  await expect(dialog.getByRole("status")).toHaveText("At the table moved before Abilities.");
+  await expect.poll(names).toEqual(["Player", "Class", "Hit points", "DEX", "STR", "CON"]);
+  await dialog.getByRole("listitem", { name: "Class" }).getByRole("combobox", { name: "Heading" }).fill("Character");
+  await dialog.getByRole("listitem", { name: "Player" }).getByRole("combobox", { name: "Heading" }).focus();
+  // Its group is where its first field is: Class stays second, now under Character.
+  await expect(dialog.getByRole("listitem", { name: "Class" }).getByRole("button", { name: "Move Class up" })).toBeDisabled();
+  expect(await names()).toEqual(["Player", "Class", "Hit points", "DEX", "STR", "CON"]);
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await axe(page);
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+  await dialog.getByRole("button", { name: "Save the fields" }).click();
+  await expect(dialog).toHaveCount(0);
+  const saved = readFileSync(manifest, "utf8");
+  expect(saved).toContain("    - key: class\n      holds: text\n      heading: Character\n");
+  expect([...saved.slice(saved.indexOf("entity_fields:")).matchAll(/- key: (\w+)/g)].map((m) => m[1])).toEqual(["player", "class", "hp", "dex", "str", "con"]);
+});

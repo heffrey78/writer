@@ -102,7 +102,8 @@ function pieceSchema(kind: BookKind): object {
 
 /**
  * A type's field declarations (D18), in order: a key, what it holds (a choice with its options), an
- * entry type for an entry field to name, whether it shows on cards and whether it changes at a piece.
+ * entry type for an entry field to name, whether it shows on cards, whether it changes at a piece and
+ * the heading it's shown under (D22).
  */
 const FIELD_LIST = {
   type: "array",
@@ -116,6 +117,7 @@ const FIELD_LIST = {
       type: { type: "string", pattern: "^[a-z][a-z0-9_]*$" },
       card: { type: "boolean" },
       changes: { type: "boolean" },
+      heading: ref("nonEmptyText"),
     },
     required: ["key", "holds"],
     additionalProperties: false,

@@ -119,6 +119,7 @@ function checkFieldList(novel: Book, fields: unknown): EntryFieldDef[] {
       ...(entry && f.type ? { type: f.type } : {}),
       ...(f.card ? { card: true } : {}),
       ...(f.changes ? { changes: true } : {}),
+      ...(typeof f.heading === "string" && f.heading.trim() ? { heading: f.heading.trim() } : {}),
     };
   });
 }

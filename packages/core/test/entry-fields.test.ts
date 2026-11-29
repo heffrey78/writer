@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { backlinks, cardFields, editFrontMatter, entriesNamedBy, fieldLabel, fieldsAt, fieldsOfType, merge3, fieldText, holdsValue, kindByKey, knownKinds, loadBook, memorySource, sharedFields, validate } from "../src/index.ts";
+import { backlinks, cardFields, editFrontMatter, editYaml, fieldGroups, entriesNamedBy, fieldLabel, fieldsAt, fieldsOfType, merge3, fieldText, holdsValue, kindByKey, knownKinds, loadBook, memorySource, sharedFields, validate } from "../src/index.ts";
 
 /** A type's fields (D18, #138): declared by the kind and the book, values in an entry's fields, checked alike everywhere. */
 
@@ -143,6 +143,56 @@ describe("declarations in book.yaml", () => {
     const edited = editFrontMatter(text, [{ path: ["fields", "allies"], value: ["npc_ma7ra1"] }]);
     expect(edited).toBe("---\nid: npc_v0ss01\nname: Voss\nfields:\n  # who he answers to\n  faction: fac_t1de00\n  allies:\n    - npc_ma7ra1\n---\n");
     expect(editFrontMatter(edited, [{ path: ["fields", "allies"], remove: true }])).toBe(text);
+  });
+});
+
+describe("headings (D22)", () => {
+  const withManifest = (yaml: string) => said(campaign({ "book.yaml": `${CAMPAIGN["book.yaml"]}${yaml}` }));
+  const f = (key: string, heading?: string) => ({ key, holds: "text" as const, ...(heading === undefined ? {} : { heading }) });
+
+  it("group a type's fields: those under none first, then each heading's in the order of its first field", () => {
+    const groups = fieldGroups([f("str", "Abilities"), f("species"), f("hp", "At the table"), f("dex", "Abilities"), f("class")]);
+    expect(groups.map((g) => [g.heading, g.fields.map((x) => x.key)])).toEqual([
+      [undefined, ["species", "class"]],
+      ["Abilities", ["str", "dex"]],
+      ["At the table", ["hp"]],
+    ]);
+    // Without headings, one group of every field, in order; two spellings are two groups.
+    expect(fieldGroups([f("a"), f("b")]).map((g) => [g.heading, g.fields.length])).toEqual([[undefined, 2]]);
+    expect(fieldGroups([f("a", "Abilities"), f("b", "abilities")]).map((g) => g.heading)).toEqual(["Abilities", "abilities"]);
+    expect(fieldGroups([])).toEqual([]);
+  });
+
+  it("keep every field, each once, in the list's order within its group", () => {
+    fc.assert(
+      fc.property(fc.array(fc.option(fc.constantFrom("A", "B", "C"), { nil: undefined }), { maxLength: 20 }), (headings) => {
+        const fields = headings.map((h, i) => f(`k${i}`, h));
+        const groups = fieldGroups(fields);
+        expect(groups.flatMap((g) => g.fields).sort((a, b) => a.key.localeCompare(b.key))).toEqual([...fields].sort((a, b) => a.key.localeCompare(b.key)));
+        for (const g of groups) expect(g.fields.map((x) => fields.indexOf(x))).toEqual(g.fields.map((x) => fields.indexOf(x)).sort((a, b) => a - b));
+        expect(groups.filter((g) => g.heading === undefined).length).toBeLessThanOrEqual(1);
+        if (groups.some((g) => g.heading === undefined)) expect(groups[0]!.heading).toBeUndefined();
+      }),
+    );
+  });
+
+  it("are read from book.yaml and validate, and declarations with them round-trip byte for byte, comments kept", async () => {
+    const decls = "entity_fields:\n  pc:\n    # who plays\n    - key: player\n      holds: text\n    - key: str\n      label: STR\n      holds: number\n      heading: Abilities   # the six\n";
+    const book = await loadBook(campaign({ "book.yaml": CAMPAIGN["book.yaml"]! + decls }));
+    expect(fieldsOfType(book, "pc")).toEqual([
+      { key: "player", holds: "text" },
+      { key: "str", label: "STR", holds: "number", heading: "Abilities" },
+    ]);
+    expect(await withManifest(decls)).toEqual([]);
+    expect((await withManifest(decls.replace("heading: Abilities", 'heading: ""'))).map(([code]) => code)).toEqual(["E_SCHEMA"]);
+    const text = CAMPAIGN["book.yaml"]! + decls;
+    fc.assert(
+      fc.property(fc.stringMatching(/^[A-Z][a-z]{0,8}( [a-z]{1,6})?$/), (heading) => {
+        const edited = editYaml(text, [{ path: ["entity_fields", "pc", 0, "heading"], value: heading }]);
+        expect(edited.replace(`      heading: ${heading}\n`, "")).toBe(text);
+        expect(editYaml(edited, [{ path: ["entity_fields", "pc", 0, "heading"], remove: true }])).toBe(text);
+      }),
+    );
   });
 });
 

@@ -1,7 +1,7 @@
-import { fieldLabel, fieldsOfType, sharedFields, typePlural, vocabulary, type Book, type EntryFieldDef, type FieldHolds } from "@writer/core";
+import { fieldGroups, fieldLabel, fieldsOfType, sharedFields, typePlural, vocabulary, type Book, type EntryFieldDef, type FieldHolds } from "@writer/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, GripVertical, Plus, X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { create } from "zustand";
 import { api, keys } from "../api.ts";
 import { ErrorAlert } from "../ui/alert.tsx";
@@ -64,6 +64,34 @@ const keyOf = (label: string) =>
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^[^a-z]+|_+$/g, "");
 
+/** The rows in the order they're shown: those under no heading, then each heading's (D22). */
+const grouped = (rows: Row[]): Row[] => fieldGroups(rows).flatMap((g) => g.fields);
+const headingOf = (r: Row) => r.heading?.trim() || undefined;
+
+/**
+ * A field moved up or down among the fields under its heading; at its group's edge, its whole group
+ * past the next (never above the fields under no heading, which come first). Undefined where it can't.
+ */
+function moveField(rows: Row[], id: number, by: -1 | 1): { rows: Row[]; said: string } | undefined {
+  const groups = fieldGroups(rows);
+  const gi = groups.findIndex((g) => g.fields.some((r) => r.id === id));
+  const g = groups[gi];
+  if (!g) return undefined;
+  const fi = g.fields.findIndex((r) => r.id === id);
+  const to = fi + by;
+  if (to >= 0 && to < g.fields.length) {
+    const fields = [...g.fields];
+    fields.splice(to, 0, ...fields.splice(fi, 1));
+    const moved = groups.flatMap((x) => (x === g ? fields : x.fields));
+    return { rows: moved, said: `${g.fields[fi]!.label} moved to ${to + 1} of ${g.fields.length}${g.heading ? ` under ${g.heading}` : ""}.` };
+  }
+  const other = groups[gi + by];
+  if (!g.heading || !other?.heading) return undefined;
+  const order = [...groups];
+  order.splice(gi + by, 0, ...order.splice(gi, 1));
+  return { rows: order.flatMap((x) => x.fields), said: `${g.heading} moved ${by < 0 ? "before" : "after"} ${other.heading}.` };
+}
+
 /** The dialog for whichever type useFieldsDialog names; `onNewFormat` asks to move a book in gh-writer's format first. */
 export function FieldsDialog({ novelId, novel, onNewFormat }: { novelId: string; novel: Book; onNewFormat: (() => void) | undefined }) {
   const { type: key, close } = useFieldsDialog();
@@ -100,7 +128,7 @@ function Editing({ novelId, novel, type, close }: { novelId: string; novel: Book
   const queryClient = useQueryClient();
   const w = vocabulary(novel.kind);
   const plural = pluralInText(type);
-  const [rows, setRows] = useState<Row[]>(() => fieldsOfType(novel, type.key).map((f) => row(f, f.key)));
+  const [rows, setRows] = useState<Row[]>(() => grouped(fieldsOfType(novel, type.key).map((f) => row(f, f.key))));
   const [said, setSaid] = useState("");
   const [renaming, setRenaming] = useState<Record<string, boolean>>({});
   const [dragging, setDragging] = useState<number>();
@@ -115,15 +143,22 @@ function Editing({ novelId, novel, type, close }: { novelId: string; novel: Book
   const entries = novel.entities.filter((e) => e.type === type.key);
   const suggestions = sharedFields(novel, type.key, rows.map((r) => r.key));
   const set = (id: number, changes: Partial<Row>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...changes } : r)));
-  const move = (id: number, by: number) => {
-    const at = rows.findIndex((r) => r.id === id);
-    const to = at + by;
-    if (to < 0 || to >= rows.length) return;
-    const moved = [...rows];
-    moved.splice(to, 0, ...moved.splice(at, 1));
-    setRows(moved);
-    setSaid(`${rows[at]!.label} moved to ${to + 1} of ${rows.length}.`);
+  const move = (id: number, by: -1 | 1) => {
+    const moved = moveField(rows, id, by);
+    if (!moved) return;
+    setRows(moved.rows);
+    setSaid(moved.said);
   };
+  /** Dropped on another field: put there, under that field's heading. */
+  const drop = (id: number, on: Row) => {
+    const dragged = rows.find((r) => r.id === id);
+    if (!dragged) return;
+    const rest = rows.filter((r) => r.id !== id);
+    rest.splice(rows.indexOf(on) > rows.indexOf(dragged) ? rest.indexOf(on) + 1 : rest.indexOf(on), 0, { ...dragged, heading: on.heading });
+    setRows(grouped(rest));
+    setSaid(`${dragged.label} moved${headingOf(on) ? ` under ${headingOf(on)}` : ""}.`);
+  };
+  const headings = [...new Set(rows.flatMap((r) => headingOf(r) ?? []))];
   const add = (f: EntryFieldDef = { key: "", holds: "text" }) => {
     const r = { ...row(f), ...(f.key ? { label: fieldLabel(f), keyFromLabel: false } : {}) };
     setRows((rs) => [...rs, r]);
@@ -150,7 +185,7 @@ function Editing({ novelId, novel, type, close }: { novelId: string; novel: Book
       api.bible.setTypeFields(
         novelId,
         type.key,
-        rows.map(({ key, label, holds, optionsText, type: of, card, changes }) => ({
+        grouped(rows).map(({ key, label, holds, optionsText, type: of, card, changes, heading }) => ({
           key,
           ...(label && label !== fieldLabel({ key }) ? { label } : {}),
           holds,
@@ -158,6 +193,7 @@ function Editing({ novelId, novel, type, close }: { novelId: string; novel: Book
           ...((holds === "entry" || holds === "entries") && of ? { type: of } : {}),
           ...(card ? { card } : {}),
           ...(changes ? { changes } : {}),
+          ...(heading?.trim() ? { heading: heading.trim() } : {}),
         })),
         renamed.filter((r) => renaming[r.id] !== false).map((r) => ({ from: r.was!, to: r.key })),
       ),
@@ -187,109 +223,133 @@ function Editing({ novelId, novel, type, close }: { novelId: string; novel: Book
         <ol ref={list} aria-label={`Fields of ${plural}`} className="grid max-h-[50vh] gap-2 overflow-y-auto">
           {rows.map((r, i) => {
             const name = r.label || r.key || "New field";
+            const startsGroup = i === 0 ? headingOf(r) !== undefined : headingOf(r) !== headingOf(rows[i - 1]!);
             return (
-              <li
-                key={r.id}
-                data-row={r.id}
-                aria-label={name}
-                draggable
-                onDragStart={(e) => {
-                  setDragging(r.id);
-                  e.dataTransfer.effectAllowed = "move";
-                }}
-                onDragOver={(e) => dragging !== undefined && e.preventDefault()}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  if (dragging === undefined || dragging === r.id) return;
-                  move(dragging, i - rows.findIndex((x) => x.id === dragging));
-                  setDragging(undefined);
-                }}
-                onDragEnd={() => setDragging(undefined)}
-                onKeyDown={(e) => {
-                  // Alt+Up and Alt+Down move the field, wherever in it the focus is.
-                  if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
-                  e.preventDefault();
-                  move(r.id, e.key === "ArrowUp" ? -1 : 1);
-                }}
-                className={cn("grid gap-2 rounded-md border border-rule bg-paper p-2", dragging === r.id && "opacity-50")}
-              >
-                <div className="flex flex-wrap items-end gap-2">
-                  <GripVertical className="mb-2 size-4 shrink-0 cursor-grab text-muted" aria-hidden />
-                  <label className="grid min-w-32 flex-[2] gap-1 text-xs font-medium">
-                    Label
-                    <input
-                      value={r.label}
-                      onChange={(e) => set(r.id, { label: e.target.value, ...(r.keyFromLabel ? { key: keyOf(e.target.value) } : {}) })}
-                      className={control}
-                    />
-                  </label>
-                  <label className="grid min-w-24 flex-1 gap-1 text-xs font-medium">
-                    Key
-                    <input value={r.key} onChange={(e) => set(r.id, { key: e.target.value.trim(), keyFromLabel: false })} spellCheck={false} className={cn(control, "font-mono text-xs")} />
-                  </label>
-                  <label className="grid min-w-32 flex-1 gap-1 text-xs font-medium">
-                    Holds
-                    <select value={r.holds} onChange={(e) => set(r.id, { holds: e.target.value as FieldHolds })} className={control}>
-                      {(Object.keys(HOLDS_WORDS) as FieldHolds[]).map((h) => (
-                        <option key={h} value={h}>
-                          {HOLDS_WORDS[h]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-                {r.holds === "choice" && (
-                  <label className="grid gap-1 pl-6 text-xs font-medium">
-                    Options, separated by commas
-                    <input value={r.optionsText} onChange={(e) => set(r.id, { optionsText: e.target.value })} placeholder="alive, dead, missing" className={control} />
-                  </label>
+              <Fragment key={r.id}>
+                {startsGroup && (
+                  <li aria-hidden className="pt-1 text-xs font-semibold tracking-wide text-muted uppercase">
+                    {headingOf(r) ?? "No heading"}
+                  </li>
                 )}
-                {(r.holds === "entry" || r.holds === "entries") && (
-                  <label className="grid gap-1 pl-6 text-xs font-medium">
-                    Of the type
-                    <select value={r.type ?? ""} onChange={(e) => set(r.id, { type: e.target.value || undefined })} className={control}>
-                      <option value="">Any {w.entity.one}</option>
-                      {novel.entityTypes.map((t) => (
-                        <option key={t.key} value={t.key}>
-                          {t.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pl-6 text-sm">
-                  <label className="flex items-center gap-1.5">
-                    <input type="checkbox" checked={!!r.card} onChange={(e) => set(r.id, { card: e.target.checked })} /> On cards
-                  </label>
-                  <label className="flex items-center gap-1.5">
-                    <input type="checkbox" checked={!!r.changes} onChange={(e) => set(r.id, { changes: e.target.checked })} /> Can change from one {w.piece.one} to another
-                  </label>
-                  <span className="flex-1" />
-                  <Button size="sm" variant="ghost" onClick={() => move(r.id, -1)} disabled={i === 0} aria-label={`Move ${name} up`} title="Move up (Alt+Up)">
-                    <ArrowUp className="size-4" aria-hidden />
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => move(r.id, 1)} disabled={i === rows.length - 1} aria-label={`Move ${name} down`} title="Move down (Alt+Down)">
-                    <ArrowDown className="size-4" aria-hidden />
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => {
-                      setRows((rs) => rs.filter((x) => x.id !== r.id));
-                      setSaid(`Removed ${name}.`);
-                    }}
-                    aria-label={`Remove ${name}`}
-                  >
-                    <X className="size-4" aria-hidden />
-                  </Button>
-                </div>
-              </li>
+                <li
+                  data-row={r.id}
+                  aria-label={name}
+                  draggable
+                  onDragStart={(e) => {
+                    setDragging(r.id);
+                    e.dataTransfer.effectAllowed = "move";
+                  }}
+                  onDragOver={(e) => dragging !== undefined && e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (dragging === undefined || dragging === r.id) return;
+                    drop(dragging, r);
+                    setDragging(undefined);
+                  }}
+                  onDragEnd={() => setDragging(undefined)}
+                  onKeyDown={(e) => {
+                    // Alt+Up and Alt+Down move the field, wherever in it the focus is.
+                    if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+                    e.preventDefault();
+                    move(r.id, e.key === "ArrowUp" ? -1 : 1);
+                  }}
+                  className={cn("grid gap-2 rounded-md border border-rule bg-paper p-2", dragging === r.id && "opacity-50")}
+                >
+                  <div className="flex flex-wrap items-end gap-2">
+                    <GripVertical className="mb-2 size-4 shrink-0 cursor-grab text-muted" aria-hidden />
+                    <label className="grid min-w-32 flex-[2] gap-1 text-xs font-medium">
+                      Label
+                      <input
+                        value={r.label}
+                        onChange={(e) => set(r.id, { label: e.target.value, ...(r.keyFromLabel ? { key: keyOf(e.target.value) } : {}) })}
+                        className={control}
+                      />
+                    </label>
+                    <label className="grid min-w-24 flex-1 gap-1 text-xs font-medium">
+                      Key
+                      <input value={r.key} onChange={(e) => set(r.id, { key: e.target.value.trim(), keyFromLabel: false })} spellCheck={false} className={cn(control, "font-mono text-xs")} />
+                    </label>
+                    <label className="grid min-w-32 flex-1 gap-1 text-xs font-medium">
+                      Holds
+                      <select value={r.holds} onChange={(e) => set(r.id, { holds: e.target.value as FieldHolds })} className={control}>
+                        {(Object.keys(HOLDS_WORDS) as FieldHolds[]).map((h) => (
+                          <option key={h} value={h}>
+                            {HOLDS_WORDS[h]}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="grid min-w-28 flex-1 gap-1 text-xs font-medium">
+                      Heading
+                      <input
+                        value={r.heading ?? ""}
+                        list={`${ids}-headings`}
+                        onChange={(e) => set(r.id, { heading: e.target.value })}
+                        // Into its group once it's written, not at each letter.
+                        onBlur={() => setRows((rs) => grouped(rs))}
+                        placeholder="None"
+                        className={control}
+                      />
+                    </label>
+                  </div>
+                  {r.holds === "choice" && (
+                    <label className="grid gap-1 pl-6 text-xs font-medium">
+                      Options, separated by commas
+                      <input value={r.optionsText} onChange={(e) => set(r.id, { optionsText: e.target.value })} placeholder="alive, dead, missing" className={control} />
+                    </label>
+                  )}
+                  {(r.holds === "entry" || r.holds === "entries") && (
+                    <label className="grid gap-1 pl-6 text-xs font-medium">
+                      Of the type
+                      <select value={r.type ?? ""} onChange={(e) => set(r.id, { type: e.target.value || undefined })} className={control}>
+                        <option value="">Any {w.entity.one}</option>
+                        {novel.entityTypes.map((t) => (
+                          <option key={t.key} value={t.key}>
+                            {t.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pl-6 text-sm">
+                    <label className="flex items-center gap-1.5">
+                      <input type="checkbox" checked={!!r.card} onChange={(e) => set(r.id, { card: e.target.checked })} /> On cards
+                    </label>
+                    <label className="flex items-center gap-1.5">
+                      <input type="checkbox" checked={!!r.changes} onChange={(e) => set(r.id, { changes: e.target.checked })} /> Can change from one {w.piece.one} to another
+                    </label>
+                    <span className="flex-1" />
+                    <Button size="sm" variant="ghost" onClick={() => move(r.id, -1)} disabled={!moveField(rows, r.id, -1)} aria-label={`Move ${name} up`} title="Move up (Alt+Up)">
+                      <ArrowUp className="size-4" aria-hidden />
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => move(r.id, 1)} disabled={!moveField(rows, r.id, 1)} aria-label={`Move ${name} down`} title="Move down (Alt+Down)">
+                      <ArrowDown className="size-4" aria-hidden />
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setRows((rs) => rs.filter((x) => x.id !== r.id));
+                        setSaid(`Removed ${name}.`);
+                      }}
+                      aria-label={`Remove ${name}`}
+                    >
+                      <X className="size-4" aria-hidden />
+                    </Button>
+                  </div>
+                </li>
+              </Fragment>
             );
           })}
         </ol>
       ) : (
         <p className="text-sm text-muted">No fields yet.</p>
       )}
+      <datalist id={`${ids}-headings`}>
+        {headings.map((h) => (
+          <option key={h} value={h} />
+        ))}
+      </datalist>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" onClick={() => add()}>
           <Plus className="size-4" aria-hidden /> Add a field

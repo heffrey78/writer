@@ -169,3 +169,23 @@ export function fieldsAt(book: Pick<Book, "pieces">, entry: Entity, at?: string)
   return { fields, from };
 }
 
+
+/** A type's fields under one heading (D22), or (no heading) those under none. */
+export interface FieldGroup<F extends Pick<EntryFieldDef, "heading"> = EntryFieldDef> {
+  heading: string | undefined;
+  fields: F[];
+}
+
+/**
+ * A type's fields in groups, as the profile and the Fields dialog show them (D22): those under no
+ * heading first, then each heading's, in the order of its first field in the list. Within a group,
+ * the list's order. Headings are matched as written: two spellings are two groups.
+ */
+export function fieldGroups<F extends Pick<EntryFieldDef, "heading">>(fields: readonly F[]): FieldGroup<F>[] {
+  const groups = new Map<string | undefined, F[]>([[undefined, []]]);
+  for (const f of fields) {
+    const heading = f.heading?.trim() || undefined;
+    groups.set(heading, [...(groups.get(heading) ?? []), f]);
+  }
+  return [...groups].flatMap(([heading, fs]) => (fs.length ? [{ heading, fields: fs }] : []));
+}
