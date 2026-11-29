@@ -403,7 +403,8 @@ test("the D&D 5.5e set added to a campaign under way: what it adds, what of your
   await page.getByRole("dialog", { name: "Add a set of types" }).getByRole("button", { name: "Add the D&D 5.5e set" }).click();
   await page.getByRole("button", { name: "Undo" }).click();
   await expect.poll(() => readFileSync(join(dir, "book.yaml"), "utf8")).toBe(manifest);
-  expect(readFileSync(join(dir, "README.md"), "utf8")).not.toContain("System Reference Document");
+  // The change's files are put back one after another: the README may come a moment after.
+  await expect.poll(() => readFileSync(join(dir, "README.md"), "utf8")).not.toContain("System Reference Document");
 });
 
 test("an NPC on a stat block shows the monster's numbers, marked as its; the monster lists the NPCs it's the stat block of (#214)", async ({ page, app }) => {
