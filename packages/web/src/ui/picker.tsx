@@ -17,6 +17,8 @@ export interface PickerItem {
 export interface PickerProps {
   /** The field's name, shown above it and read by screen readers. */
   label: string;
+  /** Where the field's name is shown beside it already (a row's own label): read by screen readers only. */
+  hideLabel?: boolean;
   items: PickerItem[];
   value: string | undefined;
   onChange: (value: string | undefined) => void;
@@ -37,7 +39,7 @@ export interface PickerProps {
 }
 
 /** Choose one item (or, with `chosen`, several) from a long list by typing: a button that opens a searchable, grouped list. */
-export function Picker({ label, items, value, onChange, placeholder = "Choose…", allowNone, className, create, chosen: many }: PickerProps) {
+export function Picker({ label, items, value, onChange, placeholder = "Choose…", allowNone, className, create, chosen: many, hideLabel }: PickerProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const typed = search.trim();
@@ -53,7 +55,7 @@ export function Picker({ label, items, value, onChange, placeholder = "Choose…
   };
   return (
     <div className={cn("grid gap-1.5", className)}>
-      <span id={`${id}-label`} className="text-sm font-medium">
+      <span id={`${id}-label`} className={hideLabel ? "sr-only" : "text-sm font-medium"}>
         {label}
       </span>
       <Popover.Root

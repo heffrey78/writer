@@ -1,6 +1,6 @@
 import { editYaml, entriesOf, entryIds, levelOf, pieceLevel, storyTimeValue, vocabulary, type Book, type FieldDef, type Piece, type Section, type YamlEdit } from "@writer/core";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, GripVertical } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, GripVertical, Pencil } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { useCommands } from "../commands.ts";
@@ -10,7 +10,7 @@ import { cn } from "../ui/cn.ts";
 import { Picker } from "../ui/picker.tsx";
 import { AddInPlace } from "./add-in-place.tsx";
 import { useNotice } from "./notice.tsx";
-import type { useStructure } from "./structure.ts";
+import { dropMove, type useStructure } from "./structure.ts";
 import type { Workspace } from "./workspace.ts";
 
 /*
@@ -55,6 +55,7 @@ export function SectionPanel({ novelId, novel, workspace, section, structure, fo
   const ids = useId();
   const [said, setSaid] = useState("");
   const [dragging, setDragging] = useState<string>();
+  const [drop, setDrop] = useState<{ id: string; after: boolean }>();
   const navigate = useNavigate();
   useCommands(
     () => (level?.play && level.key === pieceLevel(novel) ? [{ id: "section.table", title: `${level.play.label}: ${section.title}`, group: vocabulary(novel.kind).level(level.key).One, run: () => void navigate(`/novels/${novelId}/table/${section.id}`) }] : []),
@@ -157,27 +158,52 @@ export function SectionPanel({ novelId, novel, workspace, section, structure, fo
               <li
                 key={p.id}
                 aria-label={`${i + 1}. ${title}`}
-                draggable
-                onDragStart={(e) => {
-                  setDragging(p.id);
-                  e.dataTransfer.effectAllowed = "move";
+                // Dropped on the upper or lower half of a row: before it or after it, as in the outline.
+                onDragOver={(e) => {
+                  if (!dragging || dragging === p.id) return;
+                  e.preventDefault();
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  setDrop({ id: p.id, after: e.clientY > rect.top + rect.height / 2 });
                 }}
-                onDragOver={(e) => dragging !== undefined && e.preventDefault()}
                 onDrop={(e) => {
                   e.preventDefault();
-                  if (dragging && dragging !== p.id) void structure.move(dragging, i, section.id);
+                  const move = dragging && drop ? dropMove(novel, dragging, drop.id, drop.after) : undefined;
+                  if (dragging && move) void structure.move(dragging, move.index, move.to);
                   setDragging(undefined);
+                  setDrop(undefined);
                 }}
-                onDragEnd={() => setDragging(undefined)}
                 onKeyDown={(e) => {
                   // Alt+Up and Alt+Down move the piece, wherever in its row the focus is.
                   if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
                   e.preventDefault();
                   void structure.step(p.id, e.key === "ArrowUp" ? -1 : 1);
                 }}
-                className={cn("flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-rule bg-paper px-2 py-1.5", dragging === p.id && "opacity-50")}
+                className={cn(
+                  "flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-rule bg-paper px-2 py-1.5",
+                  dragging === p.id && "opacity-50",
+                  drop?.id === p.id && (drop.after ? "shadow-[inset_0_-2px_0_var(--ghw-accent)]" : "shadow-[inset_0_2px_0_var(--ghw-accent)]"),
+                )}
               >
-                <GripVertical className="size-4 shrink-0 cursor-grab text-muted" aria-hidden />
+                {/* The handle drags, as in the outline, and takes Alt+Up and Alt+Down. A phone can't drag: it has the arrows instead. */}
+                <button
+                  type="button"
+                  draggable
+                  onDragStart={(e) => {
+                    setDragging(p.id);
+                    e.dataTransfer.effectAllowed = "move";
+                    e.dataTransfer.setData("text/plain", title);
+                  }}
+                  onDragEnd={() => {
+                    setDragging(undefined);
+                    setDrop(undefined);
+                  }}
+                  aria-label={`Move “${title}”`}
+                  aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+                  title="Drag to move, or Alt+Up and Alt+Down"
+                  className="shrink-0 cursor-grab rounded p-0.5 text-muted hover:bg-panel max-md:hidden"
+                >
+                  <GripVertical className="size-4" aria-hidden />
+                </button>
                 <Button
                   size="sm"
                   variant="ghost"
@@ -207,10 +233,10 @@ export function SectionPanel({ novelId, novel, workspace, section, structure, fo
                   ))}
                 </select>
                 <span className="min-w-0 flex-1 truncate text-[13px] text-muted">{who.map(name).join(", ")}</span>
-                <Button size="sm" variant="ghost" onClick={() => void structure.step(p.id, -1)} disabled={i === 0} aria-label={`Move “${title}” up`} title="Move up (Alt+Up)">
+                <Button size="sm" variant="ghost" className="md:hidden" onClick={() => void structure.step(p.id, -1)} disabled={i === 0} aria-label={`Move “${title}” up`} title="Move up">
                   <ArrowUp className="size-4" aria-hidden />
                 </Button>
-                <Button size="sm" variant="ghost" onClick={() => void structure.step(p.id, 1)} disabled={i === pieces.length - 1} aria-label={`Move “${title}” down`} title="Move down (Alt+Down)">
+                <Button size="sm" variant="ghost" className="md:hidden" onClick={() => void structure.step(p.id, 1)} disabled={i === pieces.length - 1} aria-label={`Move “${title}” down`} title="Move down">
                   <ArrowDown className="size-4" aria-hidden />
                 </Button>
               </li>
@@ -247,6 +273,7 @@ function SectionField({ novel, section, field: f, onChange }: { novel: Book; sec
       f.type.kind === "entities" ? (
         <Picker
           label={f.label}
+          hideLabel
           items={items}
           value={undefined}
           chosen={chosen}
@@ -258,7 +285,7 @@ function SectionField({ novel, section, field: f, onChange }: { novel: Book; sec
           placeholder={chosen.length ? `${chosen.length} chosen` : "Choose…"}
         />
       ) : (
-        <Picker label={f.label} items={items} value={chosen[0]} onChange={(v) => onChange([v ? { path: [f.key], value: v } : { path: [f.key], remove: true }], `${f.label} set.`)} placeholder="Choose…" allowNone />
+        <Picker label={f.label} hideLabel items={items} value={chosen[0]} onChange={(v) => onChange([v ? { path: [f.key], value: v } : { path: [f.key], remove: true }], `${f.label} set.`)} placeholder="Choose…" allowNone />
       );
   } else if (f.type.kind === "story-time") {
     const t = storyTimeValue(value);
@@ -293,16 +320,17 @@ function SectionField({ novel, section, field: f, onChange }: { novel: Book; sec
           editing ? (
             editor
           ) : (
-            <Button size="sm" variant="ghost" onClick={() => setEditing(true)} aria-label={`Change the ${label.toLowerCase()}`}>
-              Change…
-            </Button>
+            // The app's pencil, as on an entry's profile: edits it in place.
+            <button type="button" onClick={() => setEditing(true)} aria-label={`Edit the ${label.toLowerCase()}`} title="Edit" className="shrink-0 rounded p-1 text-muted hover:bg-paper hover:text-ink max-md:p-3">
+              <Pencil className="size-3.5" aria-hidden />
+            </button>
           )
         ) : (
-          <>
-            <span className="sr-only">{f.label}: </span>
+          // The picker, then who's chosen under it.
+          <div className="grid gap-1">
             {editor}
             <span className="text-[13px] text-muted">{shown}</span>
-          </>
+          </div>
         )}
       </dd>
     </>

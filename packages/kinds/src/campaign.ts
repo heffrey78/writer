@@ -179,7 +179,8 @@ export const campaign: BookKind = {
       fields: [PARTY],
       // The world's calendar is the session's: its scenes are that night's.
       moduleFields: ["when"],
-      firstPiece: { title: "Prep", template: PREP },
+      // Prep as the game master writes it: an empty scene, not the headings of a whole night.
+      firstPiece: { title: "Prep" },
       // The table sets the pace: a scene played, skipped, or put back for later.
       play: { label: "Run at the table", now: "Playing now", next: "Played: next scene", skip: "Skip it", done: "played", skipped: "skipped", back: "prepped" },
     },
