@@ -462,8 +462,11 @@ test("a campaign written before scenes opens as it was, and moves to sessions wi
   await expect(page.getByRole("textbox", { name: "Arc text" })).toBeFocused();
   await expect(page.getByRole("tree").getByRole("treeitem", { name: /^Prep/ })).toHaveCount(0);
 
-  // Adding a scene asks to move it first.
-  await palette(page, "add a scene");
+  // Adding a scene asks to move it first: from the page, where scenes are added, as well as the palette.
+  const adding = page.getByRole("button", { name: "Add a scene…" });
+  await page.getByRole("tree").getByRole("treeitem", { name: /^Session 2/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Session 2" })).toBeVisible();
+  await adding.click();
   const asking = page.getByRole("alertdialog", { name: "Move this campaign to sessions with scenes?" });
   await expect(asking).toContainText("To add a scene, the campaign moves first.");
   await expect(asking).toContainText("Every ID is kept.");
@@ -485,6 +488,7 @@ test("a campaign written before scenes opens as it was, and moves to sessions wi
   ]);
   const tree = page.getByRole("tree");
   await expect(tree.getByRole("treeitem", { name: /^Prep/ })).toHaveCount(2);
+  await expect(adding).toHaveCount(0);
   // What changed at Session 2 changes at its Prep now.
   expect(readFileSync(join(dir, "codex/relationships.yaml"), "utf8")).toMatch(/since: scn_\w{6}\}/);
 
@@ -493,6 +497,10 @@ test("a campaign written before scenes opens as it was, and moves to sessions wi
   await expect.poll(files).toEqual(before);
   await expect(page.getByRole("tree").getByRole("treeitem", { name: /^Prep/ })).toHaveCount(0);
   expect(readFileSync(join(dir, "codex/relationships.yaml"), "utf8")).toContain("since: ses_tw0002");
+
+  // The palette asks the same.
+  await palette(page, "add a scene");
+  await expect(asking).toContainText("To add a scene, the campaign moves first.");
 });
 
 test("the outline shows sessions with their scenes; a scene moves between sessions by keyboard, drag and Move to…, saying where it came from (#219)", async ({ page, app }) => {
