@@ -2,6 +2,7 @@ import { useCompiledSchemas } from "@writer/core";
 import type { ValidateFunction } from "ajv";
 import meta from "../generated/schemas.json" with { type: "json" };
 import * as campaign from "../generated/schemas-campaign.js";
+import * as campaignSessions from "../generated/schemas-campaign-sessions.js";
 import * as journal from "../generated/schemas-journal.js";
 import * as nonfiction from "../generated/schemas-nonfiction.js";
 import * as novel from "../generated/schemas-novel.js";
@@ -11,7 +12,7 @@ import * as novel from "../generated/schemas-novel.js";
  * code can't be compiled at run time: the engine in a page (#51). Core uses a kind's only while its
  * schemas are those they were compiled from.
  */
-const MODULES: Record<string, Record<string, ValidateFunction>> = { novel, journal, campaign, nonfiction };
+const MODULES: Record<string, Record<string, ValidateFunction>> = { novel, journal, campaign, "campaign@sessions": campaignSessions, nonfiction };
 
 export function useCompiledKindSchemas(): void {
   for (const [key, { fingerprint, exports }] of Object.entries(meta)) {

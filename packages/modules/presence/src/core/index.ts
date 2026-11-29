@@ -1,4 +1,4 @@
-import { carryingField, defineModule, roleOf, typePlural, vocabulary, word, type Book, type BookModule, type Entity, type EntityTypeDef, type FieldDef } from "@writer/core";
+import { carryingField, defineModule, readFields, roleOf, typePlural, vocabulary, word, type Book, type BookModule, type Entity, type EntityTypeDef, type FieldDef } from "@writer/core";
 import { DEFAULT_GAP, gaps, gridKey, presence, type Presence, type PresenceMatrix } from "@writer/core/diagrams";
 import { gridSvg, shadedOf, type Dot } from "@writer/core/snapshots";
 
@@ -13,8 +13,8 @@ import { gridSvg, shadedOf, type Dot } from "@writer/core/snapshots";
 
 /** The entry types presence shows, in the book's order: those the kind's fields list, and the book's own where a field takes them. */
 export function presenceTypes(book: Book): EntityTypeDef[] {
-  const listed = new Set(book.kind.fields.flatMap((f) => ("entityType" in f.type ? [f.type.entityType] : [])));
-  const own = book.kind.fields.some((f) => f.type.kind === "own-entities");
+  const listed = new Set(readFields(book.kind).flatMap((f) => ("entityType" in f.type ? [f.type.entityType] : [])));
+  const own = readFields(book.kind).some((f) => f.type.kind === "own-entities");
   const kinds = new Set(book.kind.entityTypes.map((t) => t.key));
   return book.entityTypes.filter((t) => listed.has(t.key) || (own && !kinds.has(t.key)));
 }
@@ -37,7 +37,7 @@ export function carryingFieldOf(book: Book, type: string): FieldDef | undefined 
 }
 
 /** Whether an entry of the type is drawn larger where its item is stronger: its list carries a scale (a theme's strength). */
-export const scaled = (book: Book, type: string) => book.kind.fields.some((f) => f.type.kind === "entities" && f.type.entityType === type && f.type.item?.some((p) => p.kind === "scale"));
+export const scaled = (book: Book, type: string) => readFields(book.kind).some((f) => f.type.kind === "entities" && f.type.entityType === type && f.type.item?.some((p) => p.kind === "scale"));
 
 /** How many pieces each entry is in (listed or mentioned). */
 export function totals(m: PresenceMatrix): Map<string, number> {
@@ -98,7 +98,7 @@ export function presenceSvg(book: Book, type: string): string {
 
 /** The types the book's diagrams show presence of: those of the kind's fields marked `snapshot`, in the book's order. */
 export function snapshotTypes(book: Book): EntityTypeDef[] {
-  const marked = new Set(book.kind.fields.flatMap((f) => (f.snapshot && "entityType" in f.type ? [f.type.entityType] : [])));
+  const marked = new Set(readFields(book.kind).flatMap((f) => (f.snapshot && "entityType" in f.type ? [f.type.entityType] : [])));
   return book.entityTypes.filter((t) => marked.has(t.key));
 }
 

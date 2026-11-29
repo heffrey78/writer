@@ -1,4 +1,4 @@
-import { countWords, entryIds, outerSections, pieceLevel, pieceSections, vocabulary, type Book, type Piece } from "@writer/core";
+import { countWords, entryIds, levelOf, outerSections, pieceLevel, pieceValues, readFields, pieceSections, vocabulary, type Book, type Piece } from "@writer/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { GripVertical } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
@@ -29,6 +29,25 @@ export function OutlineTable({ novelId, novel, workspace }: { novelId: string; n
   const w = vocabulary(novel.kind);
 
   const edit = useSceneEdit(novelId, workspace);
+  // Where a level of its own has values (D23, a session's), its sections are rows of their own, with
+  // their pieces under them or folded away (#219).
+  const inner = levelOf(novel.kind, pieceLevel(novel));
+  const withValues = !!(inner.statuses?.length || inner.fields?.length);
+  const [only, setOnly] = useState(false);
+  const shownMode = withValues && only;
+  // A piece moved to another section, and where it came from, said beside it until it moves again.
+  const [cameFrom, setCameFrom] = useState<ReadonlyMap<string, { from: string; title: string }>>(new Map());
+  const noteMove = (id: string) => {
+    const was = novel.allPieces.find((p) => p.id === id)?.sectionId;
+    const section = was ? novel.allSections.find((x) => x.id === was) : undefined;
+    if (section) setCameFrom((m) => new Map([...m, [id, { from: section.id, title: chapterTitle(novel, section) }]]));
+  };
+  const moveTo = (scene: Piece, to: string) => {
+    const target = novel.allSections.find((x) => x.id === to);
+    if (!target) return;
+    noteMove(scene.id);
+    void structure.move(scene.id, target.childIds.length, to);
+  };
 
   // A row moved by keyboard keeps focus, even when it lands in another chapter (a new element)
   // after the model reloads: focus left on nothing goes back to its handle.
@@ -42,6 +61,7 @@ export function OutlineTable({ novelId, novel, workspace }: { novelId: string; n
     if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
     e.preventDefault();
     refocus.current = scene.id;
+    noteMove(scene.id);
     const handle = e.currentTarget as HTMLElement;
     void Promise.resolve(structure.step(scene.id, e.key === "ArrowUp" ? -1 : 1)).then(() =>
       requestAnimationFrame(() => (document.querySelector<HTMLElement>(`[data-handle="${scene.id}"]`) ?? handle).focus()),
@@ -61,11 +81,14 @@ export function OutlineTable({ novelId, novel, workspace }: { novelId: string; n
     dragging.current = undefined;
     setDrop(undefined);
     const move = id && target ? dropMove(novel, id, target.id, target.after) : undefined;
-    if (id && move) void structure.move(id, move.index, move.to);
+    if (id && move) {
+      noteMove(id);
+      void structure.move(id, move.index, move.to);
+    }
   };
 
   // The kind's fields it shows as columns (a novel's point of view, characters and plotlines).
-  const columns = novel.kind.fields.filter((f) => f.outline?.column);
+  const columns = readFields(novel.kind).filter((f) => f.outline?.column);
   const span = 5 + columns.length;
   const groups = pieceSections(novel).map((c) => ({
     chapter: c,
@@ -73,8 +96,22 @@ export function OutlineTable({ novelId, novel, workspace }: { novelId: string; n
     scenes: c.childIds.map((id) => novel.allPieces.find((s) => s.id === id)).filter((s): s is Piece => s !== undefined),
   }));
 
+  const sectionsWord = vocabulary(novel.kind).level(inner.key);
   return (
     <div className="grid gap-4">
+      {withValues && (
+        <div role="radiogroup" aria-label={`Show ${w.piece.many}`} className="flex gap-1 text-sm">
+          {([
+            [false, `With ${w.piece.many}`],
+            [true, `${sectionsWord.Many} only`],
+          ] as const).map(([value, label]) => (
+            <label key={label} className={cn("flex cursor-pointer items-center gap-1.5 rounded-md border border-rule px-2.5 py-1 max-md:min-h-11", only === value && "bg-raised font-medium")}>
+              <input type="radio" name="outline-pieces" checked={only === value} onChange={() => setOnly(value)} />
+              {label}
+            </label>
+          ))}
+        </div>
+      )}
       <div className="overflow-x-auto">
         <table className="w-full min-w-[56rem] border-collapse text-sm">
           <caption className="sr-only">
@@ -114,14 +151,33 @@ export function OutlineTable({ novelId, novel, workspace }: { novelId: string; n
                     </th>
                   </tr>
                 )}
-                <tr>
-                  <th scope="colgroup" colSpan={span} className="pt-3 pb-1 text-left font-semibold">
-                    <Link to={`/novels/${novelId}/chapter/${chapter.id}`} className="underline-offset-2 hover:underline">
-                      {chapterTitle(novel, chapter)}
-                    </Link>
-                  </th>
-                </tr>
-                {scenes.map((scene) => (
+                {withValues ? (
+                  <tr className="border-b border-rule align-top">
+                    <td />
+                    <th scope="rowgroup" className="pt-3 pb-1 pr-3 text-left font-semibold">
+                      <Link to={`/novels/${novelId}/chapter/${chapter.id}`} className="underline-offset-2 hover:underline">
+                        {chapterTitle(novel, chapter)}
+                      </Link>
+                    </th>
+                    <td className="pt-3 pr-3 text-muted">{chapter.synopsis ?? ""}</td>
+                    <td className="pt-3 pr-3">{inner.statuses?.find((x) => x.key === chapter.status)?.label ?? ""}</td>
+                    {columns.map((f) => (
+                      <td key={f.key} className="pt-3 pr-3 text-muted">
+                        {[...new Set(scenes.flatMap((sc) => entryIds(f, pieceValues(novel, sc)[f.key])))].map(name).filter(Boolean).join(", ") || "—"}
+                      </td>
+                    ))}
+                    <td className="pt-3 text-right text-muted tabular-nums">{number.format(scenes.reduce((n, sc) => n + countWords(sc.body), 0))}</td>
+                  </tr>
+                ) : (
+                  <tr>
+                    <th scope="colgroup" colSpan={span} className="pt-3 pb-1 text-left font-semibold">
+                      <Link to={`/novels/${novelId}/chapter/${chapter.id}`} className="underline-offset-2 hover:underline">
+                        {chapterTitle(novel, chapter)}
+                      </Link>
+                    </th>
+                  </tr>
+                )}
+                {!shownMode && scenes.map((scene) => (
                   <tr
                     key={scene.id}
                     onDragOver={(e) => onDragOver(e, scene)}
@@ -153,10 +209,28 @@ export function OutlineTable({ novelId, novel, workspace }: { novelId: string; n
                         <GripVertical className="size-4" aria-hidden />
                       </button>
                     </td>
-                    <td className="py-2 pr-3">
+                    <td className={cn("py-2 pr-3", withValues && "pl-4")}>
                       <Link to={`/novels/${novelId}/scene/${scene.id}`} className="font-medium underline-offset-2 hover:underline">
                         {scene.title}
                       </Link>
+                      {cameFrom.get(scene.id) && cameFrom.get(scene.id)!.from !== scene.sectionId && <span className="block text-[13px] text-muted">Moved from {cameFrom.get(scene.id)!.title}</span>}
+                      {withValues && pieceSections(novel).length > 1 && (
+                        <select
+                          aria-label={`Move “${scene.title}” to…`}
+                          value=""
+                          onChange={(e) => e.target.value && moveTo(scene, e.target.value)}
+                          className="mt-1 block h-7 max-w-full rounded-md border border-rule bg-raised px-1 text-[13px] max-md:h-11"
+                        >
+                          <option value="">Move to…</option>
+                          {pieceSections(novel)
+                            .filter((x) => x.id !== scene.sectionId)
+                            .map((x) => (
+                              <option key={x.id} value={x.id}>
+                                {chapterTitle(novel, x)}
+                              </option>
+                            ))}
+                        </select>
+                      )}
                     </td>
                     <td className="py-1 pr-3">
                       <Synopsis scene={scene} onSave={(v) => void edit(scene, "synopsis", v)} />
@@ -166,13 +240,13 @@ export function OutlineTable({ novelId, novel, workspace }: { novelId: string; n
                     </td>
                     {columns.map((f) => (
                       <td key={f.key} className="py-2 pr-3">
-                        {entryIds(f, scene.fields[f.key]).map(name).filter(Boolean).join(", ") || <span className="text-muted">—</span>}
+                        {entryIds(f, pieceValues(novel, scene)[f.key]).map(name).filter(Boolean).join(", ") || <span className="text-muted">—</span>}
                       </td>
                     ))}
                     <td className="py-2 text-right tabular-nums">{number.format(countWords(scene.body))}</td>
                   </tr>
                 ))}
-                {!novel.kind.piece.madeByDate && (
+                {!novel.kind.piece.madeByDate && !shownMode && (
                   <tr>
                     <td colSpan={span} className="py-1">
                       {adding.piece(chapter)}

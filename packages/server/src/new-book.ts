@@ -1,4 +1,4 @@
-import { editYaml, kindOf, loadBook, MANIFEST, newId, NOVEL_MANIFEST } from "@writer/core";
+import { editYaml, kindOf, knownSet, loadBook, manifestWithSet, MANIFEST, newId, NOVEL_MANIFEST, planSet, readmeWithSet } from "@writer/core";
 import { snapshots } from "@writer/core/snapshots";
 import { hasGitIdentity } from "./committer.ts";
 import { filesUnder } from "./files.ts";
@@ -16,6 +16,8 @@ export interface NewNovel {
   kind?: string;
   title: string;
   author?: string;
+  /** A set of types (#213) its kind has, by key, written into its book.yaml and README from the start. */
+  set?: string;
   /** Who commits, set in the new repository only: for authors whose git doesn't know them yet. */
   identity?: { name: string; email: string };
 }
@@ -32,7 +34,7 @@ export class NeedsIdentity extends Error {
  * author, diagrams drawn for it, and a git repository on main with the whole of it in a first commit.
  * Throws NeedsIdentity when git has no name and email and none were given; the caller cleans up.
  */
-export async function writeNewBook(template: string, dest: string, { title, author, identity }: NewNovel): Promise<void> {
+export async function writeNewBook(template: string, dest: string, { title, author, identity, set: setKey }: NewNovel): Promise<void> {
   const ids = new Map<string, string>();
   const fresh = (id: string, prefix: string) => {
     if (!ids.has(id)) ids.set(id, newId(prefix));
@@ -60,6 +62,15 @@ export async function writeNewBook(template: string, dest: string, { title, auth
   }
   const readme = files.join(dest, "README.md");
   await files.write(readme, (await text(readme))!.replace(/^# .*$/m, `# ${title}`));
+  // Its set of types, written as adding one later writes it (#213).
+  const set = setKey === undefined ? undefined : knownSet(setKey);
+  if (set) {
+    const book = await loadBook(bookSource(dest));
+    const manifest = files.join(dest, book.manifest);
+    await files.write(manifest, manifestWithSet((await text(manifest))!, set, planSet(set, book.entityTypes), (t) => book.entityTypes.find((x) => x.key === t)?.builtin ?? false));
+    const credited = readmeWithSet((await text(readme))!, set);
+    if (credited !== undefined) await files.write(readme, credited);
+  }
   for (const [file, content] of snapshots(await loadBook(bookSource(dest)))) await files.write(files.join(dest, file), content);
 
   const git = gitPort();

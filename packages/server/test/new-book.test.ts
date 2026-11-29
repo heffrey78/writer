@@ -85,21 +85,38 @@ describe("Library.create", () => {
     expect(gitIn(book.path, "status", "--porcelain")).toBe("");
   });
 
-  it("starts a campaign from its own template: an arc with a first session, a codex folder for each type (#41)", async () => {
+  it("starts a campaign from its own template: an arc with a first session and its Prep, a codex folder for each type (#41)", async () => {
     const library = await openLibrary();
     const book = await library.create({ kind: "campaign", title: "The Drowned Coast" });
     const result = await validate(nodeSource(book.path));
     expect(result.diagnostics).toEqual([]);
     expect(result.novel.kind.key).toBe("campaign");
-    expect(result.novel.pieces.map((p) => [p.title, p.status])).toEqual([["Session 1", "planned"]]);
-    // Its first session starts with the prep, as every new one does (#42).
-    expect(readFileSync(join(book.path, "sessions/01-the-first-arc/01-session-1.md"), "utf8")).toMatch(/^---\n[\s\S]*\n---\n## Strong start\n\n## Scenes\n[\s\S]*## At the table\n$/);
+    // Its first session, of one scene, Prep, which starts with the prep as every new session's does (#42, D23).
+    expect(result.novel.kind.shape).toBeUndefined();
+    expect(result.novel.sections.map((s) => [s.level, s.title, s.status])).toEqual([["arc", "The First Arc", undefined], ["session", "Session 1", "planned"]]);
+    expect(result.novel.pieces.map((p) => [p.title, p.status])).toEqual([["Prep", "planned"]]);
+    expect(readFileSync(join(book.path, "sessions/01-the-first-arc/01-session-1/01-prep.md"), "utf8")).toMatch(/^---\n[\s\S]*\n---\n## Strong start\n\n## Scenes\n[\s\S]*## At the table\n$/);
     expect(readFileSync(join(book.path, "book.yaml"), "utf8")).toMatch(/^id: cmp_[0-9a-z]{6}$/m);
     expect(filesIn(book.path)).toEqual(filesIn(templateOf("campaign")));
     expect(filesIn(book.path)).toEqual(expect.arrayContaining(["sessions/_order.yaml", "codex/npcs/.gitkeep", "codex/player-characters/.gitkeep", "codex/quests/.gitkeep"]));
     for (const file of filesIn(book.path).filter((f) => !f.startsWith(".github/"))) {
       expect(readFileSync(join(book.path, file), "utf8"), file).not.toMatch(/_temp1a\b/);
     }
+  });
+
+  it("starts a campaign with a set of types, written into its book.yaml and README in its first commit (#213)", async () => {
+    const library = await openLibrary();
+    expect((await library.kinds()).find((k) => k.key === "campaign")?.sets.map((s) => s.label)).toEqual(["D&D 5.5e"]);
+    expect((await library.kinds()).find((k) => k.key === "novel")?.sets).toEqual([]);
+    const book = await library.create({ kind: "campaign", set: "dnd-5e", title: "The Brine March" });
+    const result = await validate(nodeSource(book.path));
+    expect(result.diagnostics).toEqual([]);
+    expect(result.novel.entityTypes.find((t) => t.key === "monster")?.fields?.length).toBe(17);
+    expect(result.novel.entityTypes.find((t) => t.key === "pc")?.fields?.map((f) => f.key)).toContain("strength");
+    expect(readFileSync(join(book.path, "README.md"), "utf8")).toContain("System Reference Document 5.2");
+    expect(gitIn(book.path, "log", "--format=%s").trim()).toBe("Start The Brine March");
+    expect(gitIn(book.path, "status", "--porcelain")).toBe("");
+    await expect(library.create({ kind: "novel", set: "dnd-5e", title: "Not a game" })).rejects.toMatchObject({ code: "UNKNOWN_SET" });
   });
 
   it("starts a non-fiction book from its own template: a chapter with a first section, an index folder for each type (#57)", async () => {

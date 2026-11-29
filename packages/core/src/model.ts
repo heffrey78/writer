@@ -56,6 +56,10 @@ export interface Section {
   /** A level that's `titled` always has one ("" when the file has none). */
   title?: string;
   synopsis?: string;
+  /** Its status, where its level declares statuses (D23): as its file has it, else the level's first. */
+  status?: string;
+  /** The values of its level's declared fields (D23), as its file has them, by key. */
+  fields: Record<string, unknown>;
   /** What it holds, in order, as its file lists them: sections of the next level, or pieces. */
   childIds: string[];
   /** The section it's in; none at the book's outermost level. */
@@ -264,6 +268,70 @@ export function outerSections(book: Book): Section[] {
 
 /** A section by its ID, listed or not. */
 export const sectionById = (book: Book, id: string | undefined) => (id === undefined ? undefined : book.allSections.find((s) => s.id === id));
+
+/**
+ * What a piece is called where it's chosen from all of them (#216): its title, and where another has
+ * the same title its section's too ("Prep, in Session 2"), as a campaign's sessions each have a Prep.
+ */
+export function pieceName(book: Book, piece: Pick<Piece, "id" | "title" | "sectionId">): string {
+  const title = piece.title || "Untitled";
+  if (!book.allPieces.some((p) => p.id !== piece.id && p.title === piece.title)) return title;
+  const section = sectionById(book, piece.sectionId);
+  return section?.title ? `${title}, in ${section.title}` : title;
+}
+
+/** The sections a piece is in, its own first, then each one out (D23): where it reads its levels' fields. */
+export function sectionsOf(book: Book, piece: Piece): Section[] {
+  const byId = sectionsById(book);
+  const out: Section[] = [];
+  for (let s = piece.sectionId === undefined ? undefined : byId.get(piece.sectionId); s; s = s.parentId === undefined ? undefined : byId.get(s.parentId)) out.push(s);
+  return out;
+}
+
+const byIdOf = new WeakMap<Book, Map<string, Section>>();
+function sectionsById(book: Book): Map<string, Section> {
+  let m = byIdOf.get(book);
+  if (!m) byIdOf.set(book, (m = new Map(book.allSections.map((s) => [s.id, s]))));
+  return m;
+}
+
+/**
+ * The section a piece reads field `key` from (D23): its nearest section whose level declares it. None
+ * for a field the piece declares itself, or one no level of its kind declares.
+ */
+export function fieldSection(book: Book, piece: Piece, key: string): Section | undefined {
+  const levels = book.kind.levels.filter((l) => l.fields?.some((f) => f.key === key)).map((l) => l.key);
+  return levels.length ? sectionsOf(book, piece).find((s) => levels.includes(s.level)) : undefined;
+}
+
+const valuesOf = new WeakMap<Piece, Record<string, unknown>>();
+
+/**
+ * A piece's values as it reads them (D23): its own fields, with those its kind declares on a level
+ * from its nearest section of that level, a scene's party being its session's. What views and
+ * modules read a piece's fields by; what's written in the piece's file is `piece.fields`.
+ */
+export function pieceValues(book: Book, piece: Piece): Record<string, unknown> {
+  if (!book.kind.levels.some((l) => l.fields?.length)) return piece.fields;
+  let v = valuesOf.get(piece);
+  if (!v) {
+    v = { ...piece.fields };
+    const sections = sectionsOf(book, piece);
+    for (const level of book.kind.levels) {
+      if (!level.fields?.length) continue;
+      const s = sections.find((x) => x.level === level.key);
+      for (const f of level.fields) {
+        const keys = f.type.kind === "story-time" ? [f.key, f.type.durationKey] : [f.key];
+        for (const k of keys) if (s?.fields[k] !== undefined) v[k] = s.fields[k];
+      }
+    }
+    valuesOf.set(piece, v);
+  }
+  return v;
+}
+
+/** One of a piece's values as it reads it (D23): see pieceValues. */
+export const fieldAt = (book: Book, piece: Piece, key: string): unknown => pieceValues(book, piece)[key];
 
 /** A section's label in the book's kind: "Part", "Chapter". */
 export const levelLabel = (book: Book, level: string) => book.kind.levels.find((l) => l.key === level)?.label ?? level;

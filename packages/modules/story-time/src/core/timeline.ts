@@ -1,4 +1,4 @@
-import { carrierOf, carryingField, entryIds, type Book, type BookKind, type FieldDef } from "@writer/core";
+import { carrierOf, carryingField, entryIds, pieceValues, readFields, type Book, type BookKind, type FieldDef } from "@writer/core";
 import { recordWords, storyTimeline, timeOf, type StoryInstant, type TimelineItem } from "./time.ts";
 
 /*
@@ -13,7 +13,7 @@ import { recordWords, storyTimeline, timeOf, type StoryInstant, type TimelineIte
 export type LaneMode = string;
 
 /** The fields the timeline can run lanes by. */
-export const laneFields = (kind: BookKind): FieldDef[] => kind.fields.filter((f) => f.lanes && "entityType" in f.type);
+export const laneFields = (kind: BookKind): FieldDef[] => readFields(kind).filter((f) => f.lanes && "entityType" in f.type);
 
 /** The ways the timeline's lanes can run, in order: by carrier (for a kind with one), then by each lanes field's entry type. */
 export const laneModes = (kind: BookKind): LaneMode[] => [...(carryingField(kind) ? ["carrier"] : []), ...laneFields(kind).map((f) => ("entityType" in f.type ? f.type.entityType : f.key))];
@@ -37,7 +37,7 @@ export const itemTitle = (i: TimelineItem) => (i.kind === "scene" ? i.scene.titl
 export function lanesOf(book: Book, i: TimelineItem, mode: LaneMode): string[] {
   if (mode === "carrier") return i.kind === "scene" ? [carrierOf(book.kind, i.scene) ?? NONE] : [asideLane(book, i)];
   const f = laneFields(book.kind).find((x) => "entityType" in x.type && x.type.entityType === mode);
-  const ids = !f ? [] : entryIds(f, i.kind === "scene" ? i.scene.fields[f.key] : i.record.fields[f.key]);
+  const ids = !f ? [] : entryIds(f, i.kind === "scene" ? pieceValues(book, i.scene)[f.key] : i.record.fields[f.key]);
   return ids.length ? ids : [NONE];
 }
 

@@ -34,9 +34,23 @@ function useOpenAdded(onClose: () => void) {
  * folder named after the title in the library's folder). If git doesn't know the author yet, ask for
  * a name and email for its history.
  */
-export function NewNovelDialog({ folder, authors, kinds, onClose }: { folder: string | undefined; authors: string[]; kinds: { key: string; label: string }[]; onClose: () => void }) {
+export function NewNovelDialog({
+  folder,
+  authors,
+  kinds,
+  onClose,
+}: {
+  folder: string | undefined;
+  authors: string[];
+  kinds: { key: string; label: string; sets?: { key: string; label: string; description: string }[] }[];
+  onClose: () => void;
+}) {
   const opened = useOpenAdded(onClose);
   const [kind, setKind] = useState(kinds[0]?.key ?? "novel");
+  // A set of types the kind has (#213), or none: the kind's own types and fields.
+  const [set, setSet] = useState("");
+  const sets = kinds.find((k) => k.key === kind)?.sets ?? [];
+  const kindLabel = kinds.find((k) => k.key === kind)?.label ?? "";
   const [title, setTitle] = useState("");
   const [author, setAuthor] = useState(authors[0] ?? "");
   const [path, setPath] = useState("");
@@ -46,6 +60,7 @@ export function NewNovelDialog({ folder, authors, kinds, onClose }: { folder: st
     mutationFn: () =>
       api.createNovel({
         kind,
+        ...(set && sets.some((s) => s.key === set) ? { set } : {}),
         title: title.trim(),
         ...(author.trim() ? { author: author.trim() } : {}),
         ...(path.trim() ? { path: path.trim() } : {}),
@@ -80,6 +95,27 @@ export function NewNovelDialog({ folder, authors, kinds, onClose }: { folder: st
                 </label>
               ))}
             </div>
+          </fieldset>
+        )}
+        {sets.length > 0 && (
+          <fieldset className="grid gap-1.5 text-sm">
+            <legend className="mb-1 font-medium">Types and fields</legend>
+            <label className="flex items-start gap-2">
+              <input type="radio" name="set" value="" checked={!sets.some((s) => s.key === set)} onChange={() => setSet("")} className="mt-1" />
+              <span>
+                The {kindLabel}'s own
+                <span className="block text-muted">Its usual types, with a few fields each. Add a set later from the {kindLabel.toLowerCase()}.</span>
+              </span>
+            </label>
+            {sets.map((s) => (
+              <label key={s.key} className="flex items-start gap-2">
+                <input type="radio" name="set" value={s.key} checked={set === s.key} onChange={() => setSet(s.key)} className="mt-1" />
+                <span>
+                  {s.label}
+                  <span className="block text-muted">{s.description}</span>
+                </span>
+              </label>
+            ))}
           </fieldset>
         )}
         <Field label="Title" value={title} onChange={(e) => setTitle(e.target.value)} required autoFocus />

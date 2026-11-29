@@ -1,6 +1,6 @@
 {
   "novel": {
-    "fingerprint": "c214f479195b8437",
+    "fingerprint": "0914886344ab080f",
     "exports": {
       "novel": "v0",
       "manuscript-order": "v1",
@@ -19,7 +19,7 @@
     }
   },
   "journal": {
-    "fingerprint": "6b08f673e54712d6",
+    "fingerprint": "1563fc91aabf8c0e",
     "exports": {
       "novel": "v0",
       "manuscript-order": "v1",
@@ -36,7 +36,24 @@
     }
   },
   "campaign": {
-    "fingerprint": "1470ab9311e2f47e",
+    "fingerprint": "d0a5c7da2d1c2262",
+    "exports": {
+      "novel": "v0",
+      "manuscript-order": "v1",
+      "scene": "v2",
+      "entity": "v3",
+      "relationships": "v4",
+      "note": "v5",
+      "layouts": "v6",
+      "compile": "v7",
+      "book": "v8",
+      "arc": "v9",
+      "session": "v10",
+      "board": "v11"
+    }
+  },
+  "campaign@sessions": {
+    "fingerprint": "d538ec0de1e1dd2e",
     "exports": {
       "novel": "v0",
       "manuscript-order": "v1",
@@ -52,7 +69,7 @@
     }
   },
   "nonfiction": {
-    "fingerprint": "3c14d8ccd9076969",
+    "fingerprint": "0df555e95640e2e9",
     "exports": {
       "novel": "v0",
       "manuscript-order": "v1",

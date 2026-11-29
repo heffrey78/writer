@@ -96,3 +96,31 @@ test("starts a journal from the shelf's +, of the kind chosen, in its own folder
   expect(readFileSync(join(dir, "book.yaml"), "utf8")).toMatch(/^kind: journal\n/m);
   expect(app.git(dir, "log", "--format=%s").trim()).toBe("Start Days");
 });
+
+test("starts a campaign with the D&D 5.5e set: its fields from the first commit, the SRD credited (#213)", async ({ page, app }) => {
+  await launch(page, app);
+  await page.getByRole("list", { name: "Books" }).getByRole("button", { name: "New book" }).click();
+  await dialog(page).getByRole("group", { name: "Kind of book" }).getByRole("radio", { name: "Campaign" }).check();
+  const sets = dialog(page).getByRole("group", { name: "Types and fields" });
+  await expect(sets.getByRole("radio", { name: /^The Campaign's own/ })).toBeChecked();
+  await sets.getByRole("radio", { name: /^D&D 5\.5e/ }).check();
+  await dialog(page).getByRole("textbox", { name: "Title" }).fill("The Brine March");
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await axe(page);
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+  await dialog(page).getByRole("button", { name: "Create" }).click();
+  await expect(page).toHaveTitle("The Brine March · Writer");
+  const dir = join(app.home, "writer", "the-brine-march");
+  expect(app.git(dir, "log", "--format=%s").trim()).toBe("Start The Brine March");
+  const manifest = readFileSync(join(dir, "book.yaml"), "utf8");
+  expect(manifest).toContain("    - key: strength\n      label: STR\n      holds: number\n      heading: Abilities\n");
+  expect(manifest).toContain("  - key: monster\n    prefix: mon\n");
+  expect(readFileSync(join(dir, "README.md"), "utf8")).toContain("System Reference Document 5.2");
+  // Its codex has monsters, and their fields.
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByRole("dialog", { name: "Command palette" }).getByRole("combobox").fill("codex");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: /^Monsters/ })).toBeVisible();
+});

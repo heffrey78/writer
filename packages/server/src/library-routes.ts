@@ -68,13 +68,14 @@ export function libraryRoutes(library: Library, github?: GitHub, workspaces?: Wo
       !text(body.kind) ||
       (identity !== undefined && (typeof identity?.name !== "string" || !identity.name.trim() || typeof identity.email !== "string" || !identity.email.trim()))
     ) {
-      return c.json({ code: "BAD_REQUEST", error: "Send { kind?, title, author?, path?, identity?: { name, email } }." }, 400);
+      return c.json({ code: "BAD_REQUEST", error: "Send { kind?, set?, title, author?, path?, identity?: { name, email } }." }, 400);
     }
     const author = (body.author as string | undefined)?.trim();
     const path = (body.path as string | undefined)?.trim();
     try {
       const novel = await library.create({
         ...(typeof body.kind === "string" ? { kind: body.kind } : {}),
+        ...(typeof body.set === "string" && body.set ? { set: body.set } : {}),
         title: body.title.trim(),
         ...(author ? { author } : {}),
         ...(path ? { into: path } : {}),

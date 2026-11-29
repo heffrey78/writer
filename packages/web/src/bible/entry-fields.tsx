@@ -1,4 +1,4 @@
-import { entriesNaming, fieldLabel, fieldsAt, fieldsOfType, fieldText, typePlural, uniqueId, vocabulary, type Book, type Entity, type EntryFieldDef, type FieldChange, type FieldValue } from "@writer/core";
+import { borrowedBy, entriesNaming, fieldGroups, lendersTo, pieceName, fieldLabel, fieldsAt, fieldsOfType, fieldText, typePlural, uniqueId, vocabulary, type Book, type Entity, type EntryFieldDef, type FieldChange, type FieldGroup, type FieldValue } from "@writer/core";
 import { X } from "lucide-react";
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link } from "react-router";
@@ -16,6 +16,9 @@ import { AddButton, EditorButtons, EditorFrame, FieldRows, PencilButton, readFie
  */
 
 type Fields = Record<string, FieldValue>;
+
+/** A heading's row of numbers (the six abilities) reads as tiles, side by side (D22: the app's layout, not the format's). */
+const isTiles = (g: FieldGroup): boolean => g.heading !== undefined && g.fields.length >= 3 && g.fields.every((f) => f.holds === "number");
 
 interface Props {
   novelId: string;
@@ -40,7 +43,10 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
   const reading = fieldsAt(novel, entity, at);
   const changes = entity.changes ?? [];
   const order = new Map(novel.pieces.map((p, i) => [p.id, i]));
-  const title = (id: string) => novel.allPieces.find((p) => p.id === id)?.title ?? id;
+  const title = (id: string) => {
+    const p = novel.allPieces.find((x) => x.id === id);
+    return p ? pieceName(novel, p) : id;
+  };
   /** A field's changes in reading order (those from a piece not in it last). */
   const changesOf = (key: string) => changes.filter((c) => c.field === key).sort((a, b) => (order.get(a.since) ?? Infinity) - (order.get(b.since) ?? Infinity));
   /**
@@ -74,6 +80,68 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
     return Object.fromEntries(entries);
   };
 
+  const groups = fieldGroups(declared);
+  /** A declared field's row: its label, its value or Add…, its changes; as a tile, its label over its value. */
+  const fieldRow = (f: EntryFieldDef, tile: boolean) => {
+    const value = reading.fields[f.key];
+    const from = reading.from[f.key];
+    const part = `field:${f.key}`;
+    const label = fieldLabel(f);
+    const history = at === undefined ? changesOf(f.key) : [];
+    const hint = !f.changes ? undefined : at !== undefined ? `From “${title(at)}” on` : history.length ? `Its latest value, from “${title(history.at(-1)!.since)}”` : `From the start of the ${w.book.one}`;
+    return (
+      <div
+        key={f.key}
+        data-tile={tile || undefined}
+        className={cn(
+          tile
+            ? cn("group grid content-start justify-items-center gap-0.5 rounded-md border border-rule bg-paper px-1 py-1.5 text-center", place.editing === part && "col-span-full justify-items-stretch text-left")
+            : cn("group -mx-1.5 flex items-baseline gap-2.5 rounded-md px-1.5", compact ? "py-0.5" : "py-1"),
+        )}
+      >
+        <dt className={cn("text-[13px] text-muted", tile ? "max-w-full truncate text-xs" : cn("shrink-0", compact ? "w-24" : "w-32"))}>{label}</dt>
+        <dd className={cn("grid min-w-0 gap-0.5", tile ? "max-w-full" : "flex-1")}>
+          <div className={cn("flex min-w-0 items-baseline gap-1", tile && place.editing !== part && "justify-center text-base font-medium tabular-nums")}>
+            {place.editing === part ? (
+              <ValueEditor novelId={novelId} novel={novel} self={entity.id} place={place} field={f} value={value} hint={hint} onSave={(v) => setValue(f, v)} />
+            ) : value === undefined ? (
+              <button ref={place.trigger(part)} type="button" onClick={() => place.start(part)} aria-label={`Add ${label.toLowerCase()}`} className="rounded px-1 text-[13px] text-muted hover:bg-paper hover:text-ink">
+                Add…
+              </button>
+            ) : (
+              <>
+                <span className={cn("min-w-0 break-words whitespace-pre-line", !tile && "flex-1")}>
+                  {shown(novelId, novel, f, value)}
+                  {from && <span className="text-[13px] text-muted"> · from “{title(from)}”</span>}
+                </span>
+                <PencilButton place={place} part={part} label={label.toLowerCase()} />
+              </>
+            )}
+          </div>
+          {history.length > 0 && place.editing !== part && (
+            <ul aria-label={`Changes of ${label.toLowerCase()}`} className="grid gap-0.5 text-[13px] text-muted">
+              {history.map((c) => (
+                <li key={`${c.since}:${String(c.value)}`} className="flex items-center gap-1">
+                  <span className="min-w-0 flex-1">
+                    From “{title(c.since)}”: {c.value === null ? "nothing" : readField(c.value, novel)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void save({ changes: changes.filter((x) => x !== c) })}
+                    aria-label={`Remove the change of ${label.toLowerCase()} at “${title(c.since)}”`}
+                    className="rounded p-0.5 hover:bg-paper hover:text-ink"
+                  >
+                    <X className="size-3.5" aria-hidden />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </dd>
+      </div>
+    );
+  };
+
   return (
     <div className="grid gap-1">
       {changing && (
@@ -85,67 +153,26 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
             <option value="">The whole {w.book.one}: the latest</option>
             {novel.pieces.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.title || `Untitled ${w.piece.one}`}
+                {p.title ? pieceName(novel, p) : `Untitled ${w.piece.one}`}
               </option>
             ))}
           </select>
         </div>
       )}
-      {declared.length > 0 && (
-        <dl aria-label="Fields" className="grid gap-0.5">
-          {declared.map((f) => {
-            const value = reading.fields[f.key];
-            const from = reading.from[f.key];
-            const part = `field:${f.key}`;
-            const label = fieldLabel(f);
-            const history = at === undefined ? changesOf(f.key) : [];
-            const hint = !f.changes ? undefined : at !== undefined ? `From “${title(at)}” on` : history.length ? `Its latest value, from “${title(history.at(-1)!.since)}”` : `From the start of the ${w.book.one}`;
-            return (
-              <div key={f.key} className={cn("group -mx-1.5 flex items-baseline gap-2.5 rounded-md px-1.5", compact ? "py-0.5" : "py-1")}>
-                <dt className={cn("shrink-0 text-[13px] text-muted", compact ? "w-24" : "w-32")}>{label}</dt>
-                <dd className="grid min-w-0 flex-1 gap-0.5">
-                  <div className="flex min-w-0 items-baseline gap-1">
-                    {place.editing === part ? (
-                      <ValueEditor novelId={novelId} novel={novel} self={entity.id} place={place} field={f} value={value} hint={hint} onSave={(v) => setValue(f, v)} />
-                    ) : value === undefined ? (
-                      <button ref={place.trigger(part)} type="button" onClick={() => place.start(part)} aria-label={`Add ${label.toLowerCase()}`} className="rounded px-1 text-[13px] text-muted hover:bg-paper hover:text-ink">
-                        Add…
-                      </button>
-                    ) : (
-                      <>
-                        <span className="min-w-0 flex-1 break-words whitespace-pre-line">
-                          {shown(novelId, novel, f, value)}
-                          {from && <span className="text-[13px] text-muted"> · from “{title(from)}”</span>}
-                        </span>
-                        <PencilButton place={place} part={part} label={label.toLowerCase()} />
-                      </>
-                    )}
-                  </div>
-                  {history.length > 0 && place.editing !== part && (
-                    <ul aria-label={`Changes of ${label.toLowerCase()}`} className="grid gap-0.5 text-[13px] text-muted">
-                      {history.map((c) => (
-                        <li key={`${c.since}:${String(c.value)}`} className="flex items-center gap-1">
-                          <span className="min-w-0 flex-1">
-                            From “{title(c.since)}”: {c.value === null ? "nothing" : readField(c.value, novel)}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => void save({ changes: changes.filter((x) => x !== c) })}
-                            aria-label={`Remove the change of ${label.toLowerCase()} at “${title(c.since)}”`}
-                            className="rounded p-0.5 hover:bg-paper hover:text-ink"
-                          >
-                            <X className="size-3.5" aria-hidden />
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </dd>
-              </div>
-            );
-          })}
-        </dl>
-      )}
+      {groups.map((g) => {
+        const tiles = isTiles(g);
+        return (
+          <section key={g.heading ?? ""} aria-label={g.heading} className={cn(g.heading && "grid gap-1 pt-2")}>
+            {g.heading && <Sub className="text-xs font-semibold tracking-wide text-muted uppercase">{g.heading}</Sub>}
+            <dl aria-label={g.heading ?? "Fields"} className={tiles ? "grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] gap-1.5" : "grid gap-0.5"}>
+              {g.fields.map((f) => fieldRow(f, tiles))}
+            </dl>
+          </section>
+        );
+      })}
+      {borrowedBy(novel, entity, at).map((b) => (
+        <BorrowedFrom key={b.field.key} novelId={novelId} novel={novel} borrowed={b} compact={compact} Sub={Sub} />
+      ))}
       {own.length > 0 && (
         <>
           {declared.length > 0 && <Sub className="pt-2 text-xs font-semibold tracking-wide text-muted uppercase">Other</Sub>}
@@ -175,6 +202,58 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
         </AddButton>
       )}
     </div>
+  );
+}
+
+/** The choice's Other…, in its list: not a value anyone writes. */
+const OTHER = "\u0000other";
+
+/**
+ * The values an entry borrows from the entry a field names (#214): an NPC's abilities, armor class, hit
+ * points and speed from its stat block, read only, marked as the monster's, edited on the monster.
+ */
+function BorrowedFrom({ novelId, novel, borrowed: b, compact, Sub }: { novelId: string; novel: Book; borrowed: ReturnType<typeof borrowedBy>[number]; compact: boolean | undefined; Sub: "h2" | "h3" }) {
+  const heading = useId();
+  const type = novel.entityTypes.find((t) => t.key === b.from.type);
+  const filled = b.fields.filter((f) => f.value !== undefined);
+  return (
+    <section aria-labelledby={heading} data-borrowed={b.field.key} className="grid gap-1 pt-2">
+      <Sub id={heading} className="text-xs font-semibold tracking-wide text-muted uppercase">
+        From its {b.label.toLowerCase()}: {b.from.name}
+      </Sub>
+      {filled.length ? (
+        fieldGroups(filled.map((f) => f.def)).map((g) => {
+          const tiles = isTiles(g);
+          return (
+            <dl key={g.heading ?? ""} aria-label={g.heading ? `${g.heading}, from ${b.from.name}` : `From ${b.from.name}`} className={tiles ? "grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] gap-1.5" : "grid gap-0.5"}>
+              {g.fields.map((def) => {
+                const value = b.fields.find((f) => f.def === def)!.value!;
+                return tiles ? (
+                  <div key={def.key} data-tile className="grid justify-items-center gap-0.5 rounded-md border border-dashed border-rule px-1 py-1.5 text-center">
+                    <dt className="max-w-full truncate text-xs text-muted">{fieldLabel(def)}</dt>
+                    <dd className="text-base font-medium tabular-nums">{readField(value, novel)}</dd>
+                  </div>
+                ) : (
+                  <div key={def.key} className={cn("-mx-1.5 flex items-baseline gap-2.5 px-1.5", compact ? "py-0.5" : "py-1")}>
+                    <dt className={cn("shrink-0 text-[13px] text-muted", compact ? "w-24" : "w-32")}>{fieldLabel(def)}</dt>
+                    <dd className="min-w-0 flex-1 break-words">{readField(value, novel)}</dd>
+                  </div>
+                );
+              })}
+            </dl>
+          );
+        })
+      ) : (
+        <p className="text-[13px] text-muted">Nothing written on it yet.</p>
+      )}
+      <p className="text-[13px] text-muted">
+        The {type ? type.label.toLowerCase() : "entry"}'s, written on{" "}
+        <Link to={`/novels/${novelId}/bible/${b.from.id}`} className="text-accent underline decoration-accent/35 underline-offset-[3px] hover:decoration-accent">
+          {b.from.name}
+        </Link>
+        .
+      </p>
+    </section>
   );
 }
 
@@ -245,6 +324,8 @@ function ValueEditor({
   const made = useRef(new Map<string, string>());
   const type = f.type ? novel.entityTypes.find((t) => t.key === f.type) : undefined;
   const entity = (id: string) => novel.entities.find((e) => e.id === id);
+  // A choice's Other…: a new option, added to the type's list in book.yaml as it's saved (#213).
+  const [other, setOther] = useState<string>();
 
   const draft = (): FieldValue | undefined | Error => {
     const t = text.trim();
@@ -260,6 +341,8 @@ function ValueEditor({
       }
       case "yes-no":
         return t === "" ? undefined : t === "true";
+      case "choice":
+        return other !== undefined ? other.trim() || undefined : t || undefined;
       default:
         return t || undefined;
     }
@@ -274,6 +357,10 @@ function ValueEditor({
       // An entry named by New … is made first, with the ID the field names it by.
       for (const [newId, name] of made.current) {
         if (type && (v === newId || (Array.isArray(v) && v.includes(newId)))) await api.bible.createEntity(novelId, type.key, { name }, "", newId);
+      }
+      if (f.holds === "choice" && typeof v === "string" && !(f.options ?? []).includes(v) && other !== undefined) {
+        const owner = entity(self)?.type;
+        if (owner) await api.bible.setTypeFields(novelId, owner, fieldsOfType(novel, owner).map((g) => (g.key === f.key ? { ...g, options: [...(g.options ?? []), v] } : g)));
       }
       await onSave(v);
       place.done();
@@ -321,7 +408,17 @@ function ValueEditor({
     control = (
       <label htmlFor={id} className="grid gap-1 text-xs font-medium">
         {label}
-        <select {...common} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={enter} className={input}>
+        <select
+          {...common}
+          value={other !== undefined ? OTHER : text}
+          onChange={(e) => {
+            if (e.target.value === OTHER) return setOther("");
+            setOther(undefined);
+            setText(e.target.value);
+          }}
+          onKeyDown={enter}
+          className={input}
+        >
           <option value="">—</option>
           {(f.options ?? []).map((o) => (
             <option key={o} value={o}>
@@ -330,7 +427,11 @@ function ValueEditor({
           ))}
           {/* A value written by hand that isn't one of them, kept until changed. */}
           {text && !(f.options ?? []).includes(text) && <option value={text}>{text}</option>}
+          <option value={OTHER}>Other…</option>
         </select>
+        {other !== undefined && (
+          <input aria-label={`Another ${label.toLowerCase()}`} value={other} onChange={(e) => setOther(e.target.value)} onKeyDown={enter} autoFocus placeholder="Added to the choices" className={cn(input, "font-normal")} />
+        )}
       </label>
     );
   } else if (f.holds === "yes-no") {
@@ -468,8 +569,10 @@ export function FieldEditor({
  */
 export function NamedBy({ novelId, novel, entity, compact }: { novelId: string; novel: Book; entity: Entity; compact?: boolean }) {
   const heading = useId();
-  const naming = entriesNaming(novel, entity.id);
-  if (!naming.length) return null;
+  const lent = new Set((novel.kind.borrows ?? []).map((b) => b.field));
+  const naming = entriesNaming(novel, entity.id).filter((x) => !(lent.has(x.field.key) && x.field.holds === "entry"));
+  const lenders = lendersTo(novel, entity);
+  if (!naming.length && !lenders.length) return null;
   const groups = new Map<string, { title: string; entries: Entity[] }>();
   for (const { entry, field } of naming) {
     const type = novel.entityTypes.find((t) => t.key === entry.type);
@@ -479,6 +582,11 @@ export function NamedBy({ novelId, novel, entity, compact }: { novelId: string; 
     groups.set(key, group);
   }
   return (
+    <>
+      {lenders.map((l) => (
+        <LentTo key={l.field} novelId={novelId} novel={novel} of={l.of} entries={l.entries} />
+      ))}
+      {naming.length > 0 && (
     <section aria-labelledby={heading} className="grid gap-1 border-t border-rule pt-4">
       <h2 id={heading} className="text-xs font-semibold tracking-wide text-muted uppercase">
         Links
@@ -500,6 +608,30 @@ export function NamedBy({ novelId, novel, entity, compact }: { novelId: string; 
           </div>
         ))}
       </dl>
+    </section>
+      )}
+    </>
+  );
+}
+
+/** Who borrows an entry's values (#214): a monster's "The stat block of", each NPC a link. */
+function LentTo({ novelId, novel, of, entries }: { novelId: string; novel: Book; of: string; entries: Entity[] }) {
+  const heading = useId();
+  return (
+    <section aria-labelledby={heading} className="grid gap-1 border-t border-rule pt-4">
+      <h2 id={heading} className="text-xs font-semibold tracking-wide text-muted uppercase">
+        {of}
+      </h2>
+      <ul className="flex flex-wrap gap-x-1 text-sm">
+        {[...entries]
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .map((e, i, all) => (
+            <li key={e.id}>
+              <EntryLink novelId={novelId} novel={novel} id={e.id} />
+              {i < all.length - 1 && ","}
+            </li>
+          ))}
+      </ul>
     </section>
   );
 }

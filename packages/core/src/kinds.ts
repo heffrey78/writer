@@ -1,6 +1,7 @@
 import type { EntityTypeDef } from "./ids.ts";
 import type { IssueKind } from "./issue-kinds.ts";
 import { withModules } from "./modules.ts";
+import type { FileSource } from "./source.ts";
 
 /*
  * Kinds of book (D14, D15): what makes a novel a novel, as data the base reads rather than code it
@@ -25,7 +26,8 @@ export interface Noun {
 /**
  * A level of sections above the pieces, such as a part or a chapter. A section is a folder with
  * _<key>.yaml in it: its ID, title and synopsis, and its children in order under the next level's
- * `list` (the pieces' at the innermost level).
+ * `list` (the pieces' at the innermost level). A level may declare statuses and fields as the piece
+ * does (D23): a section's values are written in its _<key>.yaml, and its pieces read them through.
  */
 export interface LevelDef extends Noun {
   key: string;
@@ -41,6 +43,38 @@ export interface LevelDef extends Noun {
   titled?: boolean;
   /** Prefixes its sections' IDs may still have from before the book was of this kind: a journal's months, once a novel's chapters (ch). */
   formerPrefixes?: readonly string[];
+  /** The stages its sections move through, in order (D23): a session planned, prepped, played. Without them, a section has no status. */
+  statuses?: readonly StatusDef[];
+  /**
+   * Its sections' fields (D23), declared as a piece's are: a session's party. A piece reads one from
+   * its nearest section that has the level. A field is declared on a level or on the piece, never both.
+   */
+  fields?: readonly FieldDef[];
+  /** Fields of the kind's modules its sections keep, by key, in place of the piece (a session's `when`): after its own fields. */
+  moduleFields?: readonly string[];
+  /**
+   * The piece a new section of the innermost level starts with (D23): a session's first scene, Prep,
+   * with the session's prep as its Markdown. Without it, a new section is empty.
+   */
+  firstPiece?: { title: string; template?: string };
+  /**
+   * Running a section of the innermost level piece by piece (#218), as a session is played at the
+   * table: the words, and the piece statuses it moves through (`done` when a piece is through, `skip`
+   * when it's left for later, `back` to put a skipped one back as it was).
+   */
+  play?: {
+    /** The command and the page's name: "Run at the table". */
+    label: string;
+    /** The piece being played: "Playing now". */
+    now: string;
+    /** Marks it done and opens the next: "Played: next scene". */
+    next: string;
+    /** "Skip it". */
+    skip: string;
+    done: string;
+    skipped: string;
+    back: string;
+  };
 }
 
 /**
@@ -234,6 +268,26 @@ export interface BookKind extends Noun {
   bar?: readonly string[];
   /** Its pieces are read newest first (a journal's entries): lists of them, to go to one, show them so. */
   newestFirst?: boolean;
+  /**
+   * Entry fields whose entry lends its values (#214): an NPC's stat block, a monster whose numbers the
+   * NPC shows as its own, written once. Where an entry's type declares `field`, holding one entry, its
+   * profile shows that entry's `keys` (those it has), marked as from it; the named entry lists who
+   * borrows them under `of`. Nothing is copied: renaming or merging the named entry keeps the link.
+   */
+  borrows?: readonly { field: string; label: string; of: string; keys: readonly string[] }[];
+  /**
+   * Its shape before its innermost level came (D23): a campaign whose sessions were its pieces, before
+   * they held scenes. A book with no section of the innermost level, but with pieces in its sections,
+   * is read as this until it's moved; nothing reads a book two ways at once.
+   */
+  before?: BookKind;
+  /** Which of its shapes it is, where it has had more than one: its `before`'s says so ("sessions"). Its schemas are its own. */
+  shape?: string;
+  /**
+   * In a kind's `before` shape: the command that moves a book to the kind's newest (D23), what it says
+   * it does first, and what adding a piece of the new level asks for ("Add a scene…").
+   */
+  moveOn?: { label: string; says: string; adding: string };
 }
 
 /** The kind of every book in format v2, which has no `kind`. */
@@ -246,8 +300,28 @@ const registry = new Map<string, BookKind>();
  * modules it lists. It's known with what its modules add.
  */
 export function registerKind(kind: BookKind): void {
-  registry.set(kind.key, withModules(kind));
+  const full = withModules(kind);
+  if (kind.before) withModules(kind.before);
+  // D23: a field is declared on a level or on the piece, never both, and on one level at most.
+  const seen = new Map(full.fields.map((f) => [f.key, `the ${full.piece.label.toLowerCase()}`]));
+  for (const l of full.levels) {
+    for (const f of l.fields ?? []) {
+      const clash = seen.get(f.key);
+      if (clash) throw new Error(`The ${full.label} kind declares the field “${f.key}” on the ${l.label.toLowerCase()} and on ${clash}: a field is declared once`);
+      seen.set(f.key, `the ${l.label.toLowerCase()}`);
+    }
+  }
+  registry.set(kind.key, full);
 }
+
+/** The fields its levels declare (D23), outermost first, each with its level. */
+export const levelFields = (kind: BookKind): { level: LevelDef; field: FieldDef }[] => kind.levels.flatMap((level) => (level.fields ?? []).map((field) => ({ level, field })));
+
+/**
+ * Every field a piece reads: its own, in the card's order, then those of its levels (D23), whose
+ * values are its sections'. What the base and the modules read a piece by; a piece's file has its own.
+ */
+export const readFields = (kind: BookKind): readonly FieldDef[] => (kind.levels.some((l) => l.fields?.length) ? [...kind.fields, ...levelFields(kind).map((x) => x.field)] : kind.fields);
 
 /** Every registered kind of book, in the order the entry points registered them (the Novel first). */
 export const knownKinds = (): BookKind[] => [...registry.values()];
@@ -262,6 +336,34 @@ export function kindByKey(key: string): BookKind {
   const kind = registry.get(key);
   if (!kind) throw new Error(`No kind of book “${key}” is registered: the app's entry point registers the kinds it ships`);
   return kind;
+}
+
+/** Where a kind's schemas are kept: by its key, and its shape where it has had more than one (D23). */
+export const schemaKey = (kind: Pick<BookKind, "key" | "shape">): string => (kind.shape ? `${kind.key}@${kind.shape}` : kind.key);
+
+/**
+ * The shape a book of `kind` is in (D23): its `before` for a book not yet moved to the kind's
+ * innermost level (no _<level>.yaml of it anywhere, but pieces in its sections), else the kind.
+ */
+export async function shapeIn(source: Pick<FileSource, "list">, kind: BookKind): Promise<BookKind> {
+  const before = kind.before;
+  if (!before) return kind;
+  const inner = `_${kind.levels.at(-1)!.key}.yaml`;
+  const outer = `_${before.levels.at(-1)!.key}.yaml`;
+  let pieces = false;
+  // Down the content folder as deep as the kind's levels go, stopping at its first new section.
+  let dirs = [kind.folders.content];
+  for (let depth = 0; depth <= kind.levels.length && dirs.length; depth++) {
+    const next: string[] = [];
+    for (const dir of dirs) {
+      const entries = await source.list(dir);
+      if (entries.some((e) => !e.dir && e.name === inner)) return kind;
+      if (entries.some((e) => !e.dir && e.name === outer) && entries.some((e) => !e.dir && e.name.endsWith(".md"))) pieces = true;
+      for (const e of entries) if (e.dir) next.push(`${dir}/${e.name}`);
+    }
+    dirs = next;
+  }
+  return pieces ? withModules(before) : kind;
 }
 
 /** The levels a book of the kind may start at: each optional outer level, then the first that isn't. */

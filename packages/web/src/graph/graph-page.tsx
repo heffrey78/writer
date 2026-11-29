@@ -1,4 +1,4 @@
-import { backlinks, graphTypes, pieceSections, roleOf, typesInSentence, vocabulary, type Book } from "@writer/core";
+import { backlinks, graphTypes, pieceSections, readFields, roleOf, typesInSentence, vocabulary, type Book } from "@writer/core";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { api } from "../api.ts";
@@ -77,7 +77,7 @@ export function GraphPage({ novelId, novel }: { novelId: string; novel: Book }) 
     void api.saveLayout(novelId, RELATIONSHIP_GRAPH, positions).catch((e: unknown) => show({ message: `Couldn't save where you put that: ${e instanceof Error ? e.message : String(e)}` }));
 
   // A thread to follow (a plotline), for a kind whose pieces have them.
-  const threading = novel.kind.fields.find((f) => f.threads && "entityType" in f.type);
+  const threading = readFields(novel.kind).find((f) => f.threads && "entityType" in f.type);
   const threadType = threading && "entityType" in threading.type ? threading.type.entityType : undefined;
   const threads = novel.entities.filter((e) => threadType !== undefined && e.type === threadType).sort((a, b) => a.name.localeCompare(b.name));
   const sceneList = useMemo(() => sceneItems(novel), [novel]);

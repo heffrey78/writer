@@ -73,7 +73,7 @@ function DayOneEditor({ novelId, novel, place }: { novelId: string; novel: Book;
   const start = novel.config?.calendar?.start;
   const setDayOne = useSetDayOne(novelId);
   const dated = novel.pieces.flatMap((s) => {
-    const { when } = timeOf(s);
+    const { when } = timeOf(s, novel);
     return when && "at" in when ? [{ scene: s, at: when.at }] : [];
   });
   const id = useId();

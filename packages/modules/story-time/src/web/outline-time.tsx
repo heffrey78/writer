@@ -1,4 +1,4 @@
-import { carrierOf, carryingField, countWords, entryIds, proseText, vocabulary, word, type Book, type ModuleRecord, type Piece } from "@writer/core";
+import { carrierOf, carryingField, countWords, entryIds, pieceValues, readFields, proseText, vocabulary, word, type Book, type ModuleRecord, type Piece } from "@writer/core";
 import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router";
 import { FieldFilters, STATUS_TONE } from "@writer/web/novel/corkboard.tsx";
@@ -43,7 +43,7 @@ export function OutlineTimeTable({ novelId, novel, workspace }: { novelId: strin
   const w = vocabulary(novel.kind);
   const carrying = carryingField(novel.kind);
   // The threads its pieces follow (plotlines), for a kind with them.
-  const threading = novel.kind.fields.find((f) => f.threads);
+  const threading = readFields(novel.kind).find((f) => f.threads);
   const edit = useSceneEdit(novelId, workspace);
   const name = (id: string | undefined) => novel.entities.find((e) => e.id === id)?.name;
   const names = (ids: string[] | undefined) => (ids ?? []).map(name).filter(Boolean).join(", ") || <span className="text-muted not-italic">—</span>;
@@ -103,7 +103,7 @@ export function OutlineTimeTable({ novelId, novel, workspace }: { novelId: strin
                   </td>
                   {carrying && <td className="py-2 pr-3">{name(carrierOf(novel.kind, item.scene)) ?? <span className="text-muted">—</span>}</td>}
                   <td className="py-2 pr-3">{names(item.scene.characters)}</td>
-                  {threading && <td className="py-2 pr-3">{names(entryIds(threading, item.scene.fields[threading.key]))}</td>}
+                  {threading && <td className="py-2 pr-3">{names(entryIds(threading, pieceValues(novel, item.scene)[threading.key]))}</td>}
                   <td className="py-2 text-right tabular-nums">{number.format(countWords(item.scene.body))}</td>
                 </tr>
               ) : (

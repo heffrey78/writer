@@ -8,8 +8,8 @@ No NPCs, player characters or factions yet.
 
 ## Presence
 
-Nothing to show yet: it needs NPCs or quests, and sessions.
+Nothing to show yet: it needs NPCs or quests, and scenes.
 
 ## Timeline
 
-No session has a time yet.
+No scene has a time yet.

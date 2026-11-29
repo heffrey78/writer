@@ -136,8 +136,8 @@ export function bibleRoutes(routes: Hono<Env>): void {
     return operation(c, () => bible(c).promoteNote(c.req.param("note"), String(chapter ?? ""), { keep: keep === true }, c.var.ws.manuscript), 201);
   });
   routes.post("/:id/migrate", async (c) => {
-    const { to, entryNotes } = await body(c);
-    return operation(c, () => bible(c).migrate(typeof to === "number" ? to : undefined, { entryNotes: entryNotes === true }));
+    const { to, entryNotes, shape } = await body(c);
+    return operation(c, () => bible(c).migrate(typeof to === "number" ? to : undefined, { entryNotes: entryNotes === true, shape: shape === true }));
   });
   routes.post("/:id/convert", async (c) => {
     const { to } = await body(c);
@@ -154,6 +154,11 @@ export function bibleRoutes(routes: Hono<Env>): void {
   routes.put("/:id/bible/entity-types/:key/fields", async (c) => {
     const { fields, renames } = await body(c);
     return operation(c, () => bible(c).setTypeFields(c.req.param("key"), fields as never, (renames ?? []) as never));
+  });
+  routes.get("/:id/bible/sets", async (c) => c.json({ sets: await bible(c).sets() }));
+  routes.post("/:id/bible/sets/:key", async (c) => {
+    const { use } = await body(c);
+    return operation(c, () => bible(c).addSet(c.req.param("key"), Array.isArray(use) ? use.map(String) : []));
   });
   routes.post("/:id/bible/relationship-types", async (c) => operation(c, async () => bible(c).createRelationshipType((await body(c)) as never), 201));
   routes.patch("/:id/bible/relationship-types/:key", async (c) => operation(c, async () => bible(c).updateRelationshipType(c.req.param("key"), (await body(c)) as never)));

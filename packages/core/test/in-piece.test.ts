@@ -44,11 +44,11 @@ describe("entriesInPiece", () => {
     expect(listed.map(([name]) => name)).not.toContain(undefined);
   });
 
-  it("says a session's people in a campaign's words", () => {
-    expect(inPiece(campaign, "Session 1")).toEqual([
+  it("says a scene's people in a campaign's words, the party its session's", () => {
+    expect(inPiece(campaign, "Prep")).toEqual([
       ["Marta Hollin", "in it"],
-      ["Kith", "playing"],
-      ["Aya", "playing"],
+      ["Kith", "playing, from the session"],
+      ["Aya", "playing, from the session"],
       ["Saltmere", "visited"],
       ["Why the Bell Rings", "advanced"],
     ]);

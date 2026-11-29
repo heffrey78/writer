@@ -252,15 +252,15 @@ test("the index's screens by keyboard and the palette: the table, its columns an
   await expect(look).toHaveCount(0);
 });
 
-test("Read at a session, from the palette: the list of sessions in focus (#140, #178)", async ({ page, app }) => {
+test("Read at a scene, from the palette: the list of scenes in focus (#140, #178)", async ({ page, app }) => {
   const dir = app.bookRepo(fileURLToPath(new URL("../../../examples/sample-campaign", import.meta.url)), "campaign");
   await app.restart(dir);
   await page.goto(app.launchUrl);
-  await expect(page.getByRole("textbox", { name: "Arc text" })).toBeFocused();
+  await expect(page.getByRole("textbox", { name: "Session text" })).toBeFocused();
   await palette(page, "codex");
   await page.getByRole("link", { name: /^Marta Hollin/ }).click();
   await expect(page.getByRole("heading", { level: 2, name: "Marta Hollin" })).toBeVisible();
-  await palette(page, "read marta hollin at a session");
+  await palette(page, "read marta hollin at a scene");
   await expect(page.getByRole("combobox", { name: "Read at" })).toBeFocused();
 });
 

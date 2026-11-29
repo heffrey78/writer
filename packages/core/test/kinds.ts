@@ -48,7 +48,7 @@ export const pieceFile = (id: string, title: string, prose = "Words.") => lines(
 /**
  * A kind of book that proves the base (#35): three levels of sections (regions, habitats, families)
  * of pieces (species), its own words for everything, its own entry types, statuses and issue kinds,
- * one field of its own, and no modules. Not shipped; examples/sample-field-guide is a book of it.
+ * one field of its own, a level with a status and a field of its own (D23), and no modules. Not shipped; examples/sample-field-guide is a book of it.
  */
 export const fieldGuide: BookKind = {
   key: "field-guide",
@@ -57,7 +57,20 @@ export const fieldGuide: BookKind = {
   prefix: "fg",
   levels: [
     { key: "region", label: "Region", plural: "Regions", prefix: "reg", list: "regions", titled: true },
-    { key: "habitat", label: "Habitat", plural: "Habitats", prefix: "hab", list: "habitats", titled: true },
+    {
+      key: "habitat",
+      label: "Habitat",
+      plural: "Habitats",
+      prefix: "hab",
+      list: "habitats",
+      titled: true,
+      // A habitat is surveyed as a whole, by its observers (D23): its species read who watched there.
+      statuses: [
+        { key: "unsurveyed", label: "Unsurveyed", description: "Not yet walked", color: "GRAY" },
+        { key: "surveyed", label: "Surveyed", description: "Walked and counted", color: "GREEN" },
+      ],
+      fields: [{ key: "surveyed_by", label: "Surveyed by", role: "surveying", type: { kind: "entities", entityType: "observer" } }],
+    },
     { key: "family", label: "Family", plural: "Families", prefix: "fam", list: "families" },
   ],
   piece: { key: "species", label: "Species", plural: "Species", prefix: "spc", list: "species" },

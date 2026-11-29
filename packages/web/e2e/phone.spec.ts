@@ -417,7 +417,7 @@ test("on a phone, writing: the bar on top of the keyboard, every tap leaving the
 // The palette has what it has on a wide screen, though the tree that's beside the text there isn't here.
 for (const [sample, name, section, piece] of [
   ["sample-novel", "novel", "chapter", "scene"],
-  ["sample-campaign", "campaign", "arc", "session"],
+  ["sample-campaign", "campaign", "session", "scene"],
   ["sample-nonfiction", "nonfiction", "chapter", "section"],
 ] as const) {
   test(`on a phone, the palette adds its sections and pieces to a ${name}, with the notice leaving the bar free`, async ({ page, app }) => {
@@ -501,7 +501,7 @@ test("on a phone, the dropdown adds a scene to any chapter, and a chapter after 
 });
 
 for (const [sample, name, section, piece] of [
-  ["sample-campaign", "campaign", "arc", "session"],
+  ["sample-campaign", "campaign", "session", "scene"],
   ["sample-nonfiction", "nonfiction", "chapter", "section"],
 ] as const) {
   test(`on a phone, the dropdown adds in a ${name}'s words (#116)`, async ({ page, app }) => {

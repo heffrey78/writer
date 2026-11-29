@@ -342,6 +342,29 @@ describe("writer migrate", () => {
     expect(run(main, "migrate", novel)).toMatchObject({ code: 0, out: "Already in the newest format: nothing to do.\n" });
   }, 30_000); // Runs the CLI five times and two compiles: about 3 s alone, past 5 s on a busy machine.
 
+  it("moves a campaign written before scenes to sessions with scenes, in one commit, valid before and after (D23)", () => {
+    const book = join(tmp, "migrate-campaign");
+    cpSync(fileURLToPath(new URL("../../kinds/test/fixtures/campaign-before-scenes", import.meta.url)), book, { recursive: true });
+    // Its tools from before: a validator that's brought up to date in the move.
+    cpSync(join(repo, "templates/campaign/.github"), join(book, ".github"), { recursive: true });
+    writeFileSync(join(book, ".github/gh-writer/validate.mjs"), "// an older validator\n");
+    const git = (...args: string[]) => spawnSync("git", ["-C", book, ...args], { encoding: "utf8" }).stdout;
+    for (const args of [["init", "-q"], ["config", "user.name", "t"], ["config", "user.email", "t@t"], ["add", "-A"], ["commit", "-qm", "Draft"]]) git(...args);
+    expect(run(main, "validate", book)).toMatchObject({ code: 0, out: expect.stringContaining("0 errors, 0 warnings") });
+
+    const r = run(main, "migrate", book);
+    expect(git("show", "--name-status", "--format=", "HEAD")).toContain("M\t.github/gh-writer/validate.mjs");
+    expect(r.code, r.out + r.err).toBe(0);
+    expect(r.out).toMatch(/^Moved, in commit [0-9a-f]{7}: “Campaign: sessions with scenes, each session's words in its first scene, Prep”\.\n/);
+    expect(git("status", "--porcelain")).toBe("");
+    const changed = git("show", "--name-status", "--format=", "HEAD").split("\n").filter((l) => l && !l.includes(".github/"));
+    expect(changed.map((l) => l.split("\t")[0]![0]).sort().join("")).toBe("AAMMRR"); // Each session's file renamed to its Prep, so its history follows.
+    expect(changed).toEqual(expect.arrayContaining(["M\tcodex/relationships.yaml", "M\tnotes/at-the-table.md", "A\tsessions/01-the-drowned-bell/01-session-1/_session.yaml"]));
+    expect(run(main, "validate", book)).toMatchObject({ code: 0, out: expect.stringContaining("0 errors, 0 warnings") });
+    expect(run(join(book, ".github/gh-writer/validate.mjs"), book)).toMatchObject({ code: 0, out: expect.stringContaining("0 errors, 0 warnings") });
+    expect(run(main, "migrate", book)).toMatchObject({ code: 0, out: "Already in the newest format: nothing to do.\n" });
+  }, 30_000);
+
   it("says why it can't migrate, exiting 1", () => {
     const novel = join(tmp, "migrate-clash");
     cpSync(sample, novel, { recursive: true });

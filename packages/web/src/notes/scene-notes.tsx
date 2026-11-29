@@ -1,5 +1,5 @@
 import { imageUrl } from "@writer/client";
-import { notesOfScene, proseText, readFrontMatter, vocabulary, type Note, type Book, type Piece } from "@writer/core";
+import { notesOfScene, pieceName, proseText, readFrontMatter, vocabulary, type Note, type Book, type Piece } from "@writer/core";
 import { joinSceneFile } from "@writer/editor";
 import { SceneEditor, type SpellService } from "@writer/editor/react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -50,13 +50,17 @@ export function SceneNotes({ novelId, novel, workspace, scene, spell }: { novelI
   useEffect(() => {
     if (!pending) return;
     useSceneNotes.setState({ pending: false });
-    if (pending.title) void make(`${pending.title}: ${scene.title}`, true);
+    // Named so it's told apart from the scene's namesakes: "At the table: Prep, in Session 3".
+    if (pending.title) void make(`${pending.title}: ${pieceName(novel, scene)}`, true);
     else setAdding(true);
   }, [pending]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Notes not on this scene yet: those on none first, then those on others.
   const others = useMemo(() => {
-    const sceneTitle = (id: string) => novel.allPieces.find((x) => x.id === id)?.title ?? id;
+    const sceneTitle = (id: string) => {
+      const p = novel.allPieces.find((x) => x.id === id);
+      return p ? pieceName(novel, p) : id;
+    };
     const off = novel.notes.filter((n) => !n.scenes.includes(scene.id));
     return [...off.filter((n) => !n.scenes.length), ...off.filter((n) => n.scenes.length)].map((n) => ({
       value: n.id,
@@ -113,7 +117,7 @@ export function SceneNotes({ novelId, novel, workspace, scene, spell }: { novelI
     <section aria-labelledby={headingId} className="grid content-start gap-3 p-4 text-sm">
       <div className="flex items-center gap-2">
         <h2 id={headingId} className="flex-1 text-xs font-semibold tracking-wide text-muted uppercase">
-          Notes on “{scene.title}”
+          Notes on “{pieceName(novel, scene)}”
         </h2>
         <Button size="sm" variant="ghost" onClick={() => setAdding(true)} aria-label={`New note on this ${w.piece.one}`} title={`New note on this ${w.piece.one}`}>
           <Plus className="size-4" aria-hidden /> Note
@@ -143,7 +147,7 @@ export function SceneNotes({ novelId, novel, workspace, scene, spell }: { novelI
         </form>
       )}
       {notes.length ? (
-        <ul aria-label={`Notes on “${scene.title}”`} className="grid gap-2">
+        <ul aria-label={`Notes on “${pieceName(novel, scene)}”`} className="grid gap-2">
           {notes.map((n) => (
             <li key={n.id}>
               <NoteCard

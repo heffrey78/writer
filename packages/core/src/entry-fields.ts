@@ -169,3 +169,57 @@ export function fieldsAt(book: Pick<Book, "pieces">, entry: Entity, at?: string)
   return { fields, from };
 }
 
+
+/** A type's fields under one heading (D22), or (no heading) those under none. */
+export interface FieldGroup<F extends Pick<EntryFieldDef, "heading"> = EntryFieldDef> {
+  heading: string | undefined;
+  fields: F[];
+}
+
+/**
+ * A type's fields in groups, as the profile and the Fields dialog show them (D22): those under no
+ * heading first, then each heading's, in the order of its first field in the list. Within a group,
+ * the list's order. Headings are matched as written: two spellings are two groups.
+ */
+export function fieldGroups<F extends Pick<EntryFieldDef, "heading">>(fields: readonly F[]): FieldGroup<F>[] {
+  const groups = new Map<string | undefined, F[]>([[undefined, []]]);
+  for (const f of fields) {
+    const heading = f.heading?.trim() || undefined;
+    groups.set(heading, [...(groups.get(heading) ?? []), f]);
+  }
+  return [...groups].flatMap(([heading, fs]) => (fs.length ? [{ heading, fields: fs }] : []));
+}
+
+/** What an entry borrows from the entry a field names (#214): its stat block's numbers, as its kind says. */
+export interface Borrowed {
+  field: EntryFieldDef;
+  /** What the kind calls it: "Stat block". */
+  label: string;
+  from: Entity;
+  /** The lent fields the named entry's type declares, in its order, each with its value there (none where it has none). */
+  fields: { def: EntryFieldDef; value: FieldValue | undefined }[];
+}
+
+/** The values an entry borrows (#214), read at piece `at` as the named entry's own are. None for a kind that lends none. */
+export function borrowedBy(book: Pick<Book, "kind" | "entities" | "entityTypes" | "pieces">, entry: Entity, at?: string): Borrowed[] {
+  return (book.kind.borrows ?? []).flatMap((b): Borrowed[] => {
+    const field = fieldsOfType(book, entry.type).find((f) => f.key === b.field && f.holds === "entry");
+    if (!field) return [];
+    const [id] = idsIn(fieldsAt(book, entry, at).fields[field.key]);
+    const from = id ? book.entities.find((e) => e.id === id) : undefined;
+    if (!from) return [];
+    const values = fieldsAt(book, from, at).fields;
+    const fields = fieldsOfType(book, from.type).filter((f) => b.keys.includes(f.key)).map((def) => ({ def, value: values[def.key] }));
+    return [{ field, label: b.label, from, fields }];
+  });
+}
+
+/** The entries that borrow from `entry` (#214), by what they borrow: a monster's "The stat block of", with its NPCs. */
+export function lendersTo(book: Pick<Book, "kind" | "entities" | "entityTypes" | "pieces">, entry: Entity): { of: string; field: string; entries: Entity[] }[] {
+  return (book.kind.borrows ?? []).flatMap((b) => {
+    const entries = entriesNaming(book, entry.id)
+      .filter((x) => x.field.key === b.field && x.field.holds === "entry")
+      .map((x) => x.entry);
+    return entries.length ? [{ of: b.of, field: b.field, entries }] : [];
+  });
+}

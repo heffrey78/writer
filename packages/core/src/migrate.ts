@@ -1,5 +1,6 @@
 import { editYaml } from "./edit.ts";
 import { entryNotesMove } from "./entry-notes-move.ts";
+import { shapeMove } from "./shape-move.ts";
 import { kindByKey, V2_KIND } from "./kinds.ts";
 import { EVENT_FILES_FORMAT, MANIFEST, NOVEL_MANIFEST, readManifest, SCHEMA_VERSION } from "./manifest.ts";
 import { modulesOf } from "./modules.ts";
@@ -31,6 +32,8 @@ export interface MigrationOptions {
   entryNotes?: boolean;
   /** The moment the moved notes are dated (now by default). */
   now?: Date;
+  /** Move a book in its kind's earlier shape to the newest (D23: a campaign's sessions to sessions with scenes) too. */
+  shape?: boolean;
 }
 
 /**
@@ -40,12 +43,16 @@ export interface MigrationOptions {
  * `entryNotes`, entries' notes move into the book's notes as well (D20); a book in the newest format
  * whose entries have none is current.
  */
-export async function migration(source: FileSource, to = SCHEMA_VERSION, { entryNotes = false, now }: MigrationOptions = {}): Promise<Migration> {
-  /** Entries' notes alone, the book's format as it is. */
+export async function migration(source: FileSource, to = SCHEMA_VERSION, { entryNotes = false, now, shape = false }: MigrationOptions = {}): Promise<Migration> {
+  /** Entries' notes, and the book's shape (D23), the book's format as it is. */
   const notesOnly = async (format: number): Promise<Migration> => {
-    const move = entryNotes ? await entryNotesMove(source, now) : undefined;
-    if (!move?.moved) return { status: "current" };
-    return { status: "migrate", from: format, to: format, writes: move.writes, message: move.message };
+    const moved = shape && format >= SCHEMA_VERSION ? await shapeMove(source) : undefined;
+    const writes: MigrationWrite[] = moved?.moved ? moved.writes : [];
+    const move = entryNotes ? await entryNotesMove(overlay(source, writes), now) : undefined;
+    if (!move?.moved && !writes.length) return { status: "current" };
+    if (move?.moved) writes.push(...move.writes);
+    const message = [moved?.moved ? moved.message : undefined, move?.moved ? move.message : undefined].filter(Boolean).join("; and ");
+    return { status: "migrate", from: format, to: format, writes, message };
   };
   if ((await source.read(MANIFEST)) !== undefined) {
     const manifest = await readManifest(source);
