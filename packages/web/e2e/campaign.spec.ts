@@ -36,26 +36,14 @@ async function newEntry(page: Page, name: string, row: number) {
   await page.keyboard.press("Enter");
 }
 
-/** The caret on a new line under one of the prep's headings. */
-async function under(page: Page, heading: string) {
-  // A session just made can still be drawn again as its text arrives, putting the caret back at the
-  // start: then End and Enter went to the old selection, and the typing into the heading. Until the
-  // caret is on an empty line right under the heading, click and try again.
-  const onTheNewLine = () =>
-    page.evaluate((name) => {
-      const at = getSelection()?.anchorNode;
-      const block = (at instanceof Element ? at : at?.parentElement)?.closest("p");
-      const before = block?.previousElementSibling;
-      return !!block && block.textContent === "" && !!before && /^H\d$/.test(before.tagName) && before.textContent === name;
-    }, heading);
+/** The caret in a new session's Prep, which starts empty. */
+async function inPrep(page: Page) {
+  // A session just made can still be drawn again as its text arrives, taking the caret with it: until
+  // the caret is in the session's text, click it and try again.
   await expect(async () => {
-    if (await onTheNewLine()) return;
-    await session(page).getByRole("heading", { name: heading }).click();
+    await session(page).click();
     await selectionSettled(page);
-    await page.keyboard.press("End");
-    await page.keyboard.press("Enter");
-    await selectionSettled(page);
-    expect(await onTheNewLine()).toBe(true);
+    expect(await session(page).evaluate((el) => el.contains(getSelection()?.anchorNode ?? null))).toBe(true);
   }).toPass({ timeout: 10_000 });
 }
 
@@ -79,9 +67,9 @@ test("a new campaign: two sessions prepped and played, an NPC turning on a facti
   const dir = join(app.home, "writer", "the-salt-coast");
   const read = (path: string) => readFileSync(join(dir, path), "utf8");
 
-  // Session 1's Prep, from the template: its NPC, her faction and the quest made as they're mentioned.
+  // Session 1's Prep: its NPC, her faction and the quest made as they're mentioned.
   await page.getByRole("tree").getByRole("treeitem", { name: /^Session 1/ }).click();
-  await under(page, "Strong start");
+  await inPrep(page);
   await newEntry(page, "Marta Hollin", 0);
   await page.keyboard.type("of ");
   await newEntry(page, "The Tide Choir", 3);
@@ -90,7 +78,7 @@ test("a new campaign: two sessions prepped and played, an NPC turning on a facti
   await page.keyboard.press("Backspace");
   await page.keyboard.type(".");
   const first = "sessions/01-the-first-arc/01-session-1/01-prep.md";
-  await expect.poll(() => read(first), { timeout: 10_000 }).toMatch(/## Strong start\n\n\[Marta Hollin\]\(#npc_\w{6}\) of \[The Tide Choir\]\(#fac_\w{6}\) asks the party to find \[The Drowned Bell\]\(#qst_\w{6}\)\.\n\n## Scenes\n/);
+  await expect.poll(() => read(first), { timeout: 10_000 }).toMatch(/---\n\[Marta Hollin\]\(#npc_\w{6}\) of \[The Tide Choir\]\(#fac_\w{6}\) asks the party to find \[The Drowned Bell\]\(#qst_\w{6}\)\.\n$/);
   const marta = /\[Marta Hollin\]\(#(npc_\w{6})\)/.exec(read(first))![1]!;
   await expect.poll(() => read(first)).toMatch(new RegExp(`npcs:\\n {2}- ${marta}\\n`));
   await expect.poll(() => read(first)).toMatch(/quests:\n {2}- qst_\w{6}\n/);
@@ -100,18 +88,17 @@ test("a new campaign: two sessions prepped and played, an NPC turning on a facti
   await dialog(page).getByRole("textbox", { name: "Title" }).fill("Session 2");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { level: 1, name: "Session 2" })).toBeVisible();
-  await under(page, "Secrets and clues");
+  await inPrep(page);
   await page.keyboard.type("@Marta");
   await expect(listbox(page).getByRole("option", { name: /Marta Hollin/ }).first()).toBeVisible();
   await page.keyboard.press("Enter");
   await page.keyboard.type("rang the bell herself.");
   const second = "sessions/01-the-first-arc/02-session-2/01-prep.md";
-  await expect.poll(() => read(second), { timeout: 10_000 }).toMatch(new RegExp(`## Secrets and clues\\n\\n\\[Marta Hollin\\]\\(#${marta}\\) rang the bell herself\\.\\n\\n## NPCs\\n`));
+  await expect.poll(() => read(second), { timeout: 10_000 }).toMatch(new RegExp(`---\\n\\[Marta Hollin\\]\\(#${marta}\\) rang the bell herself\\.\\n$`));
   // Session 2's Prep: where its notes and its changes are.
   const ses2 = /^id: (scn_\w{6})$/m.exec(read(second))![1]!;
 
   // At the table: a note, pinned to the scene, typed at once.
-  await under(page, "At the table");
   await palette(page, "note from the table");
   await expect(page.getByRole("textbox", { name: "Note: At the table: Prep, in Session 2" })).toBeFocused();
   await page.keyboard.type("Aya swore she'd see Marta hanged.");

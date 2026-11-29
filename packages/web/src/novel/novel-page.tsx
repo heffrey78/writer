@@ -253,7 +253,7 @@ export function NovelPage() {
       ...(model?.notes ?? []).map((n) => ({ id: `novel.note.${n.id}`, title: `Note: ${n.title}`, group: "Go to", keywords: n.tags, run: () => void navigate(`/novels/${novelId}/note/${n.id}`) })),
       // Sets of types its kind has (#213): the library knows which kinds have some.
       ...(model && library.data?.kinds.find((k) => k.key === model.kind.key)?.sets.length
-        ? [{ id: "novel.addSet", title: "Add a set of types…", group: w?.codex.One ?? "Index", keywords: ["fields", "types", "game", "rules", "system", ...(library.data.kinds.find((k) => k.key === model.kind.key)?.sets.map((x) => x.label) ?? [])], run: () => useSetsDialog.getState().show() }]
+        ? [{ id: "novel.addSet", title: `Import ${w?.codex.one ?? "index"} types…`, group: w?.codex.One ?? "Index", keywords: ["fields", "types", "set", "add", "game", "rules", "system", ...(library.data.kinds.find((k) => k.key === model.kind.key)?.sets.map((x) => x.label) ?? [])], run: () => useSetsDialog.getState().show() }]
         : []),
       ...(model?.entityTypes ?? []).map((t) => ({ id: `novel.fields.${t.key}`, title: `${fieldsTitle(t)}…`, group: w?.codex.One ?? "Index", keywords: ["fields", "type", t.label], run: () => useFieldsDialog.getState().open(t.key) })),
       ...(model?.entityTypes ?? []).map((t) => ({ id: `novel.newEntry.${t.key}`, title: `New ${t.label.toLowerCase()}`, group: w?.codex.One ?? "Index", run: () => openNew(newEntryPath(t.key), "bible") })),

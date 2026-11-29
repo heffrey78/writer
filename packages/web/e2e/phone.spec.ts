@@ -1097,7 +1097,7 @@ test("on a phone, a board's cards are drawn, the board fills the page down to th
   // A card picked up: its actions as icons, each named, a finger's size, and all on the screen.
   await board.locator(".react-flow__node").first().tap();
   const actions = page.getByRole("toolbar", { name: "Card" }).getByRole("button");
-  const names = ["Open the note", "Bring to front", "Send to back", "Take off the board"];
+  const names = ["Open the note", "Lock in place", "Bring to front", "Send to back", "Take off the board"];
   await expect(actions).toHaveCount(names.length);
   for (const [i, name] of names.entries()) await expect(actions.nth(i)).toHaveAccessibleName(name);
   for (const action of await actions.all()) {
@@ -1157,7 +1157,7 @@ test("on a phone, by finger: a card dragged moves, its corner dragged resizes it
   await expect(sheet).toBeVisible();
   await expect(sheet).toHaveAccessibleName("Note: Jo wants Aya's debt to come back");
   const actions = sheet.getByRole("toolbar", { name: "Card" }).getByRole("button");
-  const names = ["Open the note", "Bring to front", "Send to back", "Take off the board"];
+  const names = ["Open the note", "Lock in place", "Bring to front", "Send to back", "Take off the board"];
   for (const [i, name] of names.entries()) await expect(actions.nth(i)).toHaveAccessibleName(name);
   for (const action of await actions.all()) {
     const b = (await action.boundingBox())!;

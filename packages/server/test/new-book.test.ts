@@ -91,11 +91,11 @@ describe("Library.create", () => {
     const result = await validate(nodeSource(book.path));
     expect(result.diagnostics).toEqual([]);
     expect(result.novel.kind.key).toBe("campaign");
-    // Its first session, of one scene, Prep, which starts with the prep as every new session's does (#42, D23).
+    // Its first session, of one scene, Prep, empty as every new session's is (D23).
     expect(result.novel.kind.shape).toBeUndefined();
     expect(result.novel.sections.map((s) => [s.level, s.title, s.status])).toEqual([["arc", "The First Arc", undefined], ["session", "Session 1", "planned"]]);
     expect(result.novel.pieces.map((p) => [p.title, p.status])).toEqual([["Prep", "planned"]]);
-    expect(readFileSync(join(book.path, "sessions/01-the-first-arc/01-session-1/01-prep.md"), "utf8")).toMatch(/^---\n[\s\S]*\n---\n## Strong start\n\n## Scenes\n[\s\S]*## At the table\n$/);
+    expect(readFileSync(join(book.path, "sessions/01-the-first-arc/01-session-1/01-prep.md"), "utf8")).toMatch(/^---\n[\s\S]*\n---\n$/);
     expect(readFileSync(join(book.path, "book.yaml"), "utf8")).toMatch(/^id: cmp_[0-9a-z]{6}$/m);
     expect(filesIn(book.path)).toEqual(filesIn(templateOf("campaign")));
     expect(filesIn(book.path)).toEqual(expect.arrayContaining(["sessions/_order.yaml", "codex/npcs/.gitkeep", "codex/player-characters/.gitkeep", "codex/quests/.gitkeep"]));

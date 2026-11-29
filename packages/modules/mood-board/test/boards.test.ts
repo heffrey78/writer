@@ -3,7 +3,7 @@ import { kindByKey, loadBook, memorySource, modulesOf, parseYaml, picturesShown,
 import { nodeSource } from "@writer/core/node";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { addCard, addCards, besideAll, BOARD, boardFile, boardsOf, cardLine, noteCards, NOTE_SIZE, pictureSize, placeCard, readBoard, readBoardText, reorderCard, takeOffCard, type BoardCard } from "../src/core/index.ts";
+import { addCard, addCards, besideAll, BOARD, boardFile, boardsOf, cardLine, lockCard, noteCards, NOTE_SIZE, pictureSize, placeCard, readBoard, readBoardText, reorderCard, takeOffCard, type BoardCard } from "../src/core/index.ts";
 
 /** Mood boards in the format (#206): boards/<slug>.yaml, read, checked, and counted as showing pictures. */
 
@@ -166,6 +166,24 @@ cards:
     expect(diagnostics).toEqual([]);
     expect(boardsOf(novel)[0]!.cards).toEqual(cards);
     expect(boardFile({ id: "board_aaaaaa", title: "Empty", cards: [] })).toBe("# A mood board. Kept by Writer.\nid: board_aaaaaa\ntitle: Empty\ncards: []\n");
+  });
+
+  it("lock a card where it is and unlock it, changing its line alone; read back locked, and checked", async () => {
+    const text = boardFile({ id: "board_m4pm4p", title: "The Map", cards: [
+      { kind: "picture", picture: "images/map.jpg", at: [0, 0], size: [1200, 800] },
+      { kind: "entry", entry: "char_aaaaaa", at: [48, 392], size: [196, 230] },
+    ] });
+    const locked = lockCard(text, 0, true);
+    const was = text.split("\n"), now = locked.split("\n");
+    expect(now.filter((line, i) => line !== was[i])).toEqual(["  - { picture: images/map.jpg, at: [ 0, 0 ], size: [ 1200, 800 ], locked: true }"]);
+    expect(readBoardText(locked)!.cards[0]).toEqual({ kind: "picture", picture: "images/map.jpg", at: [0, 0], size: [1200, 800], locked: true });
+    expect(cardLine(readBoardText(locked)!.cards[0]!)).toBe("  - { picture: images/map.jpg, at: [ 0, 0 ], size: [ 1200, 800 ], locked: true }\n");
+    const { diagnostics } = await validate(files({ "boards/the-map.yaml": locked, "images/map.jpg": "" }));
+    expect(diagnostics).toEqual([]);
+    expect(lockCard(locked, 0, false)).toBe(text);
+    // Anything but true isn't a lock: the check says so.
+    const { diagnostics: wrong } = await validate(files({ "boards/the-map.yaml": locked.replace("locked: true", "locked: false"), "images/map.jpg": "" }));
+    expect(wrong.map((d) => d.code)).toEqual(["E_SCHEMA"]);
   });
 
   it("move a card by changing its line alone, and keep the author's comments and layout", () => {

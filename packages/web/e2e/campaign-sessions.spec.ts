@@ -18,7 +18,7 @@ async function open(page: Page, app: App) {
   return (path: string) => (existsSync(join(dir, path)) ? readFileSync(join(dir, path), "utf8") : "");
 }
 
-test("a new session starts with one scene, Prep, from the prep, and a note from the table is pinned to the scene, ready to type", async ({ page, app }) => {
+test("a new session starts with one scene, Prep, empty, and a note from the table is pinned to the scene, ready to type", async ({ page, app }) => {
   const read = await open(page, app);
 
   // From the palette, after the session the caret is in.
@@ -32,14 +32,15 @@ test("a new session starts with one scene, Prep, from the prep, and a note from 
   const folder = "sessions/01-the-drowned-bell/03-session-3";
   await expect.poll(() => read(`${folder}/_session.yaml`)).toMatch(/^id: ses_[0-9a-z]{6}\ntitle: Session 3\nstatus: planned\nscenes:\n {2}- scn_[0-9a-z]{6}\n$/);
   const file = `${folder}/01-prep.md`;
-  expect(read(file)).toMatch(/^---\nid: scn_[0-9a-z]{6}\ntitle: Prep\nstatus: planned\n---\n## Strong start\n\n## Scenes\n\n## Secrets and clues\n\n## NPCs\n\n## Locations\n\n## Treasure\n\n## At the table\n$/);
-  // It opens on its own, the prep in its text.
+  // Empty: the game master's prep is their own, no headings to clear first.
+  expect(read(file)).toMatch(/^---\nid: scn_[0-9a-z]{6}\ntitle: Prep\nstatus: planned\n---\n$/);
+  // It opens on its own.
   await expect(page.getByRole("heading", { level: 1, name: "Session 3" })).toBeVisible();
   const session = page.getByRole("textbox", { name: "Session text" });
-  for (const heading of ["Strong start", "Secrets and clues", "At the table"]) await expect(session.getByRole("heading", { name: heading })).toBeVisible();
+  await expect(session.getByRole("heading")).toHaveCount(0);
 
   // In play: one action, and the caret is in a note on the scene, pinned on top of its notes.
-  await session.getByRole("heading", { name: "At the table" }).click();
+  await session.click();
   await selectionSettled(page);
   await palette(page, "note from the table");
   const note = page.getByRole("textbox", { name: "Note: At the table: Prep, in Session 3" });
@@ -48,8 +49,8 @@ test("a new session starts with one scene, Prep, from the prep, and a note from 
   const notes = sidebar(page).getByRole("list", { name: "Notes on “Prep, in Session 3”" });
   await expect(notes.getByRole("listitem").first().getByLabel("Pinned here")).toBeVisible();
   await expect.poll(() => read("notes/at-the-table-prep-in-session-3.md")).toMatch(/scenes:\n {2}- (scn_\w{6})\npinned:\n {2}- \1\n[\s\S]*---\n\n?Aya bargained with Voss for the clapper\.\n$/);
-  // The scene's prep is as it was.
-  expect(read(file)).toMatch(/## At the table\n$/);
+  // The scene is as it was.
+  expect(read(file)).toMatch(/---\n$/);
   await axe(page);
 });
 
@@ -66,6 +67,20 @@ test("a session's page: its status, day and party, its scenes in order, folded, 
   await expect(panel).toContainText("Day 3");
   await expect(panel).toContainText("Kith, Aya");
   await expect(panel).toContainText("Marta Hollin, Voss");
+  // The party named once, beside its picker, and who's in it under the picker.
+  // (The picker's own name is there too, for a screen reader only.)
+  const shownAsParty = () => panel.evaluate((el) => [...el.querySelectorAll("*")].filter((e) => e.childElementCount === 0 && e.textContent === "Party" && !e.closest(".sr-only")).length);
+  expect(await shownAsParty()).toBe(1);
+  const picker = panel.getByRole("button", { name: /^Party/ });
+  const members = panel.getByText("Kith, Aya", { exact: true });
+  expect((await members.boundingBox())!.y).toBeGreaterThan((await picker.boundingBox())!.y + (await picker.boundingBox())!.height - 1);
+  // The day, edited with the app's pencil.
+  await panel.getByRole("button", { name: "Edit the day" }).click();
+  const day = panel.getByRole("textbox", { name: /a day's number, or a date$/ });
+  await day.fill("4");
+  await day.press("Enter");
+  await expect(panel).toContainText("Day 4");
+  await expect.poll(() => read(yaml)).toMatch(/day: 4/);
 
   // Two more scenes, added in place: the field stays open for the next.
   await panel.getByRole("button", { name: "Add a scene to Session 2", exact: true }).click();
@@ -96,7 +111,9 @@ test("a session's page: its status, day and party, its scenes in order, folded, 
   await panel.getByRole("combobox", { name: "Status of “The bargain”" }).focus();
   await page.keyboard.press("Alt+ArrowUp");
   await expect.poll(order).toEqual(["1. Prep", "2. The bargain", "3. The ambush"]);
-  await panel.getByRole("listitem", { name: "3. The ambush" }).dragTo(panel.getByRole("listitem", { name: "1. Prep" }), { sourcePosition: { x: 12, y: 12 }, targetPosition: { x: 12, y: 12 } });
+  // By its handle, as in the outline: dropped on the upper half of a row, before it. On a desktop it's the only way to drag, and there are no arrows.
+  await expect(panel.getByRole("button", { name: "Move “The ambush” up" })).toBeHidden();
+  await panel.getByRole("button", { name: "Move “The ambush”", exact: true }).dragTo(panel.getByRole("listitem", { name: "1. Prep" }), { targetPosition: { x: 40, y: 4 } });
   await expect.poll(order).toEqual(["1. The ambush", "2. Prep", "3. The bargain"]);
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
