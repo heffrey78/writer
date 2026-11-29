@@ -27,6 +27,9 @@ const textOf = (markdown: string) => {
 export function passageOf(issue: Pick<Issue, "body">, novel: Book, bodyOf: (file: string) => string | undefined = () => undefined): PassageOf | undefined {
   const anchor = readAnchor(issue.body);
   if (!anchor) return undefined;
-  const scene = novel.allPieces.find((s) => s.id === anchor.scene);
+  // Anchored to what's a section now (a session moved to scenes, D23): its first piece, where its words went.
+  const section = novel.allSections.find((s) => s.id === anchor.scene);
+  const id = section ? (novel.allPieces.find((p) => p.id === section.childIds[0]) ?? novel.allPieces.find((p) => p.sectionId === section.id))?.id : anchor.scene;
+  const scene = novel.allPieces.find((s) => s.id === id);
   return { anchor, scene, found: !!scene && !!resolveAnchor(textOf(bodyOf(scene.file) ?? scene.body), anchor.quote) };
 }

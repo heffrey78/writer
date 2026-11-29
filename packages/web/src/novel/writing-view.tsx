@@ -1,4 +1,5 @@
-import { pieceLevel, pieceSections, readAnchor, readFrontMatter, recordType, type Section, type Book, type Piece } from "@writer/core";
+import { pieceLevel, pieceSections, readFrontMatter, recordType, type Section, type Book, type Piece } from "@writer/core";
+import { passageOf } from "../issues/anchors.ts";
 import { countWords, vocabulary, word } from "@writer/core";
 import {
   appContextMenu,
@@ -310,8 +311,9 @@ export function WritingView({ novelId, novel, workspace, view, spell, entries }:
     () =>
       repo
         ? (openIssues.data?.issues ?? []).flatMap((i) => {
-            const anchor = readAnchor(i.body);
-            const scene = anchor && novel.allPieces.find((s) => s.id === anchor.scene);
+            const passage = passageOf(i, novel);
+            const anchor = passage?.anchor;
+            const scene = passage?.scene;
             return anchor && scene ? [{ number: i.number, title: i.title, scene: scene.file, quote: anchor.quote }] : [];
           })
         : [],

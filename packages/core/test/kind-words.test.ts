@@ -12,13 +12,15 @@ import { snapshots } from "../src/snapshots.ts";
 
 const sample = (name: string) => fileURLToPath(new URL(`../../../examples/sample-${name}`, import.meta.url));
 const NOVEL_WORDS = /\b(story|stories|scenes?)\b/i;
+/** A campaign's sessions have scenes of its own (D23): only a novel's story isn't its word. */
+const notOurs = (name: string) => (name === "campaign" ? /\b(story|stories)\b/i : NOVEL_WORDS);
 
 describe("what's generated", () => {
   for (const name of ["journal", "campaign", "nonfiction"]) {
     it(`for a ${name} has no novel's words, and is what its book holds`, async () => {
       const book = await loadBook(nodeSource(sample(name)));
       for (const [file, content] of snapshots(book)) {
-        expect(`${file}: ${NOVEL_WORDS.exec(content)?.[0] ?? "none"}`).toBe(`${file}: none`);
+        expect(`${file}: ${notOurs(name).exec(content)?.[0] ?? "none"}`).toBe(`${file}: none`);
         expect(readFileSync(`${sample(name)}/${file}`, "utf8")).toBe(content);
       }
     });
@@ -40,7 +42,7 @@ describe("a compiled book", () => {
     const named = async (name: string) => (await compileBook(await loadBook(nodeSource(sample(name))), nodeSource(sample(name)))).breakName;
     expect(await named("novel")).toBe("Scene break");
     expect(await named("journal")).toBe("Entry break");
-    expect(await named("campaign")).toBe("Session break");
+    expect(await named("campaign")).toBe("Scene break");
     expect(await named("nonfiction")).toBe("Section break");
   });
 });

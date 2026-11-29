@@ -4,7 +4,7 @@ import { migrateNovel } from "@writer/server";
 /** Move the book in `dir` to the newest format, entries' notes into its notes (D20), as one commit, and return the process exit code. */
 export async function runMigrate(dir: string, out: (s: string) => void = console.log, err: (s: string) => void = console.error): Promise<number> {
   const root = resolve(dir);
-  const { migration, result } = await migrateNovel(root, undefined, undefined, { entryNotes: true });
+  const { migration, result } = await migrateNovel(root, undefined, undefined, { entryNotes: true, shape: true });
   if (migration.status === "current") {
     out("Already in the newest format: nothing to do.");
     return 0;

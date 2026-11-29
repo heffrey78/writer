@@ -612,8 +612,15 @@ export function createApi({ baseUrl = "", headers = {}, fetch = globalThis.fetch
      * Move the book to format `to` (the newest by default: D11, D15), one commit, and with `entryNotes`
      * its entries' notes into the book's notes (D20); `migrated` false when there was nothing to move.
      */
-    migrate: async (id: string, to?: number, { entryNotes = false }: { entryNotes?: boolean } = {}) =>
-      (await request<OperationResult & { migrated: boolean }>("POST", `/api/novels/${encodeURIComponent(id)}/migrate`, to === undefined && !entryNotes ? undefined : { ...(to === undefined ? {} : { to }), ...(entryNotes ? { entryNotes } : {}) })).data,
+    /** Move the book to the newest format; with `entryNotes`, entries' notes into its notes (D20); with `shape`, to its kind's newest shape (D23). */
+    migrate: async (id: string, to?: number, { entryNotes = false, shape = false }: { entryNotes?: boolean; shape?: boolean } = {}) =>
+      (
+        await request<OperationResult & { migrated: boolean }>(
+          "POST",
+          `/api/novels/${encodeURIComponent(id)}/migrate`,
+          to === undefined && !entryNotes && !shape ? undefined : { ...(to === undefined ? {} : { to }), ...(entryNotes ? { entryNotes } : {}), ...(shape ? { shape } : {}) },
+        )
+      ).data,
   };
 }
 

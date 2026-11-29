@@ -36,6 +36,23 @@
     }
   },
   "campaign": {
+    "fingerprint": "d0a5c7da2d1c2262",
+    "exports": {
+      "novel": "v0",
+      "manuscript-order": "v1",
+      "scene": "v2",
+      "entity": "v3",
+      "relationships": "v4",
+      "note": "v5",
+      "layouts": "v6",
+      "compile": "v7",
+      "book": "v8",
+      "arc": "v9",
+      "session": "v10",
+      "board": "v11"
+    }
+  },
+  "campaign@sessions": {
     "fingerprint": "d538ec0de1e1dd2e",
     "exports": {
       "novel": "v0",

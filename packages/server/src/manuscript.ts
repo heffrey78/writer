@@ -193,10 +193,20 @@ export class ManuscriptOperations {
     const name = level.titled ? required(title, "title") : title?.trim();
     const id = uniqueId(level.prefix, new Set(indexById(novel).keys()));
     const dir = `${this.#dir(novel, parent)}/${slugify(name || level.key)}`;
-    o.set(`${dir}/_${level.key}.yaml`, stringify({ id, ...(name ? { title: name } : {}), [childList(novel.kind, level)]: [] }, { lineWidth: 0, flowCollectionPadding: false }));
+    // A level with statuses (D23) starts its sections at the first.
+    const status = level.statuses?.[0]?.key;
+    o.set(`${dir}/_${level.key}.yaml`, stringify({ id, ...(name ? { title: name } : {}), ...(status ? { status } : {}), [childList(novel.kind, level)]: [] }, { lineWidth: 0, flowCollectionPadding: false }));
     await this.#insert(o, novel, parent, id, after);
     await this.#renumber(o, novel, parent, new Map([[id, dir]]));
-    return { message: `${content(novel)}: add ${vocabulary(novel.kind).level(level.key).one}${name ? ` “${name}”` : ""}`, id };
+    const said = `${content(novel)}: add ${vocabulary(novel.kind).level(level.key).one}${name ? ` “${name}”` : ""}`;
+    // A section that starts with a piece (a session's Prep, D23): made in the same change.
+    const first = level.firstPiece;
+    if (first && level === novel.kind.levels.at(-1)) {
+      const made = await loadBook(overlay(bookSource(this.root), [...o.writes].map(([p, content]) => ({ path: p, content }))), this.#kindOf());
+      await this.#sceneWrites(made, o, id, { title: first.title, body: first.template ?? "" });
+      return { message: `${said}, with its first ${vocabulary(novel.kind).piece.one}, ${first.title}`, id };
+    }
+    return { message: said, id };
   }
 
   /** A new title for a piece or section; its file or folder name follows. */

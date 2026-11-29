@@ -5,26 +5,26 @@ import type { Page } from "@playwright/test";
 import { axe, expect, inPiece, openView, palette, test, type App } from "./fixtures.ts";
 
 /**
- * The Campaign kind on screen (#41): the sample campaign's arc and sessions, its codex of NPCs,
+ * The Campaign kind on screen (#41, D23): the sample campaign's arc and sessions with their scenes, its codex of NPCs,
  * player characters, locations, factions, items and quests, its outline, story map and graph, in a
  * game master's words, with nothing of the Novel's story-only modules.
  */
 
 const sample = fileURLToPath(new URL("../../../examples/sample-campaign", import.meta.url));
-/** No novel's words anywhere on the page. */
-const novelWords = /\b(scenes?|chapters?|manuscript|story bible|novel|off the page|plotlines?|point of view|drafting board)\b/i;
+/** No novel's words anywhere on the page: a campaign's sessions have scenes of their own (D23). */
+const novelWords = /\b(chapters?|manuscript|story bible|novel|off the page|plotlines?|point of view|drafting board)\b/i;
 
 async function open(page: Page, app: App) {
   await app.restart(app.bookRepo(sample, "campaign"));
   await page.goto(app.launchUrl);
-  await expect(page.getByRole("textbox", { name: "Arc text" })).toBeFocused();
+  await expect(page.getByRole("textbox", { name: "Session text" })).toBeFocused();
 }
 
-test("opens in its arc and sessions, in a game master's words", async ({ page, app }) => {
+test("opens in its first session, its arc, sessions and scenes in the tree, in a game master's words", async ({ page, app }) => {
   await open(page, app);
-  await expect(page.getByRole("heading", { level: 1, name: "The Drowned Bell" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Session 1" })).toBeVisible();
   const tree = page.getByRole("tree");
-  for (const name of ["The Drowned Bell", "Session 1", "Session 2"]) await expect(tree.getByRole("treeitem", { name, exact: false }).first()).toBeVisible();
+  for (const name of ["The Drowned Bell", "Session 1", "Prep", "Session 2"]) await expect(tree.getByRole("treeitem", { name, exact: false }).first()).toBeVisible();
   await expect(page.locator("body")).not.toContainText(novelWords);
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
@@ -46,7 +46,7 @@ test("its codex, outline and story map say its words too", async ({ page, app })
   await expect(page.locator("main")).not.toContainText(novelWords);
 
   await palette(page, "story map: timeline");
-  await expect(page.getByRole("tabpanel", { name: "Timeline" }).getByRole("link", { name: "Session 2" })).toBeVisible();
+  await expect(page.getByRole("tabpanel", { name: "Timeline" }).getByRole("link", { name: "Prep" }).last()).toBeVisible();
   await expect(page.locator("main")).not.toContainText(novelWords);
 });
 
@@ -55,7 +55,7 @@ test("the graph shows an NPC change sides at a session", async ({ page, app }) =
   await openView(page, "Relationships");
   await expect(page.getByRole("heading", { level: 1, name: "Relationships" })).toBeVisible();
   const slider = page.getByRole("slider", { name: "Position in the campaign" });
-  await expect(slider).toHaveAttribute("aria-valuetext", "Session 1 of 2: Session 1, in The Drowned Bell");
+  await expect(slider).toHaveAttribute("aria-valuetext", "Scene 1 of 2: Prep, in Session 1");
   const edge = (name: string) => page.locator(`.react-flow__edge[aria-label="${name}"]`);
   await expect(edge("Marta Hollin, Member of, The Watch")).toHaveCount(1);
   await slider.focus();
@@ -66,13 +66,19 @@ test("the graph shows an NPC change sides at a session", async ({ page, app }) =
   await axe(page);
 });
 
-test("its outline adds a session in place, in a game master's words (#117)", async ({ page, app }) => {
+test("its outline adds a scene and a session in place, in a game master's words (#117)", async ({ page, app }) => {
   await open(page, app);
   await openView(page, "Outline");
-  await page.getByRole("button", { name: /^New session in / }).first().click();
-  await page.getByRole("textbox", { name: /^Title: New session in / }).fill("The next session");
+  await page.getByRole("button", { name: "New scene in Session 1" }).click();
+  await page.getByRole("textbox", { name: "Title: New scene in Session 1" }).fill("The ambush");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("link", { name: "The next session" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "The ambush" })).toBeVisible();
+  // A new session starts with its Prep (D23).
+  await page.getByRole("button", { name: "New session", exact: true }).click();
+  await page.getByRole("textbox", { name: /^Title: New session/ }).fill("The next session");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("row", { name: /The next session/ }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "New scene in The next session" })).toBeVisible();
   await expect(page.getByRole("button", { name: "New arc" })).toBeVisible();
 });
 
@@ -80,7 +86,7 @@ test("an NPC's fields are ready; a faction picked from its list is written by it
   const dir = app.bookRepo(sample, "campaign");
   await app.restart(dir);
   await page.goto(app.launchUrl);
-  await expect(page.getByRole("textbox", { name: "Arc text" })).toBeFocused();
+  await expect(page.getByRole("textbox", { name: "Session text" })).toBeFocused();
   const read = (path: string) => readFileSync(join(dir, path), "utf8");
 
   await palette(page, "new npc");
@@ -136,7 +142,7 @@ test("the Fields dialog: a field added and moved by keyboard, one renamed with i
   app.git(dir, "commit", "-qam", "Voss's voice");
   await app.restart(dir);
   await page.goto(app.launchUrl);
-  await expect(page.getByRole("textbox", { name: "Arc text" })).toBeFocused();
+  await expect(page.getByRole("textbox", { name: "Session text" })).toBeFocused();
   await palette(page, "codex");
   await page.getByRole("button", { name: "Fields of NPCs" }).click();
   const dialog = page.getByRole("dialog", { name: "Fields of NPCs" });
@@ -177,7 +183,7 @@ test("the Fields dialog: a field added and moved by keyboard, one renamed with i
   await expect(profile.getByRole("definition").filter({ hasText: "low and slow" })).toBeVisible();
 });
 
-test("a value that changes at a session: set from the profile read there, read at each session on the profile, the mention card and the Scene tab, drawn across the campaign (#140)", async ({ page, app }) => {
+test("a value that changes at a scene: set from the profile read there, read at each scene on the profile, the mention card and the Scene tab, drawn across the campaign (#140)", async ({ page, app }) => {
   const dir = app.bookRepo(sample, "campaign");
   const file = join(dir, "codex/npcs/marta.md");
   writeFileSync(file, readFileSync(file, "utf8").replace("in her sleep.\n", "in her sleep.\nfields:\n  status: alive\n"));
@@ -185,41 +191,41 @@ test("a value that changes at a session: set from the profile read there, read a
   const before = readFileSync(file, "utf8");
   await app.restart(dir);
   await page.goto(app.launchUrl);
-  await expect(page.getByRole("textbox", { name: "Arc text" })).toBeFocused();
+  await expect(page.getByRole("textbox", { name: "Session text" })).toBeFocused();
 
-  // Read at Session 2, her status set: from there on.
+  // Read at Session 2's Prep, her status set: from there on.
   await palette(page, "npc: marta");
   const profile = page.getByRole("region", { name: "Marta Hollin" });
   const status = profile.locator('dl[aria-label="Fields"]').first().getByRole("definition").first();
   const readAt = profile.getByRole("combobox", { name: "Read at" });
-  await readAt.selectOption({ label: "Session 2" });
+  await readAt.selectOption({ label: "Prep, in Session 2" });
   await profile.getByRole("button", { name: "Edit status" }).click();
-  await expect(profile.getByText("From “Session 2” on")).toBeVisible();
+  await expect(profile.getByText("From “Prep, in Session 2” on")).toBeVisible();
   await profile.getByRole("combobox", { name: "Status" }).selectOption("missing");
   await page.keyboard.press("Enter");
-  await expect(status).toHaveText(/^missing · from “Session 2”/);
-  await expect.poll(() => readFileSync(file, "utf8")).toBe(before.replace("---\n", "").replace(/\n---\n/, "\nchanges:\n  - field: status\n    value: missing\n    since: ses_tw0002\n---\n").replace(/^/, "---\n"));
+  await expect(status).toHaveText(/^missing · from “Prep, in Session 2”/);
+  await expect.poll(() => readFileSync(file, "utf8")).toBe(before.replace("---\n", "").replace(/\n---\n/, "\nchanges:\n  - field: status\n    value: missing\n    since: scn_tw0002\n---\n").replace(/^/, "---\n"));
 
   // Read at Session 1, the start's; over the whole campaign, the latest, with its change listed and drawn.
-  await readAt.selectOption({ label: "Session 1" });
+  await readAt.selectOption({ label: "Prep, in Session 1" });
   await expect(status).toHaveText(/^alive/);
   await readAt.selectOption({ label: "The whole campaign: the latest" });
-  await expect(status).toHaveText(/^missing · from “Session 2”/);
-  await expect(profile.getByRole("list", { name: "Changes of status" })).toHaveText(/From “Session 2”: missing/);
-  await expect(profile.getByRole("list", { name: "How its fields change" })).toHaveText("Status: alive from the start, missing from “Session 2”");
+  await expect(status).toHaveText(/^missing · from “Prep, in Session 2”/);
+  await expect(profile.getByRole("list", { name: "Changes of status" })).toHaveText(/From “Prep, in Session 2”: missing/);
+  await expect(profile.getByRole("list", { name: "How its fields change" })).toHaveText("Status: alive from the start, missing from “Prep, in Session 2”");
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     await axe(page);
   }
   await page.emulateMedia({ colorScheme: "light" });
 
-  // Beside each session's text, as she is there: on the Scene tab's card and the mention card.
+  // Beside each scene's text, as she is there: on the Scene tab's card and the mention card.
   const tree = page.getByRole("tree");
   const sidebar = page.getByRole("complementary", { name: "Right sidebar" });
   const mention = page.locator('.ghw-mention[data-mention="npc_ma7ra1"]').first();
-  for (const [session, said] of [["Session 1", "alive"], ["Session 2", "missing"]] as const) {
-    await tree.getByRole("treeitem", { name: new RegExp(`^${session}`) }).first().click();
-    await expect(page.getByRole("heading", { level: 1, name: session })).toBeVisible();
+  for (const [i, said] of [[0, "alive"], [1, "missing"]] as const) {
+    await tree.getByRole("treeitem", { name: /^Prep/ }).nth(i).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Prep" })).toBeVisible();
     await expect(inPiece(sidebar, "Marta Hollin")).toContainText(said);
     await mention.hover();
     const card = page.getByRole("dialog", { name: "Marta Hollin" });
@@ -229,12 +235,12 @@ test("a value that changes at a session: set from the profile read there, read a
   }
 });
 
-test("Quick look: any NPC over the session with one key, its card at a glance, and Escape back to the caret; Enter pins it beside the text (#141, #174)", async ({ page, app }) => {
+test("Quick look: any NPC over the scene with one key, its card at a glance, and Escape back to the caret; Enter pins it beside the text (#141, #174)", async ({ page, app }) => {
   await open(page, app);
-  await page.goto(`${app.url}${new URL(app.launchUrl).pathname.replace(/\/chapter.*$/, "")}/scene/ses_tw0002`);
-  const text = page.getByRole("textbox", { name: "Session text" });
+  await page.goto(`${app.url}${new URL(app.launchUrl).pathname.replace(/\/chapter.*$/, "")}/scene/scn_tw0002`);
+  const text = page.getByRole("textbox", { name: "Scene text" });
   await expect(text).toBeFocused();
-  // The caret somewhere in the middle of the session, as a game master's would be.
+  // The caret somewhere in the middle of the scene, as a game master's would be.
   await text.locator("p").first().click();
   await page.keyboard.press("End");
   await page.keyboard.type(" Rolls for");
@@ -296,7 +302,7 @@ test("fields under headings: those under none first, then each heading's, a row 
   app.git(dir, "commit", "-qam", "Aya's abilities");
   await app.restart(dir);
   await page.goto(app.launchUrl);
-  await expect(page.getByRole("textbox", { name: "Arc text" })).toBeFocused();
+  await expect(page.getByRole("textbox", { name: "Session text" })).toBeFocused();
   await palette(page, "player character: aya");
   const profile = page.getByRole("region", { name: "Aya" });
   await expect(profile.locator("dl[aria-label]")).toHaveCount(3);
@@ -357,7 +363,7 @@ test("the D&D 5.5e set added to a campaign under way: what it adds, what of your
   const start = app.git(dir, "rev-parse", "HEAD").trim();
   await app.restart(dir);
   await page.goto(app.launchUrl);
-  await expect(page.getByRole("textbox", { name: "Arc text" })).toBeFocused();
+  await expect(page.getByRole("textbox", { name: "Session text" })).toBeFocused();
   await palette(page, "add a set of types");
   const dialog = page.getByRole("dialog", { name: "Add a set of types" });
   const pcs = dialog.getByRole("region", { name: "Player characters" });
@@ -398,7 +404,7 @@ test("the D&D 5.5e set added to a campaign under way: what it adds, what of your
   app.git(dir, "reset", "-q", "--hard", start);
   await app.restart(dir);
   await page.goto(app.launchUrl);
-  await expect(page.getByRole("textbox", { name: "Arc text" })).toBeFocused();
+  await expect(page.getByRole("textbox", { name: "Session text" })).toBeFocused();
   await palette(page, "add a set of types");
   await page.getByRole("dialog", { name: "Add a set of types" }).getByRole("button", { name: "Add the D&D 5.5e set" }).click();
   await page.getByRole("button", { name: "Undo" }).click();
@@ -410,7 +416,7 @@ test("an NPC on a stat block shows the monster's numbers, marked as its; the mon
   const dir = app.bookRepo(sample, "campaign");
   await app.restart(dir);
   await page.goto(app.launchUrl);
-  await expect(page.getByRole("textbox", { name: "Arc text" })).toBeFocused();
+  await expect(page.getByRole("textbox", { name: "Session text" })).toBeFocused();
   await palette(page, "add a set of types");
   await page.getByRole("dialog", { name: "Add a set of types" }).getByRole("button", { name: "Add the D&D 5.5e set" }).click();
   await expect(page.getByText("Added the D&D 5.5e set.")).toBeVisible();
@@ -422,7 +428,7 @@ test("an NPC on a stat block shows the monster's numbers, marked as its; the mon
   app.git(dir, "commit", "-qm", "Voss on a Bandit Captain");
   await app.restart(dir);
   await page.goto(app.launchUrl);
-  await expect(page.getByRole("textbox", { name: "Arc text" })).toBeFocused();
+  await expect(page.getByRole("textbox", { name: "Session text" })).toBeFocused();
 
   await palette(page, "npc: voss");
   const profile = page.getByRole("region", { name: "Voss" });
@@ -443,4 +449,47 @@ test("an NPC on a stat block shows the monster's numbers, marked as its; the mon
   await expect(lent.getByRole("link")).toHaveText(["Voss"]);
   await expect(monster.getByRole("region", { name: "Links" })).toHaveCount(0);
   await axe(page);
+});
+
+test("a campaign written before scenes opens as it was, and moves to sessions with scenes in one change, undone as one; adding a scene asks first (D23, #216)", async ({ page, app }) => {
+  const dir = app.bookRepo(fileURLToPath(new URL("../../kinds/test/fixtures/campaign-before-scenes", import.meta.url)), "campaign");
+  const files = () => app.git(dir, "ls-files", "sessions").trim().split("\n").sort();
+  const before = files();
+  await app.restart(dir);
+  await page.goto(app.launchUrl);
+  // As it always opened: the arc, its sessions the pieces.
+  await expect(page.getByRole("textbox", { name: "Arc text" })).toBeFocused();
+  await expect(page.getByRole("tree").getByRole("treeitem", { name: /^Prep/ })).toHaveCount(0);
+
+  // Adding a scene asks to move it first.
+  await palette(page, "add a scene");
+  const asking = page.getByRole("alertdialog", { name: "Move this campaign to sessions with scenes?" });
+  await expect(asking).toContainText("To add a scene, the campaign moves first.");
+  await expect(asking).toContainText("Every ID is kept.");
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await axe(page);
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+  await asking.getByRole("button", { name: "Move it" }).click();
+  await expect(page.getByText("Moved: sessions with scenes.")).toBeVisible();
+  expect(app.git(dir, "log", "-1", "--format=%s").trim()).toBe("Campaign: sessions with scenes, each session's words in its first scene, Prep");
+  expect(files()).toEqual([
+    "sessions/01-the-drowned-bell/01-session-1/01-prep.md",
+    "sessions/01-the-drowned-bell/01-session-1/_session.yaml",
+    "sessions/01-the-drowned-bell/02-session-2/01-prep.md",
+    "sessions/01-the-drowned-bell/02-session-2/_session.yaml",
+    "sessions/01-the-drowned-bell/_arc.yaml",
+    "sessions/_order.yaml",
+  ]);
+  const tree = page.getByRole("tree");
+  await expect(tree.getByRole("treeitem", { name: /^Prep/ })).toHaveCount(2);
+  // What changed at Session 2 changes at its Prep now.
+  expect(readFileSync(join(dir, "codex/relationships.yaml"), "utf8")).toMatch(/since: scn_\w{6}\}/);
+
+  // Undone as one.
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(files).toEqual(before);
+  await expect(page.getByRole("tree").getByRole("treeitem", { name: /^Prep/ })).toHaveCount(0);
+  expect(readFileSync(join(dir, "codex/relationships.yaml"), "utf8")).toContain("since: ses_tw0002");
 });

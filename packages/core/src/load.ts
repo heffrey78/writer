@@ -1,6 +1,6 @@
 import { reservedPrefixes, type EntityTypeDef, type EntryFieldDef } from "./ids.ts";
 import { HOLDS } from "./entry-fields.ts";
-import { kindByKey, knownKind, startLevels, V2_KIND, type BookKind, type LevelDef } from "./kinds.ts";
+import { kindByKey, knownKind, shapeIn, startLevels, V2_KIND, type BookKind, type LevelDef } from "./kinds.ts";
 import { fileTypesOf, recordTypesOf, withModules } from "./modules.ts";
 import { EVENT_FILES_FORMAT, MANIFEST, NOVEL_MANIFEST, readManifest, SCHEMA_VERSION } from "./manifest.ts";
 import { isNoteColor, NOTE_COLORS, type Section, type Entity, type FieldChange, type Book, type ModuleRecord, type Relationship, type Piece, type ThemeRef } from "./model.ts";
@@ -14,9 +14,11 @@ import type { CompileFile, Diagnostic, NovelFile, RelationshipTypeFile, PieceSta
  * The kind of the book in `source`, from its manifest (a book in format 1 or 2 is a novel), for what
  * needs its folders or words without loading it. Undefined for a kind this build doesn't ship.
  */
-export async function kindOf(source: Pick<FileSource, "read">): Promise<BookKind | undefined> {
+export async function kindOf(source: Pick<FileSource, "read"> & Partial<Pick<FileSource, "list">>): Promise<BookKind | undefined> {
   const manifest = await readManifest(source);
-  return manifest?.kind === undefined ? kindByKey(V2_KIND) : knownKind(manifest.kind);
+  const kind = manifest?.kind === undefined ? kindByKey(V2_KIND) : knownKind(manifest.kind);
+  // In the shape its files are in (D23), where the source can say.
+  return kind && source.list ? shapeIn(source as Pick<FileSource, "list">, kind) : kind;
 }
 
 /**
@@ -32,7 +34,7 @@ export async function loadBook(source: FileSource, kind?: BookKind): Promise<Boo
   const manifest = await readManifest(source);
   const file = manifest?.file ?? NOVEL_MANIFEST;
   const named = manifest?.kind === undefined ? undefined : knownKind(manifest.kind);
-  const bookKind = withModules(kind ?? named ?? kindByKey(V2_KIND));
+  const bookKind = await shapeIn(source, withModules(kind ?? named ?? kindByKey(V2_KIND)));
   const { content, codex, notes: notesFolder } = bookKind.folders;
   const recordTypes = recordTypesOf(bookKind);
   // The front-matter keys of the kind's fields (story time's two).

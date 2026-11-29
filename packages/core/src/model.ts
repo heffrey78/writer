@@ -269,6 +269,17 @@ export function outerSections(book: Book): Section[] {
 /** A section by its ID, listed or not. */
 export const sectionById = (book: Book, id: string | undefined) => (id === undefined ? undefined : book.allSections.find((s) => s.id === id));
 
+/**
+ * What a piece is called where it's chosen from all of them (#216): its title, and where another has
+ * the same title its section's too ("Prep, in Session 2"), as a campaign's sessions each have a Prep.
+ */
+export function pieceName(book: Book, piece: Pick<Piece, "id" | "title" | "sectionId">): string {
+  const title = piece.title || "Untitled";
+  if (!book.allPieces.some((p) => p.id !== piece.id && p.title === piece.title)) return title;
+  const section = sectionById(book, piece.sectionId);
+  return section?.title ? `${title}, in ${section.title}` : title;
+}
+
 /** The sections a piece is in, its own first, then each one out (D23): where it reads its levels' fields. */
 export function sectionsOf(book: Book, piece: Piece): Section[] {
   const byId = sectionsById(book);

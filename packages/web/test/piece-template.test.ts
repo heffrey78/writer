@@ -6,7 +6,10 @@ import { describe, expect, it } from "vitest";
 
 describe("a kind's piece template", () => {
   it.each(["campaign"])("of the %s comes back from the editor as it went in", (key) => {
-    const template = kindByKey(key).piece.template!;
+    // A campaign's is its session's first scene's, Prep (D23); before scenes, its session's.
+    const kind = kindByKey(key);
+    const template = kind.levels.at(-1)?.firstPiece?.template ?? kind.piece.template!;
+    expect(kind.before?.piece.template).toBe(template);
     expect(template).toBeTruthy();
     expect(serializeProse(parseProse(template))).toBe(template);
   });

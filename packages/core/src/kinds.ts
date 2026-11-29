@@ -1,6 +1,7 @@
 import type { EntityTypeDef } from "./ids.ts";
 import type { IssueKind } from "./issue-kinds.ts";
 import { withModules } from "./modules.ts";
+import type { FileSource } from "./source.ts";
 
 /*
  * Kinds of book (D14, D15): what makes a novel a novel, as data the base reads rather than code it
@@ -51,6 +52,11 @@ export interface LevelDef extends Noun {
   fields?: readonly FieldDef[];
   /** Fields of the kind's modules its sections keep, by key, in place of the piece (a session's `when`): after its own fields. */
   moduleFields?: readonly string[];
+  /**
+   * The piece a new section of the innermost level starts with (D23): a session's first scene, Prep,
+   * with the session's prep as its Markdown. Without it, a new section is empty.
+   */
+  firstPiece?: { title: string; template?: string };
 }
 
 /**
@@ -251,6 +257,19 @@ export interface BookKind extends Noun {
    * borrows them under `of`. Nothing is copied: renaming or merging the named entry keeps the link.
    */
   borrows?: readonly { field: string; label: string; of: string; keys: readonly string[] }[];
+  /**
+   * Its shape before its innermost level came (D23): a campaign whose sessions were its pieces, before
+   * they held scenes. A book with no section of the innermost level, but with pieces in its sections,
+   * is read as this until it's moved; nothing reads a book two ways at once.
+   */
+  before?: BookKind;
+  /** Which of its shapes it is, where it has had more than one: its `before`'s says so ("sessions"). Its schemas are its own. */
+  shape?: string;
+  /**
+   * In a kind's `before` shape: the command that moves a book to the kind's newest (D23), what it says
+   * it does first, and what adding a piece of the new level asks for ("Add a scene…").
+   */
+  moveOn?: { label: string; says: string; adding: string };
 }
 
 /** The kind of every book in format v2, which has no `kind`. */
@@ -264,6 +283,7 @@ const registry = new Map<string, BookKind>();
  */
 export function registerKind(kind: BookKind): void {
   const full = withModules(kind);
+  if (kind.before) withModules(kind.before);
   // D23: a field is declared on a level or on the piece, never both, and on one level at most.
   const seen = new Map(full.fields.map((f) => [f.key, `the ${full.piece.label.toLowerCase()}`]));
   for (const l of full.levels) {
@@ -298,6 +318,34 @@ export function kindByKey(key: string): BookKind {
   const kind = registry.get(key);
   if (!kind) throw new Error(`No kind of book “${key}” is registered: the app's entry point registers the kinds it ships`);
   return kind;
+}
+
+/** Where a kind's schemas are kept: by its key, and its shape where it has had more than one (D23). */
+export const schemaKey = (kind: Pick<BookKind, "key" | "shape">): string => (kind.shape ? `${kind.key}@${kind.shape}` : kind.key);
+
+/**
+ * The shape a book of `kind` is in (D23): its `before` for a book not yet moved to the kind's
+ * innermost level (no _<level>.yaml of it anywhere, but pieces in its sections), else the kind.
+ */
+export async function shapeIn(source: Pick<FileSource, "list">, kind: BookKind): Promise<BookKind> {
+  const before = kind.before;
+  if (!before) return kind;
+  const inner = `_${kind.levels.at(-1)!.key}.yaml`;
+  const outer = `_${before.levels.at(-1)!.key}.yaml`;
+  let pieces = false;
+  // Down the content folder as deep as the kind's levels go, stopping at its first new section.
+  let dirs = [kind.folders.content];
+  for (let depth = 0; depth <= kind.levels.length && dirs.length; depth++) {
+    const next: string[] = [];
+    for (const dir of dirs) {
+      const entries = await source.list(dir);
+      if (entries.some((e) => !e.dir && e.name === inner)) return kind;
+      if (entries.some((e) => !e.dir && e.name === outer) && entries.some((e) => !e.dir && e.name.endsWith(".md"))) pieces = true;
+      for (const e of entries) if (e.dir) next.push(`${dir}/${e.name}`);
+    }
+    dirs = next;
+  }
+  return pieces ? withModules(before) : kind;
 }
 
 /** The levels a book of the kind may start at: each optional outer level, then the first that isn't. */

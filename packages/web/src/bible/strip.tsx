@@ -1,4 +1,4 @@
-import { carryingField, entryPresence, readFields, fieldLabel, fieldsAt, fieldsOfType, fieldText, recordTypesOf, roleOf, vocabulary, type BookKind, type Entity, type EntryPresence, type Book, type PresenceMark, type Vocabulary } from "@writer/core";
+import { carryingField, entryPresence, pieceName, readFields, fieldLabel, fieldsAt, fieldsOfType, fieldText, recordTypesOf, roleOf, vocabulary, type BookKind, type Entity, type EntryPresence, type Book, type PresenceMark, type Vocabulary } from "@writer/core";
 import { useMemo, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router";
 import { cn } from "../ui/cn.ts";
@@ -155,7 +155,7 @@ export function InTheStory({ novelId, novel, entity, compact, id }: { novelId: s
             <ul aria-label="How its fields change" className="sr-only">
               {lanes.map((lane) => (
                 <li key={lane.key}>
-                  {lane.label}: {lane.spans.map((s, i) => `${s.text || "nothing"} ${i === 0 ? "from the start" : `from “${presence.scenes[s.start]!.scene.title}”`}`).join(", ")}
+                  {lane.label}: {lane.spans.map((s, i) => `${s.text || "nothing"} ${i === 0 ? "from the start" : `from “${pieceName(novel, presence.scenes[s.start]!.scene)}”`}`).join(", ")}
                 </li>
               ))}
             </ul>

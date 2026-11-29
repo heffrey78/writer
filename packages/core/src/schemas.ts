@@ -11,7 +11,7 @@ import relationships from "../schemas/relationships.schema.json" with { type: "j
 import note from "../schemas/note.schema.json" with { type: "json" };
 import layouts from "../schemas/layouts.schema.json" with { type: "json" };
 import compile from "../schemas/compile.schema.json" with { type: "json" };
-import { kindByKey, startLevels, V2_KIND, type BookKind, type FieldDef, type LevelDef } from "./kinds.ts";
+import { kindByKey, schemaKey, startLevels, V2_KIND, type BookKind, type FieldDef, type LevelDef } from "./kinds.ts";
 import { fileTypesOf, recordTypesOf } from "./modules.ts";
 import type { Diagnostic } from "./types.ts";
 
@@ -225,19 +225,20 @@ export function useCompiledSchemas(kindKey: string, fingerprint: string, validat
 const compiled = new Map<string, Map<string, ValidateFunction>>();
 
 function validators(bookKind: BookKind): Map<string, ValidateFunction> {
-  const done = compiled.get(bookKind.key);
+  const key = schemaKey(bookKind);
+  const done = compiled.get(key);
   if (done) return done;
-  const given = ahead.get(bookKind.key);
+  const given = ahead.get(key);
   if (given && given.fingerprint === schemaFingerprint(bookKind)) {
     const map = new Map(Object.entries(given.validators));
-    compiled.set(bookKind.key, map);
+    compiled.set(key, map);
     return map;
   }
   const ajv = new Ajv2020.default(AJV_OPTIONS);
   ajv.addSchema(common);
   const map = new Map<string, ValidateFunction>();
   for (const name of schemaNames(bookKind)) map.set(name, ajv.compile(schemaFor(name, bookKind)));
-  compiled.set(bookKind.key, map);
+  compiled.set(key, map);
   return map;
 }
 

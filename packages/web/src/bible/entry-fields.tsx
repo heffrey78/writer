@@ -1,4 +1,4 @@
-import { borrowedBy, entriesNaming, fieldGroups, lendersTo, fieldLabel, fieldsAt, fieldsOfType, fieldText, typePlural, uniqueId, vocabulary, type Book, type Entity, type EntryFieldDef, type FieldChange, type FieldGroup, type FieldValue } from "@writer/core";
+import { borrowedBy, entriesNaming, fieldGroups, lendersTo, pieceName, fieldLabel, fieldsAt, fieldsOfType, fieldText, typePlural, uniqueId, vocabulary, type Book, type Entity, type EntryFieldDef, type FieldChange, type FieldGroup, type FieldValue } from "@writer/core";
 import { X } from "lucide-react";
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link } from "react-router";
@@ -43,7 +43,10 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
   const reading = fieldsAt(novel, entity, at);
   const changes = entity.changes ?? [];
   const order = new Map(novel.pieces.map((p, i) => [p.id, i]));
-  const title = (id: string) => novel.allPieces.find((p) => p.id === id)?.title ?? id;
+  const title = (id: string) => {
+    const p = novel.allPieces.find((x) => x.id === id);
+    return p ? pieceName(novel, p) : id;
+  };
   /** A field's changes in reading order (those from a piece not in it last). */
   const changesOf = (key: string) => changes.filter((c) => c.field === key).sort((a, b) => (order.get(a.since) ?? Infinity) - (order.get(b.since) ?? Infinity));
   /**
@@ -150,7 +153,7 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
             <option value="">The whole {w.book.one}: the latest</option>
             {novel.pieces.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.title || `Untitled ${w.piece.one}`}
+                {p.title ? pieceName(novel, p) : `Untitled ${w.piece.one}`}
               </option>
             ))}
           </select>

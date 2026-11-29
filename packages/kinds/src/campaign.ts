@@ -1,14 +1,38 @@
-import type { BookKind } from "@writer/core";
+import type { BookKind, FieldDef, StatusDef } from "@writer/core";
+
+/** Prep as many game masters do it, then a place for what happened: a new session's first scene, Prep. */
+const PREP = "## Strong start\n\n## Scenes\n\n## Secrets and clues\n\n## NPCs\n\n## Locations\n\n## Treasure\n\n## At the table\n";
+
+const STATUSES: readonly StatusDef[] = [
+  { key: "planned", label: "Planned", description: "An idea for a session", color: "GRAY" },
+  { key: "prepped", label: "Prepped", description: "Ready to run", color: "BLUE" },
+  { key: "played", label: "Played", description: "Run at the table", color: "GREEN" },
+];
+
+const PARTY: FieldDef = { key: "party", label: "Party", role: "playing", type: { kind: "entities", entityType: "pc" }, mentionAdds: true };
+
+/** Who and what is in a scene (a session, before scenes). */
+const IN_PLAY: readonly FieldDef[] = [
+  { key: "npcs", label: "NPCs", role: "in it", type: { kind: "entities", entityType: "npc" }, mentionAdds: true, outline: { column: true, filter: true }, snapshot: true },
+  { key: "locations", label: "Where", group: "Locations", role: "visited", type: { kind: "entities", entityType: "location" }, mentionAdds: true, lanes: true, marks: { present: "visited" } },
+  { key: "factions", label: "Factions", role: "in play", type: { kind: "entities", entityType: "faction" }, mentionAdds: true },
+  { key: "items", label: "Items", role: "in play", type: { kind: "entities", entityType: "item" }, mentionAdds: true },
+  { key: "quests", label: "Quests", role: "advanced", type: { kind: "entities", entityType: "quest" }, mentionAdds: true, threads: true, lanes: true, outline: { column: true, filter: true }, snapshot: true },
+  { key: "entities", label: "Also in it", role: "in it", type: { kind: "own-entities" }, mentionAdds: true },
+];
 
 /**
- * A tabletop campaign (#6), as a game master plans and runs it: arcs of sessions, a session's prep
- * before it and its notes after, and a codex of NPCs and player characters, locations, factions,
- * items and quests. Quests are threads through the sessions; relationships change at a session, so
- * the graph shows the campaign as it moves. Presence shows who turns up when, and story time the
- * world's calendar. No dice or rules: Writer plans and remembers, the table plays.
+ * A tabletop campaign before its sessions held scenes (#6, #41): arcs of sessions, each a piece, its
+ * prep before it and its notes after. A campaign written so is read as this until it's moved (D23).
  */
-export const campaign: BookKind = {
+export const campaignSessions: BookKind = {
   key: "campaign",
+  shape: "sessions",
+  moveOn: {
+    label: "Move this campaign to sessions with scenes…",
+    says: "Each session becomes a folder of scenes, with its words in a first scene, Prep. Its status, day and party stay the session's. Who and what is in it go to Prep, and so does everything that changed at the session. Every ID is kept. It's one change, which Undo takes back.",
+    adding: "Add a scene…",
+  },
   label: "Campaign",
   plural: "Campaigns",
   prefix: "cmp",
@@ -20,7 +44,7 @@ export const campaign: BookKind = {
     prefix: "ses",
     list: "sessions",
     // Prep as many game masters do it, then a place for what happened.
-    template: "## Strong start\n\n## Scenes\n\n## Secrets and clues\n\n## NPCs\n\n## Locations\n\n## Treasure\n\n## At the table\n",
+    template: PREP,
     quickNote: { command: "Note from the table", title: "At the table" },
   },
   words: {
@@ -102,20 +126,8 @@ export const campaign: BookKind = {
       ],
     },
   ],
-  statuses: [
-    { key: "planned", label: "Planned", description: "An idea for a session", color: "GRAY" },
-    { key: "prepped", label: "Prepped", description: "Ready to run", color: "BLUE" },
-    { key: "played", label: "Played", description: "Run at the table", color: "GREEN" },
-  ],
-  fields: [
-    { key: "party", label: "Party", role: "playing", type: { kind: "entities", entityType: "pc" }, mentionAdds: true },
-    { key: "npcs", label: "NPCs", role: "in it", type: { kind: "entities", entityType: "npc" }, mentionAdds: true, outline: { column: true, filter: true }, snapshot: true },
-    { key: "locations", label: "Where", group: "Locations", role: "visited", type: { kind: "entities", entityType: "location" }, mentionAdds: true, lanes: true, marks: { present: "visited" } },
-    { key: "factions", label: "Factions", role: "in play", type: { kind: "entities", entityType: "faction" }, mentionAdds: true },
-    { key: "items", label: "Items", role: "in play", type: { kind: "entities", entityType: "item" }, mentionAdds: true },
-    { key: "quests", label: "Quests", role: "advanced", type: { kind: "entities", entityType: "quest" }, mentionAdds: true, threads: true, lanes: true, outline: { column: true, filter: true }, snapshot: true },
-    { key: "entities", label: "Also in it", role: "in it", type: { kind: "own-entities" }, mentionAdds: true },
-  ],
+  statuses: STATUSES,
+  fields: [PARTY, ...IN_PLAY],
   // The world's calendar under the session's title, then who and what is in it.
   modules: ["presence", "story-time", "mood-board"],
   sidebar: [
@@ -140,4 +152,51 @@ export const campaign: BookKind = {
     { key: "ruling", label: "Ruling", color: "0075ca", description: "A rules call to look up" },
     { key: "idea", label: "Idea", color: "a2eeef", description: "Something to try" },
   ],
+};
+
+/**
+ * A tabletop campaign (#6, #197), as a game master plans and runs it: arcs of sessions, as a novel has
+ * parts and chapters, and every word in a scene. A session has its status, its day in the world's
+ * calendar and its party (D23); its scenes, the encounters and beats of a night's play, each have
+ * their prep, who and what is in them, and their status. A new session starts with one scene, Prep.
+ * The codex holds NPCs and player characters, locations, factions, items and quests. Quests are
+ * threads through the scenes; relationships change at a scene, so the graph shows the campaign as it
+ * moves. No dice or rules: Writer plans and remembers, the table plays.
+ */
+const { shape: _sessions, moveOn: _move, ...common } = campaignSessions;
+export const campaign: BookKind = {
+  ...common,
+  levels: [
+    { key: "arc", label: "Arc", plural: "Arcs", article: "an", prefix: "arc", list: "arcs", titled: true },
+    {
+      key: "session",
+      label: "Session",
+      plural: "Sessions",
+      prefix: "ses",
+      list: "sessions",
+      titled: true,
+      statuses: STATUSES,
+      fields: [PARTY],
+      // The world's calendar is the session's: its scenes are that night's.
+      moduleFields: ["when"],
+      firstPiece: { title: "Prep", template: PREP },
+    },
+  ],
+  piece: {
+    key: "scene",
+    label: "Scene",
+    plural: "Scenes",
+    prefix: "scn",
+    list: "scenes",
+    quickNote: { command: "Note from the table", title: "At the table" },
+  },
+  statuses: [
+    { key: "planned", label: "Planned", description: "An idea for a scene", color: "GRAY" },
+    { key: "prepped", label: "Prepped", description: "Ready to run", color: "BLUE" },
+    { key: "played", label: "Played", description: "Run at the table", color: "GREEN" },
+    { key: "skipped", label: "Skipped", description: "Not played: kept for another session", color: "YELLOW" },
+  ],
+  fields: IN_PLAY,
+  fieldOrder: ["npcs", "locations", "factions", "items", "quests", "entities"],
+  before: campaignSessions,
 };

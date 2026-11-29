@@ -617,9 +617,9 @@ export class BibleOperations {
    * Move the book to format `to` (the newest by default: D11, D15), on its own, in one commit; with
    * `entryNotes`, entries' notes into the book's notes too (D20), which a book in the newest format may still need.
    */
-  migrate(to?: number, { entryNotes = false }: { entryNotes?: boolean } = {}): Promise<OperationResult & { migrated: boolean }> {
+  migrate(to?: number, { entryNotes = false, shape = false }: { entryNotes?: boolean; shape?: boolean } = {}): Promise<OperationResult & { migrated: boolean }> {
     return this.#exclusive(async () => {
-      const { migration, result } = await migrateNovel(this.root, undefined, to, { entryNotes });
+      const { migration, result } = await migrateNovel(this.root, undefined, to, { entryNotes, shape });
       if (migration.status === "refused") throw new OperationError("BAD_REQUEST", migration.reason);
       return { ...(result ?? { commit: null, files: [] }), migrated: migration.status === "migrate" };
     });

@@ -136,8 +136,8 @@ export function bibleRoutes(routes: Hono<Env>): void {
     return operation(c, () => bible(c).promoteNote(c.req.param("note"), String(chapter ?? ""), { keep: keep === true }, c.var.ws.manuscript), 201);
   });
   routes.post("/:id/migrate", async (c) => {
-    const { to, entryNotes } = await body(c);
-    return operation(c, () => bible(c).migrate(typeof to === "number" ? to : undefined, { entryNotes: entryNotes === true }));
+    const { to, entryNotes, shape } = await body(c);
+    return operation(c, () => bible(c).migrate(typeof to === "number" ? to : undefined, { entryNotes: entryNotes === true, shape: shape === true }));
   });
   routes.post("/:id/convert", async (c) => {
     const { to } = await body(c);

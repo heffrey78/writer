@@ -1,6 +1,6 @@
 ---
-id: ses_temp1a
-title: Session 1
+id: scn_temp1a
+title: Prep
 status: planned
 ---
 ## Strong start

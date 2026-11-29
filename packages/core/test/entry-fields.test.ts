@@ -222,7 +222,7 @@ describe("the fields a type's entries already share (#164)", () => {
 });
 
 describe("a value that changes at a piece (#140, #165)", () => {
-  const ONE = "ses_0ne001", TWO = "ses_tw0002";
+  const ONE = "scn_0ne001", TWO = "scn_tw0002";
   /** Voss with these fields and these lines under `changes:`. */
   const changing = (fields: string, changes: string) => campaign({ [VOSS]: voss(fields).replace("---\n", "").replace(/\n---\n$/, `\nchanges:\n${changes}---\n`).replace(/^/, "---\n") });
 
@@ -266,7 +266,7 @@ describe("a value that changes at a piece (#140, #165)", () => {
   it("reports a change from a piece there isn't, of a field that doesn't change, twice at a piece, or of a value its field doesn't hold", async () => {
     const source = changing(
       "  voice: low\n",
-      `  - field: voice\n    value: hoarse\n    since: ${ONE}\n  - field: status\n    value: drowned\n    since: ${TWO}\n  - field: status\n    value: dead\n    since: ${TWO}\n  - field: faction\n    value: fac_t1de00\n    since: ses_n0n3xx\n  - field: faction\n    value: npc_ma7ra1\n    since: npc_ma7ra1\n`,
+      `  - field: voice\n    value: hoarse\n    since: ${ONE}\n  - field: status\n    value: drowned\n    since: ${TWO}\n  - field: status\n    value: dead\n    since: ${TWO}\n  - field: faction\n    value: fac_t1de00\n    since: scn_n0n3xx\n  - field: faction\n    value: npc_ma7ra1\n    since: npc_ma7ra1\n`,
     );
     expect((await said(source)).map(([code, , pointer]) => [code, pointer])).toEqual([
       ["E_DANGLING_REF", "/changes/3/since"],
