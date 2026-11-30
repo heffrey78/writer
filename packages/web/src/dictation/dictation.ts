@@ -73,6 +73,11 @@ const STOP_MS = 10_000;
 let session = 0;
 let silence: ReturnType<typeof setTimeout> | undefined;
 let stopping: ReturnType<typeof setTimeout> | undefined;
+/**
+ * Dictation paused because a call or another app took the microphone (Android's audio focus, #261):
+ * the editor it was dictating into, to go on in when the microphone's given back.
+ */
+let interrupted: Editor | undefined;
 /** The words written as they were heard when the page went, and the session the host settles them in. */
 let held: { session: number; phrase: HeldPhrase; settled: string[] } | undefined;
 
@@ -88,7 +93,9 @@ function quiet(): void {
   silence = setTimeout(() => void stop(), get().settings.silenceSeconds * 1000);
 }
 
-function end(announcement = "Dictation stopped"): void {
+const PAUSED = "Dictation paused while another app uses the microphone. It goes on when that's done.";
+
+function end(announcement = interrupted ? PAUSED : "Dictation stopped"): void {
   clearTimeout(silence);
   clearTimeout(stopping);
   session++;
@@ -105,13 +112,29 @@ function settleNow(): void {
 }
 
 /**
+ * Whether dictation into `editor` goes on with the page in the background: the shelf's, on Android,
+ * whose app keeps the phrases itself (#262). It's the shelf's page that hands it over.
+ */
+let goesOn: ((editor: Editor) => boolean) | undefined;
+export function keepListeningBehind(test: ((editor: Editor) => boolean) | undefined): void {
+  goesOn = test;
+}
+
+/** Handed over to the app, no phrases come to the page: listening isn't stopped for their silence. */
+export function handedOver(on: boolean): void {
+  clearTimeout(silence);
+  if (!on && get().state === "listening") quiet();
+}
+
+/**
  * The page is going (hidden, the app to the background, the editor's page left, quitting): the words
  * heard so far are written at once, and stopped. The host settles them as it stops, a moment later,
  * and if the editor's still there the settled phrase takes their place (#97).
  */
-function leave(): void {
+function leave(behind = false): void {
   if (get().state === "off") return;
   const editor = live(get().editor);
+  if (behind && editor && goesOn?.(editor)) return;
   const phrase = editor && holdHeard(editor);
   const of = session;
   end();
@@ -138,6 +161,8 @@ const FAILED: Record<Extract<DictationEvent, { kind: "failed" }>["reason"], stri
 
 function failed(event: Extract<DictationEvent, { kind: "failed" }>): void {
   const into = live(get().editor) ?? live(get().last);
+  // The microphone lost to the call that paused it: that's the pause, not a failure.
+  if (interrupted && event.reason === "microphone") return settleNow();
   const heard = into ? heardText(into.state) : "";
   settleNow();
   // No model yet: the first Dictate offers to download it, where the shell keeps one.
@@ -234,6 +259,8 @@ function onEvent(event: DictationEvent): void {
 
 /** Start dictating into `editor`. */
 export async function start(editor: Editor): Promise<void> {
+  // Started again (by the writer, or the microphone given back): no longer paused.
+  interrupted = undefined;
   if (!get().available || get().state !== "off" || editor.isDestroyed) return;
   const mine = ++session;
   set({ state: "starting", editor, last: editor, announcement: "" });
@@ -281,8 +308,8 @@ const offer: DictationOffer = {
     set({ editor });
     showHeard(editor, heard);
   },
-  left(editor) {
-    if (get().editor === editor) leave();
+  left(editor, behind) {
+    if (get().editor === editor) leave(behind);
   },
 };
 
@@ -299,6 +326,22 @@ export async function removeModel(): Promise<void> {
   await removeDictationModel();
 }
 
+/** A call or another recorder took the microphone: what's heard is settled, and dictation pauses. */
+function interrupt(): void {
+  if (get().state === "off" || get().state === "stopping") return;
+  interrupted = live(get().editor);
+  void stop();
+}
+
+/** The microphone given back: dictation goes on where it paused, if the writer hasn't moved on. */
+function resume(): void {
+  const editor = live(interrupted);
+  interrupted = undefined;
+  if (!editor || get().state !== "off") return;
+  set({ announcement: "Listening again" });
+  void start(editor);
+}
+
 let started: Promise<void> | undefined;
 
 /** Ask the host whether it can hear, once, and offer Dictate in every editor if it can. */
@@ -308,10 +351,12 @@ export function initDictation(): Promise<void> {
     if (!available) return;
     void dictationSettings().then((setup) => setup && set({ settings: { ...DEFAULT_DICTATION_SETTINGS, ...setup.settings } }));
     offerDictation(offer);
-    settleOnQuit(leave);
-    document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && leave());
+    settleOnQuit(() => leave());
+    document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && leave(true));
     // Android's app goes to the background without hiding its page: its plugin says so instead.
-    window.addEventListener("writer-background", leave);
+    window.addEventListener("writer-background", () => leave(true));
+    window.addEventListener("writer-dictation-interrupted", interrupt);
+    window.addEventListener("writer-dictation-resumed", resume);
   });
   return started;
 }

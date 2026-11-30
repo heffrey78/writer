@@ -134,7 +134,10 @@ describe("leaving", () => {
     showHeard(editor, "then sun");
     leaveDictation(editor);
     expect(getMarkdown(editor)).toBe("Fog. Then sun\n");
-    expect(left).toHaveBeenCalledWith(editor);
+    expect(left).toHaveBeenCalledWith(editor, false);
+    // Only behind (Android's app to the background, #262): the app decides whether it goes on.
+    leaveDictation(editor, true);
+    expect(left).toHaveBeenLastCalledWith(editor, true);
   });
 
   test("with nothing listening, writes words still shown", () => {

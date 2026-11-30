@@ -270,3 +270,38 @@ test("names written as the book spells them, and a new paragraph said alone, int
   await page.keyboard.press("Escape");
   await expect(listening(page)).toHaveCount(0);
 });
+
+test("a call taking the microphone pauses dictation, what was heard written; given back, it goes on in the same text (#261)", async ({ page, app }) => {
+  const dir = app.novelRepo("varn");
+  await open(page, app, dir);
+  const text = page.getByRole("textbox", { name: "Chapter text" });
+  await caretAtEnd(page, text);
+  await palette(page, "dictate");
+  await expect(listening(page)).toContainText("Listening…");
+  await hear(page, { kind: "settled", text: "The ferry was late." });
+  await hear(page, { kind: "heard", text: "and the" });
+  await page.evaluate(() => void ((window as unknown as { __lastPhrase: string }).__lastPhrase = "and the gulls knew it."));
+
+  // Android's audio focus lost to a call: as the plugin tells the page.
+  await page.evaluate(() => dispatchEvent(new Event("writer-dictation-interrupted")));
+  await expect(listening(page)).toHaveCount(0);
+  await said(page, "Dictation paused while another app uses the microphone. It goes on when that's done.");
+  await expect(text).toContainText("The ferry was late. And the gulls knew it.");
+  // The microphone lost meanwhile is the pause, not a failure to tell.
+  await hear(page, { kind: "failed", reason: "microphone" });
+  await expect(page.getByText("Dictation stopped.")).toHaveCount(0);
+
+  const starts = (await calls(page, "dictate_start")).length;
+  await page.evaluate(() => dispatchEvent(new Event("writer-dictation-resumed")));
+  await expect(listening(page)).toContainText("Listening…");
+  expect((await calls(page, "dictate_start")).length).toBe(starts + 1);
+  await hear(page, { kind: "settled", text: "Ada waited." });
+  await expect(text).toContainText("And the gulls knew it. Ada waited.");
+
+  // Given back after the writer stopped it themselves: it stays stopped.
+  await page.keyboard.press("Escape");
+  await expect(listening(page)).toHaveCount(0);
+  await page.evaluate(() => dispatchEvent(new Event("writer-dictation-resumed")));
+  await page.waitForTimeout(300);
+  await expect(listening(page)).toHaveCount(0);
+});

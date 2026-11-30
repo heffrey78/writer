@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A long press on Writer's icon: Dictate, straight into listening on the shelf (#262). -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="dictate"
+        android:enabled="true"
+        android:icon="@android:drawable/ic_btn_speak_now"
+        android:shortcutShortLabel="@string/writer_dictate"
+        android:shortcutLongLabel="@string/writer_dictate_long">
+        <intent
+            android:action="io.github.heffrey78.writer.DICTATE"
+            android:targetPackage="io.github.heffrey78.writer"
+            android:targetClass="io.github.heffrey78.writer.MainActivity" />
+    </shortcut>
+</shortcuts>

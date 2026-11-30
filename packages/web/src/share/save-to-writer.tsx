@@ -6,6 +6,7 @@ import { Link2, Search } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { api, keys } from "../api.ts";
+import { addToNote } from "../dictation/place.ts";
 import { refusal, savedSize } from "../bible/pictures.ts";
 import { decodeImage, renderCrop } from "../bible/resize.ts";
 import { realDay } from "../format.ts";
@@ -38,25 +39,6 @@ export function ShareWatcher() {
     return onShared(look);
   }, []);
   return null;
-}
-
-/** On the shelf, what's been shared and left for later, to save. */
-export function SharesWaiting() {
-  const [shares, setShares] = useState<Share[]>([]);
-  useEffect(() => {
-    const load = () => void pendingShares().then(setShares);
-    load();
-    return onShared(load);
-  }, []);
-  if (!shares.length) return null;
-  return (
-    <p className="mt-4 rounded-md border border-rule bg-raised px-3 py-2 text-sm">
-      {shares.length === 1 ? "Something you shared with Writer isn't saved yet." : `${shares.length} things you shared with Writer aren't saved yet.`}{" "}
-      <Link to="/share" className="text-accent underline underline-offset-[3px]">
-        Save to Writer
-      </Link>
-    </p>
-  );
 }
 
 /** A finger's size for every control here: 48 px. */
@@ -274,7 +256,7 @@ function SaveShare({ share, onDone }: { share: Share; onDone: () => void }) {
 }
 
 /** The book's notes, newest first, with a search, and each note's first picture: one to add to. */
-function NotePicker({ bookId, value, onChange, searchId, listId }: { bookId: string; value: string | undefined; onChange: (id: string) => void; searchId: string; listId: string }) {
+export function NotePicker({ bookId, value, onChange, searchId, listId }: { bookId: string; value: string | undefined; onChange: (id: string) => void; searchId: string; listId: string }) {
   const novel = useQuery({ queryKey: keys.novel(bookId), queryFn: () => api.novel<Book>(bookId) });
   const [query, setQuery] = useState("");
   const name = useId();
@@ -349,24 +331,4 @@ async function saveVideoPicture(bookId: string, file: File, description: string)
   } catch {
     return undefined;
   }
-}
-
-/**
- * `markdown` at the end of the note `noteId`, after what's in its file now, which is otherwise left as
- * it is, byte for byte. Written as the editor's autosave writes, only if the file is still the one
- * read: changed meanwhile (an edit saved from the note's page), it's added to what's there now, so no
- * word of either is lost. Its ID.
- */
-async function addToNote(bookId: string, noteId: string, markdown: string): Promise<string> {
-  const book = (await api.novel<Book>(bookId)).novel;
-  const note = book.notes.find((n) => n.id === noteId);
-  if (!note) throw new Error("That note is gone.");
-  let file: TextFile | null = await api.readFile(bookId, note.file);
-  for (let tries = 0; file && tries < 3; tries++) {
-    const content = `${file.content.trimEnd()}${splitSceneFile(file.content).body.trim() ? "\n\n" : "\n"}${markdown}`;
-    const written = await api.writeFile(bookId, note.file, content, file.hash);
-    if (written.ok) return noteId;
-    file = written.current;
-  }
-  throw new Error(file ? "The note kept changing as it was added to." : "That note is gone.");
 }

@@ -2,13 +2,25 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Dictation (#86): heard on the phone, asked for the first time the writer dictates. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Dictation heard through a Bluetooth headset (#261): its voice link opened as the communication device. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- Listening with the screen locked (#262): a microphone foreground service, and its notification. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application>
+        <service
+            android:name="io.github.heffrey78.writer.android.DictationService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
         <!--
           Writer in Android's share sheet (#204): one picture or several, text, and a link. Merged into
           the app's own activity (Tauri's, singleTask: a share reaches the app already open as a new
           intent), which WriterPlugin reads.
         -->
         <activity android:name="io.github.heffrey78.writer.MainActivity" android:exported="true">
+            <!-- Dictate on a long press of Writer's icon (#262). -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/writer_shortcuts" />
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />

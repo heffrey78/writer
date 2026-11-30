@@ -23,8 +23,11 @@ export interface DictationOffer {
   toggle(editor: Editor): void;
   /** `editor` took the caret: a phrase being heard follows it there. */
   focused(editor: Editor): void;
-  /** `editor` is going (its page left, the app hidden): the words heard so far are to be written now. */
-  left(editor: Editor): void;
+  /**
+   * `editor` is going (its page left, the app hidden): the words heard so far are to be written now.
+   * `behind`: only the app going to the background, the editor still there (Android, #262).
+   */
+  left(editor: Editor, behind?: boolean): void;
 }
 
 let offer: DictationOffer | undefined;
@@ -83,9 +86,9 @@ function bookNames(editor: Editor): readonly SpokenName[] {
 }
 
 /** Say the editor is going, before it's flushed for the last time: the words heard so far are written. */
-export function leaveDictation(editor: Editor): void {
+export function leaveDictation(editor: Editor, behind = false): void {
   if (editor.isDestroyed) return;
-  if (offer?.listening(editor)) return offer.left(editor);
+  if (offer?.listening(editor)) return offer.left(editor, behind);
   const heard = heardText(editor.state);
   if (heard) settleHeard(editor, heard);
 }

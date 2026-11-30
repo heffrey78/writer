@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use dictation::mic::{self, Dictation, Failure, Update};
-use dictation::{download, model, Event, Listener, Options};
+use dictation::{download, kept, model, Event, Listener, Options};
 use serde_json::{json, Value};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, Runtime};
@@ -26,6 +26,9 @@ pub struct Dictating {
     running: Mutex<Option<Running>>,
     /// Set to stop the download under way.
     cancel: Mutex<Option<Arc<AtomicBool>>>,
+    /// The dictation the page handed over on going to the background (#262): settled phrases are
+    /// added to its file here, not sent to the page, until the page takes it back.
+    sink: Arc<Mutex<Option<PathBuf>>>,
 }
 
 struct Running {
@@ -86,29 +89,84 @@ fn start<R: Runtime>(app: &AppHandle<R>, language: String, events: Channel<Value
             }
         },
     };
-    let sender = events.clone();
-    let on = move |update: Update| {
-        let _ = sender.send(match update {
-            Update::Event(Event::Heard(text)) => json!({ "kind": "heard", "text": text }),
-            Update::Event(Event::Settled(text)) => json!({ "kind": "settled", "text": text }),
-            Update::Failed(failure) => failure_event(&failure),
-        });
+    let on = || {
+        let sender = events.clone();
+        let sink = state.sink.clone();
+        let app = app.clone();
+        move |update: Update| {
+            let kept = sink.lock().unwrap().clone();
+            let event = match update {
+                // Handed over (#262): the page is asleep; what it would have shown is nothing to it.
+                Update::Event(Event::Heard(_)) if kept.is_some() => return,
+                Update::Event(Event::Heard(text)) => json!({ "kind": "heard", "text": text }),
+                Update::Event(Event::Settled(text)) => {
+                    notify(&app, &text);
+                    match kept {
+                        Some(file) => {
+                            if let Err(e) = kept::add_phrase(&file, &text) {
+                                eprintln!("Couldn't keep a dictated phrase: {e}");
+                            }
+                            return;
+                        }
+                        None => json!({ "kind": "settled", "text": text }),
+                    }
+                }
+                Update::Failed(failure) => failure_event(&failure),
+            };
+            let _ = sender.send(event);
+        }
     };
+    // The microphone chosen, else a headset, else the phone's (#261), with audio focus held: for a
+    // recording too, so a call pauses it as it would the microphone.
+    let chosen = input(app);
     let started = match test_clip(app) {
-        Some(Ok(samples)) => Dictation::play(listener, samples, on),
+        Some(Ok(samples)) => Dictation::play(listener, samples, on()),
         Some(Err(e)) => Err((Failure::Other(e), listener)),
-        None => Dictation::start(listener, None, on),
+        // One that's gone since: Android's default.
+        None => match chosen {
+            Some(chosen) => Dictation::start(listener, Some(chosen), on()).or_else(|(failure, listener)| match failure {
+                Failure::NotConnected(_) => Dictation::start(listener, None, on()),
+                failure => Err((failure, listener)),
+            }),
+            None => Dictation::start(listener, None, on()),
+        },
     };
     match started {
         Ok(dictation) => {
             *state.running.lock().unwrap() = Some(Running { dictation, events });
             keep_screen_on(app, true);
+            // Listening on if the screen's locked or the app goes (#262): started now, while it's in front.
+            if let Some(android) = app.try_state::<writer_android::Android<R>>() {
+                let _ = android.listen_in_background(true, String::new());
+            }
         }
         Err((failure, listener)) => {
             *state.listener.lock().unwrap() = Some(listener);
+            if let Some(android) = app.try_state::<writer_android::Android<R>>() {
+                let _ = android.release_input();
+            }
             let _ = events.send(failure_event(&failure));
         }
     }
+}
+
+/// cpal's name for an Android input, by its AudioDeviceInfo id: what the settings keep.
+fn input_id(id: i32) -> String {
+    format!("aaudio:{id}")
+}
+
+/// The AudioDeviceInfo id in what the settings keep, if it's one of the phone's.
+fn chosen_input(kept: &Value) -> Option<i32> {
+    kept.get("microphone")?.get("id")?.as_str()?.strip_prefix("aaudio:")?.parse().ok()
+}
+
+/// The input to hear through (#261), routed by the plugin: the one chosen, else a headset; none
+/// for Android's default, the phone's own. Audio focus is held from here, so a call pauses dictation.
+fn input<R: Runtime>(app: &AppHandle<R>) -> Option<mic::Chosen> {
+    let android = app.try_state::<writer_android::Android<R>>()?;
+    let kept = root(app).ok().and_then(|root| fs::read_to_string(settings_file(&root)).ok()).and_then(|s| serde_json::from_str::<Value>(&s).ok());
+    let id = android.use_input(kept.as_ref().and_then(chosen_input)).ok()?;
+    (id >= 0).then(|| mic::Chosen { id: input_id(id), name: format!("microphone {id}") })
 }
 
 /// The e2e's recording, if env.json names one, to hear in place of the microphone.
@@ -127,6 +185,56 @@ fn failure_event(failure: &Failure) -> Value {
     }
 }
 
+/// The notification's last phrase kept, while listening.
+fn notify<R: Runtime>(app: &AppHandle<R>, text: &str) {
+    if let Some(android) = app.try_state::<writer_android::Android<R>>() {
+        let _ = android.listen_in_background(true, text.to_string());
+    }
+}
+
+/// A dictation's file: `dictations/<id>.md` in the engine's config folder (D25).
+fn dictation_file<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<PathBuf, String> {
+    if id.is_empty() || id.len() > 64 || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        return Err("That isn't a dictation.".into());
+    }
+    Ok(root(app)?.join("config").join("dictations").join(format!("{id}.md")))
+}
+
+/// The page going to the background hands its dictation over (#262): its words written to the
+/// file as it has them, and from now each settled phrase added to the file here, until it's taken back.
+#[tauri::command]
+pub async fn dictation_hand_over<R: Runtime>(app: AppHandle<R>, id: String, text: String, created: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let file = dictation_file(&app, &id)?;
+        let state = app.state::<Dictating>();
+        // Under the sink's lock: a phrase settles into the page's words or after them, never lost between.
+        let mut sink = state.sink.lock().unwrap();
+        kept::write_text(&file, &created, &text).map_err(|e| format!("Couldn't keep the dictation: {e}"))?;
+        *sink = Some(file);
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Back in front: phrases go to the page again, which reads the file for those kept meanwhile.
+#[tauri::command]
+pub fn dictation_take_back<R: Runtime>(app: AppHandle<R>) {
+    app.state::<Dictating>().sink.lock().unwrap().take();
+}
+
+/// Whether Writer may show its notification while it listens; with `ask`, Android's prompt.
+#[tauri::command]
+pub async fn dictation_notifications<R: Runtime>(app: AppHandle<R>, ask: bool) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || app.try_state::<writer_android::Android<R>>().ok_or("No notifications here.")?.notifications(ask)).await.map_err(|e| e.to_string())?
+}
+
+/// Whether the launcher's Dictate opened the app (#262), once.
+#[tauri::command]
+pub fn dictate_asked<R: Runtime>(app: AppHandle<R>) -> bool {
+    app.try_state::<writer_android::Android<R>>().and_then(|a| a.dictate_asked().ok()).unwrap_or(false)
+}
+
 /// Stop hearing: the phrase being heard is settled and sent, then `stopped`.
 #[tauri::command]
 pub async fn dictate_stop<R: Runtime>(app: AppHandle<R>) {
@@ -138,7 +246,14 @@ fn stop_running<R: Runtime>(app: &AppHandle<R>) {
     let running = state.running.lock().unwrap().take();
     if let Some(running) = running {
         keep_screen_on(app, false);
+        if let Some(android) = app.try_state::<writer_android::Android<R>>() {
+            let _ = android.release_input();
+        }
+        // The last phrase settles as it stops: into the file still, if it's handed over.
         *state.listener.lock().unwrap() = Some(running.dictation.stop());
+        if let Some(android) = app.try_state::<writer_android::Android<R>>() {
+            let _ = android.listen_in_background(false, String::new());
+        }
         let _ = running.events.send(json!({ "kind": "stopped" }));
     }
 }
@@ -191,8 +306,7 @@ fn settings_file(root: &Path) -> PathBuf {
     root.join("dictation.json")
 }
 
-/// The settings kept (#80), the one recognizer, and no microphones to choose from: a phone hears
-/// with the one Android gives it.
+/// The settings kept (#80), the one recognizer, and the microphones to choose from.
 #[tauri::command]
 pub fn dictation_settings<R: Runtime>(app: AppHandle<R>) -> Result<Value, String> {
     let kept = fs::read_to_string(settings_file(&root(&app)?)).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok());
@@ -204,7 +318,15 @@ pub fn dictation_settings<R: Runtime>(app: AppHandle<R>) -> Result<Value, String
             }
         }
     }
-    Ok(json!({ "settings": settings, "recognizers": [{ "id": "writer", "words": "On this phone, with Writer's speech model" }], "microphones": [] }))
+    // The phone's microphone and any headset connected now (#261), by cpal's names for them.
+    let microphones: Vec<Value> = app
+        .try_state::<writer_android::Android<R>>()
+        .and_then(|android| android.inputs().ok())
+        .unwrap_or_default()
+        .into_iter()
+        .map(|i| json!({ "id": input_id(i.id), "name": i.name, "bluetooth": i.bluetooth }))
+        .collect();
+    Ok(json!({ "settings": settings, "recognizers": [{ "id": "writer", "words": "On this phone, with Writer's speech model" }], "microphones": microphones }))
 }
 
 #[tauri::command]

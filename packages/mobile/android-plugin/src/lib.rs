@@ -44,6 +44,39 @@ struct Allowed {
     state: String,
 }
 
+/// A microphone dictation can hear through (#261): its AudioDeviceInfo id, its name, and whether it's Bluetooth.
+#[derive(Clone, Deserialize, Serialize)]
+pub struct Input {
+    pub id: i32,
+    pub name: String,
+    pub bluetooth: bool,
+}
+
+#[derive(Deserialize)]
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+struct Inputs {
+    inputs: Vec<Input>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+struct InputId {
+    id: i32,
+}
+
+#[derive(Serialize)]
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+struct Background {
+    on: bool,
+    text: String,
+}
+
+#[derive(Deserialize)]
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+struct Asked {
+    asked: bool,
+}
+
 /// One of Writer's actions on selected text, for Android's selection toolbar.
 #[derive(Clone, Deserialize, Serialize)]
 pub struct SelectionAction {
@@ -104,6 +137,63 @@ impl<R: Runtime> Android<R> {
             let _ = on;
             Ok(())
         };
+    }
+
+    /// The microphones connected now: the phone's, and any headset (#261).
+    pub fn inputs(&self) -> Result<Vec<Input>, String> {
+        #[cfg(target_os = "android")]
+        return self.0.run_mobile_plugin::<Inputs>("inputs", ()).map(|i| i.inputs).map_err(|e| e.to_string());
+        #[cfg(not(target_os = "android"))]
+        return Ok(vec![]);
+    }
+
+    /// Before listening: the input to hear through (`chosen`, else a headset), routed to where it's
+    /// Bluetooth, and audio focus held. Its id, or -1 for Android's default.
+    pub fn use_input(&self, chosen: Option<i32>) -> Result<i32, String> {
+        #[cfg(target_os = "android")]
+        return self.0.run_mobile_plugin::<InputId>("useInput", InputId { id: chosen.unwrap_or(-1) }).map(|i| i.id).map_err(|e| e.to_string());
+        #[cfg(not(target_os = "android"))]
+        return Ok(chosen.unwrap_or(-1));
+    }
+
+    /// After listening: the headset's voice link and audio focus let go.
+    pub fn release_input(&self) -> Result<(), String> {
+        #[cfg(target_os = "android")]
+        return self.0.run_mobile_plugin::<()>("releaseInput", ()).map_err(|e| e.to_string());
+        #[cfg(not(target_os = "android"))]
+        return Ok(());
+    }
+
+    /// Dictation listening with the screen locked (#262): the microphone service started, its
+    /// notification given `text` (the last phrase kept), or (`on` false) stopped.
+    pub fn listen_in_background(&self, on: bool, text: String) -> Result<(), String> {
+        #[cfg(target_os = "android")]
+        return self.0.run_mobile_plugin::<()>("listenInBackground", Background { on, text }).map_err(|e| e.to_string());
+        #[cfg(not(target_os = "android"))]
+        return {
+            let _ = Background { on, text };
+            Ok(())
+        };
+    }
+
+    /// Whether Writer may show its notification while it listens: "granted", "prompt" or "denied".
+    /// With `ask`, Android's prompt first; it waits for the writer, so not from the main thread.
+    pub fn notifications(&self, ask: bool) -> Result<String, String> {
+        #[cfg(target_os = "android")]
+        return self.0.run_mobile_plugin::<Allowed>("notifications", Ask { ask }).map(|a| a.state).map_err(|e| e.to_string());
+        #[cfg(not(target_os = "android"))]
+        return {
+            let _ = ask;
+            Ok("granted".to_string())
+        };
+    }
+
+    /// Whether the launcher's Dictate opened the app (#262), once.
+    pub fn dictate_asked(&self) -> Result<bool, String> {
+        #[cfg(target_os = "android")]
+        return self.0.run_mobile_plugin::<Asked>("dictateAsked", ()).map(|a| a.asked).map_err(|e| e.to_string());
+        #[cfg(not(target_os = "android"))]
+        return Ok(false);
     }
 
     /// The page's actions on selected text (#95), added to Android's own selection toolbar from now

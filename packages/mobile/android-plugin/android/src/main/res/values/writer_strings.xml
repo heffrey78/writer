@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="writer_dictate">Dictate</string>
+    <string name="writer_dictate_long">Dictate, then choose where it goes</string>
+</resources>

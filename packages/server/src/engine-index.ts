@@ -28,6 +28,7 @@ export { templateOf, writeNewBook, type NewNovel } from "./new-book.ts";
 export { migrateNovel, migrationWrites } from "./migrate.ts";
 export { conversionsFor, convertBook } from "./convert.ts";
 export { GitHub, GITHUB_CLIENT_ID, GitHubError, githubRepoOf, memoryStore, SCOPES, unreachable, type AccountStatus, type DeviceCode, type GitHubAccount, type GitHubErrorCode, type GitHubOptions, type GitHubRepo, type PollResult, type RepoSummary, type TokenStore } from "./github.ts";
+export { dictationRoutes, dictationFile, readDictationFile } from "./dictation-routes.ts";
 export { githubRoutes } from "./github-routes.ts";
 export { publish, PublishError, type PublishErrorCode, type PublishOptions } from "./publish.ts";
 export { Library, LibraryError, type CloneOptions, type LibraryEntry, type LibraryErrorCode, type LibraryNotice } from "./library.ts";

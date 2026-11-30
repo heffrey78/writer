@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";
 import { create } from "zustand";
+import { onAndroid } from "../platform.ts";
 import { cancelDictationDownload, dictationModel, dictationSettings, type DictationModel, type Microphone } from "../desktop.ts";
 import { ErrorAlert } from "../ui/alert.tsx";
 import { Button } from "../ui/button.tsx";
@@ -205,7 +206,7 @@ function DictationSettingsForm({ onClose }: { onClose: () => void }) {
           }}
           className="h-9 w-full min-w-0 rounded-md border border-rule bg-raised px-2 text-sm text-ink"
         >
-          <option value="">The system's choice</option>
+          <option value="">{onAndroid ? "A headset when one's connected, else this phone's" : "The system's choice"}</option>
           {microphones.map((m) => (
             <option key={m.id} value={m.id}>
               {microphoneName(m)}
@@ -215,7 +216,9 @@ function DictationSettingsForm({ onClose }: { onClose: () => void }) {
         </select>
         {bluetooth && (
           <p id={ids.microphoneNote} className="text-xs text-muted">
-            {chosen
+            {onAndroid
+              ? "Bluetooth headphones switch to headset mode while you dictate, and sound poorer until you stop. Choose this phone's microphone to keep them as they are."
+              : chosen
               ? "This is Bluetooth headphones' microphone. They switch to headset mode while you dictate, and sound poorer until you stop. Some computers stall for a moment as they switch back: choose the computer's own microphone to keep them as they are."
               : "If the system's choice is Bluetooth headphones, they switch to headset mode while you dictate, and sound poorer until you stop. Some computers stall for a moment as they switch back: choose the computer's own microphone to keep them as they are."}
           </p>

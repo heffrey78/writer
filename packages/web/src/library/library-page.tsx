@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FolderOpen, GitBranch, MoreHorizontal, Plus, X } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { useState, type ReactNode } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useLocation, useSearchParams } from "react-router";
 import { api, keys } from "../api.ts";
 import { useCommands, type Command } from "../commands.ts";
 import { webModulesByIds, type ShelfAction } from "../modules.tsx";
@@ -19,7 +19,7 @@ import { SHAPES } from "../bible/pictures.ts";
 import { CloneDialog, NewNovelDialog, OpenFolderDialog } from "./add-dialogs.tsx";
 import { onAndroid } from "../platform.ts";
 import { Cover } from "./cover.tsx";
-import { SharesWaiting } from "../share/save-to-writer.tsx";
+import { DictateOnShelf, WaitingToBePlaced } from "../dictation/on-the-shelf.tsx";
 import { DeleteBook } from "./delete-book.tsx";
 
 export type AddMode = "new" | "open" | "clone";
@@ -34,7 +34,10 @@ export function LibraryPage() {
   const [dismissed, setDismissed] = useState<string[]>([]);
   const notices = library.data?.notices.filter((n) => !dismissed.includes(n.path)) ?? [];
   // What a book's deletion, or adding one back, did: said where a screen reader hears it.
-  const [said, setSaid] = useState<string>();
+  // Or what the page before it did (a dictation discarded, placed, left to place), and where to open what it made.
+  const arrived = useLocation().state as { said?: string; open?: { book: string; path: string } } | null;
+  const [said, setSaid] = useState<string | undefined>(arrived?.said);
+  const [placed] = useState(arrived?.open);
   // A book to delete, chosen from the palette.
   const [deleting, setDeleting] = useState<{ path: string; title: string }>();
   const [params, setParams] = useSearchParams();
@@ -93,11 +96,20 @@ export function LibraryPage() {
         </ul>
       )}
 
-      <p role="status" className="mt-2 text-sm empty:hidden">
-        {said}
-      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-2 text-sm empty:hidden">
+        <p role="status" className="empty:hidden">
+          {said}
+        </p>
+        {said && said === arrived?.said && placed && (
+          <Button size="sm" aria-label="Open where the words went" onClick={() => openNovel(placed.book, placed.path)}>
+            Open
+          </Button>
+        )}
+      </div>
 
-      <SharesWaiting />
+      <DictateOnShelf />
+
+      <WaitingToBePlaced onSaid={setSaid} />
 
       <FromGhWriter books={library.data?.ghWriter ?? []} />
 

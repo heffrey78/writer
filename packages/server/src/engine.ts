@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { globalIdentity, setGlobalIdentity } from "./committer.ts";
+import { dictationRoutes } from "./dictation-routes.ts";
 import { githubRoutes } from "./github-routes.ts";
 import type { GitHub } from "./github.ts";
 import { libraryRoutes } from "./library-routes.ts";
@@ -63,5 +64,6 @@ export function createEngine({ library, workspaces, github, novelRoutes: extra }
   app.route("/api/library", libraryRoutes(library, github, workspaces));
   app.route("/api/novels", novelRoutes(library, workspaces, github, extra));
   app.route("/api/github", githubRoutes(github));
+  app.route("/api/dictations", dictationRoutes());
   return app;
 }
