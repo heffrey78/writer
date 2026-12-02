@@ -11,7 +11,7 @@ import { NotePicker } from "../share/save-to-writer.tsx";
 import { ErrorAlert } from "../ui/alert.tsx";
 import { Button } from "../ui/button.tsx";
 import { cn } from "../ui/cn.ts";
-import { dictationKeys } from "./dictations.ts";
+import { dictationKeys, forgetDictation } from "./dictations.ts";
 import { addToNote, addToPiece, bookNow, type Where } from "./place.ts";
 
 /**
@@ -142,7 +142,7 @@ function Picker({ id, text, books }: { id: string; text: string; books: LibraryE
       }
       // The book has the words: only now does the device let them go (D25).
       await api.dictations.remove(id).catch(() => {});
-      await Promise.all([queryClient.invalidateQueries({ queryKey: dictationKeys.all }), queryClient.invalidateQueries({ queryKey: keys.novel(bookId) })]);
+      await Promise.all([forgetDictation(queryClient), queryClient.invalidateQueries({ queryKey: keys.novel(bookId) })]);
       void navigate("/", { state: { said, open: { book: bookId, path: open } } });
     } catch (err) {
       setProblem(`The words weren't placed, and they're still kept: ${err instanceof Error ? err.message : String(err)}`);

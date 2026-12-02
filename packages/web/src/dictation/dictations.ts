@@ -1,5 +1,5 @@
 import type { DictationFile, DictationListed } from "@writer/client";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { create } from "zustand";
 import { api } from "../api.ts";
 
@@ -10,6 +10,12 @@ import { api } from "../api.ts";
  */
 
 export const dictationKeys = { all: ["dictations"] as const, one: (id: string) => ["dictations", id] as const };
+
+/**
+ * After one is placed or discarded: the list again, and not the one the page still shows, whose file
+ * has just gone. Refetched, it fails, and the page flashes "Couldn't open the dictation" (#287).
+ */
+export const forgetDictation = (queryClient: QueryClient) => queryClient.invalidateQueries({ queryKey: dictationKeys.all, exact: true });
 
 /** What's waiting to be placed on this device, newest first. */
 export const useDictations = () => useQuery({ queryKey: dictationKeys.all, queryFn: () => api.dictations.list() });
