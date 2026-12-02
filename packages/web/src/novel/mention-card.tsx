@@ -47,6 +47,22 @@ export function leaveMention(): void {
   }, 250);
 }
 
+/** Under the mention, or above it when there's no room (#279): see MentionCard. */
+function placed(mention: HTMLElement, el: HTMLElement): { left: number; top: number; maxHeight: number } {
+  const anchor = mention.getBoundingClientRect();
+  const { offsetWidth: width, scrollHeight: height } = el;
+  const below = anchor.bottom + 6;
+  const roomBelow = window.innerHeight - 8 - below;
+  const roomAbove = anchor.top - 6 - 8;
+  const under = height <= roomBelow || (height > roomAbove && roomBelow >= roomAbove);
+  const maxHeight = Math.max(under ? roomBelow : roomAbove, 96);
+  return {
+    left: Math.max(8, Math.min(anchor.left, window.innerWidth - width - 8)),
+    top: under ? below : anchor.top - 6 - Math.min(height, maxHeight),
+    maxHeight,
+  };
+}
+
 const FIELDS = 4;
 
 /**
@@ -61,7 +77,7 @@ export function MentionCard({ novelId, novel }: { novelId: string; novel: Book }
   const openEntry = useEntryPanel((s) => s.open);
   const ref = useRef<HTMLDivElement>(null);
   const headingId = useId();
-  const [place, setPlace] = useState<{ left: number; top: number }>();
+  const [place, setPlace] = useState<{ left: number; top: number; maxHeight: number }>();
 
   const entity = card && novel.entities.find((e) => e.id === card.id);
   // A module's record (an off-page event, heffrey78/gh-writer#165): what its module shows of it.
@@ -69,16 +85,23 @@ export function MentionCard({ novelId, novel }: { novelId: string; novel: Book }
   const recordType = record && moduleRecordType(novel.kind, record.type);
   const picture = usePictureUrl(novelId, entity?.image);
 
-  // Placed under the mention, or above it when there's no room.
+  // Placed under the mention, or above it when there's no room. Where neither side has room for all
+  // of it (a phone, the keyboard up), on the roomier side, as tall as that side, its content scrolling
+  // (#279). The height is capped either way: a portrait that loads later scrolls, not overflows.
   useLayoutEffect(() => {
     if (!card || !ref.current) return setPlace(undefined);
-    const anchor = card.element.getBoundingClientRect();
-    const { offsetWidth: width, offsetHeight: height } = ref.current;
-    const below = anchor.bottom + 6;
-    setPlace({
-      left: Math.max(8, Math.min(anchor.left, window.innerWidth - width - 8)),
-      top: below + height <= window.innerHeight - 8 || anchor.top - 6 - height < 8 ? below : anchor.top - 6 - height,
-    });
+    const measure = () => {
+      if (ref.current) setPlace(placed(card.element, ref.current));
+    };
+    measure();
+    // Again as the page moves under it: the keyboard coming up for a tap, the text scrolled.
+    const onScroll = (e: Event) => !ref.current?.contains(e.target as Node) && measure();
+    addEventListener("resize", measure);
+    document.addEventListener("scroll", onScroll, true);
+    return () => {
+      removeEventListener("resize", measure);
+      document.removeEventListener("scroll", onScroll, true);
+    };
   }, [card]);
 
   // By keyboard, focus goes into the card. WebKit can hand it back to the text as the key that opened
@@ -131,7 +154,7 @@ export function MentionCard({ novelId, novel }: { novelId: string; novel: Book }
         if (card.via === "pointer") leaveMention();
       }}
       style={place ?? { visibility: "hidden", left: 0, top: 0 }}
-      className="fixed z-50 grid w-80 gap-2 rounded-lg border border-rule bg-raised p-4 text-sm text-ink shadow-lg outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      className="fixed z-50 grid max-w-[calc(100vw-1rem)] w-80 gap-2 overflow-y-auto overscroll-contain rounded-lg border border-rule bg-raised p-4 text-sm text-ink shadow-lg outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
       <div className="flex items-start justify-between gap-2">
         {entity && picture && <Picture src={picture} alt={pictureAlt(shapeForType(entity.type), entity.name)} focus={entity.imageFocus} className="size-13 shrink-0 rounded-full" />}
