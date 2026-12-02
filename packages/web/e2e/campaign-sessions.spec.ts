@@ -242,3 +242,39 @@ test("at the table on a phone (#218)", async ({ page, app }) => {
   await expect(page.getByRole("region", { name: "Scenes of Session 2" }).getByRole("listitem")).toHaveAttribute("aria-label", "1. Prep, played");
   await axe(page);
 });
+
+test("on a 390 px phone, a session's page with long titles and names is no wider than the screen; its scene rows wrap (#284)", async ({ page, app }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const dir = app.bookRepo(sample, "campaign");
+  const session = join(dir, "sessions/01-the-drowned-bell/02-session-2");
+  const swap = (file: string, from: string, to: string) => writeFileSync(file, readFileSync(file, "utf8").replace(from, to));
+  swap(join(session, "_session.yaml"), "title: Session 2", "title: Session 2, in which the Drowned Bell is finally rung beneath Saltmere");
+  swap(join(session, "01-prep.md"), "title: Prep", "title: Preparations for the descent into the flooded undercroft of the belfry");
+  swap(join(dir, "codex/npcs/voss.md"), "name: Voss", "name: Voss Hallowmere-Ashdown, Choirmaster of the Drowned Bell");
+  swap(join(dir, "codex/player-characters/aya.md"), "name: Aya", "name: Aya Quillfeather-Montgomery-Saltmarsh");
+  app.git(dir, "commit", "-qam", "Long names");
+  await app.restart(dir);
+  await page.goto(app.launchUrl);
+  await expect(page.getByRole("textbox", { name: "Session text" })).toBeVisible();
+  const at = new URL(page.url());
+  await page.goto(`${at.origin}${at.pathname.replace(/^(\/novels\/[^/]+).*/, "$1")}/chapter/ses_tw0002${at.search}`);
+  const panel = page.getByRole("region", { name: "The session" });
+  await expect(panel).toBeVisible();
+  await expect(panel).toContainText("Aya Quillfeather-Montgomery-Saltmarsh");
+  const row = panel.getByRole("listitem", { name: /^1\. Preparations for the descent/ });
+  await expect(row).toBeVisible();
+  // Nothing past the screen's edge: the page doesn't scroll sideways, and no part of it is cut off.
+  const wide = await page.evaluate(() =>
+    [...document.querySelectorAll("main *")].filter((el) => el.getBoundingClientRect().right > innerWidth + 1 && getComputedStyle(el).position !== "fixed").map((el) => `${el.tagName}.${el.className.toString().slice(0, 40)}`),
+  );
+  expect(wide).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => document.documentElement.clientWidth));
+  // The scene's row wraps: its title on a line of its own, wholly on the screen.
+  const title = row.getByRole("link", { name: /^Preparations for the descent/ });
+  const t = (await title.boundingBox())!;
+  expect(t.x + t.width).toBeLessThanOrEqual(390);
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await axe(page);
+  }
+});
