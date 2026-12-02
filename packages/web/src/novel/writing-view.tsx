@@ -778,7 +778,8 @@ function EmptyChapter({ autofocus, onAdd }: { autofocus: boolean; onAdd: (title:
 /**
  * Under the text, quietly: Dictate where the app can hear, the writing session's words, and today's
  * against the daily goal. In focus mode, only while the count is pinned there. On a phone while
- * writing, the writing bar instead (#96), on top of the keyboard: the page ends there.
+ * writing, the writing bar instead (#96), on top of the keyboard: the page ends there. On a phone
+ * while reading (the keyboard down), nothing: the text and the book's bar alone (#280).
  */
 function StatusBar({ novelId, workspace, editor, selection, picture }: { novelId: string; workspace: Workspace; editor: Editor | undefined; selection: BarAction[]; picture: (file: File) => void }) {
   const hidden = useWritingModes((m) => m.focus && !m.pinCount);
@@ -794,7 +795,7 @@ function StatusBar({ novelId, workspace, editor, selection, picture }: { novelId
         <WritingBar editor={editor} dictate={<DictateButton editor={editor} bar />} selection={selection} picture={picture} />
       </div>
     );
-  if (hidden) return null;
+  if (hidden || narrow) return null;
   return (
     <div className={cn("sticky z-10 flex flex-wrap items-baseline justify-end gap-x-4 gap-y-1 border-t border-rule bg-paper px-6 py-1.5 text-[13px] text-muted", above)}>
       <DictateButton editor={editor} />
