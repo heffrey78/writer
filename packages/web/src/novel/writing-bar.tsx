@@ -58,15 +58,22 @@ export function WritingBar({ editor, dictate, selection, picture }: { editor: Ed
   useEditorChanges(editor);
   const live = editor && !editor.isDestroyed ? editor : undefined;
   const selected = !!live && !live.state.selection.empty;
+  // Choosing where a picture comes from: its two choices in the bar's place, so they fit a phone (#282).
+  const [picking, setPicking] = useState(false);
+  const choosing = picking && !selected && !!picture;
   return (
     <div role="toolbar" aria-label="Writing" className="flex w-full items-center gap-1 overflow-x-auto">
-      <BarButton label="Commands" icon={Command} onPress={() => openOverlay("palette")} />
-      {dictate}
-      <BarButton label="Undo" icon={Undo2} disabled={!live?.can().undo()} onPress={() => live?.commands.undo()} />
-      <BarButton label="Redo" icon={Redo2} disabled={!live?.can().redo()} onPress={() => live?.commands.redo()} />
+      {!choosing && (
+        <>
+          <BarButton label="Commands" icon={Command} onPress={() => openOverlay("palette")} />
+          {dictate}
+          <BarButton label="Undo" icon={Undo2} disabled={!live?.can().undo()} onPress={() => live?.commands.undo()} />
+          <BarButton label="Redo" icon={Redo2} disabled={!live?.can().redo()} onPress={() => live?.commands.redo()} />
+        </>
+      )}
       {/* What goes in at the caret, while there's no selection: with one, its actions in their place, so the bar fits a phone. */}
-      {!selected && <BarButton label="Mention" icon={AtSign} disabled={!live} onPress={() => live && mention(live)} />}
-      {!selected && picture && <PictureButton disabled={!live} onPicture={picture} />}
+      {!selected && !choosing && <BarButton label="Mention" icon={AtSign} disabled={!live} onPress={() => live && mention(live)} />}
+      {!selected && picture && <PictureButton disabled={!live} open={choosing} setOpen={setPicking} onPicture={picture} />}
       {/* One in words; more as their icons, or they'd run off a phone's screen. */}
       {selected &&
         selection.map((a) => (
@@ -107,12 +114,12 @@ function BarButton({ label, icon: Icon, onPress, disabled, wide }: { label: stri
 
 /**
  * A picture for the text, on a phone (#203): Picture opens its two choices in the bar, Take a photo
- * (the phone's camera) and Choose from your photos, without taking the focus from the text (a menu
- * would, and the keyboard and the bar would go with it). Either hands the file to `onPicture`, which
- * asks about it as a dropped one is.
+ * (the phone's camera) and Choose from your photos, as icons in the bar's place (#282), without
+ * taking the focus from the text (a menu would, and the keyboard and the bar would go with it).
+ * Either hands the file to `onPicture`, which asks about it as a dropped one is; Picture again goes
+ * back to the bar.
  */
-function PictureButton({ disabled, onPicture }: { disabled: boolean; onPicture: (file: File) => void }) {
-  const [open, setOpen] = useState(false);
+function PictureButton({ disabled, open, setOpen, onPicture }: { disabled: boolean; open: boolean; setOpen: (open: boolean) => void; onPicture: (file: File) => void }) {
   const camera = useRef<HTMLInputElement>(null);
   const photos = useRef<HTMLInputElement>(null);
   const take = (input: HTMLInputElement) => {
@@ -140,8 +147,8 @@ function PictureButton({ disabled, onPicture }: { disabled: boolean; onPicture: 
       </button>
       {open && (
         <>
-          <BarButton label="Take a photo" icon={Camera} wide onPress={() => choose(camera.current)} />
-          <BarButton label="Choose from your photos" icon={Images} wide onPress={() => choose(photos.current)} />
+          <BarButton label="Take a photo" icon={Camera} onPress={() => choose(camera.current)} />
+          <BarButton label="Choose from your photos" icon={Images} onPress={() => choose(photos.current)} />
         </>
       )}
       {/* The camera where the phone has one (the app's webview opens it for `capture`); the photos otherwise. */}
