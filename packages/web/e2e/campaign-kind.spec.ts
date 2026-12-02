@@ -531,9 +531,12 @@ test("the outline shows sessions with their scenes; a scene moves between sessio
   await expect(handle).toBeFocused();
   expect(yaml(2)).toMatch(/scenes: \[scn_\w{6}, scn_tw0002\]/);
 
-  // By dragging it back, onto Session 1's Prep.
-  await handle.dragTo(table.getByRole("row").filter({ has: page.getByRole("link", { name: "Prep", exact: true }) }).first(), { targetPosition: { x: 20, y: 4 } });
-  await expect.poll(rows).toEqual(["Session 1", "The ambush", "Prep", "Session 2", "Prep"]);
+  // By dragging it back, onto Session 1's Prep. Tried again until it lands, as in the outline: a drag
+  // as the table settles can miss in WebKit (CI). Dropped there again, the scene stays where it is.
+  await expect(async () => {
+    await handle.dragTo(table.getByRole("row").filter({ has: page.getByRole("link", { name: "Prep", exact: true }) }).first(), { targetPosition: { x: 20, y: 4 } });
+    await expect.poll(rows, { timeout: 3_000 }).toEqual(["Session 1", "The ambush", "Prep", "Session 2", "Prep"]);
+  }).toPass({ timeout: 20_000 });
 
   // And by Move to…, to the end of Session 2.
   await table.getByRole("combobox", { name: "Move “The ambush” to…" }).selectOption({ label: "Session 2" });

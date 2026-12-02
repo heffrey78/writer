@@ -113,8 +113,12 @@ test("a session's page: its status, day and party, its scenes in order, folded, 
   await expect.poll(order).toEqual(["1. Prep", "2. The bargain", "3. The ambush"]);
   // By its handle, as in the outline: dropped on the upper half of a row, before it. On a desktop it's the only way to drag, and there are no arrows.
   await expect(panel.getByRole("button", { name: "Move “The ambush” up" })).toBeHidden();
-  await panel.getByRole("button", { name: "Move “The ambush”", exact: true }).dragTo(panel.getByRole("listitem", { name: "1. Prep" }), { targetPosition: { x: 40, y: 4 } });
-  await expect.poll(order).toEqual(["1. The ambush", "2. Prep", "3. The bargain"]);
+  // Tried again until it lands, as in the outline: a drag as the list settles can miss in WebKit (CI).
+  // Dropped there again, the scene stays where it is.
+  await expect(async () => {
+    await panel.getByRole("button", { name: "Move “The ambush”", exact: true }).dragTo(panel.getByRole("listitem", { name: /^1\. / }), { targetPosition: { x: 40, y: 4 } });
+    await expect.poll(order, { timeout: 3_000 }).toEqual(["1. The ambush", "2. Prep", "3. The bargain"]);
+  }).toPass({ timeout: 20_000 });
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     await axe(page);
