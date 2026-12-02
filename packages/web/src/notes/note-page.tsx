@@ -26,6 +26,8 @@ import { usePictures } from "../novel/use-pictures.tsx";
 import { useTextFocused, WritingBar } from "../novel/writing-bar.tsx";
 import { DictateButton } from "../dictation/dictation-ui.tsx";
 import { useNarrow } from "../narrow.ts";
+import { cn } from "../ui/cn.ts";
+import { useBookBar } from "../novel/bottom-bar.tsx";
 import { ColorChoice, colorName } from "./note-colors.tsx";
 import { PromoteNoteDialog } from "./promote.tsx";
 import { SheetHandle } from "../ui/sheet-handle.tsx";
@@ -87,6 +89,11 @@ export function NotePage({
   const narrow = useNarrow();
   const inText = useTextFocused();
   const writing = narrow && inText;
+  // On the screen's foot, or above the book's bar where it shows (not over a note opened over the
+  // page): kept with the text, a short note's bar was left under it, halfway up the screen, once the
+  // keyboard went down by its own key and the text kept the focus (#278).
+  const bookBar = useBookBar();
+  const barAbove = bookBar && !embedded?.modal ? "bottom-[4.75rem]" : "bottom-0";
   useCommands(
     () => [
       { id: "note.promote", title: `Make “${note.title}” ${becomes}`, group: "Notes", keywords: ["promote", ...into.map((x) => x.one), w.piece.one], run: () => setPromoting(true) },
@@ -310,9 +317,13 @@ export function NotePage({
       </section>
 
       {writing && (
-        <div className="sticky bottom-0 z-10 -mx-2 border-t border-rule bg-paper px-2 py-1">
-          <WritingBar editor={editor} dictate={<DictateButton editor={editor} bar />} selection={[]} picture={(file) => askPicture(editor, file)} />
-        </div>
+        <>
+          {/* Room under the text for the bar, which is over the page's foot. */}
+          <div aria-hidden className="h-14" />
+          <div className={cn("fixed inset-x-0 z-10 border-t border-rule bg-paper px-2 py-1", barAbove)}>
+            <WritingBar editor={editor} dictate={<DictateButton editor={editor} bar />} selection={[]} picture={(file) => askPicture(editor, file)} />
+          </div>
+        </>
       )}
       {pictureDialog}
       {promoting && <PromoteNoteDialog novelId={novelId} novel={novel} workspace={workspace} note={note} flush={() => workspace.autosave.flush()} open onOpenChange={setPromoting} />}
