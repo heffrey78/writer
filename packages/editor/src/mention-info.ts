@@ -12,8 +12,8 @@ export interface MentionTarget {
   element: HTMLElement;
   /** In a chapter, the scene holding it (the scene node's ID); otherwise undefined. */
   sceneId: string | undefined;
-  /** By pointer (hover) or by keyboard (the shortcut). */
-  via: "pointer" | "keyboard";
+  /** By pointer (hover), by keyboard (the shortcut) or by a tap on a touch screen. */
+  via: "pointer" | "keyboard" | "touch";
 }
 
 export interface MentionInfoOptions {
@@ -68,12 +68,33 @@ export const MentionInfoExtension = Extension.create<MentionInfoOptions>({
     const options = this.options;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let over: HTMLElement | null = null;
+    // When a finger last went down: a tap's mouse events, which follow it, aren't a hover (#279).
+    let touched = -Infinity;
+    const tapping = (event: Event) => event.timeStamp - touched < 1000;
     return [
       new Plugin({
         key: new PluginKey("mentionInfo"),
         props: {
           handleDOMEvents: {
+            pointerdown(_view, event) {
+              if (event.pointerType === "touch") touched = event.timeStamp;
+              return false;
+            },
+            // On a touch screen a tap opens the card at once, and it stays: there's no pointer to
+            // leave the mention, and the page may move under the finger as the keyboard comes up.
+            click(view, event) {
+              if (!tapping(event)) return false;
+              const element = (event.target as HTMLElement | null)?.closest?.<HTMLElement>("[data-mention]");
+              const id = element?.getAttribute("data-mention");
+              if (!element || !id) return false;
+              clearTimeout(timer);
+              over = null;
+              const pos = view.posAtDOM(element, 0);
+              options.onShow({ id, pos, element, sceneId: sceneAt(view, pos), via: "touch" });
+              return false;
+            },
             mouseover(view, event) {
+              if (tapping(event)) return false;
               const element = (event.target as HTMLElement | null)?.closest?.<HTMLElement>("[data-mention]") ?? null;
               if (element === over) return false;
               over = element;
