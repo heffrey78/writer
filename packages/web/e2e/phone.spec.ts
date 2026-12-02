@@ -193,6 +193,28 @@ test("on a phone, a book, a scene or a chapter opens with the keyboard closed, u
   await expect(chapter).not.toBeFocused();
 });
 
+test("on a phone, reading has no writing chrome: no status bar or Dictate under the text until a tap in it brings the writing bar (#280)", async ({ page, app }) => {
+  await app.restart(app.novelRepo("varn"));
+  await launch(page, app);
+  const text = page.getByRole("textbox", { name: "Chapter text" });
+  await expect(text).toContainText(/\w/);
+  const main = page.getByRole("main");
+  await expect(page.getByRole("group", { name: "This session" })).toHaveCount(0);
+  await expect(main.getByRole("button", { name: /^Dictate/ })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Book" })).toBeVisible();
+  await audit(page);
+  // Writing: the phone's own bar, with Dictate in it.
+  await text.tap();
+  const bar = page.getByRole("toolbar", { name: "Writing" });
+  await expect(bar).toBeVisible();
+  await expect(page.getByRole("group", { name: "This session" })).toHaveCount(0);
+  // And reading again once the keyboard's put away.
+  await bar.getByRole("button", { name: "Hide the keyboard" }).tap();
+  await expect(bar).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "This session" })).toHaveCount(0);
+  await expect(main.getByRole("button", { name: /^Dictate/ })).toHaveCount(0);
+});
+
 test("on a phone, the right sidebar swipes closed: drawn far enough or flicked, not a little, not up and down, not in a field (#109)", async ({ page, app }) => {
   await app.restart(app.novelRepo("varn"));
   await launch(page, app);
@@ -604,7 +626,7 @@ test("on a phone, a long page scrolls clear of the bottom bar: notes and the out
   await expect.poll(async () => (await scrolledToEnd(page), (await lastNote.boundingBox())!.y + (await lastNote.boundingBox())!.height)).toBeLessThanOrEqual(await barTop(page));
 });
 
-test("on a phone, a short scene's bar sits on the bottom bar, and on the keyboard while it's up", async ({ page, app }) => {
+test("on a phone, a short scene's writing bar is on the keyboard while it's up", async ({ page, app }) => {
   await app.restart(app.novelRepo("varn"));
   await launch(page, app);
   await page.getByRole("banner").getByRole("button", { name: /go to a scene$/ }).tap();
@@ -613,13 +635,11 @@ test("on a phone, a short scene's bar sits on the bottom bar, and on the keyboar
   await dialog.getByRole("textbox").fill("Hardly begun");
   await dialog.getByRole("button", { name: "Add scene" }).tap();
   await expect(page.getByRole("heading", { level: 1, name: "Hardly begun" })).toBeVisible();
-  // The new scene opens with the keyboard closed (#277): the status bar, right on the bottom bar.
+  // The new scene opens with the keyboard closed (#277), to read: no status bar (#280), and nothing to
+  // scroll on a page this short.
   await expect(page.getByRole("textbox", { name: "Scene text" })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Scene text" })).not.toBeFocused();
-  const status = page.getByRole("group", { name: "This session" }).locator("..");
-  await expect(status).toBeVisible();
-  await expect.poll(async () => Math.abs((await status.boundingBox())!.y + (await status.boundingBox())!.height - (await barTop(page)))).toBeLessThanOrEqual(2);
-  // And nothing to scroll on a page this short.
+  await expect(page.getByRole("group", { name: "This session" })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1)).toBe(true);
 
   // The keyboard up, as Android makes it: the window shorter, the bottom bar gone, the writing bar at its foot.
