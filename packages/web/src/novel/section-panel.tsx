@@ -92,7 +92,9 @@ export function SectionPanel({ novelId, novel, workspace, section, structure, fo
   });
 
   return (
-    <section aria-label={`The ${levelWords.one}`} className="grid gap-3 rounded-lg border border-rule bg-panel p-3 text-sm">
+    // Its grids' one column no wider than the page (minmax(0, 1fr)): a long name or title wraps, and a
+    // phone's page doesn't scroll sideways (#284).
+    <section aria-label={`The ${levelWords.one}`} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 rounded-lg border border-rule bg-panel p-3 text-sm">
       <p role="status" className="sr-only">
         {said}
       </p>
@@ -103,7 +105,7 @@ export function SectionPanel({ novelId, novel, workspace, section, structure, fo
           </Link>
         </div>
       )}
-      <dl className="grid gap-1.5 sm:grid-cols-[8rem_minmax(0,1fr)] sm:items-baseline">
+      <dl className="grid grid-cols-[minmax(0,1fr)] gap-1.5 sm:grid-cols-[8rem_minmax(0,1fr)] sm:items-baseline">
         {level.statuses?.length ? (
           <>
             <dt className="text-muted">
@@ -145,11 +147,11 @@ export function SectionPanel({ novelId, novel, workspace, section, structure, fo
           </Button>
         </div>
       )}
-      <div className="grid gap-1.5">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
         <h2 id={`${ids}-pieces`} className="text-xs font-semibold tracking-wide text-muted uppercase">
           {w.piece.Many} · {pieces.length}
         </h2>
-        <ol aria-labelledby={`${ids}-pieces`} className="grid gap-1">
+        <ol aria-labelledby={`${ids}-pieces`} className="grid grid-cols-[minmax(0,1fr)] gap-1">
           {pieces.map((p, i) => {
             const title = p.title || `Untitled ${w.piece.one}`;
             const isFolded = folded.has(p.id);
