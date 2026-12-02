@@ -17,7 +17,7 @@ import { Button } from "../ui/button.tsx";
 import { cn } from "../ui/cn.ts";
 import { Confirm } from "../ui/confirm.tsx";
 import { DEVICE, handedOver, initDictation, keepListeningBehind, start, stop, useDictation } from "./dictation.ts";
-import { DictationSaver, dictationKeys, newDictationId, useKept } from "./dictations.ts";
+import { DictationSaver, dictationKeys, forgetDictation, newDictationId, useKept } from "./dictations.ts";
 
 /**
  * Dictate, then choose where it goes (#254, #258). The shelf's Dictate opens this page, listening at
@@ -211,7 +211,7 @@ function Dictating({ id, file }: { id: string; file: DictationFile | null }) {
     }
     await saver.settled();
     await api.dictations.remove(id).catch(() => {});
-    await queryClient.invalidateQueries({ queryKey: dictationKeys.all });
+    await forgetDictation(queryClient);
     void navigate("/", { state: { said: "The dictation is discarded." } });
   };
 

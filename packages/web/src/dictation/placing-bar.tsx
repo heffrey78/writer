@@ -9,7 +9,7 @@ import { useNotice } from "../novel/notice.tsx";
 import { useWritingEditor } from "../novel/writing-view.tsx";
 import type { Workspace } from "../novel/workspace.ts";
 import { Button } from "../ui/button.tsx";
-import { dictationKeys } from "./dictations.ts";
+import { dictationKeys, forgetDictation } from "./dictations.ts";
 
 /** How long Place here waits for the piece's file to have the words before keeping the dictation. */
 const SAVE_MS = 10_000;
@@ -68,7 +68,7 @@ export function PlacingBar({ novelId, novel, workspace }: { novelId: string; nov
       return show({ message: "The words are in the text, but not saved yet. The dictation is kept on this device until they are." });
     }
     await api.dictations.remove(id!).catch(() => {});
-    await queryClient.invalidateQueries({ queryKey: dictationKeys.all });
+    await forgetDictation(queryClient);
     setPlacing(false);
     done();
     show({

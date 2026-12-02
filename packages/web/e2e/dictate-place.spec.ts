@@ -39,6 +39,19 @@ async function dictate(page: Page, app: App, words: string) {
   await expect(page.getByRole("heading", { level: 1, name: "Where do these words go?" })).toBeVisible();
 }
 
+/**
+ * Every alert the page shows from now on, however briefly: placing once flashed "Couldn't open the
+ * dictation" between the words going in and the shelf (#287).
+ */
+async function alertsFrom(page: Page): Promise<() => Promise<string[]>> {
+  await page.evaluate(() => {
+    const seen: string[] = ((window as unknown as { alertsSeen: string[] }).alertsSeen = []);
+    const look = () => document.querySelectorAll('[role="alert"]').forEach((a) => a.textContent?.trim() && !seen.includes(a.textContent.trim()) && seen.push(a.textContent.trim()));
+    new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
+  return () => page.evaluate(() => (window as unknown as { alertsSeen: string[] }).alertsSeen);
+}
+
 /** Every file under `dir` (not .git) that has `text`. */
 function filesWith(dir: string, text: string): string[] {
   return readdirSync(dir, { recursive: true, withFileTypes: true })
@@ -65,9 +78,11 @@ test("placed in today's journal entry from the shelf: the entry made with the wo
     await axe(page);
   }
 
+  const alerts = await alertsFrom(page);
   await page.getByRole("button", { name: "Add to today's entry" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Your books" })).toBeVisible();
   await said(page, "Added to today's entry in A Year at the Estuary.");
+  expect(await alerts()).toEqual([]);
   await expect(page.getByRole("button", { name: "Open where the words went" })).toBeVisible();
   await expect.poll(() => filesWith(books.journal, "The herons came back to the mudflats this morning.").length).toBe(1);
   expect(kept(app)).toEqual([]);
@@ -100,8 +115,10 @@ test("placed at the end of a scene changed on disk meanwhile: both kept; left fo
   const before = readFileSync(scene, "utf8");
   appendFileSync(scene, "\nWritten in another window.\n");
 
+  const alerts = await alertsFrom(page);
   await page.getByRole("button", { name: "Add to the end of ‘Walking the Span’" }).click();
   await said(page, "Added to the end of ‘Walking the Span’ in The Bridge at Varn.");
+  expect(await alerts()).toEqual([]);
   const after = readFileSync(scene, "utf8");
   expect(after.startsWith(before)).toBe(true);
   expect(after.endsWith("\nWritten in another window.\n\nBen did not wave back.\n")).toBe(true);
@@ -126,4 +143,10 @@ test("with the keyboard alone: a new note made of a dictation", async ({ page, a
   await said(page, "Made a new note in The Bridge at Varn.");
   await expect.poll(() => filesWith(join(books.novel, "notes"), "Ask the ferryman about the toll.").length).toBe(1);
   expect(kept(app)).toEqual([]);
+});
+
+test("a dictation that isn't on the device: the page says it couldn't open it", async ({ page, app }) => {
+  await twoBooks(page, app);
+  await launch(page, app, "/dictate/dnothere/place");
+  await expect(page.getByRole("alert")).toContainText("Couldn't open the dictation");
 });
