@@ -148,6 +148,24 @@ test("on a phone, a session's page and its scenes in the dropdown (#217)", async
   await expect(goTo.getByRole("link", { name: /^Prep/ })).toHaveCount(1);
   await page.keyboard.press("Escape");
   await axe(page);
+
+  // A session's own page, from beside its fold (#281): by keyboard, as a screen reader's user would.
+  await page.getByRole("banner").getByRole("button", { name: /go to a scene$/ }).click();
+  const sessionPage = goTo.getByRole("link", { name: "Open the session Session 2" });
+  await expect(sessionPage).toHaveAttribute("title", "Open the session");
+  await sessionPage.focus();
+  await page.keyboard.press("Enter");
+  await expect(goTo).toHaveCount(0);
+  await expect(page).toHaveURL(/\/chapter\//);
+  await expect(page.getByRole("banner").getByRole("button", { name: /^Session 2, in / })).toBeVisible();
+  await expect(panel).toBeVisible();
+  await page.getByRole("banner").getByRole("button", { name: /go to a scene$/ }).click();
+  await expect(goTo.getByRole("link", { name: "Open the session Session 2" })).toHaveAttribute("aria-current", "page");
+  expect((await goTo.getByRole("link", { name: "Open the session Session 2" }).boundingBox())!.width).toBeGreaterThanOrEqual(44);
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await axe(page);
+  }
 });
 
 test("at the table: two scenes played, one skipped and moved to the next session, a note from the table on the scene being played (#218)", async ({ page, app }) => {

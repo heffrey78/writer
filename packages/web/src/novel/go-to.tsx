@@ -1,5 +1,5 @@
 import { listedOrder, pieceSections, sectionById, vocabulary, type Book, type Section } from "@writer/core";
-import { CalendarDays, ChevronDown, ChevronRight, ChevronUp, ListTree, Plus } from "lucide-react";
+import { ArrowRight, CalendarDays, ChevronDown, ChevronRight, ChevronUp, ListTree, Plus } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
@@ -15,18 +15,19 @@ import type { Workspace } from "./workspace.ts";
 /*
  * On a phone (#100), the page's name in the top bar is a dropdown: Go to an entry, or a scene. A
  * search, what the book's modules offer from the shelf (Today's entry), then its sections folded (a
- * journal's months, newest first; a novel's chapters), the one being read open. Each section ends
+ * journal's months, newest first; a novel's chapters), the one being read open, each with a way to
+ * its own page beside its fold (a session's page, #281). Each section ends
  * with New for its pieces, and the list with New for the sections (#116), unless the kind's pieces
  * come from their dates.
  */
 
 /** The page in view, by its address: its name, and the piece or section it's on. */
-function pageOf(novelId: string, novel: Book, pathname: string, onGitHub: boolean): { name: string; section?: Section; piece?: string } {
+function pageOf(novelId: string, novel: Book, pathname: string, onGitHub: boolean): { name: string; section?: Section; piece?: string; sectionPage?: string } {
   const rest = pathname.slice(`/novels/${novelId}/`.length);
   const [kind, id] = rest.split("/");
   if (kind === "chapter") {
     const section = sectionById(novel, id);
-    return { name: section ? chapterTitle(novel, section) : "", ...(section ? { section } : {}) };
+    return { name: section ? chapterTitle(novel, section) : "", ...(section ? { section, sectionPage: section.id } : {}) };
   }
   if (kind === "scene") {
     const piece = novel.allPieces.find((p) => p.id === id);
@@ -93,7 +94,7 @@ export function GoToButton({ novelId, novel, workspace, onGitHub }: { novelId: s
   );
 }
 
-function GoTo({ novelId, novel, workspace, onGitHub, current }: { novelId: string; novel: Book; workspace: Workspace; onGitHub: boolean; current: { section?: Section; piece?: string } }) {
+function GoTo({ novelId, novel, workspace, onGitHub, current }: { novelId: string; novel: Book; workspace: Workspace; onGitHub: boolean; current: { section?: Section; piece?: string; sectionPage?: string } }) {
   const w = vocabulary(novel.kind);
   const structure = useStructure(novelId, novel, workspace);
   const [dialog, setDialog] = useState<StructureDialog>();
@@ -142,11 +143,23 @@ function GoTo({ novelId, novel, workspace, onGitHub, current }: { novelId: strin
             const list = pieces(s);
             return (
               <li key={s.id} className="border-b border-rule last:border-b-0">
-                <button type="button" aria-expanded={open} onClick={() => setOpened(open ? undefined : s.id)} className={cn(row, "w-full text-left")}>
-                  {open ? <ChevronDown className="size-4 shrink-0 text-muted" aria-hidden /> : <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />}
-                  <span className="flex-1 truncate font-semibold">{chapterTitle(novel, s)}</span>
-                  <span className="text-sm text-muted">{w.piece.count(list.length)}</span>
-                </button>
+                <div className="flex items-center">
+                  <button type="button" aria-expanded={open} onClick={() => setOpened(open ? undefined : s.id)} className={cn(row, "min-w-0 flex-1 text-left")}>
+                    {open ? <ChevronDown className="size-4 shrink-0 text-muted" aria-hidden /> : <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />}
+                    <span className="flex-1 truncate font-semibold">{chapterTitle(novel, s)}</span>
+                    <span className="shrink-0 text-sm text-muted">{w.piece.count(list.length)}</span>
+                  </button>
+                  {/* The section's own page (a session's, a chapter's), beside its fold (#281). */}
+                  <Link
+                    to={`/novels/${novelId}/chapter/${s.id}`}
+                    aria-label={`Open the ${w.level(s.level).one} ${chapterTitle(novel, s)}`}
+                    title={`Open the ${w.level(s.level).one}`}
+                    aria-current={s.id === current.sectionPage ? "page" : undefined}
+                    className={cn("grid size-12 shrink-0 place-items-center rounded-lg text-accent", s.id === current.sectionPage && "bg-accent-soft")}
+                  >
+                    <ArrowRight className="size-5" aria-hidden />
+                  </Link>
+                </div>
                 {open && (
                   <ul className="grid pb-1 pl-7">
                     {list.map(piece)}
