@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Page } from "@playwright/test";
+import { devices, type Page } from "@playwright/test";
 import { axe, caretAtEnd, expect, palette, test, type App } from "./fixtures.ts";
 import { makePicture, pastePicture, pictureIn } from "./pictures.ts";
 
@@ -248,4 +248,55 @@ test("the Notes gallery shows a note's first picture and how many it has, and Wi
   await page.getByRole("button", { name: "Remove the filter: With pictures" }).click();
   await expect(cards).toHaveCount(6);
   await expect(page).not.toHaveURL(/pictures=/);
+});
+
+test.describe("on a phone, 390 × 844", () => {
+  const { deviceScaleFactor, isMobile, hasTouch, userAgent } = devices["Pixel 7"]!;
+  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor, isMobile, hasTouch, userAgent });
+  test.skip(({ browserName }) => browserName !== "chromium", "Phones' webviews are Chromium.");
+
+  test("a note's pictures come from the writing bar alone: Picture, then the camera or the photos as two icons that fit the screen (#282)", async ({ page, app }) => {
+    const dir = app.novelRepo("varn");
+    await app.restart(dir);
+    await page.goto(app.launchUrl);
+    await expect(page.getByRole("textbox", { name: "Chapter text" })).toBeVisible();
+    const id = new URL(page.url()).pathname.split("/")[2]!;
+    await page.goto(`${new URL(page.url()).origin}/novels/${id}/note/note_w1fben`);
+    const prose = page.getByRole("textbox", { name: "Note: What if Ben never sold the plans?" });
+    await expect(prose).toBeVisible();
+    // No picture button over the note: one way to a picture, from the bar by the text.
+    await expect(page.getByRole("dialog").getByRole("button", { name: /picture/i })).toHaveCount(0);
+    await prose.tap();
+    const bar = page.getByRole("toolbar", { name: "Writing" });
+    await expect(bar.getByRole("button", { name: "Picture" })).toHaveCount(1);
+    await bar.getByRole("button", { name: "Picture" }).tap();
+    await expect(bar.getByRole("button", { name: "Picture" })).toHaveAttribute("aria-expanded", "true");
+    await expect(prose).toBeFocused();
+    const camera = bar.getByRole("button", { name: "Take a photo" });
+    const photos = bar.getByRole("button", { name: "Choose from your photos" });
+    await expect(camera).toHaveAttribute("title", "Take a photo");
+    await expect(photos).toHaveAttribute("title", "Choose from your photos");
+    // Every button in the bar wholly on the screen, a finger's size, and the bar not scrolled sideways.
+    for (const button of await bar.getByRole("button").all()) {
+      const box = (await button.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(390);
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(48);
+    }
+    expect(await bar.evaluate((b) => b.scrollWidth <= b.clientWidth)).toBe(true);
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await axe(page);
+    }
+    // Take a photo asks the phone for its camera: an image, captured.
+    const chooser = page.waitForEvent("filechooser");
+    await camera.tap();
+    const asked = await chooser;
+    expect(await asked.element().evaluate((i: HTMLInputElement) => [i.accept, i.getAttribute("capture")])).toEqual(["image/*", "environment"]);
+    // Picture again goes back to the bar's own buttons.
+    await bar.getByRole("button", { name: "Picture" }).tap();
+    await bar.getByRole("button", { name: "Picture" }).tap();
+    await expect(bar.getByRole("button", { name: "Undo" })).toBeVisible();
+    await expect(camera).toHaveCount(0);
+  });
 });

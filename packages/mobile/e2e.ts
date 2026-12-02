@@ -57,6 +57,20 @@ async function tapAndroid(text: RegExp) {
   throw new Error(`Android showed nothing matching ${text}.`);
 }
 
+/**
+ * A photo taken with the camera app and kept: the camera key (each camera app's shutter button is its
+ * own), then its tick to keep it, found by name through Playwright's driver once the photo holds
+ * still. The key again if the photo wasn't taken.
+ */
+async function shoot(device: AndroidDevice) {
+  await sleep(3000);
+  for (let tries = 0; tries < 6; tries++) {
+    adb("shell", "input", "keyevent", "KEYCODE_CAMERA");
+    if (await device.wait({ desc: "Done" }, { timeout: 10_000 }).then(() => true, () => false)) return device.tap({ desc: "Done" });
+  }
+  throw new Error("The camera didn't take the photo, or showed no way to keep it.");
+}
+
 /** Where Writer's webview was on the screen the last time Android said. */
 let webviewAt: ReturnType<typeof androidUi>[number] | undefined;
 
@@ -569,6 +583,29 @@ try {
   for (let i = 0; i < 40 && !pictured; i++, await sleep(250)) pictured = inApp("grep -l \"a-sketch-of-the-toll-house\" books/varn/notes/what-if-ben-never-sold.md || true").trim();
   if (!pictured) throw new Error("The picture wasn't saved in the note on the phone.");
   step("a picture chosen from the photos into a note from the bar above the keyboard, saved on the phone");
+
+  // Take a photo (#282): the phone's camera app, not its photos (the webview opens the camera for
+  // `capture` only when it can see a camera app). The emulator's camera takes it; Writer asks about it.
+  // The caret after the words: the picture just put in is selected, and the bar has its actions then.
+  await noteText.click();
+  await page.keyboard.press("Control+End");
+  await writingBar.getByRole("button", { name: "Picture" }).click();
+  await writingBar.getByRole("button", { name: "Take a photo" }).click();
+  for (let i = 0; i < 40 && top() === PACKAGE; i++) await sleep(250);
+  const camera = top();
+  writeFileSync(join(tmp, "..", "camera.png"), execFileSync(ADB, ["exec-out", "screencap", "-p"]));
+  if (!camera || camera === PACKAGE || /documentsui|photopicker|providers\.media/.test(camera)) throw new Error(`Take a photo opened ${camera}, not the camera.`);
+  await shoot(android!);
+  for (let i = 0; i < 40 && top() !== PACKAGE; i++) await sleep(250);
+  const photoDialog = page.getByRole("dialog", { name: "Insert a picture" });
+  await photoDialog.getByLabel("Description").fill("The river from the bridge");
+  await expect(photoDialog.getByRole("button", { name: "Insert" })).toBeEnabled();
+  await photoDialog.getByRole("button", { name: "Insert" }).click();
+  await expect(noteText.getByRole("img", { name: "The river from the bridge" })).toBeVisible();
+  let photographed = "";
+  for (let i = 0; i < 40 && !photographed; i++, await sleep(250)) photographed = inApp("ls books/varn/images/ | grep the-river-from-the-bridge || true").trim();
+  if (!photographed) throw new Error("The photo wasn't saved in the book's images on the phone.");
+  step(`a photo taken with the camera (${camera}) into a note from the bar, saved on the phone`);
 
   // The note colored from its sheet (#228): its page takes the color, its file the one line. Android's
   // back closes the sheet, then the note, for the gallery, filtered by the color from its sheet (#226).

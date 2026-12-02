@@ -186,9 +186,12 @@ export function NotePage({
           {/* On a phone, the date alone beside the four icons: with "Note", the last went onto a line of its own. */}
           <p className="min-w-0 flex-1 truncate text-sm text-muted">{narrow ? (note.created ? realDay(note.created) : "Note") : `Note${note.created ? ` · ${realDay(note.created)}` : ""}`}</p>
           {/* On a phone, icons alone, each a finger's size: their words squeezed the date onto four lines. */}
-          <Button variant="ghost" size="sm" className={iconOnly} aria-label={narrow ? "Add a picture" : undefined} onClick={() => askPicture(editor)} disabled={!editor}>
-            <ImagePlus className={narrow ? "size-5" : "size-4"} aria-hidden /> {!narrow && "Add a picture"}
-          </Button>
+          {/* On a phone, from the writing bar's Picture alone (#282): one way, by the text. */}
+          {!narrow && (
+            <Button variant="ghost" size="sm" onClick={() => askPicture(editor)} disabled={!editor}>
+              <ImagePlus className="size-4" aria-hidden /> Add a picture
+            </Button>
+          )}
           <Button variant="ghost" size="sm" className={iconOnly} aria-label={narrow ? `Make it ${becomes}` : undefined} onClick={() => setPromoting(true)}>
             <ArrowUpRight className={narrow ? "size-5" : "size-4"} aria-hidden /> {!narrow && `Make it ${becomes}`}
           </Button>

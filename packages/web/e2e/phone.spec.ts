@@ -1032,15 +1032,16 @@ test("Save to Writer: shared text added at the end of a note picked from the boo
   expect(await left()).toEqual([]);
 
   // The note's own buttons, on a phone: icons a finger's size, named for screen readers, and the date
-  // on one line beside them.
-  for (const name of ["Add a picture", "Make it an event or a scene", "Color: none", "Delete"]) {
+  // on one line beside them. No picture among them: that's the writing bar's (#282).
+  await expect(page.getByRole("button", { name: "Add a picture", exact: true })).toHaveCount(0);
+  for (const name of ["Make it an event or a scene", "Color: none", "Delete"]) {
     const button = page.getByRole("button", { name, exact: true });
     await expect(button).toHaveText("");
     expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(48);
   }
-  // All four on the date's line.
+  // All on the date's line.
   const top = async (name: string) => (await page.getByRole("button", { name, exact: true }).boundingBox())!.y;
-  expect(Math.abs((await top("Delete")) - (await top("Add a picture")))).toBeLessThan(2);
+  expect(Math.abs((await top("Delete")) - (await top("Make it an event or a scene")))).toBeLessThan(2);
   const date = page.getByText("Oct 15, 2026", { exact: true });
   expect((await date.boundingBox())!.height).toBeLessThan(30);
   await fits(page);

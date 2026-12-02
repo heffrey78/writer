@@ -8,6 +8,16 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!--
+      Take a photo in a note (#282): the webview's file chooser opens the camera for `capture` only if
+      it can see a camera app. Since Android 11 that needs saying here, or it finds none and opens the
+      photos instead. No CAMERA permission: the camera app takes the picture, not Writer.
+    -->
+    <queries>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+    </queries>
     <application>
         <service
             android:name="io.github.heffrey78.writer.android.DictationService"
