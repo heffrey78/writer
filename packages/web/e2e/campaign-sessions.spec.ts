@@ -282,3 +282,37 @@ test("on a 390 px phone, a session's page with long titles and names is no wider
     await axe(page);
   }
 });
+
+test("on a phone, a new arc is in the dropdown at once, with nothing in it yet, and a session added to it from there is in it (#285)", async ({ page, app }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, app);
+  const trigger = page.getByRole("banner").getByRole("button", { name: /go to a scene$/ });
+  const goTo = page.getByRole("dialog", { name: "Go to a scene" });
+  await trigger.click();
+  // The sample's arc, its sessions in it.
+  const bell = goTo.getByRole("list", { name: "The Drowned Bell" });
+  await expect(bell.getByRole("button", { name: /^Session 1/ })).toBeVisible();
+  await expect(bell.getByRole("button", { name: /^Session 2/ })).toBeVisible();
+  await goTo.getByRole("button", { name: "New arc" }).click();
+  const naming = page.getByRole("dialog", { name: "New arc" });
+  await naming.getByRole("textbox").fill("Lake Living");
+  await naming.getByRole("button", { name: "Add arc" }).click();
+  await expect(naming).toHaveCount(0);
+  // In the dropdown, still open, at once.
+  const lake = goTo.getByRole("list", { name: "Lake Living" });
+  await expect(lake).toBeVisible();
+  await expect(goTo).toContainText("0 sessions");
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await axe(page);
+  }
+  await lake.getByRole("button", { name: "New session in Lake Living" }).click();
+  const session = page.getByRole("dialog", { name: "New session" });
+  await session.getByRole("textbox").fill("Canoes at Dawn");
+  await session.getByRole("button", { name: "Add session" }).click();
+  await expect(session).toHaveCount(0);
+  // The new session opens; in the dropdown, it's in the new arc.
+  if (!(await goTo.isVisible())) await trigger.click();
+  await expect(goTo.getByRole("list", { name: "Lake Living" }).getByRole("button", { name: /^Canoes at Dawn/ })).toBeVisible();
+  await expect(goTo.getByRole("list", { name: "The Drowned Bell" }).getByRole("button", { name: /^Canoes at Dawn/ })).toHaveCount(0);
+});
