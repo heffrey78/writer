@@ -31,7 +31,8 @@ import { Button } from "@writer/web/ui/button.tsx";
 import { Confirm } from "@writer/web/ui/confirm.tsx";
 import { PictureInTextDialog } from "@writer/web/novel/picture-in-text.tsx";
 import { SheetHandle } from "@writer/web/ui/sheet-handle.tsx";
-import { BringToFront, ImagePlus, Library, Lock, LockOpen, SendToBack, SquareArrowOutUpRight, StickyNote, Trash2, type LucideIcon } from "lucide-react";
+import { BringToFront, ImagePlus, Library, Lock, LockOpen, Maximize, Plus, SendToBack, SquareArrowOutUpRight, StickyNote, Trash2, ZoomIn, ZoomOut, type LucideIcon } from "lucide-react";
+import { DropdownMenu } from "radix-ui";
 import { create } from "zustand";
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
@@ -256,7 +257,7 @@ function useMiddle() {
   );
 }
 
-function AddTools({ book }: { book: Book }) {
+function AddTools({ book, narrow }: { book: Book; narrow: boolean }) {
   const set = useAdding((s) => s.set);
   const codex = vocabulary(book.kind).codex;
   useCommands(
@@ -267,6 +268,31 @@ function AddTools({ book }: { book: Book }) {
     ],
     [codex.one],
   );
+  // On a phone, one Add, its three in a menu: the header takes one line, the board the rest (#283).
+  if (narrow) {
+    const item = "flex min-h-12 cursor-default items-center gap-2 rounded px-3 text-sm outline-none data-[highlighted]:bg-panel";
+    return (
+      <DropdownMenu.Root modal={false}>
+        <DropdownMenu.Trigger asChild>
+          <button type="button" aria-label="Add to the board" title="Add to the board" className={ICON}>
+            <Plus className="size-5" aria-hidden />
+          </button>
+        </DropdownMenu.Trigger>
+        {/* In place, not in a portal: in the page's main region with the rest of it. */}
+        <DropdownMenu.Content align="end" className="z-50 grid min-w-56 rounded-md border border-rule bg-raised p-1 text-ink shadow-lg">
+            <DropdownMenu.Item className={item} onSelect={() => set({ kind: "picture" })}>
+              <ImagePlus className="size-4" aria-hidden /> Add a picture
+            </DropdownMenu.Item>
+            <DropdownMenu.Item className={item} onSelect={() => set({ kind: "note" })}>
+              <StickyNote className="size-4" aria-hidden /> Add a note
+            </DropdownMenu.Item>
+            <DropdownMenu.Item className={item} onSelect={() => set({ kind: "entry" })}>
+              <Library className="size-4" aria-hidden /> Add from the {codex.one}
+            </DropdownMenu.Item>
+          </DropdownMenu.Content>
+      </DropdownMenu.Root>
+    );
+  }
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       <Button size="sm" onClick={() => set({ kind: "picture" })}>
@@ -314,10 +340,31 @@ function AddDialogs({ novelId, book, board }: { novelId: string; book: Book; boa
   return <PutOnBoard novelId={novelId} book={book} board={board} choose={adding.kind} at={middle(adding.kind === "note" ? NOTE_SIZE : ENTRY_SIZE)} onClose={close} />;
 }
 
-function Zoom() {
+/** A phone's header button: an icon, a finger's size. */
+const ICON = "grid size-11 shrink-0 place-items-center rounded-md text-ink hover:bg-panel";
+
+function Zoom({ narrow }: { narrow: boolean }) {
   const { zoomIn, zoomOut, fitView } = useReactFlow();
   const { zoom } = useViewport();
   useCommands(() => [{ id: "board.fitAll", title: "Fit all the cards in view", group: "Board", keywords: ["zoom", "board"], run: () => void fitView({ padding: 0.1, duration: 200 }) }], [fitView]);
+  // On a phone, as icons; the zoom said to a screen reader, not shown (two fingers zoom too).
+  if (narrow)
+    return (
+      <>
+        <button type="button" aria-label="Fit all" title="Fit all" onClick={() => void fitView({ padding: 0.1, duration: 200 })} className={ICON}>
+          <Maximize className="size-5" aria-hidden />
+        </button>
+        <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => void zoomOut({ duration: 150 })} className={ICON}>
+          <ZoomOut className="size-5" aria-hidden />
+        </button>
+        <button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => void zoomIn({ duration: 150 })} className={ICON}>
+          <ZoomIn className="size-5" aria-hidden />
+        </button>
+        <span aria-live="polite" className="sr-only">
+          Zoom {Math.round(zoom * 100)}%
+        </span>
+      </>
+    );
   return (
     <div className="flex items-center gap-2">
       <Button size="sm" variant="ghost" onClick={() => void fitView({ padding: 0.1, duration: 200 })}>
@@ -537,6 +584,7 @@ function Canvas({ novelId, book, board, text, setText }: { novelId: string; book
 /** A board's page: its title and the board's tools, then the board. */
 export function BoardPage({ novelId, book, board }: { novelId: string; book: Book; board: Board }) {
   const navigate = useNavigate();
+  const narrow = useNarrow();
   const queryClient = useQueryClient();
   const [text, setText] = useState<string>();
   const [renaming, setRenaming] = useState(false);
@@ -566,12 +614,20 @@ export function BoardPage({ novelId, book, board }: { novelId: string; book: Boo
   return (
     <ReactFlowProvider>
     <div className="flex h-full min-h-[28rem] flex-1 flex-col">
-      <div className="flex flex-wrap items-center gap-3 border-b border-rule px-4 py-2.5">
-        <h1 className="text-xl font-semibold">{board.title}</h1>
-        <AddTools book={book} />
-        <span className="flex-1" />
-        <Zoom />
-      </div>
+      {narrow ? (
+        <div className="flex items-center gap-1 border-b border-rule py-1 pr-2 pl-4">
+          <h1 className="min-w-0 flex-1 truncate text-lg font-semibold">{board.title}</h1>
+          <AddTools book={book} narrow />
+          <Zoom narrow />
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-3 border-b border-rule px-4 py-2.5">
+          <h1 className="text-xl font-semibold">{board.title}</h1>
+          <AddTools book={book} narrow={false} />
+          <span className="flex-1" />
+          <Zoom narrow={false} />
+        </div>
+      )}
       {error && <ErrorAlert className="m-4" title="The board couldn't be opened" detail={error} />}
       {text !== undefined && <Canvas key={board.file} novelId={novelId} book={book} board={board} text={text} setText={setText} />}
       <AddDialogs novelId={novelId} book={book} board={board} />

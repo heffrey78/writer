@@ -1138,6 +1138,40 @@ test("on a phone, a board's cards are drawn, the board fills the page down to th
   await audit(page);
 });
 
+test.describe("a board on a 390 × 844 phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("the board's header takes one line, its title and its tools as icons, and the board has the rest of the screen (#283)", async ({ page, app }) => {
+    await phoneBoard(page, app);
+    // A long title, cut short, not wrapped.
+    const header = page.getByRole("heading", { level: 1, name: "The Belfry" }).locator("..");
+    const h = (await header.boundingBox())!;
+    expect(h.height).toBeLessThanOrEqual(56);
+    for (const name of ["Add to the board", "Fit all", "Zoom out", "Zoom in"]) {
+      const b = (await header.getByRole("button", { name, exact: true }).boundingBox())!;
+      expect(b.y).toBeGreaterThanOrEqual(h.y);
+      expect(b.y + b.height).toBeLessThanOrEqual(h.y + h.height);
+      expect(b.x + b.width).toBeLessThanOrEqual(390);
+      expect(Math.min(b.width, b.height)).toBeGreaterThanOrEqual(44);
+    }
+    // The board from the header down to the book's bar.
+    const board = (await page.getByRole("region", { name: /^Board: The Belfry/ }).boundingBox())!;
+    const bar = (await page.getByRole("navigation", { name: "Book" }).boundingBox())!;
+    expect(Math.abs(board.y - (h.y + h.height))).toBeLessThanOrEqual(2);
+    expect(board.y + board.height).toBeGreaterThan(bar.y - 2);
+    expect(board.height).toBeGreaterThan(844 * 0.7);
+    await fits(page);
+    await audit(page);
+    // Add opens its three; a note from it.
+    await header.getByRole("button", { name: "Add to the board" }).tap();
+    const menu = page.getByRole("menu");
+    await expect(menu.getByRole("menuitem")).toHaveText([/^\s*Add a picture$/, /^\s*Add a note$/, /^\s*Add from the /]);
+    await audit(page);
+    await menu.getByRole("menuitem", { name: "Add a note" }).tap();
+    await expect(page.getByRole("dialog", { name: "Add a note" })).toBeVisible();
+  });
+});
+
 /** Where a card's line puts it and how big: `[x, y, width, height]`. */
 function placed(text: string, what: string): number[] {
   const line = text.split("\n").find((l) => l.includes(what));
