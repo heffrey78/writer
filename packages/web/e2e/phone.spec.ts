@@ -820,6 +820,34 @@ test("on a phone, a note is its text, as Keep's is: a tap well under its words p
   await fits(page);
 });
 
+test("on a phone, a note's writing bar is on the screen's foot, on the keyboard while it's up and back on the foot once it's put away by its own key (#278)", async ({ page, app }) => {
+  await app.restart(app.novelRepo("varn"));
+  await page.goto(app.launchUrl);
+  await expect(page.getByRole("textbox", { name: "Chapter text" })).toBeVisible();
+  const id = new URL(page.url()).pathname.split("/")[2]!;
+  await page.goto(`${new URL(page.url()).origin}/novels/${id}/note/note_w1fben`);
+  const prose = page.getByRole("textbox", { name: "Note: What if Ben never sold the plans?" });
+  await prose.tap();
+  const bar = page.getByRole("toolbar", { name: "Writing" }).locator("..");
+  await expect(bar).toBeVisible();
+  const foot = async () => Math.round((await bar.boundingBox())!.y + (await bar.boundingBox())!.height);
+  await expect.poll(foot).toBe(viewport.height);
+  // The keyboard up, as Android makes it: the window shorter, the bar on top of it.
+  await page.setViewportSize({ width: viewport.width, height: Math.round(viewport.height * 0.6) });
+  await expect.poll(foot).toBe(Math.round(viewport.height * 0.6));
+  // Put away by the keyboard's own key: the text keeps the focus, and the bar goes back to the foot.
+  await page.setViewportSize(viewport);
+  await expect(prose).toBeFocused();
+  await expect.poll(foot).toBe(viewport.height);
+  // The note's last words clear of it, scrolled to the end.
+  const last = prose.locator("p").last();
+  await last.evaluate((p) => p.scrollIntoView({ block: "end" }));
+  await page.getByRole("dialog").evaluate((d) => (d.scrollTop = d.scrollHeight));
+  expect((await last.boundingBox())!.y + (await last.boundingBox())!.height).toBeLessThanOrEqual((await bar.boundingBox())!.y);
+  await audit(page);
+  await fits(page);
+});
+
 /**
  * Shares from another app (#204), as the Android app's plugin keeps them: its two commands answered
  * in the page in place of Tauri's, what's written let go, and kept across reloads as the app keeps them.

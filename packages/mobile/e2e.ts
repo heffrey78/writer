@@ -426,6 +426,23 @@ try {
   await expect(page.getByRole("textbox", { name: /Entry text/ }).first()).toBeVisible();
   step("the book's bar: away for the keyboard, back once it's hidden; More closed by Android's back; a page from it; who's in the entry from it");
 
+  // A note's writing bar (#278): on the keyboard while it's up, and back on the screen's foot once the
+  // keyboard's own key (Back, here) puts it away, the text keeping the focus.
+  // By its address: back on the journal's page the caret is in today's entry, the keyboard up, the book's bar away.
+  await page.goto(`http://tauri.localhost/novels/${new URL(page.url()).pathname.split("/")[2]}/notes`);
+  await page.getByRole("button", { name: /^New note/ }).first().click();
+  const noteBar = page.getByRole("toolbar", { name: "Writing" }).locator("..");
+  await expect(noteBar).toBeVisible();
+  await expect.poll(() => /mInputShown=true/.test(adb("shell", "dumpsys", "input_method")), { timeout: 10_000, message: "the keyboard up for the new note" }).toBe(true);
+  const barFoot = () => noteBar.evaluate((b) => Math.abs(Math.round(innerHeight - b.getBoundingClientRect().bottom)));
+  await expect.poll(barFoot, { message: "the bar on the keyboard" }).toBe(0);
+  adb("shell", "input", "keyevent", "KEYCODE_BACK");
+  await expect.poll(() => /mInputShown=false/.test(adb("shell", "dumpsys", "input_method")), { timeout: 10_000, message: "the keyboard put away" }).toBe(true);
+  await expect.poll(() => page.evaluate(() => innerHeight), { message: "the page given back its height" }).toBe(tall);
+  await expect.poll(barFoot, { message: "the bar back on the screen's foot" }).toBe(0);
+  writeFileSync(join(tmp, "..", "note-bar.png"), execFileSync(ADB, ["exec-out", "screencap", "-p"]));
+  step("a note's writing bar: on the keyboard, and back on the screen's foot once the keyboard's own key puts it away");
+
   // A novel cloned from GitHub, opened; a change made elsewhere, taken by a sync.
   await page.goto("http://tauri.localhost/");
   await page.getByRole("button", { name: "Clone from GitHub" }).click();
