@@ -104,6 +104,17 @@ test("on a phone, by touch: the shelf, a book, its bar and its pages, writing, t
   await page.getByRole("banner").getByRole("button", { name: /^Arrival, in The Bridge at Varn/ }).tap();
   await goTo.getByRole("link", { name: "The Station" }).tap();
   await expect(goTo).toHaveCount(0);
+  // A chapter's own page, from beside its fold (#281), and back to the scene.
+  await page.getByRole("banner").getByRole("button", { name: /^The Station, in The Bridge at Varn/ }).tap();
+  await goTo.getByRole("button", { name: /^Old Debts/ }).tap();
+  await goTo.getByRole("link", { name: /^Open the chapter Old Debts/ }).tap();
+  await expect(goTo).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Chapter text" })).toBeVisible();
+  await expect(page.getByRole("banner").getByRole("button", { name: /^Old Debts, in The Bridge at Varn/ })).toBeVisible();
+  await page.getByRole("banner").getByRole("button", { name: /^Old Debts, in The Bridge at Varn/ }).tap();
+  await goTo.getByRole("button", { name: /^Arrival/ }).tap();
+  await goTo.getByRole("link", { name: "The Station" }).tap();
+  await expect(goTo).toHaveCount(0);
 
   // Written in, by tapping into the scene's text.
   const scene = page.getByRole("textbox", { name: "Scene text" });
