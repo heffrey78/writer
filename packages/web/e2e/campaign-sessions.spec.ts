@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { axe, expect, palette, selectionSettled, test, type App } from "./fixtures.ts";
+import { axe, expect, palette, textOpened, selectionSettled, test, type App } from "./fixtures.ts";
 
 /** A session's prep and its notes from the table (#42, D23): a new session starts with a scene, Prep, from the Campaign's template, and a note made in play is pinned to the scene. */
 
@@ -13,7 +13,7 @@ async function open(page: Page, app: App) {
   const dir = app.bookRepo(sample, "campaign");
   await app.restart(dir);
   await page.goto(app.launchUrl);
-  await expect(page.getByRole("textbox", { name: "Session text" })).toBeFocused();
+  await textOpened(page.getByRole("textbox", { name: "Session text" }));
   // Nothing yet, for a file still to be written.
   return (path: string) => (existsSync(join(dir, path)) ? readFileSync(join(dir, path), "utf8") : "");
 }

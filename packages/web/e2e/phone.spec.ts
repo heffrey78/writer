@@ -166,6 +166,33 @@ test("on a phone, by touch: the shelf, a book, its bar and its pages, writing, t
   await expect.poll(() => app.git(remote, "show", `main:${STATION}`), { timeout: 15_000 }).toContain("Written on the phone.");
 });
 
+test("on a phone, a book, a scene or a chapter opens with the keyboard closed, until a tap in the text (#277)", async ({ page, app }) => {
+  await app.restart(app.novelRepo("varn"));
+  await launch(page, app);
+  const chapter = page.getByRole("textbox", { name: "Chapter text" });
+  // The book, on its chapter: the text there, not focused.
+  await expect(chapter).toContainText(/\w/);
+  await expect(chapter).not.toBeFocused();
+  await expect(page.getByRole("toolbar", { name: "Writing" })).toHaveCount(0);
+
+  // A scene, from the page's name.
+  await page.getByRole("banner").getByRole("button", { name: /^Arrival, in The Bridge at Varn/ }).tap();
+  await page.getByRole("dialog", { name: "Go to a scene" }).getByRole("link", { name: "The Station" }).tap();
+  const scene = page.getByRole("textbox", { name: "Scene text" });
+  await expect(scene).toContainText(/\w/);
+  await expect(scene).not.toBeFocused();
+
+  // A tap in it: the caret there, and the writing bar for the keyboard.
+  await scene.tap();
+  await expect(scene).toBeFocused();
+  await expect(page.getByRole("toolbar", { name: "Writing" })).toBeVisible();
+
+  // The chapter again, from the Manuscript page: not focused, though the scene was.
+  await page.getByRole("navigation", { name: "Book" }).getByRole("link", { name: "Manuscript" }).tap();
+  await expect(chapter).toContainText(/\w/);
+  await expect(chapter).not.toBeFocused();
+});
+
 test("on a phone, the right sidebar swipes closed: drawn far enough or flicked, not a little, not up and down, not in a field (#109)", async ({ page, app }) => {
   await app.restart(app.novelRepo("varn"));
   await launch(page, app);
@@ -357,12 +384,11 @@ test("on a phone, writing: the bar on top of the keyboard, every tap leaving the
   const bar = page.getByRole("toolbar", { name: "Writing" });
   const book = page.getByRole("navigation", { name: "Book" });
   // Only while writing, above the book's bar; with the keyboard up (the window made shorter for it,
-  // as Android does), in place of it (#100). The chapter opens with its text focused, as on a wide
-  // screen, so the keyboard is put away first: counted at once after the reload, the bar was missing
-  // only because the text hadn't loaded yet, and was there when it had (under load).
-  await expect(text).toBeFocused();
-  await focusSettled(page);
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  // as Android does), in place of it (#100). The chapter opens with the keyboard closed (#277): no
+  // focus, and no bar, once the text has loaded.
+  await expect(text).toBeVisible();
+  await expect(text).toContainText(/\w/);
+  await expect(text).not.toBeFocused();
   await expect(bar).toHaveCount(0);
   await expect(book).toBeVisible();
   await text.tap();
@@ -587,13 +613,9 @@ test("on a phone, a short scene's bar sits on the bottom bar, and on the keyboar
   await dialog.getByRole("textbox").fill("Hardly begun");
   await dialog.getByRole("button", { name: "Add scene" }).tap();
   await expect(page.getByRole("heading", { level: 1, name: "Hardly begun" })).toBeVisible();
-  // The new scene's text takes the focus once its editor is made, after its heading is shown: put
-  // away sooner, the keyboard came back up over the status bar (CI).
-  await expect(page.getByRole("textbox", { name: "Scene text" })).toBeFocused();
-  await focusSettled(page);
-
-  // The keyboard away: the status bar, right on the bottom bar.
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  // The new scene opens with the keyboard closed (#277): the status bar, right on the bottom bar.
+  await expect(page.getByRole("textbox", { name: "Scene text" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Scene text" })).not.toBeFocused();
   const status = page.getByRole("group", { name: "This session" }).locator("..");
   await expect(status).toBeVisible();
   await expect.poll(async () => Math.abs((await status.boundingBox())!.y + (await status.boundingBox())!.height - (await barTop(page)))).toBeLessThanOrEqual(2);
