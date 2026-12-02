@@ -143,9 +143,12 @@ export function WritingView({ novelId, novel, workspace, view, spell, entries }:
     return () => void editor.off("create", select);
   }, [passage, editor, scenes, w]);
   // Focus goes to the text when a chapter or scene is opened, not when it reloads (files renamed by a move).
+  // Not on a phone, where focus opens the keyboard over the page: there the text waits for a tap, as a
+  // note does (#277).
   const viewId = "run" in view ? `run:${view.run.key}` : "scene" in view ? view.scene.id : view.chapter.id;
   const focusedView = useRef<string | undefined>(undefined);
-  const autofocus = focusedView.current !== viewId;
+  const narrow = useNarrow();
+  const autofocus = !narrow && focusedView.current !== viewId;
   useEffect(() => {
     if (!editor) return;
     const mark = () => void (focusedView.current = viewId);

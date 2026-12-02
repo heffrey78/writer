@@ -214,6 +214,16 @@ async function expectNothingPainted(box: Locator, ground: Locator) {
 }
 
 /** Open the app with its launch URL, and wait until it has traded the token for a session. */
+/**
+ * A piece's text, just opened: focused on a wide screen, keyboard first; on a phone, waiting for a tap,
+ * since focus there opens the keyboard over the page (#277).
+ */
+export async function textOpened(text: Locator) {
+  await expect(text).toBeVisible();
+  if ((text.page().viewportSize()?.width ?? 1280) >= 768) await expect(text).toBeFocused();
+  else await expect(text).not.toBeFocused();
+}
+
 export async function launch(page: Page, app: App, path = "/") {
   await page.goto(app.launchUrl.replace("/?", `${path}?`));
   await expect(page).not.toHaveURL(/token=/);

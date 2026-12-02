@@ -1,6 +1,6 @@
 import { passageIssueBody, readAnchor } from "@writer/core";
 import type { Page } from "@playwright/test";
-import { axe, expect, palette, test, type App } from "./fixtures.ts";
+import { axe, expect, palette, textOpened, test, type App } from "./fixtures.ts";
 
 const views = (page: Page) => page.getByRole("navigation", { name: "Views" });
 const issueList = (page: Page) => page.getByRole("list", { name: "Issues" });
@@ -10,7 +10,7 @@ const notice = (page: Page) => page.getByRole("status").filter({ has: page.getBy
 async function open(page: Page, app: App) {
   await app.restart(app.novelRepo("varn"));
   await page.goto(app.launchUrl);
-  await expect(page.getByRole("textbox", { name: "Chapter text" })).toBeFocused();
+  await textOpened(page.getByRole("textbox", { name: "Chapter text" }));
   return new URL(page.url()).pathname.split("/")[2]!;
 }
 
