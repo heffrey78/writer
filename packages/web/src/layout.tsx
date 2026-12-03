@@ -22,7 +22,8 @@ export const MENU_ITEM = "flex cursor-pointer items-center gap-2 rounded px-2 py
  * The app's frame: a skip link, the top bar, and the page. The bar (heffrey78/gh-writer#136) is home and the page's
  * `heading` on the left; its `actions` (a few, always wanted) and a ⋯ menu on the right, holding the
  * page's `menu` items, the theme, the GitHub account and the keyboard shortcuts. `wide` pages lay
- * themselves out across the window; `chrome={false}` hides the bar (focus mode).
+ * themselves out across the window; `chrome={false}` hides the bar (focus mode). In a theme whose bars
+ * have a color of their own (#276), what's on the bar is painted for it (`ghw-bar`, themes.ts).
  */
 export function Shell({
   actions,
@@ -52,7 +53,7 @@ export function Shell({
         Skip to content
       </a>
       {chrome && (
-      <header className="flex items-center gap-3 border-b border-rule bg-panel px-4 py-2 max-md:py-1">
+      <header className="ghw-bar flex items-center gap-3 border-b border-rule bg-bar px-4 py-2 text-bar-ink max-md:py-1">
         <Link
           to="/"
           onClick={(e) => {

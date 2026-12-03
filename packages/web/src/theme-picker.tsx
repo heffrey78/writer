@@ -325,6 +325,8 @@ function Swatches({ colors }: { colors: Colors }) {
       <span className={dot} style={{ background: colors.paper }} />
       <span className={cn(dot, "-ml-1.5")} style={{ background: colors.ink }} />
       <span className={cn(dot, "-ml-1.5")} style={{ background: colors.accent }} />
+      {/* A theme whose bars are a color of their own shows it too (#276). */}
+      {colors.bar && <span className={cn(dot, "-ml-1.5")} style={{ background: colors.bar.color }} />}
     </span>
   );
 }

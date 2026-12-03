@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { NOTE_COLORS as CORE_NOTE_COLORS } from "@writer/core";
-import { contrast, derive, luminance, mix, NOTE_COLORS, ownFrom, ownOf, ownTheme, SWATCHES, PAPER, readable, THEMES, themeCss, themesCss, tokensOf, TOKENS, type Mode, type Tokens } from "../src/themes.ts";
+import { barTokensOf, contrast, derive, luminance, mix, NOTE_COLORS, ON_BAR, ownFrom, ownOf, ownTheme, SWATCHES, PAPER, readable, THEMES, themeCss, themesCss, tokensOf, TOKENS, type Mode, type Tokens } from "../src/themes.ts";
 
 const css = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const STYLESHEETS = css("../../editor/src/styles.css") + css("../src/styles.css");
@@ -160,7 +160,8 @@ describe("themes (#189)", () => {
     expect(study).toContain('@media (prefers-color-scheme: dark) {\nhtml:root[data-palette="study"]:not([data-theme="light"]) {\n  --ghw-ink: #ecdfc8;');
     expect(study).toContain('html:root[data-palette="study"][data-theme="dark"] {\n  --ghw-ink: #ecdfc8;');
     expect(themesCss()).not.toContain("paper\"]");
-    expect(themesCss().match(/  color-scheme: dark;/g)).toHaveLength(8);
+    // Two dark places for each theme but Paper.
+    expect(themesCss().match(/  color-scheme: dark;/g)).toHaveLength((THEMES.length - 1) * 2);
   });
 
   it("reads a writer's own colors from the record only when they're whole: three colors each for light and dark", () => {
@@ -194,5 +195,69 @@ describe("themes (#189)", () => {
         }
       }
     }
+  });
+  describe("the livelier themes (#276)", () => {
+    const QUIET = ["paper", "study", "slate", "moss", "contrast"];
+    const LIVELY = ["brighter", "harbor", "lagoon", "marigold"];
+    const theme = (id: string) => THEMES.find((t) => t.id === id)!;
+
+    it("has the four beside the five quiet ones, Contrast last", () => {
+      expect(THEMES.map((t) => t.id)).toEqual(["paper", "study", "slate", "moss", ...LIVELY, "contrast"]);
+      expect(THEMES.map((t) => t.name)).toContain("Harbor");
+    });
+
+    it("gives the quiet themes and a writer's own colors bars of their panel, text and quiet text, and a button of their text with their paper on it: as they looked before", () => {
+      const own = ownTheme({ from: "paper", light: { paper: "#fdf6e3", ink: "#1b2130", accent: "#e0b84a" }, dark: { paper: "#002b36", ink: "#ffffff", accent: "#3451c6" } });
+      for (const t of [...QUIET.map(theme), own]) {
+        for (const mode of ["light", "dark"] as const) {
+          const k = tokensOf(t, mode);
+          expect([k.bar, k["bar-ink"], k["bar-muted"], k["accent-fill"], k["on-accent"]], `${t.name} ${mode}`).toEqual([k.panel, k.ink, k.muted, k.ink, k.paper]);
+          expect(barTokensOf(t, mode)).toBeUndefined();
+        }
+        expect(themeCss(t)).not.toContain(".ghw-bar");
+      }
+    });
+
+    it("keeps the mock-ups' colors (#275): bars, buttons, shelves and stronger notes and selections", () => {
+      const harbor = tokensOf(theme("harbor"), "light");
+      expect([harbor.bar, harbor["bar-ink"], harbor["bar-muted"], harbor["accent-fill"], harbor["on-accent"]]).toEqual(["#203a8c", "#ffffff", "#c9d3f5", "#c2410c", "#ffffff"]);
+      expect(harbor.selection).toBe("rgb(39 71 181 / 0.26)");
+      const brighter = tokensOf(theme("brighter"), "light");
+      expect([brighter["note-red"], brighter["note-yellow"], brighter["note-purple"]]).toEqual(["#f3c8c2", "#f6dc81", "#dacbf5"]);
+      const lagoon = tokensOf(theme("lagoon"), "dark");
+      expect([lagoon.shelf, lagoon["shelf-edge"], lagoon["note-teal"]]).toEqual(["#1d4a45", "#2a6560", "#0f3431"]);
+      const marigold = tokensOf(theme("marigold"), "dark");
+      expect([marigold["accent-fill"], marigold["on-accent"], marigold.bar]).toEqual(["#ffc53d", "#1c1609", "#4c1d95"]);
+    });
+
+    it("reads on the bars and the buttons in every theme, and paints what's on a bar of its own color for it", () => {
+      const failures: string[] = [];
+      for (const t of THEMES) {
+        for (const mode of ["light", "dark"] as const) {
+          const k = tokensOf(t, mode);
+          const check = (what: string, fg: string, bg: string) => contrast(fg, bg) < t.minimum && failures.push(`${t.name} ${mode}: ${what} is ${contrast(fg, bg).toFixed(2)}`);
+          check("bar text", k["bar-ink"], k.bar);
+          check("quiet bar text", k["bar-muted"], k.bar);
+          check("a button's text", k["on-accent"], k["accent-fill"]);
+          const bar = barTokensOf(t, mode);
+          if (!bar) continue;
+          expect(bar.paper).toBe(k.bar);
+          for (const [role, surface] of pairs(bar)) check(`${role} on the bar's ${surface}`, bar[role], surface);
+        }
+      }
+      expect(failures).toEqual([]);
+    });
+
+    it("paints a bar's own tokens within .ghw-bar, and gives what opens from it the page's back", () => {
+      const css = themeCss(theme("lagoon"));
+      const bar = barTokensOf(theme("lagoon"), "light")!;
+      const page = tokensOf(theme("lagoon"), "light");
+      expect(css).toContain(`html:root[data-palette="lagoon"] .ghw-bar {\n  --ghw-ink: ${bar.ink};\n`);
+      expect(css).toContain(`  background-color: ${page.bar};\n  color: ${bar.ink};\n}`);
+      expect(css).toContain(`html:root[data-palette="lagoon"] .ghw-bar :is([data-radix-popper-content-wrapper], [role="dialog"]) {\n  --ghw-ink: ${page.ink};\n`);
+      // In all three places: light, dark by the system, dark by choice.
+      expect(css.match(/ \.ghw-bar \{/g)).toHaveLength(3);
+      expect(ON_BAR.every((t) => css.includes(`  --ghw-${t}: ${bar[t]};`))).toBe(true);
+    });
   });
 });
