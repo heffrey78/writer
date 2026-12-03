@@ -1,6 +1,7 @@
 import { parse } from "yaml";
 import { editFrontMatter, readFrontMatter } from "@writer/core";
 import { dayNumber, parseRule, type Day, type Rule } from "./recurrence.ts";
+import { parseRemind, parseTime, type Remind, type Time } from "./reminders.ts";
 
 /*
  * Tasks spike: a task's file and the log of ticked occurrences. Throwaway, not shipped.
@@ -30,6 +31,10 @@ export interface Task {
   /** As written, kept so the app can show it back exactly. */
   repeatText?: string;
   until?: Day;
+  /** Its time of day, on the wall clock wherever the device is: "09:00". */
+  at?: Time;
+  /** When to remind: one, or a list, in words ("30 min before", "the day before at 18:00"). */
+  remind?: Remind[];
   /** The day a one-off task was done. A repeating task's occurrences are in the log instead. */
   done?: Day;
   /** What it's about: a piece, and optionally the passage's words in it. */
@@ -64,6 +69,20 @@ export function readTask(text: string): Task | { error: string } {
     if (typeof data.repeat !== "string" || !(repeat = parseRule(data.repeat))) return { error: `repeat isn't a rule Writer reads: ${String(data.repeat)}` };
     if (data.due === undefined) return { error: "A repeating task needs a due day: its first occurrence" };
   }
+  let at: Time | undefined;
+  if (data.at !== undefined && (typeof data.at !== "string" || (at = parseTime(data.at)) === undefined)) return { error: `at isn't a time of day (HH:MM): ${String(data.at)}` };
+  let remind: Remind[] | undefined;
+  if (data.remind !== undefined) {
+    const written = Array.isArray(data.remind) ? data.remind : [data.remind];
+    remind = [];
+    for (const r of written) {
+      const read = typeof r === "string" ? parseRemind(r) : undefined;
+      if (!read) return { error: `remind isn't a reminder Writer reads: ${String(r)}` };
+      if ("before" in read && at === undefined) return { error: `"${r}" needs the task's time (at)` };
+      remind.push(read);
+    }
+    if (data.due === undefined) return { error: "A reminder needs a due day" };
+  }
   const body = text.replace(/^﻿?---[ \t]*\r?\n[\s\S]*?^---[ \t]*(?:\r?\n|$)/m, "");
   return {
     id: data.id,
@@ -74,6 +93,8 @@ export function readTask(text: string): Task | { error: string } {
     ...(repeat ? { repeat, repeatText: data.repeat as string } : {}),
     ...(isDay(data.until) ? { until: data.until } : {}),
     ...(isDay(data.done) ? { done: data.done } : {}),
+    ...(at !== undefined ? { at } : {}),
+    ...(remind ? { remind } : {}),
     ...(typeof data.piece === "string" ? { piece: data.piece } : {}),
     ...(typeof data.quote === "string" ? { quote: data.quote } : {}),
     ...(typeof data.kind === "string" ? { kind: data.kind } : {}),

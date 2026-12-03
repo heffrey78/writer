@@ -1,8 +1,8 @@
 # Tasks spike: work kept in the book, mirrored to GitHub when the writer wants
 
-Requirement #303, for decision D26 (#304, proposed), with tasks #305–#310. The owner asked for a spike "to make "Issues" into "Tasks" with a local first implementation that optionally syncs to GitHub. It should support current tasks, due dates, and recurring tasks." The questions: where tasks live in a book and in what format; how a repeating task's next occurrence is worked out the same on every device; how the optional GitHub mirror maps, merges and handles conflicts; what happens to today's issues and to gh-writer's novels; and where current tasks show in each kind.
+Requirement #303, for decision D26 (#304, proposed), with tasks #305–#310, #312 and #313. The owner asked for a spike "to make "Issues" into "Tasks" with a local first implementation that optionally syncs to GitHub. It should support current tasks, due dates, and recurring tasks." The questions: where tasks live in a book and in what format; how a repeating task's next occurrence is worked out the same on every device; how the optional GitHub mirror maps, merges and handles conflicts; what happens to today's issues and to gh-writer's novels; and where current tasks show in each kind. The owner's answers (2026-12-03) added times of day, reminders and notifications (*Times, reminders and notifications*).
 
-In short: a task is a Markdown file in `tasks/`, like a note. A repeating task's occurrences are a pure function of its rule and its due day, worked out on whole days with no clock or time zone. Ticking an occurrence appends one line to `tasks/_done.yaml`, which git merges with the union driver, as D19's judgement files are. GitHub Issues become a mirror the writer turns on, merged three ways per field as the drafting board merges status. gh-writer's novels keep today's Issues page unchanged. This amends gh-writer's D1: work moves from GitHub Issues into the book's files, and GitHub becomes optional.
+In short: a task is a Markdown file in `tasks/`, like a note. A repeating task's occurrences are a pure function of its rule and its due day, worked out on whole days with no clock or time zone. Ticking an occurrence appends one line to `tasks/_done.yaml`, which git merges with the union driver, as D19's judgement files are. GitHub Issues become a mirror the writer turns on, merged three ways per field as the drafting board merges status. A task may have a time of day and reminders. These are written as wall-clock times with no zone, and each device makes them instants in its own zone. gh-writer's novels keep today's Issues page unchanged. This amends gh-writer's D1: work moves from GitHub Issues into the book's files, and GitHub becomes optional.
 
 ## What was built
 
@@ -11,25 +11,39 @@ All of it is under `spike/tasks/`, outside the app. No production code changed.
 | File | What it is |
 |---|---|
 | `recurrence.ts` | Days as whole numbers (days since 1970-01-01, by calendar arithmetic, without `Date`), the rule (`daily`, `every 3 days`, `weekly`, `on mon, thu`, `every 2 weeks on fri`, `monthly`, `every 3 months`), its reader and writer, whether a series falls on a day, the next and last occurrence, and where a repeating task stands today (now, missed, next). |
+| `reminders.ts` | A time of day (`at: "09:00"`) and reminders in words (`30 min before`, `the day before at 18:00`), with their reader and writer. It works out each occurrence's reminder on the wall clock, from the file alone; makes that wall-clock time an instant in an IANA zone, through the clock's jumps, as java.time does; and gives a task's next reminders after now. |
 | `task-file.ts` | A task file read and checked, ticked done and opened again through core's `editFrontMatter`, and the log of ticked occurrences: append, remove, read. |
 | `recurrence.test.ts` | Property tests (fast-check): the day arithmetic against `Date.UTC` from 1600 to 2600; the next and last occurrence against the rule's plain definition, walked a day at a time; the rule read back from what it writes; the same answers in seven time zones. Examples for month ends, leap days, weekdays and series that end. |
+| `reminders.test.ts` | Property tests across eleven zones with daylight saving (north and south, Lord Howe's half hour, Chatham's quarter hours, Samoa's skipped day). They check a wall-clock time made an instant against reading the zone's own clock every quarter hour; every forward jump from 2005 to 2035 in those zones; the next reminder against its definition; and that the same file gives the same wall-clock reminders in every zone. |
 | `task-file.test.ts` | Property tests: task files written by hand (comments, quotes, tabs, any key order, CRLF) ticked and unticked byte for byte; the log appended and unticked byte for byte; two devices' logs merged with `git merge-file --union`, keeping every tick. |
 
 To run them: `npx vitest run --config spike/tasks/vitest.config.ts`, and `npx tsc -p spike/tasks/tsconfig.json`.
 
 ## Result
 
-**24 of 24 tests pass**, about 9,000 generated cases in all. `npm run check` is unchanged: 1,624 tests pass.
+**34 of 34 tests pass**, about 13,000 generated cases in all. `npm run check` is unchanged: 1,624 tests pass.
 
 - The day arithmetic agrees with `Date.UTC` on every day tried between 1600 and 2600, and round-trips.
 - The fast next and last occurrence agree with the rule's definition on every rule, start, end and day tried, from 1900 to 2199 (1900 and 2100 aren't leap years; 2000 is).
 - Seven time zones, from UTC−11 to UTC+14 and including the half and quarter hours (St John's, Kathmandu, Lord Howe), give byte-identical answers for 300 rules and days. The writer's own date is the only thing a time zone changes. At 10:30 UTC on 3 December it's 2 December in American Samoa and 4 December on Kiritimati, so the caller passes in today and it's never written down.
 - A task file ticked done and then opened again is the same bytes, whatever its quoting, comments, key order or line endings. Only the `status` and `done` lines change.
 - Two devices that tick different occurrences, or the same one, merge without a conflict under the union driver. Every tick is kept, and a duplicate counts once.
+- Making a wall-clock time an instant agrees with reading the zone's own clock every quarter hour, on 3,000 tries across eleven zones. Where the time exists, it gives the same instant; where it exists twice, it gives the earlier.
+- In each of the 259 forward jumps in those zones from 2005 to 2035, a time the clock skips moves forward by exactly the jump.
+- It agrees with java.time on the cases Android's alarms will see:
+  - New York's 02:30 on 8 March 2026 is 03:30;
+  - its 01:30 on 1 November is the first one, 05:30 UTC;
+  - Lord Howe's 02:15 on 4 October is 02:45;
+  - Samoa's 09:00 on 30 December 2011, a day it skipped, is 09:00 on the 31st.
+- A task's next reminder after now agrees with its definition on 400 tasks, zones and moments. The definition is every reminder of every occurrence, ticked occurrences left out, and the earliest after now.
+- The same task file gives the same wall-clock reminders in all eleven zones, wherever none falls in a jump of that zone's clock.
 
 The tests found two decisions the rule has to make. Both are now in the code and the tests:
 - **"on mon" from a Thursday.** A series on given weekdays starts at the first of them on or after the due day, not on the due day itself.
 - **"every 2 weeks on mon" from a Thursday.** The first version counted weeks from the due day's own week, so the series started eleven days later. It now counts from the week of the first occurrence, so it starts the next Monday.
+
+The reminder tests found one more:
+- **A reminder set after the task's time.** "on the day at 20:00" for a task at 09:00 is the writer's choice: a nag later on. The first version held every reminder at the task's time, which moved this one too. Now only a reminder set before the time is held there, and only when a jump of the clock would carry it past (*Daylight saving and zone changes*).
 
 ## Where it belongs (D14)
 
@@ -102,7 +116,20 @@ Three pages, longhand, before anything else.
 | `piece` | no | The piece it's about, by ID. |
 | `quote` | no | The passage in that piece, found again as it's edited, as an issue's anchor is today (`anchor-match.ts`). |
 | `entries` | no | Entries it's about, by ID. This is for the case where saying so in prose would mean inventing words, as when importing an issue that has an entry's label. An entry the prose mentions counts as well. |
+| `at` | no | A time of day, `HH:MM`, written quoted (`"09:00"`), as the app writes clock times. It's on the wall clock wherever the device is, and no zone is written. Needs `due`. |
+| `remind` | no | When to remind, in words, one or a list: `at the time`, `30 min before`, `2 hours before`, `on the day at 08:00`, `the day before at 18:00`, `3 days before at 09:00`. The forms without "at" (`at the time`, `… before`) need `at`. |
 | `created` | no | As a note's. |
+
+```markdown
+---
+id: task_m0rn1n
+title: Morning pages
+due: 2026-12-01
+repeat: daily
+at: "07:30"
+remind: [at the time, the day before at 21:00]
+---
+```
 
 The rule is written in words, so that a person reads it without the app: `daily`, `every 3 days`, `weekly` (on the due day's weekday), `on mon, thu`, `every 2 weeks`, `every 2 weeks on mon, thu`, `monthly` (on the due day's date, or the month's last day when the month is shorter), `every 3 months`. The reader is lenient about case, spacing and singulars (`Every week on Thu,Mon`). The app writes its own form only when the writer changes the rule, so a hand-written rule keeps its bytes until then. A yearly task is `every 12 months`. A rule the reader can't read is an error (`E_SCHEMA`), never a guess.
 
@@ -147,7 +174,8 @@ It's off until the writer turns it on, and on only for a book whose remote is on
 | `title` | title |
 | prose | the body above the footer |
 | `status` | state: `open`; `done` is closed as completed; `dropped` is closed as not planned (`state_reason`) |
-| `due`, `repeat`, `until` | a visible line in the body ("Due Friday 5 December", "Repeats on Monday and Thursday") and the same values in the footer. GitHub's REST issues have no due date. |
+| `due`, `at`, `repeat`, `until` | a visible line in the body ("Due Friday 5 December at 09:00", "Repeats on Monday and Thursday") and the same values in the footer. GitHub's REST issues have no due date. `at` goes as written, with no zone, as in the file. |
+| `remind` | not mapped. Reminders are for the writer's own devices, which get them through the book's files and git, not through GitHub. Snoozes aren't in the book at all. |
 | `kind` | the label `kind/<key>`, as today |
 | `entries`, and the entries the prose mentions | the entries' labels (`character/ada-varn`), as today, so `label:` on github.com still finds them |
 | `piece`, `quote` | today's anchor footer, unchanged: `<!-- gh-writer {"scene":…,"quote":…} -->` (a name kept from gh-writer) |
@@ -176,7 +204,7 @@ Files are the record, so there's nothing to queue. A sync sends whatever differs
 
 ### Android
 
-Tasks are files, so the engine reads and writes them through the files port, and sync goes through the git port and the engine's GitHub over the host's HTTP channel (`packages/web/src/engine/in-page.ts`). That path already serves issues on the phone. Nothing new crosses the ports (D16). Today is the phone's own date. Reminders and notifications are out of this spike (*Open questions*).
+Tasks are files, so the engine reads and writes them through the files port, and sync goes through the git port and the engine's GitHub over the host's HTTP channel (`packages/web/src/engine/in-page.ts`). That path already serves issues on the phone. Nothing new crosses the ports (D16). Today is the phone's own date. Reminders on the phone are in *Times, reminders and notifications*.
 
 ### Existing issues and gh-writer's novels
 
@@ -191,6 +219,97 @@ Tasks are files, so the engine reads and writes them through the files port, and
   Closed issues stay on GitHub. Until the writer chooses, nothing is imported and nothing on GitHub changes; the page links to the issues on GitHub.
 - `issues` in a book's `sidebar:` reads as `tasks`, so an arranged sidebar keeps its place.
 - Passage markers in the margin, *Raise an issue…* (which becomes *Add a task about this…*) and an entry's issues work on tasks in format 3, and on issues in formats 1 and 2.
+
+## Times, reminders and notifications
+
+The owner said yes to times of day, reminders and notifications (answer 5). A time is in the file as words, as the repeat rule is. A device makes it an instant only when it's about to remind.
+
+### In the file
+
+`at: "07:30"` is the task's time on its due day, or on each occurrence. `remind:` says when to remind, as one or a list:
+- `at the time`;
+- `30 min before`, `2 hours before`;
+- `on the day at 08:00`;
+- `the day before at 18:00`, `3 days before at 09:00`.
+
+As with the rule, the reader is lenient about case, spacing and spelling (`30 minutes before`, `The day before at 6:00`). It refuses what it can't read rather than guess. The app writes its own form only when the writer changes the reminder.
+
+### Same bytes everywhere
+
+**A time is a wall-clock time in the device's own zone, and no zone is written.** "07:30" means 07:30 on the clock of whichever device is reminding. A phone that travels from Stockholm to New York reminds at 07:30 in each. The file never changes because a device moved, so every device and every tool reads the same bytes. Reminders are worked out in two steps (`reminders.ts`):
+
+1. **From the file alone**, with no zone and no clock: each occurrence's reminder as a wall-clock date and time.
+   - "30 min before" 07:30 on 5 December is `2026-12-05T07:00`.
+   - "the day before at 21:00" is `2026-12-04T21:00`.
+   - "Before" counts on the wall clock, so the answer doesn't depend on a zone. This step is the same on every device.
+2. **On one device, now:** that wall-clock time is made an instant in the device's zone (`toInstant`), through `Intl`'s zone data in the page and `java.time` on Android. Nothing from this step is written down.
+
+A task can't name another place's time, such as a call at 15:00 New York time for a writer in Stockholm. That would need a zone in the file. It's a new question for the owner (*Answers*).
+
+### Daylight saving and zone changes
+
+The rules are java.time's (`ZonedDateTime.of`), so the page and Android's alarm receiver agree without sharing code:
+- **A time the clock skips** moves forward by the length of the jump. 02:30, when the clock jumps from 02:00 to 03:00, becomes 03:30. On 30 December 2011, which Samoa skipped entirely, a 09:00 reminder came at 09:00 on the 31st.
+- **A time the clock shows twice** fires once, the first time. 01:30, when the clock goes back from 02:00 to 01:00, is an example.
+- **A reminder set before the task's time is never later than it.** Take "10 min before" a 03:05 task, on the night the clock jumps from 02:00 to 03:00. The reminder is 02:55, which would move to 03:55, so it's held at 03:05 instead. A reminder the writer set after the time stays where they put it.
+- **A device that changes zone, or crosses a jump while asleep,** reschedules from step 1. Android has broadcasts for both (`TIMEZONE_CHANGED`, `TIME_SET`). The desktop recomputes on wake, every hour, and when the page sees its zone or offset change.
+- **What's due today** keeps using the device's date, as before.
+
+### The next reminder, from the repeat series
+
+`upcoming(task, ticked, now, zone, limit)` works it out:
+- It walks the series from a few days before today, as many days back as the longest "before" reaches.
+- For each occurrence that isn't ticked, it works out each reminder's instant and keeps those after now.
+- It returns the earliest `limit` of them.
+
+Occurrences come in order, and no reminder comes more than its lead before its occurrence. So the walk stops as soon as no later occurrence could come sooner. A task that's done or dropped has no reminders, and neither does a ticked occurrence: ticking today's occurrence early cancels its reminders.
+
+### How notifications fire
+
+**Desktop (Tauri)**
+- **What fires them:** `tauri-plugin-notification`, from the shell. The engine works out the upcoming reminders across the shelf and hands the shell their instants. The shell keeps one timer, for the earliest.
+- **With the app closed:** nothing fires. Closing the last window quits the app (`CloseRequested` in `lib.rs`). On the next launch, one note in the app lists what passed ("While Writer was closed: 3 reminders"), rather than a late burst. Whether to keep running in the tray, or start at login, is a new question (*Answers*).
+- **Permission:** none on Linux (D-Bus). macOS and Windows show notifications only from an installed, identified app, which waits on signed apps (#74).
+- **Timing:** a timer in the running shell, so on the minute.
+
+**Android**
+- **What fires them:** `AlarmManager`, from `WriterPlugin`.
+  - The page hands over the next reminders, up to 60 days or 200 reminders, as **wall-clock times**, written to a file in the app's files folder.
+  - A receiver arms one alarm for the earliest, and re-arms the next as each fires.
+  - It makes each wall time an instant with `ZonedDateTime.of(…, ZoneId.systemDefault())` when it arms it.
+- **With the app closed:** reminders fire. The receiver re-arms them without the page after `BOOT_COMPLETED` (with `RECEIVE_BOOT_COMPLETED`), `MY_PACKAGE_REPLACED`, `TIMEZONE_CHANGED` and `TIME_SET`. The page refreshes the file whenever it opens or a task changes.
+- **Permission:** `POST_NOTIFICATIONS` on Android 13 and later. It's already declared for #262's dictation notification, and `WriterPlugin.notifications` already asks for it. Writer asks when the writer first sets a reminder, never at launch. If the writer refuses, reminders show in the app only.
+- **Timing:** inexact by default, with `setWindow` or `setAndAllowWhileIdle`. These need no special permission, and fire within about ten minutes in Doze.
+  - *On the minute* is opt-in. It asks for `SCHEDULE_EXACT_ALARM` through the system's settings screen (`ACTION_REQUEST_SCHEDULE_EXACT_ALARM`); since Android 14 that permission is denied by default to newly installed apps. While `canScheduleExactAlarms()` is true, reminders use `setExactAndAllowWhileIdle`. If the permission is taken away, they fall back to inexact alarms.
+  - `USE_EXACT_ALARM` is meant for alarm-clock and calendar apps, so Writer doesn't use it.
+  - WorkManager isn't used for reminders: its periodic work is at least 15 minutes apart, and it's deferred in Doze.
+
+**Web build**
+- Nothing fires. Due times still show in the lists, and the reminder field says reminders come in the desktop and phone apps.
+
+What Writer has on Android already (#262, `packages/mobile/android-plugin`):
+- `DictationService.kt` shows a notification on its own channel ("Dictation", low importance). Pause and Done are `PendingIntent`s to the service, and a tap opens the app.
+- The manifest declares `POST_NOTIFICATIONS`.
+- `WriterPlugin` has a `notifications` permission command.
+
+Reminders follow the same pattern, on a channel of their own: "Reminders", at default importance. The writer can then silence one without the other. Whether `tauri-plugin-notification`'s own scheduling survives a reboot, a zone change and Doze on Android needs checking (#313). If it does, it can replace the receiver.
+
+### Acting on a notification
+
+- **Done** ticks that occurrence, or a one-off task.
+  - On Android it works with the app killed. The receiver keeps the tick on the device in a pending file, as D25 keeps a dictation in the config folder. The page writes it into the book through the engine when it next wakes.
+  - The notification says "Done" at once.
+  - The receiver doesn't write straight into the book: that would bypass the engine's check for a file changed underneath.
+- **Snooze** waits 10 minutes; in the app it can also be 1 hour or tomorrow. It's kept on this device only, in the config folder. It's about one device's interruption, not the task, so it's never in the book.
+- **Open** (the tap) opens the task in its book. On the desktop, the plugin's notifications may have no buttons (to check for each OS, #312). There, the tap opens the task with Done and Snooze as its first buttons.
+
+### Accessibility
+
+- A notification stands on its own: the task, the book and the time, in the kind's words ("To do: Morning pages · Journal · 07:30"). Its buttons are plain words, and nothing depends on sound or color.
+- The lock screen shows a private version ("Writer: a reminder") unless the writer chooses otherwise. TalkBack reads the full one once the phone is unlocked.
+- In the app, a reminder shows as a banner, announced in a polite live region. It never takes focus, and Esc dismisses it. *Reminders…* in the palette lists what's due, with Done and Snooze by keyboard.
+- The `at` field is a time field. The `remind` field is a combobox of the forms above that also takes typed words. Both are labelled and checked with axe in light and dark.
+- The system's Do Not Disturb and channel settings are respected. Writer adds no sound of its own.
 
 ## Current tasks, and where they show
 
@@ -219,8 +338,10 @@ Tasks are files, so the engine reads and writes them through the files port, and
 | shelf and phone | counts and the *Today* row; the journal's strip; the bottom bar. |
 | GitHub | the three-way mirror, conflicts and labels; comments cached; reusing `github.ts`'s calls and errors. |
 | moving over | the import, the `issues` → `tasks` sidebar key, v2 novels left alone. |
+| reminders, desktop | the notification plugin, the shell's timer, Done and Snooze, and what was missed while closed. |
+| reminders, Android | the alarm receiver and its file, re-arming, permissions, and actions with the app killed. |
 
-The requirement's tasks follow this split, one each: #305 (core), #306 (engine), #307 (web), #308 (shelf and phone), #309 (GitHub), #310 (moving over).
+The requirement's tasks follow this split, one each: #305 (core), #306 (engine), #307 (web), #308 (shelf and phone), #309 (GitHub), #310 (moving over), #312 (reminders on the desktop), #313 (reminders on Android). `at`, `remind` and `upcoming` are core's, in #305.
 
 ## Not checked yet
 
@@ -228,6 +349,8 @@ The requirement's tasks follow this split, one each: #305 (core), #306 (engine),
 - How big the log gets. A daily habit for ten years is 3,650 short lines, a few hundred kilobytes, and union merges stay line by line. If that's too much, the log can be split by year (`_done-2026.yaml`) without changing its lines.
 - An untick on one device next to a tick on another. Union keeps both sides' lines where the changes touch, so the untick can come back. That's harmless, since it's one tick the writer can untick again, but it's not exact.
 - A custom entry type whose prefix is `task`. Reserving the prefix makes such a book `E_ENTITY_TYPE`. No sample book has one. A move step would rename it if any does.
+- Reminders on a real device. The rule for making a wall-clock time an instant is proved here against the zone data in Node's ICU. Its Kotlin twin, the alarms, the permissions and the notification actions are for #312 and #313.
+- Whether devices' zone data agrees. The webview's ICU and Android's java.time are updated on their own schedules, so two devices can disagree about a jump when a country changes its rules at short notice. Both read the same file, and each reminds by its own clock.
 - The GitHub mirror itself. The mapping and merge rules here follow the drafting board's working code, but this spike didn't build them.
 
 ## Recommendation
@@ -235,18 +358,26 @@ The requirement's tasks follow this split, one each: #305 (core), #306 (engine),
 Accept the decision this spike proposes (D26, #304), amending gh-writer's D1 and Writer's D14. The owner decides.
 
 1. Work lives in the book's files as tasks, one Markdown file each in `tasks/`, with ticks of repeating tasks in a union-merged log.
-2. Repeats are a rule in words on a fixed series from the due day, worked out on whole days without a clock. Today is the device's date and is never stored.
-3. GitHub Issues are an optional mirror. It's merged three ways per field, a field changed on both sides is held for the writer, and the task ID in the existing footer links the two.
-4. Tasks are the base's. Each kind gives them its words and its kinds of task.
-5. gh-writer's novels keep Issues as they are until the writer moves them to format 3.
+2. Repeats are a rule in words on a fixed calendar series from the due day, worked out on whole days without a clock. Today is the device's date and is never stored.
+3. A time of day and reminders are words in the file: wall-clock times with no zone. Each device makes them instants in its own zone by java.time's rules. Notifications fire from the desktop shell while it runs, and from Android's alarms whether or not the app runs.
+4. GitHub Issues are an optional mirror. It's merged three ways per field, a field changed on both sides is held for the writer, and the task ID in the existing footer links the two.
+5. Tasks are the base's. Each kind gives them its words and its kinds of task.
+6. gh-writer's novels keep Issues as they are until the writer moves them to format 3.
 
-## Open questions for the owner
+## Answers
 
-1. **Turning sync on:** for a whole book (`tasks: { github: true }` in `book.yaml`, the same on every device, as proposed), or task by task?
-2. **Missed occurrences:** a count, as proposed, or each one listed until ticked or skipped? Or should the writer choose for each task (a habit vs a weekly report)?
-3. **Repeating from when it was done** ("every 3 days after I last did it"), as well as on a fixed series: is it wanted? It can be added later as a word in the rule (`every 3 days after`) without changing the rest.
-4. **Monthly on the 31st:** the last day of shorter months, as proposed, or skip those months?
-5. **Times of day and reminders:** due days only, as proposed, or also times, with notifications on the desktop and Android?
-6. **Issues made by others on github.com:** should they come in as tasks by themselves when sync is on, as proposed, or only those with one of Writer's labels?
-7. **Words:** *To do* for the Journal and the Campaign, and *Before the next session* for a campaign's now?
-8. **gh-writer's novels:** Tasks only after moving to format 3, as proposed, or in v2 novels too, beside Issues?
+The owner answered on 2026-12-03: "Go with proposals, repeats are like 4 not 3. 5 yes to time of day, reminders, and notifications".
+
+1. **Turning sync on:** for a whole book, with `tasks: { github: true }` in `book.yaml`, the same on every device. As proposed.
+2. **Missed occurrences:** a count, not a pile. As proposed.
+3. **Repeating from when it was done:** no. A repeat stays on its fixed calendar series, as in 4.
+4. **Monthly on the 31st:** the last day of shorter months. As proposed.
+5. **Times of day, reminders and notifications:** yes, in scope now (*Times, reminders and notifications*; #312, #313).
+6. **Issues made by others on github.com:** they come in as tasks by themselves when sync is on. As proposed.
+7. **Words:** *To do* for the Journal and the Campaign, and *Before the next session* for a campaign's now. As proposed.
+8. **gh-writer's novels:** they get Tasks only after moving to format 3. As proposed.
+
+### New questions
+
+9. **Another place's time:** is a time always the device's own wall clock, as designed? Or should a task be able to name a zone (`at: 15:00 America/New_York`) for a call or an event fixed somewhere else?
+10. **The desktop with its windows closed:** should Writer keep running in the tray, or start at login, so reminders fire with no window open? As designed, nothing fires until Writer is opened again, and then what was missed is listed once.
