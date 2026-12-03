@@ -59,7 +59,7 @@ test("the palette has a command for each theme beside light, dark and the system
   expect(await background(page)).toBe(asRgb(tokensOf(THEMES.find((t) => t.id === "moss")!, "dark").paper));
   await page.keyboard.press("ControlOrMeta+k");
   await page.keyboard.type("theme:");
-  await expect(page.getByRole("option", { name: /^Theme: / })).toHaveText([/follow the system/, /light/, /dark/, /Paper/, /Study/, /Slate/, /Moss/, /Contrast/]);
+  await expect(page.getByRole("option", { name: /^Theme: / })).toHaveText([/follow the system/, /light/, /dark/, /Paper/, /Study/, /Slate/, /Moss/, /Brighter/, /Harbor/, /Lagoon/, /Marigold/, /Contrast/]);
   await page.keyboard.press("Escape");
 });
 

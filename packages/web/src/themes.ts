@@ -43,6 +43,13 @@ export const TOKENS = [
   "note-blue",
   "note-purple",
   "note-gray",
+  // The bars (#276): the desktop's top bar and a phone's top and bottom bars, their text and quieter text.
+  "bar",
+  "bar-ink",
+  "bar-muted",
+  // A filled button (the main one in a dialog, a phone's New note) and the text on it.
+  "accent-fill",
+  "on-accent",
 ] as const;
 export type Token = (typeof TOKENS)[number];
 export type Tokens = Record<Token, string>;
@@ -55,9 +62,24 @@ export interface Colors {
   muted?: string;
   panel?: string;
   rule?: string;
+  /**
+   * The livelier themes' own (#276). A theme without them looks as it did before they were added:
+   * its bars are its panel with its text, a filled button is its text's color with its paper's on it,
+   * and the rest as derive() makes them.
+   */
+  /** Bars of a color of their own, and their text and quieter text. The page's tokens are made again for what's on them. */
+  bar?: { color: string; ink: string; muted: string };
+  /** A filled button's color, and its text's. */
+  fill?: { color: string; ink: string };
+  /** How strongly notes are tinted, from livelier hues; at most, as a note's text still reads. */
+  notes?: number;
+  /** How strong a selection is, as the links' color's alpha. */
+  selection?: number;
+  /** The shelf's board and its front edge, instead of the panel's tone. */
+  shelf?: { color: string; edge: string };
 }
 
-export type PaletteId = "paper" | "study" | "slate" | "moss" | "contrast";
+export type PaletteId = "paper" | "study" | "slate" | "moss" | "brighter" | "harbor" | "lagoon" | "marigold" | "contrast";
 /** What <html data-palette> names: a theme, or a writer's own colors. */
 export type PaletteChoice = PaletteId | "own";
 
@@ -108,6 +130,11 @@ export const PAPER: Record<Mode, Tokens> = {
     "note-blue": "#d6e3f4",
     "note-purple": "#e5dcf2",
     "note-gray": "#e6e2db",
+    bar: "#f1ede5",
+    "bar-ink": "#1f1d1a",
+    "bar-muted": "#5f5a52",
+    "accent-fill": "#1f1d1a",
+    "on-accent": "#faf8f4",
   },
   dark: {
     ink: "#e8e4dc",
@@ -143,10 +170,15 @@ export const PAPER: Record<Mode, Tokens> = {
     "note-blue": "#233349",
     "note-purple": "#352a48",
     "note-gray": "#34322e",
+    bar: "#24221f",
+    "bar-ink": "#e8e4dc",
+    "bar-muted": "#a9a399",
+    "accent-fill": "#e8e4dc",
+    "on-accent": "#1b1a18",
   },
 };
 
-/** The five themes, as the mock-ups agreed them (#185). */
+/** The five themes the mock-ups agreed (#185), and the four livelier ones from #275's, before Contrast. */
 export const THEMES: readonly Theme[] = [
   {
     id: "paper",
@@ -180,6 +212,67 @@ export const THEMES: readonly Theme[] = [
     minimum: 4.5,
     light: { paper: "#f4f5ee", ink: "#1e271c", accent: "#3a6a2c", muted: "#56604f", panel: "#e8eadf", rule: "#d3d7c6" },
     dark: { paper: "#151912", ink: "#dfe5d6", accent: "#a5d18e", muted: "#9ea896", panel: "#1d2219", rule: "#2f362a" },
+  },
+  {
+    id: "brighter",
+    name: "Brighter",
+    line: "Paper with cobalt links and buttons, and stronger notes",
+    minimum: 4.5,
+    light: {
+      paper: "#faf8f4", ink: "#1f1d1a", accent: "#1446b4", muted: "#5f5a52", panel: "#f1ede5", rule: "#ddd6ca",
+      bar: { color: "#eae6f7", ink: "#1f1d1a", muted: "#544f62" }, fill: { color: "#1a5bd6", ink: "#ffffff" }, notes: 0.55, selection: 0.3,
+    },
+    dark: {
+      paper: "#1b1a18", ink: "#e8e4dc", accent: "#7db0ff", muted: "#a9a399", panel: "#24221f", rule: "#3a3732",
+      bar: { color: "#23263a", ink: "#e8e4dc", muted: "#aeb1c4" }, fill: { color: "#5b95f5", ink: "#0d1424" }, notes: 0.42, selection: 0.38,
+    },
+  },
+  {
+    id: "harbor",
+    name: "Harbor",
+    line: "Paper between deep-blue bars, with coral buttons",
+    minimum: 4.5,
+    light: {
+      paper: "#faf8f4", ink: "#1f1d1a", accent: "#2747b5", muted: "#5f5a52", panel: "#f1ede5", rule: "#ddd6ca",
+      bar: { color: "#203a8c", ink: "#ffffff", muted: "#c9d3f5" }, fill: { color: "#c2410c", ink: "#ffffff" }, notes: 0.45, selection: 0.26,
+    },
+    dark: {
+      paper: "#1b1a18", ink: "#e8e4dc", accent: "#9db4ff", muted: "#a9a399", panel: "#24221f", rule: "#3a3732",
+      bar: { color: "#2a3f86", ink: "#ffffff", muted: "#c9d3f5" }, fill: { color: "#ff8a5c", ink: "#1b1a18" }, notes: 0.38, selection: 0.34,
+    },
+  },
+  {
+    id: "lagoon",
+    name: "Lagoon",
+    line: "Sea-glass and teal, with magenta links",
+    minimum: 4.5,
+    light: {
+      paper: "#f1f9f7", ink: "#0f2b2a", accent: "#960d5a", muted: "#43605c", panel: "#e0f1ed", rule: "#bfded7",
+      // The bar a shade deeper than the mock-up's #0b6e66, where white read on the bar but not on a button or a chosen tab on it.
+      bar: { color: "#0a6059", ink: "#ffffff", muted: "#c6ece6" }, fill: { color: "#b0136b", ink: "#ffffff" }, notes: 0.55, selection: 0.24,
+      shelf: { color: "#9fd3c8", edge: "#6fb8aa" },
+    },
+    dark: {
+      paper: "#0c1a1a", ink: "#def3ef", accent: "#ff7ab8", muted: "#93b3ae", panel: "#112524", rule: "#1f3b39",
+      bar: { color: "#0e5a53", ink: "#ffffff", muted: "#bfe6df" }, fill: { color: "#ff7ab8", ink: "#2a0a19" }, notes: 0.42, selection: 0.34,
+      shelf: { color: "#1d4a45", edge: "#2a6560" },
+    },
+  },
+  {
+    id: "marigold",
+    name: "Marigold",
+    line: "Warm yellow, violet and gold",
+    minimum: 4.5,
+    light: {
+      paper: "#fff8e6", ink: "#2a1c04", accent: "#5f22c2", muted: "#66553a", panel: "#fcecc4", rule: "#efd89c",
+      bar: { color: "#5b21b6", ink: "#ffffff", muted: "#ddd0fb" }, fill: { color: "#6a2bd1", ink: "#ffffff" }, notes: 0.55, selection: 0.24,
+      shelf: { color: "#f0c75a", edge: "#d9a62b" },
+    },
+    dark: {
+      paper: "#1c1609", ink: "#f8edd2", accent: "#c4a5ff", muted: "#bba98a", panel: "#261e0e", rule: "#3d3218",
+      bar: { color: "#4c1d95", ink: "#ffffff", muted: "#ddd0fb" }, fill: { color: "#ffc53d", ink: "#1c1609" }, notes: 0.4, selection: 0.34,
+      shelf: { color: "#5a4515", edge: "#7a5e1c" },
+    },
   },
   {
     id: "contrast",
@@ -331,13 +424,15 @@ export function derive(colors: Colors, minimum = 4.5): Tokens {
   const danger = onTint(base.danger, soft.danger);
   const warn = onTint(base.warn, soft.warn);
   const ground = dark ? paper : panel;
+  const bar = colors.bar?.color ?? panel;
+  const fill = colors.fill?.color ?? ink;
   return {
     ink,
     muted,
     accent,
     "accent-soft": alpha(accent, soft.accent),
     "raw-bg": alpha(ink, dark ? 0.07 : 0.05),
-    selection: alpha(accent, dark ? 0.3 : 0.22),
+    selection: alpha(accent, colors.selection ?? (dark ? 0.3 : 0.22)),
     rule: colors.rule ?? mix(paper, ink, 0.15),
     paper,
     panel,
@@ -347,8 +442,8 @@ export function derive(colors: Colors, minimum = 4.5): Tokens {
     ok: onTint(base.ok),
     warn,
     "warn-soft": alpha(warn, soft.warn),
-    shelf: mix(ground, ink, 0.12),
-    "shelf-edge": mix(ground, ink, dark ? 0.2 : 0.24),
+    shelf: colors.shelf?.color ?? mix(ground, ink, 0.12),
+    "shelf-edge": colors.shelf?.edge ?? mix(ground, ink, dark ? 0.2 : 0.24),
     "series-1": base["series-1"],
     "series-2": base["series-2"],
     "series-3": base["series-3"],
@@ -358,7 +453,12 @@ export function derive(colors: Colors, minimum = 4.5): Tokens {
     "series-7": base["series-7"],
     "series-8": base["series-8"],
     // A mention in a colored note is a link on its tint, over the note's color.
-    ...noteShades(paper, [ink, muted, accent], minimum, { accent, soft: soft.accent }),
+    ...noteShades(paper, [ink, muted, accent], minimum, { accent, soft: soft.accent }, colors.notes),
+    bar,
+    "bar-ink": readable(colors.bar?.ink ?? ink, [bar], minimum),
+    "bar-muted": readable(colors.bar?.muted ?? muted, [bar], minimum),
+    "accent-fill": fill,
+    "on-accent": readable(colors.fill?.ink ?? paper, [fill], minimum),
   };
 }
 
@@ -378,13 +478,26 @@ const NOTE_HUES: Record<(typeof NOTE_COLORS)[number], string> = {
   gray: "#8a8580",
 };
 
+/** The livelier themes' hues (#275): stronger, for notes that show their color. */
+const LIVELY_HUES: Record<(typeof NOTE_COLORS)[number], string> = {
+  red: "#e0453a",
+  orange: "#f08a24",
+  yellow: "#f2c522",
+  green: "#5cb043",
+  teal: "#1fb3a0",
+  blue: "#3b82e8",
+  purple: "#8b5cf6",
+  gray: "#8a8580",
+};
+
 /**
  * A theme's note colors: its paper tinted with each hue, the tint lessened until text, quiet text
  * and links all read on it at `minimum`, and `link`'s color on its own soft tint over it (a mention). At no tint it's the paper, where they read already, so every
- * shade reads, whatever the paper.
+ * shade reads, whatever the paper. `lively` starts from the livelier hues at that strength (#276).
  */
-export function noteShades(paper: string, text: readonly string[], minimum: number, link?: { accent: string; soft: number }): Record<NoteToken, string> {
-  const strength = isDark(paper) ? 0.24 : 0.3;
+export function noteShades(paper: string, text: readonly string[], minimum: number, link?: { accent: string; soft: number }, lively?: number): Record<NoteToken, string> {
+  const strength = lively ?? (isDark(paper) ? 0.24 : 0.3);
+  const hues = lively === undefined ? NOTE_HUES : LIVELY_HUES;
   const reads = (tinted: string) => text.every((t) => contrast(t, tinted) >= minimum) && (!link || contrast(link.accent, over(link.accent, link.soft, tinted)) >= minimum);
   const shade = (hue: string) => {
     for (let step = Math.round(strength * 100); step > 0; step--) {
@@ -393,14 +506,45 @@ export function noteShades(paper: string, text: readonly string[], minimum: numb
     }
     return paper;
   };
-  return Object.fromEntries(NOTE_COLORS.map((c) => [`note-${c}`, shade(NOTE_HUES[c])])) as Record<NoteToken, string>;
+  return Object.fromEntries(NOTE_COLORS.map((c) => [`note-${c}`, shade(hues[c])])) as Record<NoteToken, string>;
 }
 
 /** A theme's tokens in a mode: Paper's as the stylesheets set them, the others made by derive(). */
 export const tokensOf = (theme: Theme, mode: Mode): Tokens => (theme.id === "paper" ? PAPER[mode] : derive(theme[mode], theme.minimum));
 
-const block = (selector: string, tokens: Tokens) =>
-  `${selector} {\n${TOKENS.map((t) => `  --ghw-${t}: ${tokens[t]};\n`).join("")}  color-scheme: ${isDark(tokens.paper) ? "dark" : "light"};\n}\n`;
+/** The tokens that the text and controls on a bar paint with: made again for a bar of its own color. */
+export const ON_BAR = ["ink", "muted", "accent", "accent-soft", "raw-bg", "selection", "rule", "paper", "panel", "raised", "danger", "danger-soft", "ok", "warn", "warn-soft"] as const satisfies readonly Token[];
+
+/**
+ * What's on a theme's bars, when they're a color of their own (#276): every token made from the bar as
+ * if it were the paper, with its text and quieter text, and the page's links where they read on it.
+ * Undefined for a theme whose bars are its panel: what's on them is the page's.
+ */
+export function barTokensOf(theme: Theme, mode: Mode): Tokens | undefined {
+  const own = theme[mode].bar;
+  if (!own) return undefined;
+  const { accent } = tokensOf(theme, mode);
+  return derive({ paper: own.color, ink: own.ink, muted: own.muted, accent: contrast(accent, own.color) >= theme.minimum ? accent : own.ink }, theme.minimum);
+}
+
+const block = (selector: string, tokens: Tokens, names: readonly Token[] = TOKENS, more = `  color-scheme: ${isDark(tokens.paper) ? "dark" : "light"};\n`) =>
+  `${selector} {\n${names.map((t) => `  --ghw-${t}: ${tokens[t]};\n`).join("")}${more}}\n`;
+
+/**
+ * A theme's rules for one of its places (`at`): its tokens, and for bars of their own color, what's
+ * on them (`.ghw-bar`) and, within a bar, what opens from it (a menu, a popover) back to the page's.
+ */
+function rules(at: string, theme: Theme, mode: Mode): string {
+  const page = tokensOf(theme, mode);
+  const bar = barTokensOf(theme, mode);
+  if (!bar) return block(at, page);
+  const popups = `${at} .ghw-bar :is([data-radix-popper-content-wrapper], [role="dialog"])`;
+  return [
+    block(at, page),
+    block(`${at} .ghw-bar`, bar, ON_BAR, `  background-color: ${page.bar};\n  color: ${bar.ink};\n`),
+    block(popups, page, ON_BAR, `  color: ${page.ink};\n`),
+  ].join("");
+}
 
 /**
  * The rules that paint a theme when <html data-palette> names it, in the stylesheets' three places:
@@ -409,11 +553,10 @@ const block = (selector: string, tokens: Tokens) =>
  */
 export function themeCss(theme: Theme): string {
   const at = `html:root[data-palette="${theme.id}"]`;
-  const dark = tokensOf(theme, "dark");
   return [
-    block(at, tokensOf(theme, "light")),
-    `@media (prefers-color-scheme: dark) {\n${block(`${at}:not([data-theme="light"])`, dark)}}\n`,
-    block(`${at}[data-theme="dark"]`, dark),
+    rules(at, theme, "light"),
+    `@media (prefers-color-scheme: dark) {\n${rules(`${at}:not([data-theme="light"])`, theme, "dark")}}\n`,
+    rules(`${at}[data-theme="dark"]`, theme, "dark"),
   ].join("");
 }
 

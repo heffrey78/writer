@@ -2,7 +2,7 @@ import type { ComponentProps } from "react";
 import { cn } from "./cn.ts";
 
 const VARIANTS = {
-  primary: "bg-ink text-paper border-ink hover:opacity-90",
+  primary: "bg-accent-fill text-on-accent border-accent-fill hover:opacity-90",
   secondary: "bg-raised text-ink border-rule hover:bg-panel",
   ghost: "bg-transparent text-ink border-transparent hover:bg-panel",
   danger: "bg-danger text-paper border-danger hover:opacity-90",

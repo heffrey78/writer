@@ -37,6 +37,12 @@
   --ghw-note-blue: #d6e3f4;
   --ghw-note-purple: #e5dcf2;
   --ghw-note-gray: #e6e2db;
+  /* The bars and a filled button (#276): Paper's are its panel and text, and text on paper. */
+  --ghw-bar: #f1ede5;
+  --ghw-bar-ink: #1f1d1a;
+  --ghw-bar-muted: #5f5a52;
+  --ghw-accent-fill: #1f1d1a;
+  --ghw-on-accent: #faf8f4;
   color-scheme: light;
 }
 
@@ -67,6 +73,11 @@
     --ghw-note-blue: #233349;
     --ghw-note-purple: #352a48;
     --ghw-note-gray: #34322e;
+    --ghw-bar: #24221f;
+    --ghw-bar-ink: #e8e4dc;
+    --ghw-bar-muted: #a9a399;
+    --ghw-accent-fill: #e8e4dc;
+    --ghw-on-accent: #1b1a18;
     color-scheme: dark;
   }
 }
@@ -97,6 +108,11 @@
   --ghw-note-blue: #233349;
   --ghw-note-purple: #352a48;
   --ghw-note-gray: #34322e;
+  --ghw-bar: #24221f;
+  --ghw-bar-ink: #e8e4dc;
+  --ghw-bar-muted: #a9a399;
+  --ghw-accent-fill: #e8e4dc;
+  --ghw-on-accent: #1b1a18;
   color-scheme: dark;
 }
 
@@ -122,6 +138,11 @@
   --color-note-blue: var(--ghw-note-blue);
   --color-note-purple: var(--ghw-note-purple);
   --color-note-gray: var(--ghw-note-gray);
+  --color-bar: var(--ghw-bar);
+  --color-bar-ink: var(--ghw-bar-ink);
+  --color-bar-muted: var(--ghw-bar-muted);
+  --color-accent-fill: var(--ghw-accent-fill);
+  --color-on-accent: var(--ghw-on-accent);
   --font-prose: var(--ghw-prose-font);
   /* The interface font: the system's, unless the device chose one of the app's (#192). */
   --font-ui: var(--ghw-ui-font, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);

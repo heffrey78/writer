@@ -518,6 +518,20 @@ try {
   await page.getByRole("menuitem", { name: "Theme…" }).click();
   step("the Theme picker: a page on the phone, Study picked by touch and kept after a reload, Android's back to leave it");
 
+  // A livelier theme (#276): Lagoon, its top bar teal (light or dark), and the book's bar at the foot when it shows.
+  await picker.getByText("Lagoon", { exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-palette", "lagoon");
+  adb("shell", "input", "keyevent", "KEYCODE_BACK");
+  await expect(picker).toHaveCount(0);
+  const background = (l: ReturnType<Page["locator"]>) => l.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const teal = ["rgb(10, 96, 89)", "rgb(14, 90, 83)"];
+  expect(teal).toContain(await background(page.getByRole("banner")));
+  const bookBar = page.getByRole("navigation", { name: "Book" });
+  if (await bookBar.isVisible()) expect(teal).toContain(await background(bookBar));
+  await page.getByRole("banner").getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Theme…" }).click();
+  step("Lagoon picked: the top bar and the book's bar teal");
+
   // Literata at Large (#192): the font read from the app itself, the writing that size; no interface size on a phone.
   await picker.getByRole("combobox", { name: "Writing font" }).selectOption("literata");
   await picker.getByRole("radiogroup", { name: "Writing size" }).getByText("Large", { exact: true }).click();
