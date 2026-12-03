@@ -10,6 +10,7 @@ export const ID_PATTERN = /^([a-z]{2,8})_([0-9a-hjkmnp-tv-z]{6})$/;
 export const RECORD_PREFIXES = {
   relationship: "rel",
   note: "note",
+  task: "task",
 } as const;
 
 /** What an entry's field holds (D18): its value in `fields:` is text, a number, yes/no, one of its options, an entry's ID, a list of IDs or a time. */

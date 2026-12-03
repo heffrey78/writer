@@ -9,6 +9,7 @@ import scene from "../schemas/scene.schema.json" with { type: "json" };
 import entity from "../schemas/entity.schema.json" with { type: "json" };
 import relationships from "../schemas/relationships.schema.json" with { type: "json" };
 import note from "../schemas/note.schema.json" with { type: "json" };
+import task from "../schemas/task.schema.json" with { type: "json" };
 import layouts from "../schemas/layouts.schema.json" with { type: "json" };
 import compile from "../schemas/compile.schema.json" with { type: "json" };
 import { kindByKey, schemaKey, startLevels, V2_KIND, type BookKind, type FieldDef, type LevelDef } from "./kinds.ts";
@@ -24,6 +25,7 @@ export const SCHEMAS = {
   entity,
   relationships,
   note,
+  task,
   layouts,
   compile,
 } as const;

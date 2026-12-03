@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/heffrey78/gh-writer/schemas/v1/task.schema.json",
+  "title": "Task front matter (tasks/<slug>.md, format 3)",
+  "description": "A task's repeat rule, time and reminders are words: the validator reads them and reports one it can't read as E_SCHEMA, as it does a day that isn't on the calendar, a repeat or a time without a due day, and a \"before\" reminder without a time.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "title": {
+      "$ref": "common.schema.json#/$defs/nonEmptyText",
+      "description": "Without one, the app shows the task's first words."
+    },
+    "status": {
+      "enum": [
+        "open",
+        "done",
+        "dropped"
+      ],
+      "description": "open when absent. For a repeating task, done ends the series."
+    },
+    "due": {
+      "$ref": "common.schema.json#/$defs/date",
+      "description": "The day it's due; for a repeating task, required: the day its series starts."
+    },
+    "repeat": {
+      "$ref": "common.schema.json#/$defs/nonEmptyText",
+      "description": "The rule, in words: daily, every 3 days, weekly, on mon, thu, every 2 weeks on fri, monthly, every 3 months."
+    },
+    "until": {
+      "$ref": "common.schema.json#/$defs/date",
+      "description": "The last day a series may fall on."
+    },
+    "at": {
+      "type": "string",
+      "description": "A time of day, HH:MM, on the wall clock wherever the device is; or, for a task fixed to another place, followed by an IANA time zone (\"15:00 America/New_York\"). Needs due."
+    },
+    "remind": {
+      "description": "When to remind, in words, one or a list: at the time, 30 min before, 2 hours before, on the day at 08:00, the day before at 18:00, 3 days before at 09:00.",
+      "type": [
+        "string",
+        "array"
+      ],
+      "minLength": 1,
+      "items": {
+        "$ref": "common.schema.json#/$defs/nonEmptyText"
+      },
+      "minItems": 1
+    },
+    "done": {
+      "$ref": "common.schema.json#/$defs/date",
+      "description": "The day a one-off task was done. A repeating task's occurrences are ticked in tasks/_done.yaml."
+    },
+    "kind": {
+      "$ref": "common.schema.json#/$defs/nonEmptyText",
+      "description": "One of the book's kinds of task, by key."
+    },
+    "piece": {
+      "$ref": "common.schema.json#/$defs/id",
+      "description": "The piece it's about."
+    },
+    "quote": {
+      "$ref": "common.schema.json#/$defs/nonEmptyText",
+      "description": "The passage in that piece it's about."
+    },
+    "entries": {
+      "$ref": "common.schema.json#/$defs/idList",
+      "description": "Entries it's about, beyond those its prose mentions."
+    },
+    "created": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}(:\\d{2})?)?$",
+      "description": "When the app made it: an ISO date, or date and time (local)."
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "additionalProperties": false
+}

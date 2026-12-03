@@ -30,6 +30,9 @@ export { LEGACY_COLOURS, nextSeriesSlot, relationshipStyle, SERIES, seriesHex, s
 export { entryPresence, entryPresences, type EntryPresence, type PresenceMark } from "./entry-presence.ts";
 export { defaultEntrySort, fieldNames, filterEntries, matchEntry, piecesInSection, piecesMatching, searchable, searchEntries, searchTerms, sortEntries, type EntryFilters, type EntryMatch, type EntryMatchWhere, type EntrySort } from "./index-search.ts";
 export { bookNameMatcher, dismissedIn, mentionTargets, notNameHolds, nameMatcher, namesInBlock, namesNotLinkedIn, passagesOf, plainSentences, proseBlocks, sentenceAround, sentenceStarts, type NameHit, type NameMatcher, type NameTarget, type Passage, type PlainName } from "./passages.ts";
+export { dayNumber, dayOf, daysInMonth, formatRule, isLeap, lastOnOrBefore, MISSED_CAP, nextOnOrAfter, occurrences, occursOn, parseRule, standing, todayOf, weekdayIndex, WEEKDAYS, type Day, type Rule, type Standing, type Weekday } from "./recurrence.ts";
+export { formatAt, formatRemind, formatTime, isZone, offsetAt, parseAt, parseRemind, parseTime, reminderWall, toInstant, upcoming, wallOf, type At, type Remind, type Reminder, type Time, type Timed, type Wall } from "./reminders.ts";
+export { appendTick, DONE_FILE, DONE_HEADER, DONE_UNION_LINE, isDay, readLog, readTask, removeTick, setDone, TASK_STATUSES, TASKS_FOLDER, tickedDays, tickLine, timedOf, type Tick } from "./tasks.ts";
 export { DIFFERENT_FILE, DIFFERENT_HEADER, differentLine, judgedDifferent, judgementFiles, NOT_NAMES_FILE, NOT_NAMES_HEADER, notNameLine, notNamesIn, pair, readDifferent, readNotNames, unionLines } from "./judgements.ts";
 export { locationProfile, tally, themeProfile, type LocationProfile, type Tally, type ThemeProfile } from "./entry-profile.ts";
 export { appendQuote, quotesIn, type KeptQuote } from "./quotes.ts";
