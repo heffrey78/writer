@@ -10,6 +10,11 @@
  * 2. On one device, now: that wall-clock time made an instant in the device's own IANA zone
  *    (`toInstant`). This is the only step a zone enters, and nothing it gives is written to a file.
  *
+ * A task may name an IANA zone after its time, for something fixed to another place: `at: "15:00
+ * America/New_York"`, a session with players there, or a call. The writer writes the zone; it's never
+ * taken from the device, so the file is still the same everywhere. A zoned task's reminders are worked
+ * out in its zone, and give the same instants on every device, which shows them in its own time.
+ *
  * Step 2 resolves the times a zone's clock skips or repeats as java.time's ZonedDateTime.of does, so
  * that the page and Android's alarm receiver (Kotlin) agree:
  * - a time in a gap (02:30 when the clock jumps from 02:00 to 03:00) moves forward by the gap's
@@ -34,6 +39,37 @@ export type Wall = string;
 export type Remind = { before: number } | { daysBefore: number; at: Time };
 
 const TIME = /^([01]?\d|2[0-3]):([0-5]\d)$/;
+
+/** A task's `at`: its time of day, and the zone it's fixed to, if the writer named one. */
+export interface At {
+  time: Time;
+  zone?: string;
+}
+
+/** Whether `zone` is an IANA zone this device's zone data knows ("America/New_York", "UTC"). */
+export function isZone(zone: string): boolean {
+  if (!/^[A-Za-z][A-Za-z0-9_+-]*(\/[A-Za-z0-9_+-]+)*$/.test(zone)) return false;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * `at:` read: "09:00", or "15:00 America/New_York". The zone is kept as written (IANA names are case
+ * sensitive, and an alias such as "US/Eastern" stays an alias), so the app writes back the same bytes.
+ */
+export function parseAt(text: string): At | undefined {
+  const m = /^\s*(\S+)(?:\s+(\S+))?\s*$/.exec(text);
+  if (!m) return undefined;
+  const time = parseTime(m[1]!);
+  if (time === undefined || (m[2] !== undefined && !isZone(m[2]))) return undefined;
+  return m[2] === undefined ? { time } : { time, zone: m[2] };
+}
+
+export const formatAt = (at: At) => (at.zone ? `${formatTime(at.time)} ${at.zone}` : formatTime(at.time));
 
 /** "09:00" read, or undefined. */
 export function parseTime(text: string): Time | undefined {
@@ -121,6 +157,8 @@ export interface Timed {
   repeat?: Rule;
   until?: Day;
   at?: Time;
+  /** The zone the task's times are in, when the writer named one; otherwise the device's. */
+  zone?: string;
   remind: Remind[];
 }
 
@@ -129,7 +167,7 @@ export interface Reminder {
   occurrence: Day;
   /** The reminder as the file gives it, the same everywhere. */
   wall: Wall;
-  /** When it fires on this device. */
+  /** When it fires: the same instant on every device for a zoned task; for another, on this device's clock. */
   instant: number;
 }
 
@@ -137,12 +175,14 @@ export interface Reminder {
 const lead = (rs: readonly Remind[]) => Math.max(0, ...rs.map((r) => ("before" in r ? Math.ceil(r.before / 1440) + 1 : r.daysBefore)));
 
 /**
- * The reminders of a task after `now`, in `zone`, in order, up to `limit` (Android's alarms are
+ * The reminders of a task after `now`, in order, worked out in the task's zone if it names one and
+ * otherwise in the device's (`deviceZone`), up to `limit` (Android's alarms are
  * handed a few at a time). An occurrence already ticked has none. A reminder set before its
  * occurrence's time never comes after it: "10 min before" a task at 03:05, on the night the clock jumps from 02:00 to
  * 03:00, is 02:55, which moves forward to 03:55; it fires at 03:05 instead.
  */
-export function upcoming(task: Timed, ticked: ReadonlySet<Day>, now: number, zone: string, limit = 1): Reminder[] {
+export function upcoming(task: Timed, ticked: ReadonlySet<Day>, now: number, deviceZone: string, limit = 1): Reminder[] {
+  const zone = task.zone ?? deviceZone;
   if (task.status === "done" || task.status === "dropped" || !task.remind.length) return [];
   const today = wallOf(now, zone).slice(0, 10);
   const from = dayOf(dayNumber(today) - lead(task.remind) - 1);

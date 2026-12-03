@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { dayNumber, dayOf, nextOnOrAfter, parseRule, type Day } from "./recurrence.ts";
-import { formatRemind, formatTime, offsetAt, parseRemind, parseTime, reminderWall, toInstant, upcoming, wallOf, type Remind, type Timed, type Wall } from "./reminders.ts";
+import { formatAt, formatRemind, formatTime, offsetAt, parseAt, parseRemind, parseTime, reminderWall, toInstant, upcoming, wallOf, type Remind, type Timed, type Wall } from "./reminders.ts";
 
 /*
  * Tasks spike: times of day and reminders. The file's times are wall-clock times with no zone; each
@@ -181,5 +181,44 @@ describe("the next reminder of a repeating task", () => {
     const t: Timed = { due: "2026-03-08", at: 185, remind: [{ before: 10 }] };
     const [r] = upcoming(t, new Set(), toInstant("2026-03-07T12:00", "America/New_York"), "America/New_York");
     expect(wallOf(r!.instant, "America/New_York")).toBe("2026-03-08T03:05");
+  });
+});
+
+describe("a task fixed to another place's zone", () => {
+  it("reads its time and zone back byte for byte, and refuses a zone it doesn't know", () => {
+    fc.assert(
+      fc.property(time, fc.option(zone, { nil: undefined }), (t, z) => {
+        const written = z === undefined ? formatTime(t) : `${formatTime(t)} ${z}`;
+        expect(formatAt(parseAt(written)!)).toBe(written);
+      }),
+    );
+    // An alias stays as written: the app writes back what the writer wrote.
+    expect(parseAt("15:00 US/Eastern")).toEqual({ time: 900, zone: "US/Eastern" });
+    for (const bad of ["15:00 Mars/Olympus", "15:00 america/new york", "15:00 +05:00", "America/New_York 15:00"]) expect(parseAt(bad)).toBeUndefined();
+  });
+
+  it("reminds at the same instants on a device in any zone, shown in that device's own time", () => {
+    const task = fc.record({ due: day, rule: fc.constantFrom("daily", "on mon, thu", "every 2 weeks on fri", "monthly"), at: time, remind: fc.array(remind, { minLength: 1, maxLength: 3 }) });
+    fc.assert(
+      fc.property(task, zone, fc.integer({ min: 0, max: 400 }), time, (t, fixed, offset, nowTime) => {
+        const timed: Timed = { due: t.due, repeat: parseRule(t.rule)!, at: t.at, zone: fixed, remind: t.remind };
+        const now = toInstant(`${dayOf(dayNumber(t.due) + offset)}T${formatTime(nowTime)}`, "UTC");
+        const seen = ZONES.map((device) => upcoming(timed, new Set(), now, device, 3));
+        for (const s of seen) expect(s).toEqual(seen[0]);
+        // Worked out in the task's zone: where its zone has the time, its clock reads the reminder as written.
+        for (const r of seen[0]!) if (readings(r.wall, fixed).length) expect(wallOf(r.instant, fixed)).toBe(r.wall);
+      }),
+      { numRuns: 300 },
+    );
+  });
+
+  it("a session at 19:00 in New York, reminded two hours before, seen from Stockholm and Sydney", () => {
+    const session: Timed = { due: "2026-12-12", at: 1140, zone: "America/New_York", remind: [{ before: 120 }] };
+    const now = Date.UTC(2026, 11, 1);
+    const [r] = upcoming(session, new Set(), now, "Europe/Stockholm");
+    expect(r!.wall).toBe("2026-12-12T17:00");
+    expect(wallOf(r!.instant, "Europe/Stockholm")).toBe("2026-12-12T23:00");
+    expect(wallOf(r!.instant, "Australia/Sydney")).toBe("2026-12-13T09:00");
+    expect(upcoming(session, new Set(), now, "Australia/Sydney")).toEqual([r]);
   });
 });

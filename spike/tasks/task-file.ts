@@ -1,7 +1,7 @@
 import { parse } from "yaml";
 import { editFrontMatter, readFrontMatter } from "@writer/core";
 import { dayNumber, parseRule, type Day, type Rule } from "./recurrence.ts";
-import { parseRemind, parseTime, type Remind, type Time } from "./reminders.ts";
+import { parseAt, parseRemind, type Remind, type Time } from "./reminders.ts";
 
 /*
  * Tasks spike: a task's file and the log of ticked occurrences. Throwaway, not shipped.
@@ -33,6 +33,8 @@ export interface Task {
   until?: Day;
   /** Its time of day, on the wall clock wherever the device is: "09:00". */
   at?: Time;
+  /** The IANA zone `at` names, for a task fixed to another place; otherwise the device's own clock. */
+  zone?: string;
   /** When to remind: one, or a list, in words ("30 min before", "the day before at 18:00"). */
   remind?: Remind[];
   /** The day a one-off task was done. A repeating task's occurrences are in the log instead. */
@@ -70,7 +72,13 @@ export function readTask(text: string): Task | { error: string } {
     if (data.due === undefined) return { error: "A repeating task needs a due day: its first occurrence" };
   }
   let at: Time | undefined;
-  if (data.at !== undefined && (typeof data.at !== "string" || (at = parseTime(data.at)) === undefined)) return { error: `at isn't a time of day (HH:MM): ${String(data.at)}` };
+  let zone: string | undefined;
+  if (data.at !== undefined) {
+    const read = typeof data.at === "string" ? parseAt(data.at) : undefined;
+    if (!read) return { error: `at isn't a time of day (HH:MM, and optionally a zone): ${String(data.at)}` };
+    at = read.time;
+    zone = read.zone;
+  }
   let remind: Remind[] | undefined;
   if (data.remind !== undefined) {
     const written = Array.isArray(data.remind) ? data.remind : [data.remind];
@@ -94,6 +102,7 @@ export function readTask(text: string): Task | { error: string } {
     ...(isDay(data.until) ? { until: data.until } : {}),
     ...(isDay(data.done) ? { done: data.done } : {}),
     ...(at !== undefined ? { at } : {}),
+    ...(zone !== undefined ? { zone } : {}),
     ...(remind ? { remind } : {}),
     ...(typeof data.piece === "string" ? { piece: data.piece } : {}),
     ...(typeof data.quote === "string" ? { quote: data.quote } : {}),

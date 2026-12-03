@@ -27,7 +27,7 @@ const taskFile = fc
     id: taskId,
     title,
     due: day,
-    extra: fc.subarray(["kind: research", "repeat: on mon, thu", 'at: "09:00"', "remind: [the day before at 18:00, on the day at 08:00]", "piece: sc_0d9wm4", 'quote: "the seventh pier"', "created: 2026-12-03T09:12:00"]),
+    extra: fc.subarray(["kind: research", "repeat: on mon, thu", 'at: "15:00 America/New_York"', "remind: [the day before at 18:00, on the day at 08:00]", "piece: sc_0d9wm4", 'quote: "the seventh pier"', "created: 2026-12-03T09:12:00"]),
     comment: fc.constantFrom("", "# A task, kept by Writer.\n"),
     blank: fc.boolean(),
     eol: fc.constantFrom("\n", "\r\n"),
@@ -67,6 +67,8 @@ describe("a task file", () => {
     });
     expect(readTask('---\nid: task_m0rn1n\ndue: 2026-12-01\nrepeat: daily\nat: "07:30"\nremind: [at the time, the day before at 21:00]\n---\n')).toMatchObject({ at: 450, remind: [{ before: 0 }, { daysBefore: 1, at: 1260 }] });
     expect(readTask("---\nid: task_m0rn1n\ndue: 2026-12-01\nat: 07:30\nremind: 30 min before\n---\n")).toMatchObject({ at: 450, remind: [{ before: 30 }] });
+    expect(readTask('---\nid: task_s3ss10\ndue: 2026-12-12\nat: "19:00 America/New_York"\nremind: 2 hours before\n---\n')).toMatchObject({ at: 1140, zone: "America/New_York" });
+    expect(readTask('---\nid: task_s3ss10\ndue: 2026-12-12\nat: "19:00 Mars/Olympus"\n---\n')).toEqual({ error: "at isn't a time of day (HH:MM, and optionally a zone): 19:00 Mars/Olympus" });
     expect(readTask("---\nid: task_m0rn1n\ndue: 2026-12-01\nremind: 30 min before\n---\n")).toEqual({ error: '"30 min before" needs the task\'s time (at)' });
     expect(readTask("---\nid: task_4k8h2c\nrepeat: sometimes\ndue: 2026-12-05\n---\n")).toEqual({ error: "repeat isn't a rule Writer reads: sometimes" });
     expect(readTask("---\nid: task_4k8h2c\nrepeat: daily\n---\n")).toEqual({ error: "A repeating task needs a due day: its first occurrence" });
