@@ -90,8 +90,13 @@ test("adds, renames and deletes a scene, and Undo brings it back", async ({ page
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(novel.read(`${ARRIVAL}/_chapter.yaml`)).toMatch(/scenes: \[sc_5tat1n, sc_br1dg3, sc_[0-9a-z]{6}\]/);
 
-  await item(page, "On the Platform").focus();
-  await page.keyboard.press("F2");
+  // Tried again until the dialog opens: in WebKit the tree may redraw from the add between the
+  // focus and the key, and F2 then goes nowhere.
+  await expect(async () => {
+    await item(page, "On the Platform").focus();
+    await page.keyboard.press("F2");
+    await expect(page.getByRole("dialog")).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
   await page.getByRole("dialog").getByRole("textbox", { name: "Title" }).fill("The Platform");
   await page.keyboard.press("Enter");
   await expect(item(page, "The Platform")).toBeVisible();
