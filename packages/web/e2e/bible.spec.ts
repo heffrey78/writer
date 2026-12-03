@@ -623,6 +623,9 @@ test("the index by the keyboard alone: / searches, j and k open the next and pre
   await page.keyboard.press("n");
   await expect(page.getByRole("dialog", { name: "New character" }).getByRole("textbox", { name: "Name" })).toBeFocused();
   await page.keyboard.press("Escape");
+  // The dialog gives focus back to the row: [ waits for it, or in WebKit it can go nowhere.
+  await expect(page.getByRole("dialog", { name: "New character" })).toHaveCount(0);
+  await expect(focusedRow(/^Ada Varn/)).toBeFocused();
 
   // [ folds the list away (the entry's name is then the page's heading) and back.
   await page.keyboard.press("[");

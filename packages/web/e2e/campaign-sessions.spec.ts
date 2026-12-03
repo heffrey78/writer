@@ -312,8 +312,12 @@ test("on a phone, a new arc is in the dropdown at once, with nothing in it yet, 
   await session.getByRole("textbox").fill("Canoes at Dawn");
   await session.getByRole("button", { name: "Add session" }).click();
   await expect(session).toHaveCount(0);
-  // The new session opens; in the dropdown, it's in the new arc.
-  if (!(await goTo.isVisible())) await trigger.click();
-  await expect(goTo.getByRole("list", { name: "Lake Living" }).getByRole("button", { name: /^Canoes at Dawn/ })).toBeVisible();
+  // The new session opens; in the dropdown, it's in the new arc. Opening it closes the dropdown a
+  // moment later, so it's opened again until it stays open with the session in it.
+  await expect(page.getByRole("heading", { level: 1, name: "Canoes at Dawn" })).toBeVisible();
+  await expect(async () => {
+    if (!(await goTo.isVisible())) await trigger.click();
+    await expect(goTo.getByRole("list", { name: "Lake Living" }).getByRole("button", { name: /^Canoes at Dawn/ })).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
   await expect(goTo.getByRole("list", { name: "The Drowned Bell" }).getByRole("button", { name: /^Canoes at Dawn/ })).toHaveCount(0);
 });
