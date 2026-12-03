@@ -32,8 +32,9 @@ test("a new session starts with one scene, Prep, empty, and a note from the tabl
   const folder = "sessions/01-the-drowned-bell/03-session-3";
   await expect.poll(() => read(`${folder}/_session.yaml`)).toMatch(/^id: ses_[0-9a-z]{6}\ntitle: Session 3\nstatus: planned\nscenes:\n {2}- scn_[0-9a-z]{6}\n$/);
   const file = `${folder}/01-prep.md`;
-  // Empty: the game master's prep is their own, no headings to clear first.
-  expect(read(file)).toMatch(/^---\nid: scn_[0-9a-z]{6}\ntitle: Prep\nstatus: planned\n---\n$/);
+  // Empty: the game master's prep is their own, no headings to clear first. Polled too: the
+  // change writes its files one by one, the session's before its scene's.
+  await expect.poll(() => read(file)).toMatch(/^---\nid: scn_[0-9a-z]{6}\ntitle: Prep\nstatus: planned\n---\n$/);
   // It opens on its own.
   await expect(page.getByRole("heading", { level: 1, name: "Session 3" })).toBeVisible();
   const session = page.getByRole("textbox", { name: "Session text" });
