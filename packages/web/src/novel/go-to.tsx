@@ -1,7 +1,7 @@
-import { listedOrder, pieceSections, sectionById, vocabulary, type Book, type Section } from "@writer/core";
+import { listedOrder, pieceLevel, pieceSections, sectionById, vocabulary, type Book, type Section } from "@writer/core";
 import { ArrowRight, CalendarDays, ChevronDown, ChevronRight, ChevronUp, ListTree, Plus } from "lucide-react";
 import { Dialog } from "radix-ui";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 import { webModulesByIds } from "../modules.tsx";
 import { cn } from "../ui/cn.ts";
@@ -118,6 +118,79 @@ function GoTo({ novelId, novel, workspace, onGitHub, current }: { novelId: strin
       </Link>
     </li>
   );
+  // The book's levels as they are (#285): an arc or a part a group of its own, with what's in it, even
+  // with nothing in it yet; the sections that hold pieces as before, folded, beside a way to their page.
+  const byId = new Map(novel.sections.map((x) => [x.id, x]));
+  const inner = pieceLevel(novel);
+  const outermost = listedOrder(novel, novel.sections.filter((x) => x.parentId === undefined || !byId.has(x.parentId)));
+  const childLevel = (x: Section) => novel.kind.levels[novel.kind.levels.findIndex((l) => l.key === x.level) + 1];
+  const inGroups = (key: string) => novel.sections.some((x) => x.level !== inner && childLevel(x)?.key === key);
+  const row_ = (s: Section): ReactNode => (s.level === inner ? section(s) : group(s));
+  const group = (s: Section) => {
+    const children = listedOrder(novel, s.childIds.flatMap((id) => byId.get(id) ?? []));
+    const next = childLevel(s);
+    const title = chapterTitle(novel, s);
+    return (
+      <li key={s.id} className="border-b border-rule last:border-b-0">
+        <p className={cn(row, "justify-between")}>
+          <span className="min-w-0 truncate text-sm font-semibold tracking-wide text-muted uppercase">{title}</span>
+          {next && <span className="shrink-0 text-sm text-muted">{w.level(next.key).count(children.length)}</span>}
+        </p>
+        <ul aria-label={title} className="grid border-t border-rule pl-3">
+          {children.map(row_)}
+          {adds && next && (
+            <li>
+              <button
+                type="button"
+                aria-label={`New ${w.level(next.key).one} in ${title}`}
+                onClick={() => setDialog({ kind: "new-section", level: next, parent: s.id, after: children.at(-1)?.id ?? null })}
+                className={cn(row, "w-full text-left text-accent")}
+              >
+                <Plus className="size-4 shrink-0" aria-hidden /> New {w.level(next.key).one}
+              </button>
+            </li>
+          )}
+        </ul>
+      </li>
+    );
+  };
+  const section = (s: Section) => {
+    const open = opened === s.id;
+    const list = pieces(s);
+    return (
+      <li key={s.id} className="border-b border-rule last:border-b-0">
+        <div className="flex items-center">
+          <button type="button" aria-expanded={open} onClick={() => setOpened(open ? undefined : s.id)} className={cn(row, "min-w-0 flex-1 text-left")}>
+            {open ? <ChevronDown className="size-4 shrink-0 text-muted" aria-hidden /> : <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />}
+            <span className="flex-1 truncate font-semibold">{chapterTitle(novel, s)}</span>
+            <span className="shrink-0 text-sm text-muted">{w.piece.count(list.length)}</span>
+          </button>
+          {/* The section's own page (a session's, a chapter's), beside its fold (#281). */}
+          <Link
+            to={`/novels/${novelId}/chapter/${s.id}`}
+            aria-label={`Open the ${w.level(s.level).one} ${chapterTitle(novel, s)}`}
+            title={`Open the ${w.level(s.level).one}`}
+            aria-current={s.id === current.sectionPage ? "page" : undefined}
+            className={cn("grid size-12 shrink-0 place-items-center rounded-lg text-accent", s.id === current.sectionPage && "bg-accent-soft")}
+          >
+            <ArrowRight className="size-5" aria-hidden />
+          </Link>
+        </div>
+        {open && (
+          <ul className="grid pb-1 pl-7">
+            {list.map(piece)}
+            {adds && (
+              <li>
+          <button type="button" aria-label={`New ${w.piece.one} in ${chapterTitle(novel, s)}`} onClick={() => setDialog({ kind: "new-scene", chapter: s.id })} className={cn(row, "w-full text-left text-accent")}>
+            <Plus className="size-4 shrink-0" aria-hidden /> New {w.piece.one}
+          </button>
+              </li>
+            )}
+          </ul>
+        )}
+      </li>
+    );
+  };
   return (
     <>
       <p className="truncate text-sm font-semibold">{novel.config?.title ?? "Untitled"}</p>
@@ -138,49 +211,14 @@ function GoTo({ novelId, novel, workspace, onGitHub, current }: { novelId: strin
         </ul>
       ) : (
         <ul aria-label={w.content.One} className="grid border-t border-rule">
-          {sections.map((s) => {
-            const open = opened === s.id;
-            const list = pieces(s);
-            return (
-              <li key={s.id} className="border-b border-rule last:border-b-0">
-                <div className="flex items-center">
-                  <button type="button" aria-expanded={open} onClick={() => setOpened(open ? undefined : s.id)} className={cn(row, "min-w-0 flex-1 text-left")}>
-                    {open ? <ChevronDown className="size-4 shrink-0 text-muted" aria-hidden /> : <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />}
-                    <span className="flex-1 truncate font-semibold">{chapterTitle(novel, s)}</span>
-                    <span className="shrink-0 text-sm text-muted">{w.piece.count(list.length)}</span>
-                  </button>
-                  {/* The section's own page (a session's, a chapter's), beside its fold (#281). */}
-                  <Link
-                    to={`/novels/${novelId}/chapter/${s.id}`}
-                    aria-label={`Open the ${w.level(s.level).one} ${chapterTitle(novel, s)}`}
-                    title={`Open the ${w.level(s.level).one}`}
-                    aria-current={s.id === current.sectionPage ? "page" : undefined}
-                    className={cn("grid size-12 shrink-0 place-items-center rounded-lg text-accent", s.id === current.sectionPage && "bg-accent-soft")}
-                  >
-                    <ArrowRight className="size-5" aria-hidden />
-                  </Link>
-                </div>
-                {open && (
-                  <ul className="grid pb-1 pl-7">
-                    {list.map(piece)}
-                    {adds && (
-                      <li>
-                        <button type="button" aria-label={`New ${w.piece.one} in ${chapterTitle(novel, s)}`} onClick={() => setDialog({ kind: "new-scene", chapter: s.id })} className={cn(row, "w-full text-left text-accent")}>
-                          <Plus className="size-4 shrink-0" aria-hidden /> New {w.piece.one}
-                        </button>
-                      </li>
-                    )}
-                  </ul>
-                )}
-              </li>
-            );
-          })}
+          {outermost.map(row_)}
         </ul>
       )}
       {adds &&
         !q &&
         usableLevels(novel)
-          .filter(({ disabled }) => !disabled)
+          // A level whose sections go in another's (a session in an arc) is added from that one's group.
+          .filter(({ disabled, level }) => !disabled && !inGroups(level.key))
           .map(({ level }) => (
             <button key={level.key} type="button" onClick={() => setDialog({ kind: "new-section", level, ...newSectionAtEnd(novel, level) })} className={cn(row, "w-full text-left text-accent")}>
               <Plus className="size-5 shrink-0" aria-hidden /> New {w.level(level.key).one}

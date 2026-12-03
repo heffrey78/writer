@@ -494,8 +494,8 @@ test("on a phone, the top bar is the page's name, and the dropdown names the boo
   await expect(goTo.getByText("The Bridge at Varn", { exact: true })).toBeVisible();
   await audit(page);
 
-  // A long name fits.
-  await goTo.getByRole("button", { name: "New chapter" }).tap();
+  // A long name fits. Added in the last part, from its group (#285).
+  await goTo.getByRole("button", { name: /^New chapter in / }).last().tap();
   const dialog = page.getByRole("dialog", { name: "New chapter" });
   await dialog.getByRole("textbox").fill("A chapter whose title is much too long to fit in the top bar of any phone");
   await dialog.getByRole("button", { name: "Add chapter" }).tap();
@@ -527,7 +527,8 @@ test("on a phone, the dropdown adds a scene to any chapter, and a chapter after 
   await expect.poll(() => readFileSync(join(dir, "manuscript/01-return/02-old-debts/_chapter.yaml"), "utf8")).toMatch(new RegExp(`${id}\\s*\\]?\\s*$`));
 
   await open();
-  await goTo.getByRole("button", { name: "New chapter" }).tap();
+  // In the last part, from its group (#285).
+  await goTo.getByRole("button", { name: /^New chapter in / }).last().tap();
   const chapter = page.getByRole("dialog", { name: "New chapter" });
   await chapter.getByRole("textbox").fill("After the last");
   await chapter.getByRole("button", { name: "Add chapter" }).tap();
@@ -552,7 +553,8 @@ for (const [sample, name, section, piece] of [
     await dialog.getByRole("button", { name: `Add ${piece}` }).tap();
     await expect(page.getByRole("heading", { level: 1, name: "From the dropdown" })).toBeVisible();
     await page.getByRole("banner").getByRole("button", { name: new RegExp(`go to a ${piece}$`) }).tap();
-    await expect(goTo.getByRole("button", { name: `New ${section}` })).toBeVisible();
+    // A section added at the end, or in its arc or part's group (#285).
+    await expect(goTo.getByRole("button", { name: new RegExp(`^New ${section}( in |$)`) }).first()).toBeVisible();
   });
 }
 

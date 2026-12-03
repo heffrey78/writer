@@ -141,6 +141,17 @@ git(seed, "commit", "-q", "-m", "The Bridge at Varn");
 git(seed, "push", "-q", varn, "main");
 fake.repos.push({ owner: "ada", name: "varn", private: true, pushedAt: new Date().toISOString() });
 
+// The sample campaign on GitHub, as ada/camp: arcs to add on the phone and from elsewhere (#285).
+const camp = fake.repoPath("ada", "camp");
+execFileSync("git", ["init", "--quiet", "--bare", "--initial-branch=main", camp]);
+const campSeed = join(tmp, "camp");
+execFileSync("cp", ["-r", join(repo, "examples/sample-campaign"), campSeed]);
+git(campSeed, "init", "-q", "-b", "main");
+git(campSeed, "add", "-A");
+git(campSeed, "commit", "-q", "-m", "The Drowned Bell");
+git(campSeed, "push", "-q", camp, "main");
+fake.repos.push({ owner: "ada", name: "camp", private: true, pushedAt: new Date().toISOString() });
+
 // What dictation hears in place of the microphone: the first sentence of the speech crate's clip,
 // "Then dear, said Missus Whitney, you must be kinder to her than ever…", and a moment's quiet.
 const wav = readFileSync(join(repo, "packages/dictation/tests/clips/librispeech.wav"));
@@ -846,6 +857,44 @@ try {
   await back.getByRole("button", { name: "Done: choose where it goes" }).click();
   await expect(back.getByRole("heading", { level: 1, name: "Where do these words go?" })).toBeVisible({ timeout: 20_000 });
   step("the launcher's Dictate: straight into listening; Done asks where it goes");
+
+  // Arcs on the phone (#285): the campaign cloned; an arc made elsewhere, with a session, synced in;
+  // then one added on the phone, with nothing in it yet. Each in the dropdown, its sessions in it.
+  await back.goto("http://tauri.localhost/");
+  await back.getByRole("button", { name: "Clone from GitHub" }).click();
+  const cloning = back.getByRole("dialog", { name: "Clone from GitHub" });
+  await cloning.getByRole("button", { name: /^ada\/camp/ }).click();
+  await cloning.getByRole("button", { name: "Clone", exact: true }).click();
+  await expect(back).toHaveTitle("The Drowned Bell · Writer", { timeout: 60_000 });
+  git(campSeed, "pull", "-q", camp, "main");
+  const thaw = join(campSeed, "sessions/02-the-thaw");
+  mkdirSync(join(thaw, "01-session-3"), { recursive: true });
+  writeFileSync(join(thaw, "_arc.yaml"), "id: arc_th4w00\ntitle: The Thaw\nsessions: [ses_thr003]\n");
+  writeFileSync(join(thaw, "01-session-3/_session.yaml"), "id: ses_thr003\ntitle: Session 3\nstatus: planned\nscenes: []\n");
+  writeFileSync(join(campSeed, "sessions/_order.yaml"), "arcs: [arc_be11ab, arc_th4w00]\n");
+  git(campSeed, "add", "-A");
+  git(campSeed, "commit", "-q", "-m", "The Thaw");
+  git(campSeed, "push", "-q", camp, "main");
+  await back.getByRole("button", { name: /^Sync: / }).click();
+  await back.getByRole("dialog").getByRole("button", { name: "Sync now" }).click();
+  let thawed = "";
+  for (let i = 0; i < 80 && !thawed; i++, await sleep(250)) thawed = inApp("ls books/*/sessions/02-the-thaw/_arc.yaml 2>/dev/null || true").trim();
+  if (!thawed) throw new Error("The arc made elsewhere didn't arrive.");
+  await back.keyboard.press("Escape");
+  const goToButton = back.getByRole("banner").getByRole("button", { name: /go to a scene$/ });
+  const goToDialog = back.getByRole("dialog", { name: "Go to a scene" });
+  await goToButton.click();
+  await expect(goToDialog.getByRole("list", { name: "The Thaw" }).getByRole("button", { name: /^Session 3/ })).toBeVisible();
+  await expect(goToDialog.getByRole("list", { name: "The Drowned Bell" }).getByRole("button", { name: /^Session 2/ })).toBeVisible();
+  await goToDialog.getByRole("button", { name: "New arc" }).click();
+  const arcName = back.getByRole("dialog", { name: "New arc" });
+  await arcName.getByRole("textbox").fill("Lake Living");
+  await arcName.getByRole("button", { name: "Add arc" }).click();
+  await expect(goToDialog.getByRole("list", { name: "Lake Living" })).toBeVisible();
+  await expect(goToDialog.getByRole("list", { name: "Lake Living" }).getByRole("button", { name: "New session in Lake Living" })).toBeVisible();
+  await expect(goToDialog.getByRole("list", { name: "The Thaw" }).getByRole("button", { name: /^Session 3/ })).toBeVisible();
+  writeFileSync(join(tmp, "..", "arcs.png"), execFileSync(ADB, ["exec-out", "screencap", "-p"]));
+  step("arcs on the phone: one synced in from elsewhere with its session, one added on the phone with none yet, both in the dropdown");
 
   console.log(`\nAll ${steps.length} steps passed on ${device.split("\t")[0]}.`);
 } catch (e) {
