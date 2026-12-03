@@ -3,6 +3,7 @@ import type { Node } from "@tiptap/pm/model";
 import { TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { addColumnAfter, addColumnBefore, addRowAfter, addRowBefore, deleteColumn, deleteRow, deleteTable, isInTable } from "@tiptap/pm/tables";
 import type { Command } from "@tiptap/pm/state";
+import { toggleChecklistItem } from "./checklists.ts";
 import type { EditorCommand } from "./modes.ts";
 
 /*
@@ -70,6 +71,16 @@ export const structureCommands: EditorCommand[] = [
   { id: "editor.text", title: "Text (not a heading)", keys: "Mod-Alt-0", run: (e) => void (e && setHeading(e, 0)) },
   { id: "editor.bulletList", title: "Bulleted list", keys: "Mod-Shift-8", run: (e) => void e?.chain().focus().toggleList("bullet_list", "list_item").run() },
   { id: "editor.orderedList", title: "Numbered list", keys: "Mod-Shift-7", run: (e) => void e?.chain().focus().toggleList("ordered_list", "list_item").run() },
+  {
+    id: "editor.tickChecklistItem",
+    title: "Tick or untick the checklist item",
+    keys: "Mod-Enter",
+    run: (e) => {
+      if (!e || e.isDestroyed) return;
+      toggleChecklistItem(e);
+      e.view.focus();
+    },
+  },
   { id: "editor.insertTable", title: "Insert table", run: (e) => void (e && insertTable(e)) },
   { id: "editor.addRowAbove", title: "Table: add a row above", run: table(addRowBefore) },
   { id: "editor.addRowBelow", title: "Table: add a row below", run: table(addRowAfter) },

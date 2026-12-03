@@ -56,7 +56,7 @@ const EDITING_KEYS: { title: string; keys: string }[] = [
   { title: "Italic", keys: "Mod-i" },
   { title: "Bold", keys: "Mod-b" },
   { title: "Block quote", keys: "Mod-Shift-b" },
-  { title: "Section break", keys: "Mod-Enter" },
+  { title: "Section break, or tick a checklist item", keys: "Mod-Enter" },
   { title: "Line break", keys: "Shift-Enter" },
   { title: "Footnote, or back from one", keys: "Mod-Alt-f" },
   { title: "Next table cell, or nest a list item", keys: "Tab" },

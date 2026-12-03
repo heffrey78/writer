@@ -117,7 +117,7 @@ describe("unedited round-trip", () => {
   });
 
   test("arbitrary Markdown round-trips unedited", () => {
-    const unit = fc.constantFrom(..."ab \n\n\n\t*_[]()#>-+=`~|!<&\\:.1".split(""), "#char_7f3k2q", "\r\n", "    ", "http://x.y", "[^1]", "[^1]: ");
+    const unit = fc.constantFrom(..."ab \n\n\n\t*_[]()#>-+=`~|!<&\\:.1".split(""), "#char_7f3k2q", "\r\n", "    ", "http://x.y", "[^1]", "[^1]: ", "- [ ] ", "* [x] ");
     fc.assert(fc.property(fc.string({ unit, maxLength: 80 }), (md) => roundTrip(md) === md), { numRuns: Number(process.env.FUZZ_RUNS ?? 3000) });
   }, Number(process.env.FUZZ_TIMEOUT ?? 120_000));
 });
@@ -222,12 +222,12 @@ describe("document model", () => {
   });
 
   test("unsupported Markdown is held as raw nodes with its exact source", () => {
-    const doc = parseProse("Run `make` now.\n\n<div>raw</div>\n\n> ```\n> quoted code\n> ```\n\n- [ ] a task\n");
+    const doc = parseProse("Run `make` now.\n\n<div>raw</div>\n\n> ```\n> quoted code\n> ```\n\n- [ ] a `task`\n  ```\n  code\n  ```\n");
     expect(doc.child(0).child(1).type.name).toBe("raw_inline");
     expect(doc.child(0).child(1).attrs.text).toBe("`make`");
     expect([doc.child(1).type.name, doc.child(1).textContent]).toEqual(["raw_block", "<div>raw</div>"]);
     expect([doc.child(2).type.name, doc.child(2).textContent]).toEqual(["raw_block", "> ```\n> quoted code\n> ```"]);
-    expect([doc.child(3).type.name, doc.child(3).textContent]).toEqual(["raw_block", "- [ ] a task"]);
+    expect([doc.child(3).type.name, doc.child(3).textContent]).toEqual(["raw_block", "- [ ] a `task`\n  ```\n  code\n  ```"]);
   });
 
   test("hard-wrapped lines read as one paragraph", () => {
@@ -367,8 +367,8 @@ describe("canonical serialization", () => {
         ordered ? schema.nodes.ordered_list!.create({ start, tight }, items as Node[]) : schema.nodes.bullet_list!.create({ tight }, items as Node[]),
       ),
     item: fc
-      .tuple(paragraph, fc.option(tie("list"), { freq: 4, depthSize: "small" }))
-      .map(([p, sub]) => schema.nodes.list_item!.create(null, sub ? [p, sub as Node] : [p])),
+      .tuple(paragraph, fc.option(tie("list"), { freq: 4, depthSize: "small" }), fc.constantFrom(null, null, false, true))
+      .map(([p, sub, checked]) => schema.nodes.list_item!.create({ checked }, sub ? [p, sub as Node] : [p])),
   })).list;
   const heading = fc.tuple(fc.integer({ min: 1, max: 3 }), paragraph).map(([level, p]) => {
     const line: Node[] = [];
@@ -426,7 +426,8 @@ describe("canonical serialization", () => {
       if (m !== undefined) children.push(m);
     });
     // A numbered list's start shows in the Markdown; whether a list is tight doesn't always (one item).
-    const key = node.type.name === "ordered_list" ? `ordered_list:${node.attrs.start}` : node.type.name;
+    const key =
+      node.type.name === "ordered_list" ? `ordered_list:${node.attrs.start}` : node.type.name === "list_item" && node.attrs.checked !== null && meaning(node.firstChild!) !== undefined ? `list_item:${node.attrs.checked}` : node.type.name;
     return children.length || node.type.name === "doc" ? { [key]: children } : undefined;
   }
 
@@ -440,4 +441,128 @@ describe("canonical serialization", () => {
       { numRuns: Number(process.env.FUZZ_RUNS ?? 2000), ...(process.env.FUZZ_SEED ? { seed: Number(process.env.FUZZ_SEED) } : {}) },
     );
   }, Number(process.env.FUZZ_TIMEOUT ?? 120_000));
+});
+
+describe("checklists (#273)", () => {
+  /** Each checklist item's tick, in document order. */
+  const ticks = (doc: Node) => {
+    const out: boolean[] = [];
+    doc.descendants((n) => void (n.type.name === "list_item" && n.attrs.checked !== null && out.push(n.attrs.checked)));
+    return out;
+  };
+  /** Set the checklist items' ticks, in document order, as the checkbox would. */
+  const tick = (tr: Transform, which: (i: number, was: boolean) => boolean) => {
+    let i = 0;
+    tr.doc.descendants((n, pos) => {
+      if (n.type.name !== "list_item" || n.attrs.checked === null) return;
+      const was = n.attrs.checked as boolean;
+      const now = which(i++, was);
+      if (now !== was) tr.setNodeMarkup(pos, undefined, { ...n.attrs, checked: now });
+    });
+  };
+
+  test("`- [ ]` and `- [x]` are checklist items, with their ticks", () => {
+    const doc = parseProse("- [ ] eggs\n- [x] *milk*\n- bread\n");
+    expect(doc.child(0).type.name).toBe("bullet_list");
+    expect([0, 1, 2].map((i) => doc.child(0).child(i).attrs.checked)).toEqual([false, true, null]);
+    expect(doc.child(0).child(1).textContent).toBe("milk");
+    expect(roundTrip("- [ ] eggs\n- [x] *milk*\n- bread\n")).toBe("- [ ] eggs\n- [x] *milk*\n- bread\n");
+  });
+
+  test.each([
+    ["- [ ] eggs\n- [ ] milk\n", 1, "- [ ] eggs\n- [x] milk\n"],
+    ["* [X] eggs\n", 0, "* [ ] eggs\n"],
+    ["1) [ ]   eggs,\n   wrapped\n2) [x] milk\r\n", 0, "1) [x]   eggs,\n   wrapped\n2) [x] milk\r\n"],
+    ["> - [ ] quoted\n>   - [ ] nested\n", 1, "> - [ ] quoted\n>   - [x] nested\n"],
+    ["+ [ ] loose\n\n+ [\t] tab\n", 1, "+ [ ] loose\n\n+ [x] tab\n"],
+    ["Before.\n\n- [ ] a [link](https://x.y) and @[Ada](#char_7f3k2q)\n\nAfter.", 0, "Before.\n\n- [x] a [link](https://x.y) and @[Ada](#char_7f3k2q)\n\nAfter."],
+  ])("a tick changes one character: %j", (md, item, expected) => {
+    expect(edit(md, (tr) => tick(tr, (i, was) => (i === item ? !was : was)))).toBe(expected);
+  });
+
+  test("ticked then unticked, the source comes back", () => {
+    const md = "* [X] eggs\n*  [ ] milk\n";
+    const tr = new Transform(parseProse(md));
+    tick(tr, (_, was) => !was);
+    tick(tr, (_, was) => !was);
+    expect(serializeProse(tr.doc)).toBe(md);
+  });
+
+  test("a tick beside an edit elsewhere keeps the list's source", () => {
+    const md = "Some words\n\n* [ ] eggs\n*   [ ] milk\n";
+    const out = edit(md, (tr) => {
+      tick(tr, (i, was) => i === 1 || was);
+      type(tr, " here", at(tr.doc, "words") + 5);
+    });
+    expect(out).toBe("Some words here\n\n* [ ] eggs\n*   [x] milk\n");
+  });
+
+  test("words changed in a checklist rewrite it, ticks and all", () => {
+    const out = edit("* [x] eggs\n* [ ] milk\n", (tr) => type(tr, "s", at(tr.doc, "milk") + 4));
+    expect(out).toBe("- [x] eggs\n- [ ] milks\n");
+  });
+
+  test("a new checklist item is written after its marker, numbered either way", () => {
+    const item = (checked: boolean | null, text: string) => schema.nodes.list_item!.create({ checked }, schema.nodes.paragraph!.create(null, schema.text(text)));
+    const doc = schema.nodes.doc!.create(null, [
+      schema.nodes.ordered_list!.create({ start: 1 }, [item(true, "one")]),
+      schema.nodes.ordered_list!.create({ start: 1 }, [item(false, "two"), item(null, "three")]),
+    ]);
+    expect(serializeProse(doc)).toBe("1. [x] one\n\n1) [ ] two\n2) three\n");
+  });
+
+  test("an item without words can't keep a tick, so it's written plain", () => {
+    const sub = schema.nodes.bullet_list!.create(null, schema.nodes.list_item!.create(null, schema.nodes.paragraph!.create(null, schema.text("a"))));
+    const doc = schema.nodes.doc!.create(null, schema.nodes.bullet_list!.create(null, schema.nodes.list_item!.create({ checked: true }, [schema.nodes.paragraph!.create(), sub])));
+    expect(serializeProse(doc)).toBe("- - a\n");
+  });
+
+  test("words that look like a tick in a plain item stay words", () => {
+    const doc = schema.nodes.doc!.create(null, schema.nodes.bullet_list!.create(null, schema.nodes.list_item!.create(null, schema.nodes.paragraph!.create(null, schema.text("[ ] not a box")))));
+    const md = serializeProse(doc);
+    expect(ticks(parseProse(md))).toEqual([]);
+    expect(parseProse(md).textContent).toBe("[ ] not a box");
+  });
+
+  // Checklists in many spellings: markers, spacing, numbering, nesting, quotes, wrapping and line endings.
+  const words = fc.stringMatching(/^[a-z][a-z ]{0,8}[a-z]$/);
+  const checklistItem = fc.record({
+    marker: fc.constantFrom("-", "*", "+", "1.", "1)"),
+    space: fc.constantFrom(" ", "  ", "   "),
+    box: fc.constantFrom(" ", "x", "X", "\t"),
+    text: words,
+    wrap: fc.option(words, { nil: undefined }),
+    child: fc.option(fc.tuple(fc.constantFrom(" ", "x"), words), { nil: undefined }),
+  });
+  const checklist = fc
+    .record({ items: fc.array(checklistItem, { minLength: 1, maxLength: 5 }), loose: fc.boolean(), quote: fc.boolean(), eol: fc.constantFrom("\n", "\r\n"), after: fc.constantFrom("", "\n", "\n\nAfter.\n") })
+    .map(({ items, loose, quote, eol, after }) => {
+      // One list: every item takes the first item's marker.
+      const marker = items[0]!.marker;
+      const lines = items.flatMap((it, n) => {
+        const m = /\d/.test(marker) ? `${n + 1}${marker.slice(-1)}` : marker;
+        const pad = " ".repeat(m.length + it.space.length);
+        const out = [`${m}${it.space}[${it.box}] ${it.text}`];
+        if (it.wrap) out.push(`${pad}${it.wrap}`);
+        if (it.child) out.push(`${pad}- [${it.child[0]}] ${it.child[1]}`);
+        if (loose && n < items.length - 1) out.push("");
+        return out;
+      });
+      return (quote ? lines.map((l) => (l ? `> ${l}` : ">")) : lines).join(eol) + after.replace(/\n/g, eol);
+    });
+
+  test("any set of ticks changes just those characters", () => {
+    fc.assert(
+      fc.property(checklist, fc.array(fc.boolean(), { maxLength: 12 }), (md, flips) => {
+        const before = ticks(parseProse(md));
+        const out = edit(md, (tr) => tick(tr, (i, was) => (flips[i] ? !was : was)));
+        expect(out.length).toBe(md.length);
+        const changed = [...md].flatMap((ch, i) => (ch === out[i] ? [] : [i]));
+        expect(changed.length).toBe(before.filter((_, i) => flips[i]).length);
+        for (const i of changed) expect([out[i - 1], out[i + 1]]).toEqual(["[", "]"]);
+        expect(ticks(parseProse(out))).toEqual(before.map((was, i) => (flips[i] ? !was : was)));
+      }),
+      { numRuns: Number(process.env.FUZZ_RUNS ?? 1000) },
+    );
+  });
 });

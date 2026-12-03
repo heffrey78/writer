@@ -90,7 +90,7 @@ export function toEpub(book: CompiledBook, { date = new Date(0), cover, pictures
     { path: "META-INF/container.xml", data: container },
     { path: "OEBPS/content.opf", data: opf(book, pages, date, image, [...files.values()]) },
     { path: "OEBPS/nav.xhtml", data: page("Contents", nav(pages)) },
-    { path: "OEBPS/style.css", data: css + (book.chapters.some((c) => c.notes) ? notesCss : "") },
+    { path: "OEBPS/style.css", data: css + (book.chapters.some((c) => c.notes) ? notesCss : "") + (pages.some((p) => p.body.includes('<li class="check">')) ? checklistCss : "") },
     // Already compressed: stored as it is.
     ...(cover && image ? [{ path: `OEBPS/${image.href}`, data: cover.bytes, store: true }] : []),
     ...[...files.values()].map((f) => ({ path: `OEBPS/${decodeURI(f.href)}`, data: f.bytes, store: true })),
@@ -134,7 +134,15 @@ function xhtmlBlock(b: Block, breaks: Breaks, pictures: Map<string, PictureFile>
     case "list": {
       const tag = b.ordered ? "ol" : "ul";
       const start = b.ordered && b.start !== 1 ? ` start="${b.start}"` : "";
-      return `<${tag}${start}>${b.items.map((item) => `<li>${item.map((x) => xhtmlBlock(x, breaks, pictures, seen)).join("")}</li>`).join("")}</${tag}>`;
+      return `<${tag}${start}>${b.items
+        .map((item, n) => {
+          const check = b.checks?.[n];
+          if (typeof check !== "boolean") return `<li>${item.map((x) => xhtmlBlock(x, breaks, pictures, seen)).join("")}</li>`;
+          // A checklist item (#273): its box before its words, said as ticked or not.
+          const box = `<span class="box" role="img" aria-label="${check ? "Ticked" : "Not ticked"}">${check ? "\u2611" : "\u2610"}</span> `;
+          return `<li class="check">${item.map((x, i) => (i === 0 && x.kind === "paragraph" ? `<p>${box}${runs(x.runs, seen)}</p>` : xhtmlBlock(x, breaks, pictures, seen))).join("")}</li>`;
+        })
+        .join("")}</${tag}>`;
     }
     case "table": {
       const head = b.header.map((cell, i) => `<th scope="col"${alignClass(b.align[i] ?? null)}>${runs(cell, seen)}</th>`).join("");
@@ -217,6 +225,11 @@ const notesCss = `.notes { margin-top: 2em; font-size: 0.9em; }
 .notes p, .note-back { text-indent: 0; }
 .note-back { font-size: 0.9em; }
 sup a { text-decoration: none; }
+`;
+
+/** Only in a book with checklists, so other books' stylesheets stay as they were. */
+const checklistCss = `ul > li.check { list-style: none; margin-left: -1.2em; }
+.box { display: inline-block; width: 1.2em; text-indent: 0; }
 `;
 
 const css = `body { font-family: serif; line-height: 1.5; margin: 0 5%; }

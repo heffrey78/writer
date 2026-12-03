@@ -136,9 +136,16 @@ function docxBlocks(list: Block[], sceneBreak: string, parts: Parts, depth: numb
       case "list": {
         parts.lists.push({ ordered: b.ordered, start: b.start });
         const numId = parts.lists.length;
-        return b.items.flatMap((item) =>
+        return b.items.flatMap((item, n) =>
           item.flatMap((x, i) => {
             // An item's first paragraph carries its bullet or number; what follows in it is indented to its text.
+            // A checklist item's carries its box, in place of a bullet or after a number (#273).
+            const check = b.checks?.[n];
+            if (x.kind === "paragraph" && i === 0 && typeof check === "boolean") {
+              const content = [checkBox(check), ...runs(x.runs, parts.noteIds)];
+              if (b.ordered) return [p("ListParagraph", content, `<w:numPr><w:ilvl w:val="${depth}"/><w:numId w:val="${numId}"/></w:numPr>`)];
+              return [p("ListParagraph", content, `<w:ind w:left="${(depth + 1) * (INCH / 2)}" w:hanging="${INCH / 4}"/>`)];
+            }
             if (x.kind === "paragraph" && i === 0) return [p("ListParagraph", runs(x.runs, parts.noteIds), `<w:numPr><w:ilvl w:val="${depth}"/><w:numId w:val="${numId}"/></w:numPr>`)];
             if (x.kind === "paragraph") return [p("ListParagraph", runs(x.runs, parts.noteIds), `<w:ind w:left="${(depth + 1) * (INCH / 2)}" w:firstLine="0"/>`)];
             return docxBlocks([x], sceneBreak, parts, depth + 1);
@@ -199,6 +206,11 @@ function numbering(lists: Parts["lists"]): string {
   // Each list its own instance, so its numbers restart; overrides at every level, as a list is numbered at its depth.
   const nums = lists.map((l, i) => `<w:num w:numId="${i + 1}"><w:abstractNumId w:val="${l.ordered ? 1 : 0}"/>${Array.from({ length: 9 }, (_, lvl) => `<w:lvlOverride w:ilvl="${lvl}"><w:startOverride w:val="${l.start}"/></w:lvlOverride>`).join("")}</w:num>`);
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:numbering ${W}>${abstract(0, false)}${abstract(1, true)}${nums.join("")}</w:numbering>`;
+}
+
+/** A checklist item's box, ticked or not, then a tab to its words: in a symbol font, as Word's own checkboxes are. */
+function checkBox(ticked: boolean): string {
+  return `<w:r><w:rPr><w:rFonts w:ascii="Segoe UI Symbol" w:hAnsi="Segoe UI Symbol" w:eastAsia="Segoe UI Symbol" w:cs="Segoe UI Symbol"/></w:rPr><w:t>${ticked ? "\u2612" : "\u2610"}</w:t></w:r><w:r><w:tab/></w:r>`;
 }
 
 function p(style: string, content: string[], extraPPr = ""): string {

@@ -4,6 +4,7 @@ import type { Node as ProseNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { addRowAfter, goToNextCell, isInTable, tableEditing } from "@tiptap/pm/tables";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { ChecklistExtension, listItemView } from "./checklists.ts";
 
 /*
  * TipTap extensions for scene prose. They define the schema (see schema.ts), so node and mark
@@ -198,18 +199,35 @@ export const OrderedList = Node.create({
   },
 });
 
-/** A list item: a paragraph, then any blocks (another list, more paragraphs). */
+/**
+ * A list item: a paragraph, then any blocks (another list, more paragraphs). `checked`: a checklist
+ * item's tick (`- [x]`), or null for a plain item (checklists.ts).
+ */
 export const ListItem = Node.create({
   name: "list_item",
   content: "paragraph block*",
   defining: true,
+  addAttributes: () => ({
+    checked: {
+      default: null,
+      keepOnSplit: false,
+      parseHTML: (el) => (el.dataset.checked === undefined ? null : el.dataset.checked === "true"),
+      renderHTML: (attrs) => (attrs.checked === null ? {} : { "data-checked": String(attrs.checked) }),
+    },
+  }),
   parseHTML: () => [{ tag: "li" }],
   renderHTML: ({ HTMLAttributes }) => ["li", HTMLAttributes, 0],
+  addNodeView: () => listItemView,
   addKeyboardShortcuts() {
-    // Enter: a new item (in an empty one, out of the list); Tab nests an item, Shift+Tab lifts it. Tab
-    // where an item can't nest (the first) isn't taken, so it still leaves the text.
+    // Enter: a new item (in an empty one, out of the list), unticked after a checklist item; Tab nests an
+    // item, Shift+Tab lifts it. Tab where an item can't nest (the first) isn't taken, so it still leaves the text.
     return {
-      Enter: () => this.editor.commands.splitListItem(this.name),
+      Enter: () => {
+        const { $from } = this.editor.state.selection;
+        const item = $from.depth > 1 ? $from.node(-1) : undefined;
+        const checklist = item?.type.name === "list_item" && item.attrs.checked !== null;
+        return this.editor.commands.splitListItem(this.name, checklist ? { checked: false } : {});
+      },
       Tab: () => this.editor.commands.sinkListItem(this.name),
       "Shift-Tab": () => this.editor.commands.liftListItem(this.name),
     };
@@ -494,6 +512,7 @@ export const proseContent = [
   BulletList,
   OrderedList,
   ListItem,
+  ChecklistExtension,
   Table,
   TableRow,
   TableHeader,

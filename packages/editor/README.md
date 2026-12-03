@@ -19,11 +19,13 @@ import "@writer/editor/styles.css";
 |---|---|
 | Mod+I, Mod+B | Italic, bold |
 | Mod+Shift+B | Block quote |
-| Mod+Enter | Section break |
+| Mod+Enter | Section break; in a checklist item, tick or untick it |
 | Shift+Enter | Line break |
 | Mod+Z, Mod+Shift+Z | Undo, redo |
 
 Mod is Cmd on macOS and Ctrl elsewhere. Typing Markdown also formats: `*word*` or `_word_` and a space for italic, `**word**` or `__word__` for bold, `> ` at the start of a paragraph for a quote, and `***`, `---` or `___` and a space for a section break. New emphasis is written with the scene's own markers (`*` unless the scene uses `_`).
+
+**Checklists** (#273). A checklist item (`- [ ] eggs`, `- [x] milk`) shows a checkbox before its words: a real `<input type="checkbox">` named by them, outside the editable text. A click, a tap, or Space on the box ticks it, and the box says its own state. With the caret in the item, Mod+Enter ticks it (the "Tick or untick the checklist item" command) and a polite live region beside the text says "Ticked: eggs". Typing `[ ] ` or `[x] ` at the start of a list item makes it a checklist item; Enter after one starts another, unticked; Backspace at the start of its words takes the box away. A tick changes one character in the file, the one between the brackets: a block whose only change is ticks is written as its source with those characters changed, so the list's markers, spacing and wrapping stay as they were. An item without words can't hold a tick in Markdown, and is written as a plain item.
 
 Mentions are atoms: the caret steps over them, typing can't split them, and Backspace removes one whole. Raw Markdown blocks are edited as plain text.
 
@@ -201,10 +203,10 @@ The TipTap extensions in `proseContent` define the schema, and `proseSchema` is 
 | `mention` (`id`, `label`) | `[Ada](#char_7f3k2q)`, a link to a bible entity ID |
 | `em`, `strong`, `link` marks | `*em*`, `**strong**`, `[text](url)` |
 | `heading` (`level` 1–3) | `#`, `##`, `###` (and setext); deeper levels read as 3. A line of text, shown a level below the page's headings |
-| `bullet_list`, `ordered_list` (`start`), `list_item` | `- item`, `1. item`, nested; `tight` records whether items are separated by blank lines. An item starts with a paragraph |
+| `bullet_list`, `ordered_list` (`start`), `list_item` (`checked`) | `- item`, `1. item`, nested; `tight` records whether items are separated by blank lines. An item starts with a paragraph. A checklist item, `- [ ] item` or `- [x] item`, has `checked` false or true (null for a plain item) |
 | `table`, `table_row`, `table_header`, `table_cell` (`align`) | GitHub's tables: a header row and rows of one-line cells. The node roles ProseMirror's table commands expect; no merged cells |
 | `picture` (`url`, `alt`, `caption`) | `![alt](/images/name "caption")` alone in its paragraph, under `/images/` ([D10](https://github.com/heffrey78/gh-writer/issues/198)). Loads from the `Picture` extension's `url` option (`pictureUrl` on the React editors) |
-| `raw_block` | Any other block (code, HTML, task lists, footnote definitions…), edited as plain Markdown text |
+| `raw_block` | Any other block (code, HTML, footnote definitions…), edited as plain Markdown text |
 | `raw_inline` | Any other inline syntax (code, pictures within a line, strikethrough, HTML, reference links…), kept as an atom |
 
 ### Round-trip guarantees

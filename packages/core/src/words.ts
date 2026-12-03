@@ -51,6 +51,7 @@ export function proseText(markdown: string): string {
     .replace(/^ {0,3}\[(?!\^)[^\]\n]+\]:[ \t]*\S.*$/gm, "") // link reference definitions (footnotes are prose)
     .replace(/!\[[^\]\n]*\]\(\s*<?[^\s)>]*>?(?:\s+(?:"([^"\n]*)"|'([^'\n]*)'))?\s*\)/g, (_, double?: string, single?: string) => ` ${double ?? single ?? ""} `) // pictures: their captions
     .replace(/!\[[^\]\n]*\]\([^)\n]*\)/g, " ") // other images
+    .replace(/^((?:[ \t]*>)*[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+)\[[ \txX]\](?=[ \t])/gm, "$1") // checklist items' ticks (#273)
     .replace(/^[ \t]*(?:[-*+][ \t]+)*\d{1,9}[.)](?=[ \t]|$)/gm, "") // numbered lists' numbers (D10), nested in bullets too
     .replace(/\[([^\]\n]*)\]\([^)\n]*\)/g, "$1") // links and mentions: [text](target)
     .replace(/\[\^[^\]\n]+\]/g, "") // footnote references
