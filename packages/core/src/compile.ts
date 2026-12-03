@@ -39,8 +39,11 @@ export type Block =
   | { kind: "break" }
   /** A scene's own heading (a letter's date, a document's title), 1-3: set beneath the chapter's heading (D10). */
   | { kind: "heading"; level: 1 | 2 | 3; runs: Run[] }
-  /** A bulleted or numbered list (from `start`); each item is its blocks: paragraphs and lists. */
-  | { kind: "list"; ordered: boolean; start: number; items: Block[][]; quote?: boolean }
+  /**
+   * A bulleted or numbered list (from `start`); each item is its blocks: paragraphs and lists. `checks`, in
+   * a checklist (`- [x]`, #273): each item's tick, or null for a plain item.
+   */
+  | { kind: "list"; ordered: boolean; start: number; items: Block[][]; checks?: (boolean | null)[]; quote?: boolean }
   /** A table: its header row and rows, each cell a line of runs; each column's alignment. */
   | { kind: "table"; align: Align[]; header: Run[][]; rows: Run[][][] }
   /** A picture on a line of its own: its repository path (images/…), alt text and caption. */
@@ -352,8 +355,13 @@ function blocks(node: Nodes, quote: boolean, context: Context = {}): Block[] {
       return runs.length ? [{ kind: "heading", level: Math.min(node.depth, 3) as 1 | 2 | 3, runs }] : [];
     }
     case "list": {
-      const items = node.children.map((item) => item.children.flatMap((c) => blocks(c, false, context))).filter((item) => item.length);
-      return items.length ? [{ kind: "list", ordered: !!node.ordered, start: node.start ?? 1, items, ...(quote ? { quote: true } : {}) }] : [];
+      const kept = node.children.map((item) => ({ blocks: item.children.flatMap((c) => blocks(c, false, context)), checked: item.checked ?? null })).filter((item) => item.blocks.length);
+      const items = kept.map((item) => item.blocks);
+      // A tick shows only beside words: an item starting with a list has none.
+      const checks = kept.map((item) => (item.blocks[0]?.kind === "paragraph" ? item.checked : null));
+      return items.length
+        ? [{ kind: "list", ordered: !!node.ordered, start: node.start ?? 1, items, ...(checks.some((c) => c !== null) ? { checks } : {}), ...(quote ? { quote: true } : {}) }]
+        : [];
     }
     case "table": {
       const [head, ...body] = node.children.map((row) => row.children.map((cell) => merge(inline(cell.children, {}, context))));
@@ -410,7 +418,14 @@ export function flatBlocks(list: Block[]): Extract<Block, { kind: "paragraph" | 
       case "heading":
         return [{ kind: "paragraph", runs: b.runs }];
       case "list":
-        return b.items.flatMap((item) => flatBlocks(item).map((p) => (b.quote && p.kind === "paragraph" ? { ...p, quote: true } : p)));
+        return b.items.flatMap((item, n) =>
+          flatBlocks(item).map((p, i) => {
+            // A checklist item's tick as Markdown has it: these formats set no box.
+            const check = b.checks?.[n];
+            const ticked = i === 0 && p.kind === "paragraph" && typeof check === "boolean" ? { ...p, runs: merge([{ text: check ? "[x] " : "[ ] " }, ...p.runs]) } : p;
+            return b.quote && ticked.kind === "paragraph" ? { ...ticked, quote: true } : ticked;
+          }),
+        );
       case "table":
         return [b.header, ...b.rows].map((row) => ({ kind: "paragraph" as const, runs: merge(row.flatMap((cell, i) => (i ? [{ text: "   " }, ...cell] : cell))) }));
       case "image":

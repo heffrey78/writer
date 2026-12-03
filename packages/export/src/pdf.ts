@@ -50,6 +50,8 @@ const MARGIN = PT;
 const WIDTH = PAGE.width - 2 * MARGIN;
 const SIZE = 12;
 const INDENT = PT / 2;
+/** A checklist item's box, in points. */
+const BOX = SIZE * 0.7;
 
 /** Liberation Serif from a folder holding its four LiberationSerif-*.ttf files. */
 export function readFonts(dir: URL): PdfFonts {
@@ -153,6 +155,14 @@ export function toPdf(book: CompiledBook, { date = new Date(0), fonts = defaultF
     text(styled, { align: level === 1 ? "center" : "left" });
   };
 
+  /** A checklist item's box on the line at `y`, sitting on the text's baseline: ruled, and ticked or not. */
+  const checkBox = (x: number, y: number, ticked: boolean) => {
+    const top = y + SIZE * 0.89 - BOX;
+    doc.save().lineWidth(0.8).rect(x, top, BOX, BOX).stroke();
+    if (ticked) doc.lineWidth(1.2).moveTo(x + BOX * 0.2, top + BOX * 0.55).lineTo(x + BOX * 0.42, top + BOX * 0.8).lineTo(x + BOX * 0.82, top + BOX * 0.2).stroke();
+    doc.restore();
+  };
+
   // A list: each item's bullet or number hanging in its margin, its blocks indented to its text.
   const list = (b: Extract<Block, { kind: "list" }>, depth: number) => {
     const x = MARGIN + (b.quote ? INDENT : 0) + depth * INDENT;
@@ -161,14 +171,21 @@ export function toPdf(book: CompiledBook, { date = new Date(0), fonts = defaultF
         if (child.kind === "list") return list(child, depth + 1);
         if (child.kind !== "paragraph") return block(child);
         room(LINE);
+        // A checklist item (#273): its box drawn in the bullet's place, or after its number, its words beside it.
+        const ticked = i === 0 ? b.checks?.[n] : undefined;
+        const boxed = typeof ticked === "boolean";
+        const textX = x + INDENT + (boxed && b.ordered ? BOX + BOX / 2 : 0);
         if (i === 0) {
-          const marker = b.ordered ? `${b.start + n}.` : "•";
-          check(marker, "regular");
           const y = doc.y;
-          doc.font("regular").text(marker, x, y, { width: INDENT, lineBreak: false });
+          if (!boxed || b.ordered) {
+            const marker = b.ordered ? `${b.start + n}.` : "•";
+            check(marker, "regular");
+            doc.font("regular").text(marker, x, y, { width: INDENT, lineBreak: false });
+          }
+          if (boxed) checkBox(b.ordered ? x + INDENT : x, y, ticked);
           doc.y = y;
         }
-        text(child.runs, { x: x + INDENT, width: WIDTH - (x + INDENT - MARGIN) });
+        text(child.runs, { x: textX, width: WIDTH - (textX - MARGIN) });
       });
     });
   };

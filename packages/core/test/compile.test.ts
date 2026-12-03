@@ -21,6 +21,19 @@ const text = (book: CompiledBook) => JSON.stringify(book);
 const words = (b: CompiledBook["chapters"][number]) => b.blocks.flatMap((x) => (x.kind === "paragraph" ? x.runs.map((r) => r.text) : ["#"])).join(" ");
 
 describe("compiling the manuscript", () => {
+  it("keeps a checklist item's tick beside its words (#273)", async () => {
+    const body = "- [ ] Eggs\n- [x] *Milk*\n- Bread\n-\n  - [x] under nothing\n\n1. [X] Pack\n";
+    const station = sample[STATION]!.replace(/\n---\n[\s\S]*$/, `\n---\n${body}`);
+    const { novel, source } = await open({ [STATION]: station });
+    const [list, numbered] = (await compileBook(novel, source)).chapters[0]!.blocks;
+    expect(list).toMatchObject({ kind: "list", ordered: false, checks: [false, true, null, null] });
+    expect(numbered).toMatchObject({ kind: "list", ordered: true, checks: [true] });
+    // The item that starts with a list has no words to tick; the list under it has its own.
+    expect(list?.kind === "list" && list.items[3]![0]).toMatchObject({ kind: "list", checks: [true] });
+    // Formats that flatten lists write the tick as Markdown does.
+    expect(flatBlocks([list!, numbered!]).map((b) => (b.kind === "paragraph" ? b.runs.map((r) => r.text).join("") : "#"))).toEqual(["[ ] Eggs", "[x] Milk", "Bread", "[x] under nothing", "[x] Pack"]);
+  });
+
   it("keeps a scene's headings, lists, tables and pictures as blocks of their own (D10)", async () => {
     const body = [
       "## The letter",

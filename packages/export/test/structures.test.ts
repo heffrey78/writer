@@ -28,6 +28,8 @@ const RICH = [
   "![The seal](/images/seal.png)",
   "### Postscript",
   "Burn this.",
+  "- [ ] Burn the letter\n- [x] Post *the other*\n- Wait",
+  "1. [x] Pack",
 ].join("\n\n");
 files[STATION] = files[STATION]!.replace(/\n---\n[\s\S]*$/, `\n---\n${RICH}\n`);
 const source = memorySource(files);
@@ -77,6 +79,20 @@ describe("the EPUB", () => {
     expect(zip["OEBPS/pictures/maps/varn.jpg"]).toEqual(JPEG);
   });
 
+  it("shows a checklist item's box, said as ticked or not, in place of its bullet (#273)", () => {
+    const items = [...chapter.querySelectorAll("ul > li")].filter((li) => !li.closest("ol"));
+    expect(items.map((li) => [li.className, li.querySelector(".box")?.getAttribute("aria-label") ?? null, li.textContent])).toEqual([
+      ["check", "Not ticked", "\u2610 Burn the letter"],
+      ["check", "Ticked", "\u2611 Post the other"],
+      ["", null, "Wait"],
+    ]);
+    expect(chapter.querySelector("ol:not([start]) > li.check .box")!.getAttribute("role")).toBe("img");
+    expect(text("OEBPS/style.css")).toContain("ul > li.check { list-style: none;");
+    // A book without checklists keeps the stylesheet it had.
+    const plain = { ...book, chapters: book.chapters.map((c) => ({ ...c, blocks: c.blocks.filter((b) => !(b.kind === "list" && b.checks)) })) };
+    expect(strFromU8(unzipSync(toEpub(plain, { date: DATE }))["OEBPS/style.css"]!)).not.toContain("li.check");
+  });
+
   it("without a picture's file, keeps its caption", () => {
     const without = parse(strFromU8(unzipSync(toEpub(book, { date: DATE }))["OEBPS/chapter-001.xhtml"]!), "application/xhtml+xml");
     expect(without.querySelector("figure")).toBeNull();
@@ -103,6 +119,14 @@ describe("the Word manuscript", () => {
     expect(document).toMatch(/<w:jc w:val="right"\/><\/w:pPr><w:r><w:rPr><w:b\/><\/w:rPr><w:t xml:space="preserve">Miles/);
   });
 
+  it("sets a checklist item's box where its bullet would be, or after its number (#273)", () => {
+    const box = (ch: string) => `<w:t>${ch}</w:t></w:r><w:r><w:tab/></w:r>`;
+    expect(document).toMatch(new RegExp(`<w:ind w:left="720" w:hanging="360"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Segoe UI Symbol"[^>]*/></w:rPr>${box("\u2610")}<w:r><w:t xml:space="preserve">Burn the letter`));
+    expect(document).toContain(`${box("\u2612")}<w:r><w:t xml:space="preserve">Post </w:t>`);
+    // The numbered one keeps its number.
+    expect(document).toMatch(new RegExp(`<w:numPr><w:ilvl w:val="0"/><w:numId w:val="4"/></w:numPr></w:pPr><w:r><w:rPr><w:rFonts[^>]*/></w:rPr>${box("\u2612")}<w:r><w:t xml:space="preserve">Pack`));
+  });
+
   it("embeds each picture at its shape, described, with its caption under it", () => {
     expect(document).toMatch(/<wp:docPr id="1" name="Picture 1" descr="A map of Varn"\/>/);
     expect(document).toContain('<a:blip r:embed="rIdPicture1"/>');
@@ -125,6 +149,20 @@ describe("the PDF", async () => {
     for (const words of ["The letter", "3.", "Sell the", "workshop", "4.", "•", "the rent", "Day", "Miles", "Monday", "12", "The valley, as Tomas drew it", "Postscript", "Burn this."]) {
       expect(all, words).toContain(words);
     }
+  });
+
+  it("draws a checklist item's box, with no bullet of its own (#273)", async () => {
+    // Words, not glyphs: the type has no box. The bullet left is the plain item's.
+    expect(all).toContain("Burn the letter");
+    expect(all.match(/•/g)).toHaveLength(3);
+    let paths = 0;
+    for (let i = 1; i <= doc.numPages; i++) paths += (await (await doc.getPage(i)).getOperatorList()).fnArray.filter((op) => op === OPS.constructPath).length;
+    // Three boxes and two ticks, as paths: the table's rules are paths too, so count against a book without the checklists.
+    const plain = { ...book, chapters: book.chapters.map((c) => ({ ...c, blocks: c.blocks.filter((b) => !(b.kind === "list" && b.checks)) })) };
+    const other = await getDocument({ data: new Uint8Array((await toPdf(plain, { date: DATE, pictures })).pdf), useSystemFonts: false }).promise;
+    let before = 0;
+    for (let i = 1; i <= other.numPages; i++) before += (await (await other.getPage(i)).getOperatorList()).fnArray.filter((op) => op === OPS.constructPath).length;
+    expect(paths - before).toBe(5);
   });
 
   it("draws both pictures, and is the same file each time", async () => {

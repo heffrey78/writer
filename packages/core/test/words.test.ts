@@ -38,6 +38,9 @@ describe("countWords", () => {
     // D10: numbered lists' numbers aren't words; pictures' captions are, their alt text isn't.
     ["1. Milk\n2. Eggs\n10) Flour", 3],
     ["- Bread\n  1. Rye", 2],
+    // A checklist item's tick isn't a word (#273); brackets elsewhere are what they say.
+    ["- [x] Milk\n- [ ] Eggs\n  * [X] Brown\n1) [ ] Flour\n> - [x] Quoted", 5],
+    ["[x] marks the spot", 4],
     ["![A map of Varn](/images/varn-map.jpg \"The valley, as Tomas drew it\")", 6],
     ["![A map of Varn](/images/varn-map.jpg 'Varn')", 1],
     ["## The Letter\n\nDear Ada,", 4],

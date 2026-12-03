@@ -2,7 +2,7 @@ import { ID_PATTERN, picturePath } from "@writer/core";
 import type { AlignType, BlockContent, List as MdList, ListItem, Nodes, PhrasingContent, Root, RootContent, TableCell, TableRow } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown, gfmToMarkdown } from "mdast-util-gfm";
-import { toMarkdown, type Handle, type Options } from "mdast-util-to-markdown";
+import { defaultHandlers, toMarkdown, type Handle, type Options } from "mdast-util-to-markdown";
 import { gfm } from "micromark-extension-gfm";
 import { Fragment, type Attrs, type Mark, type Node, type NodeType, type Schema } from "@tiptap/pm/model";
 import { proseSchema } from "./schema.ts";
@@ -20,7 +20,8 @@ import { proseSchema } from "./schema.ts";
  * Headings, lists, tables and pictures on a line of their own are modelled too (D10): edited, they're
  * written with `#` headings, `-` bullets, `1.` numbering, aligned `|` tables and `![alt](src "caption")`.
  * So are footnotes (#58): a reference `[^label]`, and a definition of paragraphs, `[^label]: …` with
- * any after the first indented four spaces.
+ * any after the first indented four spaces. And checklist items (#273), `- [ ]` and `- [x]`: a block
+ * whose only change is ticks keeps its source, with the one character between each changed tick's brackets set.
  *
  * Markdown the schema doesn't model is never dropped: unknown blocks become raw_block and
  * unknown inline syntax becomes raw_inline, both saved verbatim.
@@ -63,9 +64,12 @@ export function serializeProse(doc: Node): string {
   let out = "";
   let prev: { text: string; reused: boolean } | null = null;
   doc.forEach((block) => {
-    const reused = isUnchanged(block);
-    if (!reused && isEmpty(block)) return;
-    const text: string = reused ? block.attrs.src : withEol(canonicalBlock(block, doc.attrs.style, prev?.text), eol);
+    const unedited = isUnchanged(block);
+    if (!unedited && isEmpty(block)) return;
+    // A block whose only change is ticks keeps its source, with just those characters changed.
+    const ticked = unedited ? undefined : tickedSource(block);
+    const reused = unedited || ticked !== undefined;
+    const text: string = unedited ? block.attrs.src : (ticked ?? withEol(canonicalBlock(block, doc.attrs.style, prev?.text), eol));
     out += separator(prev, out, block.attrs.gap, reused && (prev !== null || firstBlocks.has(block)), text, eol) + text;
     prev = { text, reused };
   });
@@ -128,13 +132,12 @@ function block(node: Nodes, markdown: string, schema: Schema, nested: boolean): 
       return schema.nodes.heading!.create({ level: Math.min(node.depth, 3) }, inlines(node.children, [], markdown, schema, nested));
     case "list": {
       const items = node.children.map((item) => {
-        // Task lists stay raw; an item must start with a paragraph (an empty `-` doesn't).
-        if (item.checked !== null && item.checked !== undefined) throw new Unsupported();
+        // An item must start with a paragraph (an empty `-` doesn't). A checklist item (`- [ ]`) keeps its tick.
         const children = item.children.map((c) => block(c, markdown, schema, true));
         // An item without words of its own (`-` alone, or `-` then a nested list) starts with an empty paragraph.
         if (!children.length || children[0]!.type.name.endsWith("_list")) children.unshift(schema.nodes.paragraph!.create());
         if (children[0]!.type.name !== "paragraph") throw new Unsupported();
-        return schema.nodes.list_item!.create(null, children);
+        return schema.nodes.list_item!.create({ checked: item.checked ?? null }, children);
       });
       const tight = !node.spread && node.children.every((item) => !item.spread);
       return node.ordered
@@ -244,6 +247,64 @@ function isUnchanged(node: Node): boolean {
   return result;
 }
 
+/**
+ * A block's source with its checklist items' ticks set as the block now has them, when ticks are all that
+ * changed: ticking an item changes the one character between its brackets, and nothing else in the list.
+ * Otherwise undefined, and the block is written afresh.
+ */
+function tickedSource(node: Node): string | undefined {
+  const src = node.attrs.src;
+  if (typeof src !== "string" || !src.includes("[")) return undefined;
+  const root = mdast(src);
+  if (root.children.length !== 1) return undefined;
+  const was = topBlock(root.children[0]!, src, node.type.schema);
+  const ticks: { was: boolean; now: boolean }[] = [];
+  if (!sameButTicks(was, node, ticks) || !ticks.length) return undefined;
+  const boxes = tickOffsets(root, src);
+  if (boxes.length !== ticks.length) return undefined;
+  let out = src;
+  ticks.forEach((t, i) => {
+    if (t.was === t.now) return;
+    const at = boxes[i]!;
+    out = out.slice(0, at) + (t.now ? "x" : " ") + out.slice(at + 1);
+  });
+  return out;
+}
+
+/** Whether two blocks agree but for their list items' ticks, collecting each checklist item's, in document order. */
+function sameButTicks(was: Node, now: Node, ticks: { was: boolean; now: boolean }[]): boolean {
+  if (was.type !== now.type || was.childCount !== now.childCount) return false;
+  if (was.isInline || was.isTextblock || was.isLeaf) return was.eq(now);
+  for (const k of Object.keys(was.attrs)) {
+    if (k === "src" || k === "gap" || k === "checked") continue;
+    if (was.attrs[k] !== now.attrs[k]) return false;
+  }
+  if (was.type.name === "list_item") {
+    const a = was.attrs.checked as boolean | null;
+    const b = now.attrs.checked as boolean | null;
+    if ((a === null) !== (b === null)) return false;
+    if (a !== null) ticks.push({ was: a, now: !!b });
+  }
+  for (let i = 0; i < was.childCount; i++) if (!sameButTicks(was.child(i), now.child(i), ticks)) return false;
+  return true;
+}
+
+/** The offset of the character between each checklist item's brackets (` `, `x` or `X`), in document order. */
+function tickOffsets(tree: Nodes, markdown: string): number[] {
+  const out: number[] = [];
+  const visit = (n: Nodes) => {
+    if (n.type === "listItem" && n.checked !== null && n.checked !== undefined) {
+      const { start, end } = offsets(n);
+      const head = markdown.slice(start, n.children[0] ? offsets(n.children[0]).start : end);
+      const box = /\[[ \txX]\]/.exec(head);
+      out.push(box ? start + box.index + 1 : -1);
+    }
+    if ("children" in n) n.children.forEach(visit);
+  };
+  visit(tree);
+  return out.includes(-1) ? [] : out;
+}
+
 /** Whether two blocks' own attributes agree (a list's start or tightness, a heading's level), sources aside. */
 function sameAttrs(a: Node, b: Node): boolean {
   return Object.keys(a.attrs).every((k) => k === "src" || k === "gap" || a.attrs[k] === b.attrs[k]);
@@ -311,6 +372,19 @@ function sourceStyle(tree: Nodes, markdown: string): Style {
 /** Use two spaces for a hard break, except right after another break, where only `\` survives. */
 const spacesBreak: Handle = (_node, _parent, _state, info) => (info.before.endsWith("\n") ? "\\\n" : "  \n");
 
+/**
+ * A list item with its tick written after its marker (`- [x] `). mdast-util-gfm's own only knows `-`,
+ * `*`, `+` and `1.`, and drops the tick after `1)`, the marker a numbered list takes after another.
+ */
+const listItemWithTick: Handle = (node: ListItem, parent, state, info) => {
+  const checkable = typeof node.checked === "boolean" && node.children[0]?.type === "paragraph";
+  const tick = `[${node.checked ? "x" : " "}] `;
+  const tracker = state.createTracker(info);
+  if (checkable) tracker.move(tick);
+  const value = defaultHandlers.listItem(node, parent, state, { ...info, ...tracker.current() });
+  return checkable ? value.replace(/^(?:[*+-]|\d+[.)])(?:[\r\n]| {1,3})/, (marker) => marker + tick) : value;
+};
+
 /** Whether a list opens, at any depth of first items, with a numbered list not starting at 1. */
 function opensWithLateNumber(list: MdList): boolean {
   if (list.ordered && (list.start ?? 1) !== 1) return true;
@@ -345,7 +419,7 @@ function canonicalBlock(node: Node, docStyle: Style | null, before?: string): st
       // A footnote's reference then a colon, starting a block, would read back as its definition.
       { character: ":", before: "\\]" },
     ],
-    ...(style.spaces ? { handlers: { break: spacesBreak } } : {}),
+    handlers: { listItem: listItemWithTick, ...(style.spaces ? { break: spacesBreak } : {}) },
   };
   return toMarkdown({ type: "root", children: [blockToMdast(node)] }, options).replace(/\n$/, "");
 }
@@ -375,7 +449,9 @@ function blockToMdast(node: Node): RootContent {
         // A numbered list can interrupt a paragraph only if it starts at 1 (so can a list whose first item
         // begins with one): otherwise it needs a blank line.
         const interrupts = content.some((c, i) => i > 0 && content[i - 1]!.type === "paragraph" && c.type === "list" && opensWithLateNumber(c));
-        children.push({ type: "listItem", spread: spread || interrupts, children: content });
+        // A tick needs words after it (`- [ ]` alone isn't a checklist item), so an item without any is written plain.
+        const checked = content[0]?.type === "paragraph" ? (item.attrs.checked as boolean | null) : null;
+        children.push({ type: "listItem", spread: spread || interrupts, ...(checked === null ? {} : { checked }), children: content });
       });
       const ordered = node.type.name === "ordered_list";
       return { type: "list", ordered, ...(ordered ? { start: node.attrs.start } : {}), spread, children };
