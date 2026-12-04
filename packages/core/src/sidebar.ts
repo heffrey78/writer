@@ -1,7 +1,7 @@
 import { BASE_SIDEBAR, type BookKind, type SidebarGroup } from "./kinds.ts";
 
 /** The base's pages, by the keys a kind's sidebar and a writer's arrangement name them with (#61). */
-export const BASE_PAGES = ["outline", "story-map", "relationships", "notes", "progress", "index", "compare", "issues"] as const;
+export const BASE_PAGES = ["outline", "story-map", "relationships", "notes", "progress", "index", "compare", "issues", "tasks"] as const;
 
 /**
  * A writer's arrangement of the sidebar, in book.yaml's `sidebar` (#63): each group's pages in order,
@@ -47,4 +47,28 @@ export function arrangeSidebar(kind: BookKind, mine?: SidebarFile): { groups: Si
 export function barPages(kind: BookKind, mine?: SidebarFile, home?: string): string[] {
   const arranged = arrangeSidebar(kind, mine).groups.flatMap((g) => g.pages);
   return [...new Set([...keys(mine?.bar), ...(kind.bar ?? []), ...arranged])].filter((p) => p !== home);
+}
+
+/** `issues` read as `tasks` in a list of page keys, each once. */
+const asTasks = (pages: readonly string[]): string[] => [...new Set(pages.map((p) => (p === "issues" ? "tasks" : p)))];
+
+const withTasksOf = new WeakMap<BookKind, BookKind>();
+
+/**
+ * A format-3 book's sidebar (D26): tasks take the Issues page's place, so `issues` in the kind's
+ * sidebar, bar and home, and in the writer's arrangement (book.yaml's `sidebar:`), reads as `tasks`.
+ * An arranged sidebar keeps its place. A gh-writer novel's (formats 1 and 2) is left as it is.
+ */
+export function withTasks(kind: BookKind, mine?: SidebarFile): { kind: BookKind; mine: SidebarFile | undefined } {
+  let k = withTasksOf.get(kind);
+  if (!k) {
+    k = { ...kind, sidebar: sidebarOf(kind).map((g) => ({ ...g, pages: asTasks(g.pages) })), ...(kind.bar ? { bar: asTasks(kind.bar) } : {}), ...(kind.home === "issues" ? { home: "tasks" } : {}) };
+    withTasksOf.set(kind, k);
+  }
+  if (!mine) return { kind: k, mine };
+  const groups = mine.groups && typeof mine.groups === "object" ? Object.fromEntries(Object.entries(mine.groups).map(([g, pages]) => [g, asTasks(keys(pages))])) : undefined;
+  return {
+    kind: k,
+    mine: { ...mine, ...(groups ? { groups } : {}), ...(mine.hidden !== undefined ? { hidden: asTasks(keys(mine.hidden)) } : {}), ...(mine.bar !== undefined ? { bar: asTasks(keys(mine.bar)) } : {}) },
+  };
 }

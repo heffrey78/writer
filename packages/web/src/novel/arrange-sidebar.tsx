@@ -1,4 +1,5 @@
 import { sidebarOf, vocabulary, type Book, type SidebarFile } from "@writer/core";
+import { keepsTasks } from "../tasks/use-tasks.ts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Eye, EyeOff } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -21,7 +22,7 @@ interface Arranged {
 }
 
 /** Every page as the dialog lists it: on GitHub or not, so a page's place is kept while the book isn't. */
-const listed = (novel: Book, mine?: SidebarFile) => arrangement(true, novel.kind, mine);
+const listed = (novel: Book, mine?: SidebarFile) => arrangement(true, novel.kind, mine, keepsTasks(novel));
 const asArranged = ({ groups, hidden }: ReturnType<typeof listed>): Arranged => ({ groups: groups.map((g) => ({ key: g.key, label: g.label, pages: g.places.map((p) => p.key) })), hidden: hidden.map((p) => p.key) });
 const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((k, i) => k === b[i]);
 

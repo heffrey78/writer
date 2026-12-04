@@ -18,6 +18,8 @@ import { useNotice } from "./notice.tsx";
 import type { Workspace } from "./workspace.ts";
 import { useWords } from "./kind.ts";
 import { storyDate } from "../format.ts";
+import { PieceTasks } from "../tasks/about.tsx";
+import { keepsTasks } from "../tasks/use-tasks.ts";
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DURATION = /^P(?!$)(\d+Y)?(\d+M)?(\d+W)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+(\.\d+)?S)?)?$/;
@@ -655,6 +657,7 @@ export function SceneDetails({
           )}
         </section>
       )}
+      {keepsTasks(novel) && novel.allPieces.some((p) => p.file === path) && <PieceTasks novelId={novelId} novel={novel} pieceId={novel.allPieces.find((p) => p.file === path)!.id} />}
     </section>
   );
 }

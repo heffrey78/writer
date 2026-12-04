@@ -46,7 +46,10 @@ for (const [name, map] of [
     await clean(page, "where it opens", words);
     await expect(views.getByRole("link", { name: map })).toBeVisible();
 
-    for (const path of ["outline/table", "outline/cards", "outline/table?order=time", "outline/cards?order=time", "relationships", "notes", "progress", "bible", "compare"]) await go(path);
+    for (const path of ["outline/table", "outline/cards", "outline/table?order=time", "outline/cards?order=time", "relationships", "notes", "progress", "bible", "compare", "tasks"]) await go(path);
+    // Its tasks (D26) say neither "issue" nor the novel's words.
+    await go("tasks");
+    await clean(page, "its tasks", /\bissues?\b/i);
 
     await views.getByRole("link", { name: map }).click();
     await expect(page.getByRole("heading", { level: 1, name: map })).toBeVisible();

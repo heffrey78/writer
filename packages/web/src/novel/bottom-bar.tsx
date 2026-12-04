@@ -1,4 +1,5 @@
-import { barPages, vocabulary, type Book, type SidebarFile } from "@writer/core";
+import { barPages, vocabulary, withTasks, type Book, type SidebarFile } from "@writer/core";
+import { keepsTasks } from "../tasks/use-tasks.ts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Command, History, LayoutGrid, ListOrdered, MinusCircle, PenLine, PlusCircle, Search } from "lucide-react";
 import { openQuickLook } from "../bible/quick-look.tsx";
@@ -33,7 +34,7 @@ export const useArrangeBar = create<{ open: boolean; set: (open: boolean) => voi
 
 /** Every page a book can show, by key: the sidebar's and those it hides. */
 function placesOf(onGitHub: boolean, novel: Book, mine?: SidebarFile): Map<string, Place> {
-  const { groups, hidden } = arrangement(onGitHub, novel.kind, mine);
+  const { groups, hidden } = arrangement(onGitHub, novel.kind, mine, keepsTasks(novel));
   return new Map([...groups.flatMap((g) => g.places), ...hidden].map((p) => [p.key, p]));
 }
 
@@ -47,7 +48,8 @@ function homeOf(novel: Book, places: Map<string, Place>): Place {
 export function barOf(onGitHub: boolean, novel: Book, mine = arrangedBy(novel)): Place[] {
   const places = placesOf(onGitHub, novel, mine);
   const home = homeOf(novel, places);
-  return [home, ...barPages(novel.kind, mine, home.key).flatMap((k) => places.get(k) ?? []).slice(0, 3)];
+  const bar = keepsTasks(novel) ? withTasks(novel.kind, mine) : { kind: novel.kind, mine };
+  return [home, ...barPages(bar.kind, bar.mine, home.key).flatMap((k) => places.get(k) ?? []).slice(0, 3)];
 }
 
 /** A page's name in the bar: the short one, where the kind has one ("Bible"). */
@@ -104,7 +106,7 @@ export function MoreSheet({ novelId, novel, onGitHub }: { novelId: string; novel
   const { pathname } = useLocation();
   // Gone with the page: a sheet left open would cover the next.
   useEffect(() => set(false), [pathname, set]);
-  const { groups } = arrangement(onGitHub, novel.kind, arrangedBy(novel));
+  const { groups } = arrangement(onGitHub, novel.kind, arrangedBy(novel), keepsTasks(novel));
   const places = placesOf(onGitHub, novel, arrangedBy(novel));
   const home = homeOf(novel, places);
   const close = () => set(false);
