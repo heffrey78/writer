@@ -15,9 +15,9 @@ export {
 export { diagramRoutes, LAYOUTS, readPositions, saveLayout, withPositions, type Positions } from "./diagrams.ts";
 export { body, operation, type Env } from "./bible-routes.ts";
 export { moduleRoutes, registerServerModule, type ModuleService, type ServerModule } from "./modules.ts";
-export { BibleOperations, clean, required, withProse, type EntityFields, type NoteFields, type EntityTypeFields, type RelationshipFields, type RelationshipTypeFields } from "./bible.ts";
+export { BibleOperations, clean, required, unionWrites, withProse, type EntityFields, type NoteFields, type EntityTypeFields, type RelationshipFields, type RelationshipTypeFields } from "./bible.ts";
 export { ManuscriptOperations, type DeletedItem } from "./manuscript.ts";
-export { OperationError, transaction, type FileWrite, type OperationErrorCode, type OperationResult } from "./operations.ts";
+export { applyWrites, OperationError, transaction, type FileWrite, type OperationErrorCode, type OperationResult } from "./operations.ts";
 export { commitMessage, type FileChange } from "./commit-message.ts";
 export { Committer, hasGitIdentity, operationInProgress, type BlockedCode, type CommitResult, type CommitStatus, type CommitterOptions, type LastCommit } from "./committer.ts";
 export { atomicWrite, checkPath, FileError, hashText, MAX_FILE_BYTES, TEMP_SUFFIX, type FileErrorCode, type TextFile, type WriteHooks } from "./files.ts";
@@ -42,3 +42,5 @@ export { memoryFilesPort } from "./files-port/memory.ts";
 export { portSource, type FileEventType, type FileInfo, type FileKind, type FilesPort, type ListEntry } from "./files-port/port.ts";
 export { readKind } from "./workspace.ts";
 export { encode, decode, httpChannel, remoteFetch, remoteFilesPort, remoteGitPort, remoteHost, remoteTokenStore, type HostFacts, type PortChannel, type RemoteFailure } from "./remote-ports.ts";
+export { agenda, applyPendingTicks, listSnoozes, readTasks, shelfDue, shelfReminders, snooze, standingOf, TaskStore, taskTitle, unsnooze, type Agenda, type AgendaItem, type BookTasks, type PendingTick, type ShelfDue, type ShelfReminder, type Snooze, type TaskChange, type TaskFields } from "./tasks.ts";
+export { shelfTaskRoutes, taskRoutes } from "./tasks-routes.ts";

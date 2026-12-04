@@ -44,7 +44,17 @@ export interface OperationResult {
 export async function transaction(root: string, changes: FileWrite[], message: string): Promise<OperationResult> {
   if (!changes.length) return { commit: null, files: [] };
   if (!(await hasGitIdentity(root))) throw new OperationError("BLOCKED", IDENTITY_MESSAGE);
+  const paths = await applyWrites(root, changes);
+  await gitPort().stage(root, { paths });
+  return { commit: await gitPort().commit(root, message, { paths }), files: paths };
+}
 
+/**
+ * Write `changes` as one unit, checked and put back on a failure as `transaction` does, and leave
+ * them for the background committer, as a save is (tasks, D26: a habit ticked daily isn't a commit
+ * of its own each day). Returns the paths written. Run it inside the workspace's exclusive section.
+ */
+export async function applyWrites(root: string, changes: FileWrite[]): Promise<string[]> {
   // What's there now, for the base checks and to put back: as bytes, since images are among them.
   const before = new Map<string, Uint8Array | null>();
   for (const change of changes) {
@@ -73,10 +83,7 @@ export async function transaction(root: string, changes: FileWrite[], message: s
     }
     throw e;
   }
-
-  const paths = [...new Set(changes.map((c) => c.path))];
-  await gitPort().stage(root, { paths });
-  return { commit: await gitPort().commit(root, message, { paths }), files: paths };
+  return [...new Set(changes.map((c) => c.path))];
 }
 
 /** Delete a file, and the folders it leaves empty up to the novel's root. */

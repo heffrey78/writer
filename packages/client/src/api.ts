@@ -4,7 +4,7 @@
  */
 
 import type { Comparison, ParagraphDiff } from "@writer/core/compare";
-import type { EntryFieldDef, FieldChange, SetPlan, NoteColor, NotName, SeriesSlot, SidebarFile, WritingDay } from "@writer/core";
+import type { Day, EntryFieldDef, FieldChange, SetPlan, NoteColor, NotName, SeriesSlot, SidebarFile, Standing, Task, TaskStatus, TaskTick, WritingDay } from "@writer/core";
 
 /** GET /stats: the open version's writing days, the manuscript's words now, and novel.yaml's target. */
 /** How a relationship type is drawn: a palette slot and a line. */
@@ -603,6 +603,13 @@ export function createApi({ baseUrl = "", headers = {}, fetch = globalThis.fetch
     /** The story bible's changes: each is one commit; refusals throw ApiError with the server's code (STALE, BAD_REQUEST, BLOCKED…). */
     bible: bibleApi((id) => `/api/novels/${encodeURIComponent(id)}/bible`, request, upload),
     issues: issuesApi((id) => `/api/novels/${encodeURIComponent(id)}/issues`, request),
+    /**
+     * A book's tasks (D26), saved like typing: committed with the next autosave. Refusals throw ApiError
+     * (STALE, BAD_REQUEST, NOT_FOUND, NEEDS_MIGRATION in a gh-writer novel). The prose saves through files.write.
+     */
+    tasks: tasksApi((id) => `/api/novels/${encodeURIComponent(id)}/tasks`, request),
+    /** Across the shelf, and what's kept on this device only: what's due, reminders, snoozes, ticks from a notification's Done. */
+    shelfTasks: shelfTasksApi(request),
     /** Reshaping the manuscript: each is one commit; IDs never change. */
     manuscript: manuscriptApi((id) => `/api/novels/${encodeURIComponent(id)}/manuscript`, request),
     /** Hand-placed diagram positions (diagrams/layouts.yaml), saved like typing: committed with the next autosave. */
@@ -779,6 +786,128 @@ function issuesApi(root: (novelId: string) => string, request: Request) {
     refresh: (novelId: string) => call<{ changed: boolean; status: IssuesStatus }>("POST", novelId, "/refresh"),
     /** Drop a change GitHub refused. */
     discard: (novelId: string, change: string) => call<{ status: IssuesStatus }>("DELETE", novelId, `/queue/${encodeURIComponent(change)}`),
+  };
+}
+
+/** A task's fields as a change gives them (null removes one): times, rules and reminders in words, as the file has them. */
+export interface TaskFields {
+  title?: string | null;
+  status?: TaskStatus;
+  due?: Day | null;
+  /** daily, every 3 days, on mon, thu, every 2 weeks on fri, monthly… */
+  repeat?: string | null;
+  until?: Day | null;
+  /** "09:00", or "15:00 America/New_York" for a task fixed to another place. */
+  at?: string | null;
+  /** at the time, 30 min before, the day before at 18:00… */
+  remind?: string | string[] | null;
+  done?: Day | null;
+  kind?: string | null;
+  piece?: string | null;
+  quote?: string | null;
+  entries?: string[] | null;
+  /** The prose. */
+  body?: string;
+}
+
+/** What a task change wrote (`files` empty when nothing changed), and the file it's about with its hash now. */
+export interface TaskChange {
+  files: string[];
+  file: string;
+  hash: string;
+}
+
+/** A one-off task on its due day, or an occurrence of a repeating one, in a list of what's due. */
+export interface AgendaItem {
+  task: string;
+  day: Day;
+  overdue?: true;
+  missed?: number;
+  ticked?: true;
+  skipped?: true;
+}
+
+export interface TaskList {
+  tasks: Task[];
+  /** Each task file's hash, by path: the base for a change. */
+  hashes: Record<string, string>;
+  ticks: Record<string, TaskTick[]>;
+  /** tasks/_done.yaml's hash, null when there's none yet. */
+  log: string | null;
+  /** On the `today` asked for: Now (due, with missed counts, and ticked today), Next (the next seven days), Any time (IDs). */
+  agenda: { now: AgendaItem[]; next: AgendaItem[]; anyTime: string[] };
+}
+
+/** A book's tasks due now, for the shelf. */
+export interface ShelfDue {
+  book: string;
+  title: string;
+  kind: string;
+  now: (AgendaItem & { title: string })[];
+}
+
+/** A reminder across the shelf: `instant` (ms) when it fires on this device; `wall` the file's own wall-clock time. */
+export interface ShelfReminder {
+  book: string;
+  task: string;
+  title: string;
+  occurrence: Day;
+  wall: string;
+  instant: number;
+  zone?: string;
+  snoozed?: true;
+}
+
+export interface Snooze {
+  book: string;
+  task: string;
+  on: Day;
+  /** When to remind again (ms). */
+  until: number;
+}
+
+export interface PendingTick {
+  book: string;
+  task: string;
+  on: Day;
+  skipped?: boolean;
+}
+
+function tasksApi(root: (novelId: string) => string, request: Request) {
+  const call = async <T>(method: string, novelId: string, path: string, body?: unknown) => (await request<T>(method, `${root(novelId)}${path}`, body)).data;
+  const task = (id: string) => `/${encodeURIComponent(id)}`;
+  return {
+    /** Every task, with its file's hash, the ticks, and what's due on `today` (the device's date). */
+    list: (novelId: string, today?: Day) => call<TaskList>("GET", novelId, today ? `?today=${today}` : ""),
+    get: (novelId: string, id: string, today?: Day) =>
+      call<{ task: Task; hash: string; ticks: TaskTick[]; standing?: Standing }>("GET", novelId, `${task(id)}${today ? `?today=${today}` : ""}`),
+    /** `id`: one the page picked, so a retry gives back the task already made. */
+    create: (novelId: string, fields: TaskFields, id?: string) => call<TaskChange & { id: string }>("POST", novelId, "", { ...fields, ...(id ? { id } : {}) }),
+    /** A new title moves the file (`file` in the answer). */
+    update: (novelId: string, id: string, changes: TaskFields, base?: string) => call<TaskChange>("PATCH", novelId, task(id), { changes, ...(base ? { base } : {}) }),
+    /** A repeating task's occurrence `on` (required), done or `skipped`; a one-off done on `on` (today by default). */
+    tick: (novelId: string, id: string, { on, skipped }: { on?: Day; skipped?: boolean } = {}) =>
+      call<TaskChange>("POST", novelId, `${task(id)}/tick`, { ...(on ? { on } : {}), ...(skipped ? { skipped } : {}) }),
+    untick: (novelId: string, id: string, on?: Day) => call<TaskChange>("POST", novelId, `${task(id)}/untick`, on ? { on } : {}),
+    /** `removed` is the file's text, for an Undo to write back (files.write with base null). */
+    delete: (novelId: string, id: string, base?: string) => call<{ files: string[]; file: string; removed: string }>("POST", novelId, `${task(id)}/delete`, base ? { base } : {}),
+  };
+}
+
+function shelfTasksApi(request: Request) {
+  const call = async <T>(method: string, path: string, body?: unknown) => (await request<T>(method, `/api/tasks${path}`, body)).data;
+  return {
+    /** Each book with something due on `today` (the device's date). */
+    due: async (today: Day) => (await call<{ books: ShelfDue[] }>("GET", `/due?today=${today}`)).books,
+    /** Reminders after `from` (now by default) in the device's `zone`, soonest first, snoozes among them. */
+    reminders: async (zone: string, { from, limit }: { from?: number; limit?: number } = {}) =>
+      (await call<{ reminders: ShelfReminder[] }>("GET", `/reminders?${new URLSearchParams({ zone, ...(from !== undefined ? { from: String(from) } : {}), ...(limit !== undefined ? { limit: String(limit) } : {}) })}`)).reminders,
+    /** Write the ticks a notification's Done kept on the device into their books. */
+    applyPending: () => call<{ ticked: PendingTick[]; dropped: (PendingTick & { reason: string })[]; kept: PendingTick[] }>("POST", "/pending"),
+    snoozes: async () => (await call<{ snoozes: Snooze[] }>("GET", "/snoozes")).snoozes,
+    snooze: (s: Snooze) => call<{ snooze: Snooze }>("PUT", "/snoozes", s),
+    /** `removed` false when there was none. */
+    unsnooze: (s: Pick<Snooze, "book" | "task" | "on">) => call<{ removed: boolean }>("DELETE", `/snoozes/${encodeURIComponent(s.book)}/${encodeURIComponent(s.task)}/${s.on}`),
   };
 }
 
