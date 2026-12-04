@@ -22,14 +22,14 @@ import { IssuesError, type IssueFilter, type IssueInput } from "./issues.ts";
  * 503 OFFLINE, 502 GITHUB.
  */
 
-const STATUS = { BAD_REQUEST: 400, NO_SIGN_IN: 403, NOT_ON_GITHUB: 404, NOT_FOUND: 404, RATE_LIMITED: 429, OFFLINE: 503, GITHUB: 502 } as const;
+export const ISSUE_STATUS = { BAD_REQUEST: 400, NO_SIGN_IN: 403, NOT_ON_GITHUB: 404, NOT_FOUND: 404, RATE_LIMITED: 429, OFFLINE: 503, GITHUB: 502 } as const;
 
 async function answer(c: Context<Env>, run: () => Promise<object>, status: 200 | 201 = 200): Promise<Response> {
   try {
     return c.json(await run(), status);
   } catch (e) {
     if (!(e instanceof IssuesError)) throw e;
-    return c.json({ code: e.code, error: e.message, ...(e.resetAt ? { resetAt: e.resetAt } : {}) }, STATUS[e.code]);
+    return c.json({ code: e.code, error: e.message, ...(e.resetAt ? { resetAt: e.resetAt } : {}) }, ISSUE_STATUS[e.code]);
   }
 }
 

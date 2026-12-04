@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-reminders-missed-since"
+description = "Enables the reminders_missed_since command without any pre-configured scope."
+commands.allow = ["reminders_missed_since"]
+
+[[permission]]
+identifier = "deny-reminders-missed-since"
+description = "Denies the reminders_missed_since command without any pre-configured scope."
+commands.deny = ["reminders_missed_since"]

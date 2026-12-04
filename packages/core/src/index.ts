@@ -20,7 +20,7 @@ export { addDays, daysBetween, LONG, median, PACE_DAYS, projection, sceneWords, 
 export { merge2, merge3, resolveMerge, type MergeChunk, type MergeResult, type Resolution } from "./merge.ts";
 export { editFrontMatter, editYaml, numberedName, readFrontMatter, slugify, uniqueFileName, uniqueId, type YamlEdit, type YamlPath } from "./edit.ts";
 export { backlinks, entriesInPiece, mentionsOf, notesMentioning, notesOfScene, relationshipHistory, type Backlinks, type InPiece, type MentionedIn, type RelationshipSpan, type SceneLink } from "./queries.ts";
-export { passageIssueBody, readAnchor, writeAnchor, type IssueAnchor, type PassageIssue } from "./issue-anchor.ts";
+export { passageIssueBody, readAnchor, readTaskFooter, withoutFooters, writeAnchor, writeTaskFooter, type IssueAnchor, type PassageIssue, type TaskFooter } from "./issue-anchor.ts";
 export { resolveAnchor, type AnchorMatch, type AnchorOptions } from "./anchor-match.ts";
 export { issueKindOf, kindLabel, STOCK_LABELS, type IssueKind } from "./issue-kinds.ts";
 export { entityLabel, entityOfLabel, type LabelDef } from "./entity-labels.ts";

@@ -27,6 +27,7 @@ import { NotesPage } from "../notes/notes-page.tsx";
 import { NotesLeftDialog } from "../notes/notes-left.tsx";
 import { useNewFormat } from "./new-format.tsx";
 import { convertedNotes, useConversions } from "./convert.tsx";
+import { useTaskMirrorCommands } from "./task-mirror-command.tsx";
 import { BookKindContext, useWords } from "./kind.ts";
 import { EntryOver, NEW_TYPE, NoteOver, RecordOver } from "./item-modals.tsx";
 import { EntryPage } from "../bible/entry-page.tsx";
@@ -219,6 +220,7 @@ export function NovelPage() {
   const switchVersion = useSwitchVersion(novelId, workspace);
   const newFormat = useNewFormat(novelId, model);
   const conversions = useConversions(novelId, model);
+  const mirrorCommands = useTaskMirrorCommands(novelId, model, Boolean(repo));
   // A book just made another kind: what the conversion said, once.
   useEffect(() => {
     if (!model) return;
@@ -231,6 +233,7 @@ export function NovelPage() {
       { id: "novel.syncNow", title: "Sync now", group: "Sync", run: () => syncNow.mutate() },
       ...newFormat.commands,
       ...conversions.commands,
+      ...mirrorCommands,
       ...(conflict ? [{ id: "novel.resolve", title: "Resolve sync conflicts", group: "Sync", run: () => setResolving(true) }] : []),
       { id: "novel.drafts", title: "Drafts: versions and checkpoints", group: "Drafts", keywords: ["alternate", "ending", "try", "history", "restore"], run: () => useDrafts.getState().set(true) },
       { id: "novel.checkpoints", title: "Checkpoints: make or restore one", group: "Drafts", run: () => useDrafts.getState().set(true) },

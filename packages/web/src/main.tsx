@@ -9,6 +9,7 @@ import { DictationSettingsDialog } from "./dictation/dictation-settings.tsx";
 import { queryClient } from "./api.ts";
 import { AppContextMenu } from "./context-menu.tsx";
 import { DesktopBridge } from "./desktop-bridge.tsx";
+import { Reminders } from "./reminders/reminders.tsx";
 import { FirstRunIdentity, IdentityDialog } from "./identity.tsx";
 import { ConnectDialog } from "./github/connect.tsx";
 import { PublishDialog } from "./github/publish.tsx";
@@ -32,6 +33,7 @@ import { DictatePage } from "./dictation/dictate-page.tsx";
 import { PlacePage } from "./dictation/place-page.tsx";
 import { DictateFromLauncher } from "./dictation/on-the-shelf.tsx";
 import { SaveToWriterPage, ShareWatcher } from "./share/save-to-writer.tsx";
+import { PhoneReminders } from "./reminders/phone-reminders-watch.tsx";
 import { onAndroid } from "./platform.ts";
 import { apply } from "./theme.ts";
 import { ThemePicker } from "./theme-picker.tsx";
@@ -80,7 +82,9 @@ void ready.then(() =>
             <ThemePicker />
             <FirstRunIdentity />
             <DesktopBridge />
+            <Reminders />
             <ShareWatcher />
+            {onAndroid && <PhoneReminders />}
             <DictateFromLauncher />
             <ErrorBoundary what="this page">
               <Routes>

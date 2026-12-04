@@ -51,7 +51,9 @@ for (const id of LIVELY) {
       ["phone", { width: 390, height: 844 }],
     ] as const) {
       await page.setViewportSize(viewport);
-      const check = async (where: string) => {
+      // `dialog`: wait for its own background to be the mode's before axe looks. In WebKit on CI it was
+      // caught fading into dark, dark's text already on a background halfway there (#318).
+      const check = async (where: string, dialog?: Locator) => {
         for (const mode of ["light", "dark"] as Mode[]) {
           await page.emulateMedia({ colorScheme: mode });
           const tokens = tokensOf(theme, mode);
@@ -59,6 +61,11 @@ for (const id of LIVELY) {
           // The top bar is the theme's own bar.
           const header = page.locator("header").first();
           if (await header.isVisible()) await expect.poll(() => backgroundOf(header), `${where}: the bar, ${mode}`).toBe(asRgb(tokens.bar));
+          if (dialog) {
+            await expect.poll(() => backgroundOf(dialog), `${where}: the dialog, ${mode}`).toBe(asRgb(tokens.raised));
+            // Two frames more, so a fade begun with that style is under way, and axe's wait sees it.
+            await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+          }
           await axe(page).catch((e: Error) => {
             throw new Error(`${theme.name}, ${device}, ${mode}: ${where}\n${e.message}`);
           });
@@ -105,7 +112,7 @@ for (const id of LIVELY) {
       await expect(picker.getByRole("radio", { name: theme.name })).toBeChecked();
       const done = picker.getByRole("button", { name: "Done" });
       await expect.poll(() => backgroundOf(done)).toBe(asRgb(tokensOf(theme, "light")["accent-fill"]));
-      await check("the Theme picker");
+      await check("the Theme picker", picker);
       await page.keyboard.press("Escape");
     }
   });
