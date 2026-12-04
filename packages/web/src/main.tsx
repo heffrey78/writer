@@ -9,6 +9,7 @@ import { DictationSettingsDialog } from "./dictation/dictation-settings.tsx";
 import { queryClient } from "./api.ts";
 import { AppContextMenu } from "./context-menu.tsx";
 import { DesktopBridge } from "./desktop-bridge.tsx";
+import { Reminders } from "./reminders/reminders.tsx";
 import { FirstRunIdentity, IdentityDialog } from "./identity.tsx";
 import { ConnectDialog } from "./github/connect.tsx";
 import { PublishDialog } from "./github/publish.tsx";
@@ -80,6 +81,7 @@ void ready.then(() =>
             <ThemePicker />
             <FirstRunIdentity />
             <DesktopBridge />
+            <Reminders />
             <ShareWatcher />
             <DictateFromLauncher />
             <ErrorBoundary what="this page">

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-reminders-schedule"
+description = "Enables the reminders_schedule command without any pre-configured scope."
+commands.allow = ["reminders_schedule"]
+
+[[permission]]
+identifier = "deny-reminders-schedule"
+description = "Denies the reminders_schedule command without any pre-configured scope."
+commands.deny = ["reminders_schedule"]
