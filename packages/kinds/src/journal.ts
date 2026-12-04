@@ -23,6 +23,9 @@ export const journal: BookKind = {
     entity: { label: "Item", plural: "Items", article: "an" },
     map: { label: "Journal map", plural: "Journal maps" },
     time: { label: "Dates", in: "by date", order: "date order" },
+    tasks: { label: "To-do", plural: "To do" },
+    now: "Today",
+    next: "Coming up",
   },
   folders: { content: "entries", codex: "index", notes: "notes" },
   entityTypes: [

@@ -41,6 +41,10 @@ import { NameEntryDialog } from "../bible/name-entry.tsx";
 import { useGitHubRepo } from "../github/repo.ts";
 import { RaisePanel, selectedPassage, useRaise } from "../issues/raise.tsx";
 import { IssuePanel, useIssuePanel } from "../issues/issue-panel.tsx";
+import { RaiseTaskPanel } from "../tasks/raise-task.tsx";
+import { TaskPanel, useTaskPanel } from "../tasks/task-panel.tsx";
+import { taskTitle } from "../tasks/lists.ts";
+import { keepsTasks } from "../tasks/use-tasks.ts";
 import { useIssueList } from "../issues/use-issues.ts";
 import { useQuickEntry } from "../bible/quick-entry.ts";
 import { mentionEntities } from "../bible/types.ts";
@@ -225,6 +229,7 @@ export function WritingView({ novelId, novel, workspace, view, spell, entries }:
   // being raised stays, with what's typed in it.
   const reveal = (show: () => void) => () => {
     if (useIssuePanel.getState().numbers.length) useIssuePanel.setState({ numbers: [], editor: undefined });
+    if (useTaskPanel.getState().ids.length) useTaskPanel.setState({ ids: [], editor: undefined });
     show();
   };
   useEffect(() => {
@@ -291,6 +296,7 @@ export function WritingView({ novelId, novel, workspace, view, spell, entries }:
       useMentionCard.getState().hide();
       useRaise.setState({ passage: undefined, editor: undefined });
       useIssuePanel.setState({ numbers: [], editor: undefined });
+      useTaskPanel.setState({ ids: [], editor: undefined });
     },
     [viewId],
   );
@@ -299,24 +305,38 @@ export function WritingView({ novelId, novel, workspace, view, spell, entries }:
   const repo = useGitHubRepo(novelId);
   const raising = useRaise((s) => s.passage !== undefined);
   const issueOpen = useIssuePanel((s) => s.numbers.length > 0);
+  // A book that keeps tasks (D26) has tasks about passages in issues' place: added from the selection, marked in the margin.
+  const keeps = keepsTasks(novel);
+  const taskOpen = useTaskPanel((s) => s.ids.length > 0);
   // The sidebar's shortcut while an issue being read has its place: the sidebar, which listens for
   // it, isn't there to hear it.
   useEffect(() => {
-    if (!issueOpen) return;
+    if (!issueOpen && !taskOpen) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (!isSidebarKey(e)) return;
       e.preventDefault();
       useIssuePanel.setState({ numbers: [], editor: undefined });
+      useTaskPanel.setState({ ids: [], editor: undefined });
       useRightSidebar.getState().show(useRightSidebar.getState().tab);
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [issueOpen]);
+  }, [issueOpen, taskOpen]);
   // Open issues about passages, beside them in the margin.
-  const openIssues = useIssueList(novelId, { state: "open" }, { enabled: !!repo });
+  const openIssues = useIssueList(novelId, { state: "open" }, { enabled: !!repo && !keeps });
+  // A task's marker has a number of its own here, its place in the list, as an issue's has its number.
+  const anchoredTasks = useMemo(
+    () => (keeps ? novel.tasks.filter((t) => t.status === "open" && t.piece && t.quote) : []),
+    [keeps, novel.tasks],
+  );
   const anchored = useMemo(
     () =>
-      repo
+      keeps
+        ? anchoredTasks.flatMap((t, i) => {
+            const scene = novel.allPieces.find((p) => p.id === t.piece);
+            return scene ? [{ number: i + 1, title: taskTitle(t), scene: scene.file, quote: t.quote!, label: `${w.task.One}: ${taskTitle(t)}` }] : [];
+          })
+        : repo
         ? (openIssues.data?.issues ?? []).flatMap((i) => {
             const passage = passageOf(i, novel);
             const anchor = passage?.anchor;
@@ -324,7 +344,7 @@ export function WritingView({ novelId, novel, workspace, view, spell, entries }:
             return anchor && scene ? [{ number: i.number, title: i.title, scene: scene.file, quote: anchor.quote }] : [];
           })
         : [],
-    [repo, openIssues.data, novel],
+    [repo, openIssues.data, novel, keeps, anchoredTasks, w],
   );
   const issueMarksFor = (get: () => Editor | undefined) => ({
     issues: anchored,
@@ -332,7 +352,8 @@ export function WritingView({ novelId, novel, workspace, view, spell, entries }:
       const editor = get();
       if (!editor || editor.isDestroyed) return;
       useRaise.setState({ passage: undefined, editor: undefined });
-      useIssuePanel.getState().open(numbers, editor);
+      if (keeps) useTaskPanel.getState().open(numbers.flatMap((n) => anchoredTasks[n - 1]?.id ?? []), editor);
+      else useIssuePanel.getState().open(numbers, editor);
     },
   });
   const issueMarks = issueMarksFor(() => editor);
@@ -341,10 +362,11 @@ export function WritingView({ novelId, novel, workspace, view, spell, entries }:
     if (!editor || editor.isDestroyed) return;
     const passage = selectedPassage(editor, novel);
     if (!passage) {
-      useNotice.getState().show({ message: "Select the passage the issue is about first." });
+      useNotice.getState().show({ message: `Select the passage the ${keeps ? w.task.one : "issue"} is about first.` });
       return;
     }
     useIssuePanel.setState({ numbers: [], editor: undefined });
+    useTaskPanel.setState({ ids: [], editor: undefined });
     useRaise.getState().open(passage, editor);
   };
   // Words just written, into an entry (#157): its notes, or a field.
@@ -359,7 +381,7 @@ export function WritingView({ novelId, novel, workspace, view, spell, entries }:
   };
   const addLabel = `Add to ${w.entity.a}…`;
   /** What selected words offer, wherever they're offered: the menu, the phone's toolbar, the writing bar. */
-  const onSelection = [...(repo ? [{ id: "raise-issue", label: "Raise an issue…", run: raiseFromSelection }] : []), { id: "add-to-entry", label: addLabel, icon: BookPlus, run: addFromSelection }];
+  const onSelection = [...(keeps ? [{ id: "add-task", label: `Add ${w.task.a} about this…`, run: raiseFromSelection }] : repo ? [{ id: "raise-issue", label: "Raise an issue…", run: raiseFromSelection }] : []), { id: "add-to-entry", label: addLabel, icon: BookPlus, run: addFromSelection }];
   // On a phone, in Android's selection toolbar (#95).
   useSelectionToolbar(onSelection);
   useEffect(() => {
@@ -389,8 +411,13 @@ export function WritingView({ novelId, novel, workspace, view, spell, entries }:
     [editor, novel, w],
   );
   useCommands(
-    () => (repo ? [{ id: "writing.raiseIssue", title: "Raise an issue about the selection…", group: "GitHub", keywords: ["note", "plot hole", "continuity", "research", "github"], run: raiseFromSelection }] : []),
-    [repo, editor, novel],
+    () =>
+      keeps
+        ? [{ id: "writing.addTask", title: `Add ${w.task.a} about this…`, group: w.task.Many, keywords: ["selection", "passage", "task", "to do", ...novel.kind.issueKinds.map((k) => k.label.toLowerCase())], run: raiseFromSelection }]
+        : repo
+          ? [{ id: "writing.raiseIssue", title: "Raise an issue about the selection…", group: "GitHub", keywords: ["note", "plot hole", "continuity", "research", "github"], run: raiseFromSelection }]
+          : [],
+    [repo, keeps, editor, novel, w],
   );
   const sceneOf = (sceneId: string | undefined) => ("scene" in view ? view.scene : "run" in view ? runPiece : novel.allPieces.find((s) => s.file === sceneId));
   const mentionsFor = (get: () => Editor | undefined, piece?: Piece) => ({
@@ -638,12 +665,12 @@ export function WritingView({ novelId, novel, workspace, view, spell, entries }:
       </div>
       <StatusBar novelId={novelId} workspace={workspace} editor={editor} picture={(file) => askPicture(editor, file)} selection={onSelection.map(({ label, icon, run }) => ({ label, ...(icon ? { icon } : {}), run }))} />
       </div>
-      {raising || issueOpen ? (
+      {raising || issueOpen || taskOpen ? (
         // An issue being raised or read takes the sidebar's place until it's closed: beside the text,
         // or on a narrow screen over it, as the sidebar's sheet is.
         <div className="fixed inset-y-0 right-0 z-40 w-[28rem] max-w-[90vw] shrink-0 overflow-y-auto border-l border-rule bg-panel shadow-xl lg:relative lg:inset-auto lg:z-auto lg:max-w-none lg:shadow-none">
-          <RaisePanel novelId={novelId} novel={novel} />
-          {!raising && <IssuePanel novelId={novelId} />}
+          {keeps ? <RaiseTaskPanel novelId={novelId} novel={novel} /> : <RaisePanel novelId={novelId} novel={novel} />}
+          {!raising && (keeps ? <TaskPanel novelId={novelId} novel={novel} /> : <IssuePanel novelId={novelId} />)}
         </div>
       ) : (
         !focusMode && (
@@ -661,7 +688,7 @@ export function WritingView({ novelId, novel, workspace, view, spell, entries }:
                   title={detailsScene.title}
                   onStep={(to) => atCaret && setStepped({ from: atCaret.id, to })}
                   newEntry={newEntry.create}
-                  issues={repo ? anchored.filter((a) => a.scene === detailsScene.file).map(({ number, title }) => ({ number, title })) : undefined}
+                  issues={repo && !keeps ? anchored.filter((a) => a.scene === detailsScene.file).map(({ number, title }) => ({ number, title })) : undefined}
                   onOpenIssue={(n) => issueMarks.onOpen([n])}
                 />
               ) : (

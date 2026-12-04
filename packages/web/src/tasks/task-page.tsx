@@ -1,0 +1,428 @@
+import type { TaskFields } from "@writer/client";
+import { formatRemind, formatRule, formatTime, parseRemind, parseRule, vocabulary, type Book, type Day, type Task } from "@writer/core";
+import { SceneEditor, type SpellService } from "@writer/editor/react";
+import { Command as Cmdk } from "cmdk";
+import { ArrowLeft, Globe, Trash2, X } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Link, useNavigate } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { useStore } from "zustand";
+import { api, keys } from "../api.ts";
+import { mentionEntities } from "../bible/types.ts";
+import { desktop } from "../desktop.ts";
+import { useNotice } from "../novel/notice.tsx";
+import type { Workspace } from "../novel/workspace.ts";
+import { onAndroid } from "../platform.ts";
+import { rank } from "../palette.tsx";
+import { Button } from "../ui/button.tsx";
+import { Confirm } from "../ui/confirm.tsx";
+import { Modal } from "../ui/dialog.tsx";
+import { dayWords, placeOf, taskTitle, timeOf } from "./lists.ts";
+import { PassageLine, taskPassage } from "./passage.tsx";
+import { TickBox } from "./tick.tsx";
+import { deviceZone, useTask, useTaskChanges, useToday } from "./use-tasks.ts";
+
+/** The repeat rule's forms, to pick from or type over (D26). */
+export const RULE_FORMS = ["daily", "every 2 days", "weekly", "on mon, wed, fri", "on sat, sun", "every 2 weeks", "every 2 weeks on fri", "monthly", "every 3 months", "every 12 months"];
+/** The reminders' forms, to pick from or type over. */
+export const REMIND_FORMS = ["at the time", "10 min before", "30 min before", "1 hour before", "on the day at 08:00", "the day before at 18:00", "3 days before at 09:00"];
+
+const input = "h-9 w-full min-w-0 rounded-md border border-rule bg-raised px-3 text-sm text-ink placeholder:text-muted";
+
+/**
+ * A task's page (D26, #307): its title, due day, repeat, end, time (fixed to a zone on request),
+ * reminders and kind, each saved as it's changed, then its prose, saved as a note's is, with mentions.
+ */
+export function TaskPage({ novelId, novel, workspace, id, spell }: { novelId: string; novel: Book; workspace: Workspace; id: string; spell?: { service: SpellService; onAddWord: (w: string) => void } | undefined }) {
+  const today = useToday();
+  const got = useTask(novelId, id, today);
+  const w = vocabulary(novel.kind);
+  if (got.isError) return <p className="px-6 py-6 text-muted">There's no such {w.task.one} in this {w.book.one}. <Link to={`/novels/${novelId}/tasks`} className="text-accent underline">All {w.task.many}</Link></p>;
+  if (!got.data) return <p className="px-6 py-6 text-muted">Opening…</p>;
+  return <TaskForm key={id} novelId={novelId} novel={novel} workspace={workspace} data={got.data} today={today} spell={spell} />;
+}
+
+type Got = NonNullable<ReturnType<typeof useTask>["data"]>;
+
+function TaskForm({ novelId, novel, workspace, data, today, spell }: { novelId: string; novel: Book; workspace: Workspace; data: Got; today: Day; spell?: { service: SpellService; onAddWord: (w: string) => void } | undefined }) {
+  const { task, standing } = data;
+  const w = vocabulary(novel.kind);
+  const navigate = useNavigate();
+  const show = useNotice((n) => n.show);
+  const queryClient = useQueryClient();
+  const changes = useTaskChanges(novelId, w.task.one);
+  // Where its file is: a new title moves it, and the prose goes on in the new one at once.
+  const [moved, setMoved] = useState<string>();
+  const file = moved && moved !== task.file ? moved : task.file;
+  const open = useStore(workspace.store, (s) => s.files[file]);
+  useEffect(() => void workspace.open([file]), [workspace, file]);
+  const mentions = useMemo(() => mentionEntities(novel), [novel]);
+  const ids = { kind: useId(), prose: useId(), rules: useId(), reminds: useId() };
+  const [deleting, setDeleting] = useState(false);
+  const [zoning, setZoning] = useState(false);
+  const title = taskTitle(task);
+
+  /**
+   * Write a change: what's typed in the prose first, so the change starts from it. Changes go one at a
+   * time, each worked out from the task as the one before left it (a time set just before a zone).
+   */
+  const chain = useRef(Promise.resolve(true));
+  const fresh = () => queryClient.getQueryData<Got>([...keys.tasks(novelId), "task", task.id, today])?.task ?? task;
+  const save = (fields: TaskFields | ((t: Task) => TaskFields)): Promise<boolean> =>
+    (chain.current = chain.current.then(() => write(typeof fields === "function" ? fields(fresh()) : fields)));
+  const write = async (fields: TaskFields): Promise<boolean> => {
+    await workspace.flush();
+    const done = await changes.update(task.id, fields, workspace.store.getState().files[file]?.hash ?? data.hash);
+    if (!done) return false;
+    if (done.file !== file) {
+      await workspace.open([done.file]);
+      setMoved(done.file);
+    } else await workspace.fileChanged({ type: "change", path: done.file, hash: null });
+    return true;
+  };
+  const remove = async () => {
+    await workspace.flush();
+    const done = await changes.remove(task.id, workspace.store.getState().files[file]?.hash ?? data.hash);
+    if (!done) return;
+    void navigate(`/novels/${novelId}/tasks`);
+    show({
+      message: `Deleted “${title}”.`,
+      action: { label: "Undo", run: () => void api.writeFile(novelId, done.file, done.removed, null).then(() => queryClient.invalidateQueries({ queryKey: keys.tasks(novelId) })) },
+    });
+  };
+
+  const time = task.due && task.at !== undefined ? timeOf(task, standing?.now ?? task.due, deviceZone()) : undefined;
+  const reminders = (task.remind ?? []).map(formatRemind);
+  const appRemind = desktop || onAndroid;
+  return (
+    <div className="mx-auto grid w-full max-w-[calc(var(--ghw-prose-measure)+3rem)] content-start gap-5 px-6 py-6">
+      <Link to={`/novels/${novelId}/tasks`} className="inline-flex items-center gap-1 justify-self-start text-sm text-accent underline decoration-accent/35 underline-offset-[3px]">
+        <ArrowLeft className="size-4" aria-hidden /> {w.task.Many}
+      </Link>
+      <h1 className="sr-only">{title}</h1>
+      <div className="flex items-center gap-3">
+        {!task.repeat && <TickBox novelId={novelId} task={task} day={task.due} ticked={task.status === "done"} today={today} noun={w.task.one} label={`Done: ${title}`} className="size-5" />}
+        <TitleField title={task.title ?? ""} onSave={(t) => save({ title: t.trim() || null })} />
+      </div>
+      {task.status === "dropped" && <p className="text-sm text-muted">Dropped: it isn't listed.</p>}
+      <PassageLine novelId={novelId} novel={novel} passage={taskPassage(task, novel, (f) => workspace.current(f))} />
+
+      {task.repeat && task.due && standing && (
+        <section aria-label="Where it stands" className="grid gap-1.5 rounded-lg border border-rule bg-panel p-3 text-sm">
+          {standing.now !== undefined ? (
+            <label className="flex items-center gap-2">
+              <TickBox novelId={novelId} task={task} day={standing.now} ticked={false} today={today} noun={w.task.one} label={`Done for ${dayWords(standing.now, today)}`} />
+              Due {dayWords(standing.now, today)}
+              {standing.missed > 0 && <span className="text-warn">· {standing.missed} missed</span>}
+            </label>
+          ) : (
+            <p>{data.ticks.some((t) => t.on === today) ? `Done for today.` : "Nothing due now."}</p>
+          )}
+          {standing.next !== undefined && <p className="text-muted">Next: {dayWords(standing.next, today)}</p>}
+        </section>
+      )}
+
+      <section aria-label="When" className="grid gap-4 sm:grid-cols-2">
+        <DateField label="Due" value={task.due} onSave={(v) => save({ due: v ?? null })} hint={task.repeat ? "The day its series starts." : undefined} />
+        <TextField
+          label="Repeats"
+          listId={ids.rules}
+          value={task.repeat ? formatRule(task.repeat) : ""}
+          placeholder="Doesn't repeat"
+          hint={task.due ? "Pick one or type it: “every 2 weeks on fri”." : "Pick one or type it. It starts today unless it has a due day."}
+          check={(v) => (!v || parseRule(v) ? undefined : `Writer can't read “${v}” as a repeat. Try “daily”, “on mon, thu” or “every 2 weeks on fri”.`)}
+          onSave={(v) => save((t) => (v ? { repeat: v, ...(t.due ? {} : { due: today }) } : { repeat: null, until: null }))}
+        />
+        <datalist id={ids.rules}>
+          {RULE_FORMS.map((f) => (
+            <option key={f} value={f} />
+          ))}
+        </datalist>
+        {task.repeat && <DateField label="Until" value={task.until} onSave={(v) => save({ until: v ?? null })} hint="The last day it may fall on. Empty: it goes on." />}
+        <div className="grid gap-1.5">
+          <TimeField
+            value={task.at}
+            disabled={!task.due}
+            onSave={(v) => save((t) => ({ at: v === undefined ? null : t.zone ? `${formatTime(v)} ${t.zone}` : formatTime(v) }))}
+            hint={!task.due ? "A time needs a due day." : time && task.zone ? `${time.label}.` : "On this device's clock, wherever it is."}
+          />
+          {task.at !== undefined &&
+            (task.zone ? (
+              <p className="flex flex-wrap items-center gap-2 text-sm">
+                <Globe className="size-4 text-muted" aria-hidden /> Fixed to {placeOf(task.zone)} time
+                <Button size="sm" variant="ghost" onClick={() => void save((t) => (t.at === undefined ? {} : { at: formatTime(t.at) }))}>
+                  Remove the time zone
+                </Button>
+              </p>
+            ) : (
+              <Button size="sm" variant="ghost" className="justify-self-start" onClick={() => setZoning(true)}>
+                <Globe className="size-4" aria-hidden /> Fix to a time zone…
+              </Button>
+            ))}
+        </div>
+      </section>
+
+      <section aria-labelledby={ids.reminds} className="grid gap-2">
+        <h2 id={ids.reminds} className="text-sm font-medium">
+          Reminders
+        </h2>
+        {reminders.length > 0 && (
+          <ul className="flex flex-wrap gap-1.5">
+            {reminders.map((r) => (
+              <li key={r} className="inline-flex items-center gap-1 rounded-full border border-rule bg-raised py-0.5 pr-1 pl-2.5 text-sm">
+                {r}
+                <button type="button" aria-label={`Remove the reminder “${r}”`} onClick={() => void save((t) => {
+                    const left = (t.remind ?? []).map(formatRemind).filter((x) => x !== r);
+                    return { remind: left.length ? left : null };
+                  })} className="rounded-full p-0.5 text-muted hover:bg-paper hover:text-ink">
+                  <X className="size-3.5" aria-hidden />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <RemindField
+          disabled={!task.due}
+          hint={!task.due ? "A reminder needs a due day." : appRemind ? "Pick one or type it: “2 hours before”, “the day before at 18:00”." : "Reminders come in the desktop and phone apps. They're kept with it here."}
+          // Whether it needs a time of day is the engine's to say: a time just set may not be in this copy yet.
+          check={(v) => (!parseRemind(v) ? `Writer can't read “${v}” as a reminder. Try “30 min before” or “on the day at 08:00”.` : undefined)}
+          onAdd={(v) => save((t) => ({ remind: [...(t.remind ?? []).map(formatRemind), v] }))}
+        />
+      </section>
+
+      <div className="flex flex-wrap items-end gap-4">
+        <div className="grid gap-1.5">
+          <label htmlFor={ids.kind} className="text-sm font-medium">
+            Kind
+          </label>
+          <select id={ids.kind} value={task.kind ?? ""} onChange={(e) => void save({ kind: e.target.value || null })} className="h-9 rounded-md border border-rule bg-raised px-2 text-sm">
+            <option value="">None</option>
+            {novel.kind.issueKinds.map((k) => (
+              <option key={k.key} value={k.key}>
+                {k.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <Button onClick={() => void save({ status: task.status === "dropped" ? "open" : "dropped" })}>{task.status === "dropped" ? "Take it up again" : "Drop it"}</Button>
+        <Button variant="ghost" onClick={() => setDeleting(true)}>
+          <Trash2 className="size-4" aria-hidden /> Delete
+        </Button>
+      </div>
+
+      <section aria-labelledby={ids.prose} className="grid gap-1">
+        <h2 id={ids.prose} className="text-sm font-medium">
+          Notes on it
+        </h2>
+        {open ? (
+          <SceneEditor
+            key={file}
+            sceneId={file}
+            label={`${w.task.One}: ${title}`}
+            placeholder={`What it's about, in your words. @ mentions ${w.entity.a}.`}
+            markdown={open.body}
+            onChange={(md) => workspace.change(file, md)}
+            entities={mentions}
+            className="ghw-notes ghw-note-page"
+            {...(spell ? { spell } : {})}
+          />
+        ) : (
+          <p className="text-sm text-muted">Opening…</p>
+        )}
+      </section>
+      {zoning && task.at !== undefined && <ZonePicker onClose={() => setZoning(false)} onPick={(zone) => void save((t) => (t.at === undefined ? {} : { at: `${formatTime(t.at)} ${zone}` })).then(() => setZoning(false))} />}
+      <Confirm open={deleting} onOpenChange={setDeleting} title={`Delete “${title}”?`} description={`The ${w.task.one} goes from the ${w.book.one}, and its ticks with it. It stays in the history.`} action="Delete" danger onConfirm={() => void remove()} />
+    </div>
+  );
+}
+
+/** Its title, typed in place: saved when the focus leaves it, or with Enter. Empty, its first words stand for it. */
+function TitleField({ title, onSave }: { title: string; onSave: (title: string) => Promise<boolean> }) {
+  const [value, setValue] = useState(title);
+  const editing = useRef(false);
+  useEffect(() => {
+    if (!editing.current) setValue(title);
+  }, [title]);
+  const save = () => {
+    if (value.trim() !== title.trim()) void onSave(value).then((ok) => ok || setValue(title));
+  };
+  return (
+    <input
+      aria-label="Title"
+      placeholder="Title"
+      value={value}
+      onFocus={() => (editing.current = true)}
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={() => {
+        editing.current = false;
+        save();
+      }}
+      onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), save())}
+      className="w-full min-w-0 rounded-sm bg-transparent py-0.5 text-2xl font-semibold text-ink outline-none placeholder:font-normal placeholder:text-muted focus-visible:ring-2 focus-visible:ring-accent/40"
+    />
+  );
+}
+
+/** A labelled field with its hint, or what's wrong with what's in it. */
+function Labelled({ label, hint, error, children }: { label: string; hint?: string | undefined; error?: string | undefined; children: (props: { id: string; "aria-describedby": string | undefined; "aria-invalid": boolean | undefined }) => ReactNode }) {
+  const id = useId();
+  const said = error ?? hint;
+  return (
+    <div className="grid content-start gap-1.5">
+      <label htmlFor={id} className="text-sm font-medium">
+        {label}
+      </label>
+      {children({ id, "aria-describedby": said ? `${id}-hint` : undefined, "aria-invalid": error ? true : undefined })}
+      {said && (
+        <p id={`${id}-hint`} className={error ? "text-xs text-warn" : "text-xs text-muted"} role={error ? "alert" : undefined}>
+          {said}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** A day, saved when one is chosen or it's emptied. */
+function DateField({ label, value, onSave, hint }: { label: string; value: Day | undefined; onSave: (v: Day | undefined) => Promise<boolean>; hint?: string | undefined }) {
+  return (
+    <Labelled label={label} hint={hint}>
+      {(props) => <input {...props} type="date" value={value ?? ""} onChange={(e) => (e.target.value === "" || /^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) && void onSave(e.target.value || undefined)} className={input} />}
+    </Labelled>
+  );
+}
+
+/** Its time of day: a time field, saved when a whole time is in it or it's emptied. */
+function TimeField({ value, disabled, onSave, hint }: { value: number | undefined; disabled: boolean; onSave: (v: number | undefined) => Promise<boolean>; hint: string }) {
+  return (
+    <Labelled label="Time" hint={hint}>
+      {(props) => (
+        <input
+          {...props}
+          type="time"
+          disabled={disabled}
+          value={value === undefined ? "" : formatTime(value)}
+          onChange={(e) => {
+            const m = /^(\d{2}):(\d{2})/.exec(e.target.value);
+            if (e.target.value === "") void onSave(undefined);
+            else if (m) void onSave(Number(m[1]) * 60 + Number(m[2]));
+          }}
+          className={input}
+        />
+      )}
+    </Labelled>
+  );
+}
+
+/** Words picked from a list or typed (a repeat rule): checked, then saved when the focus leaves or with Enter. */
+function TextField({ label, listId, value, placeholder, hint, check, onSave }: { label: string; listId: string; value: string; placeholder: string; hint: string; check: (v: string) => string | undefined; onSave: (v: string) => Promise<boolean> }) {
+  const [typed, setTyped] = useState(value);
+  const [error, setError] = useState<string>();
+  useEffect(() => setTyped(value), [value]);
+  const save = () => {
+    const v = typed.trim();
+    if (v === value) return setError(undefined);
+    const wrong = check(v);
+    setError(wrong);
+    if (!wrong) void onSave(v);
+  };
+  return (
+    <Labelled label={label} hint={hint} error={error}>
+      {(props) => (
+        <input
+          {...props}
+          list={listId}
+          value={typed}
+          placeholder={placeholder}
+          autoComplete="off"
+          onChange={(e) => setTyped(e.target.value)}
+          onBlur={save}
+          onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => e.key === "Enter" && (e.preventDefault(), save())}
+          className={input}
+        />
+      )}
+    </Labelled>
+  );
+}
+
+/** A reminder to add: a combobox of the forms that also takes typed words; Enter or Add adds it. */
+function RemindField({ disabled, hint, check, onAdd }: { disabled: boolean; hint: string; check: (v: string) => string | undefined; onAdd: (v: string) => Promise<boolean> }) {
+  const listId = useId();
+  const [typed, setTyped] = useState("");
+  const [error, setError] = useState<string>();
+  const add = async () => {
+    const v = typed.trim();
+    if (!v) return;
+    const wrong = check(v);
+    setError(wrong);
+    if (!wrong && (await onAdd(v))) setTyped("");
+  };
+  return (
+    <div className="flex flex-wrap items-start gap-2">
+      <Labelled label="Add a reminder" hint={hint} error={error}>
+        {(props) => (
+          <input
+            {...props}
+            list={listId}
+            value={typed}
+            disabled={disabled}
+            placeholder="30 min before"
+            autoComplete="off"
+            onChange={(e) => setTyped(e.target.value)}
+            onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => e.key === "Enter" && (e.preventDefault(), void add())}
+            className={`${input} sm:w-72`}
+          />
+        )}
+      </Labelled>
+      <datalist id={listId}>
+        {REMIND_FORMS.map((f) => (
+          <option key={f} value={f} />
+        ))}
+      </datalist>
+      <Button className="mt-7" disabled={disabled || !typed.trim()} onClick={() => void add()}>
+        Add
+      </Button>
+    </div>
+  );
+}
+
+/** Every IANA zone this device knows, as places: "New York", under "America". */
+function zones(): { zone: string; place: string; region: string }[] {
+  const known = (Intl as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf?.("timeZone") ?? [];
+  return [...new Set([...known, "UTC"])].map((zone) => ({ zone, place: zone.split("/").slice(1).join(" · ").replace(/_/g, " ") || zone, region: zone.includes("/") ? zone.split("/")[0]! : "Other" }));
+}
+
+/**
+ * Fix a task's time to a zone (D26), for something fixed to another place: a searchable list of the
+ * zones by city, by keyboard. The zone is written after the time in `at`.
+ */
+function ZonePicker({ onClose, onPick }: { onClose: () => void; onPick: (zone: string) => void }) {
+  const all = useMemo(zones, []);
+  const regions = [...new Set(all.map((z) => z.region))];
+  const [search, setSearch] = useState("");
+  return (
+    <Modal title="Fix to a time zone" onClose={onClose} className="w-[min(32rem,calc(100vw-2rem))]">
+      <p className="text-sm text-muted">Its time is then that place's, and every device shows it in its own time too. A call, or a session with players far away.</p>
+      <Cmdk label="Search time zones" filter={rank} loop className="rounded-md border border-rule">
+        <Cmdk.Input value={search} onValueChange={setSearch} data-autofocus placeholder="Type a city: New York, Tokyo…" className="h-9 w-full border-b border-rule bg-transparent px-3 text-sm outline-none" />
+        <Cmdk.List className="max-h-72 overflow-y-auto p-1">
+          <Cmdk.Empty className="px-3 py-4 text-center text-sm text-muted">No zone matches</Cmdk.Empty>
+          {regions.map((region) => (
+            <Cmdk.Group key={region} heading={region} className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-muted">
+              {all
+                .filter((z) => z.region === region)
+                .map((z) => (
+                  <Cmdk.Item key={z.zone} value={z.zone} keywords={[z.place, z.zone]} onSelect={() => onPick(z.zone)} className="flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1.5 text-sm data-[selected=true]:bg-accent-soft">
+                    {z.place}
+                    <span className="text-xs">{z.zone}</span>
+                  </Cmdk.Item>
+                ))}
+            </Cmdk.Group>
+          ))}
+        </Cmdk.List>
+      </Cmdk>
+      <div className="flex justify-end">
+        <Button onClick={onClose}>Cancel</Button>
+      </div>
+    </Modal>
+  );
+}

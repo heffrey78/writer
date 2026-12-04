@@ -53,6 +53,9 @@ export const campaignSessions: BookKind = {
     entity: { label: "Entry", plural: "Entries", article: "an" },
     map: { label: "Campaign map", plural: "Campaign maps" },
     time: { label: "Campaign time", in: "in campaign time", order: "campaign-time order" },
+    tasks: { label: "To-do", plural: "To do" },
+    now: "Before the next session",
+    next: "Later",
   },
   folders: { content: "sessions", codex: "codex", notes: "notes" },
   entityTypes: [
