@@ -280,6 +280,9 @@ describe("two devices", () => {
       for (const d of devices) {
         gitIn(tmp, "clone", "-q", remote, d);
         open.push(await NovelWorkspace.open(d, { commit: { schedule: fakeClock().schedule }, sync: { schedule: fakeClock().schedule } }));
+        // Its first sync, started as it opens, let finish: one still under way would commit the ticks
+        // below and push them alongside the other device's push, and one of the two is refused.
+        await open.at(-1)!.syncer!.sync();
       }
       const [laptop, phone] = open as [NovelWorkspace, NovelWorkspace];
       // Each device's first tick: both make the log and the .gitattributes line.
