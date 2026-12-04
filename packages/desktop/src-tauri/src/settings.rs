@@ -15,6 +15,8 @@ pub struct Settings {
     /// The server's port last launch, asked for again: the pages' own storage (the theme, the
     /// sidebars, D21) belongs to their address, so a new port each launch would start it empty.
     pub port: Option<u16>,
+    /// Keep Writer running in the tray (#312): closing the last window hides it, so reminders still fire.
+    pub tray: bool,
 }
 
 /// How dictation hears the writer (#80): kept on this computer, never in a book. The page shows and
@@ -89,6 +91,18 @@ mod tests {
         let loaded = Settings::load(&dir);
         assert!(loaded.system_git);
         assert_eq!(loaded.dictation.silence_seconds, 60);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_tray_is_off_until_turned_on() {
+        let dir = std::env::temp_dir().join(format!("writer-tray-settings-{}", std::process::id()));
+        assert!(!Settings::load(&dir).tray);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("settings.json"), r#"{ "systemGit": true }"#).unwrap();
+        assert!(!Settings::load(&dir).tray);
+        Settings { tray: true, ..Settings::default() }.save(&dir).unwrap();
+        assert!(Settings::load(&dir).tray);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

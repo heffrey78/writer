@@ -62,6 +62,10 @@ export interface Shell {
   dictation?: boolean;
   /** Its speech model (#83): missing until downloaded, which takes a moment. Ready by default. */
   model?: "ready" | "missing";
+  /** What reminders_missed_since answers (#312): since when reminders passed while Writer was closed. */
+  missedSince?: number | null;
+  /** What tray_setting answers (#312); set_tray answers it with `on` changed where it's available. */
+  tray?: { on: boolean; available: boolean; why?: string };
 }
 
 /**
@@ -83,6 +87,12 @@ export async function asDesktop(page: Page, shell: Shell = {}) {
           if (command === "clipboard_text") return Promise.resolve(s.clipboard ?? null);
           if (command === "can_inspect") return Promise.resolve(s.inspect ?? false);
           if (command === "dictation_available") return Promise.resolve(s.dictation ?? false);
+          if (command === "reminders_missed_since") return Promise.resolve(s.missedSince ?? null);
+          if (command === "tray_setting") return Promise.resolve(s.tray ?? null);
+          if (command === "set_tray" && s.tray) {
+            if (s.tray.available) s.tray = { ...s.tray, on: (args as { on: boolean }).on };
+            return Promise.resolve(s.tray);
+          }
           const w = window as unknown as { __hear?: (e: unknown) => void; __lastPhrase?: string; __model?: string; __dictationSettings?: unknown; __holdDownload?: () => void };
           w.__model ??= s.model ?? "ready";
           // Its settings (#80): two recognizers, for the choice, and a microphone that's Bluetooth.

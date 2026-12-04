@@ -856,6 +856,10 @@ export interface ShelfReminder {
   instant: number;
   zone?: string;
   snoozed?: true;
+  /** The occurrence's own time (ms), where the task has a time of day. */
+  due?: number;
+  /** A repeating task's occurrence: Done ticks it. */
+  repeats?: true;
 }
 
 export interface Snooze {

@@ -13,6 +13,10 @@ license=('MIT' 'GPL-2.0-only')
 # The keychain needs libsecret (and a Secret Service, such as GNOME Keyring or KWallet); the git
 # inside uses the system's libcurl for https; dictation hears the microphone through ALSA.
 depends=('webkit2gtk-4.1' 'gtk3' 'libsecret' 'curl' 'alsa-lib')
+# Keep Writer running in the tray (#312) shows its icon through an AppIndicator; without the library
+# the setting says so and stays off. Building the .deb this is made from needs it installed (Tauri's
+# bundler looks for it).
+optdepends=('libayatana-appindicator: keep Writer running in the tray')
 # Node's and git's own binaries ship as their makers built them.
 options=('!strip' '!debug')
 source=("writer_${pkgver}_amd64.deb")

@@ -4,11 +4,15 @@
 //! listening, keeps them to the server's pages (anything else opens in the writer's browser), and on
 //! closing a window or quitting has each page save what's typed (after any dictation there has
 //! settled its phrase), then stops the server, which commits waiting work. One copy runs at a time: opening it again (with a novel's folder, say) goes to it.
+//! While it runs it fires the shelf's reminders as the system's notifications (`reminders.rs`), and
+//! with *Keep Writer running in the tray* on, closing the last window hides it there (`tray.rs`).
 
 pub mod askpass;
 mod dictation;
+mod reminders;
 mod settings;
 mod sidecar;
+mod tray;
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -102,6 +106,7 @@ struct Shell {
     settings: Mutex<Settings>,
     recent_menu: Mutex<Option<Submenu<Wry>>>,
     system_git_item: Mutex<Option<CheckMenuItem<Wry>>>,
+    tray_item: Mutex<Option<CheckMenuItem<Wry>>>,
 }
 
 fn novel_label(id: &str) -> Option<String> {
@@ -144,7 +149,7 @@ async fn pick_folder(window: WebviewWindow, title: String) -> Option<String> {
 fn open_novel(app: AppHandle, id: String, path: Option<String>) {
     if let Some(label) = novel_label(&id) {
         let _ = open_window(&app, &label, &format!("/novels/{id}"));
-        if let Some(path) = path.filter(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '/')) {
+        if let Some(path) = path.filter(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '/')) {
             deliver(&app, &label, PageCommand { name: "go", arg: Some(format!("/novels/{id}/{path}")) });
         }
     }
@@ -266,15 +271,28 @@ fn handle_args(app: &AppHandle, args: &[String], cwd: &Path) {
             let folder = cwd.join(arg);
             open_folder(app, &fs::canonicalize(&folder).unwrap_or(folder));
         }
-        None => {
-            let _ = open_window(app, LIBRARY, "/");
-        }
+        // Hidden in the tray, it comes back as it was.
+        None => show_hidden(app),
+    }
+}
+
+/// The windows hidden in the tray shown again; or, with none, the library.
+fn show_hidden(app: &AppHandle) {
+    let hidden: Vec<_> = app.webview_windows().into_values().filter(|w| !w.is_visible().unwrap_or(true)).collect();
+    if hidden.is_empty() {
+        let _ = open_window(app, LIBRARY, "/");
+    }
+    for window in hidden {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
     }
 }
 
 /// A window on the server at `path`, or the window with that label brought forward if it's open.
 fn open_window(app: &AppHandle, label: &str, path: &str) -> tauri::Result<WebviewWindow> {
     if let Some(window) = app.get_webview_window(label) {
+        let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
         return Ok(window);
@@ -349,6 +367,7 @@ fn quit(app: &AppHandle) {
         // The phrase being heard is settled into its page before the page saves.
         dictation::stop_running(&app, |_| true);
         flush_all(&app);
+        reminders::stop(&app);
         let saved = started.elapsed();
         if let Some(sidecar) = app.state::<Shell>().sidecar.lock().unwrap().take() {
             sidecar.stop();
@@ -518,6 +537,9 @@ fn build_menu(app: &AppHandle) -> tauri::Result<()> {
     // The page's Dictate, where its page has an editor (dictation::focused).
     let dictate = MenuItemBuilder::with_id("dictate", "Start Dictation").enabled(false).build(app)?;
     let system_git = CheckMenuItemBuilder::with_id("system-git", "Use This Computer's git").checked(shell.settings.lock().unwrap().system_git).build(app)?;
+    // Where no tray can be shown it's off and can't be turned on; the palette's says why.
+    let tray_ready = tray::availability() == tray::Availability::Ready;
+    let keep_in_tray = CheckMenuItemBuilder::with_id("tray", "Keep Writer Running in the Tray").checked(tray_ready && shell.settings.lock().unwrap().tray).enabled(tray_ready).build(app)?;
     let file = SubmenuBuilder::new(app, "File")
         .item(&MenuItemBuilder::with_id("new-novel", "New Book…").build(app)?)
         .item(&MenuItemBuilder::with_id("today", "Today's Entry").accelerator("CmdOrCtrl+Shift+T").build(app)?)
@@ -528,6 +550,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<()> {
         .item(&MenuItemBuilder::with_id("library", "Your Books").build(app)?)
         .separator()
         .item(&system_git)
+        .item(&keep_in_tray)
         .separator()
         .item(&MenuItemBuilder::with_id("close-window", "Close Window").build(app)?)
         .item(&MenuItemBuilder::with_id("quit", "Quit").accelerator("CmdOrCtrl+Q").build(app)?)
@@ -547,6 +570,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<()> {
     app.set_menu(MenuBuilder::new(app).items(&[&file, &edit, &help]).build()?)?;
     *shell.recent_menu.lock().unwrap() = Some(recent);
     *shell.system_git_item.lock().unwrap() = Some(system_git);
+    *shell.tray_item.lock().unwrap() = Some(keep_in_tray);
     *app.state::<dictation::Dictating>().menu.lock().unwrap() = Some(dictate);
     set_recent(app.clone(), Vec::new());
     Ok(())
@@ -600,6 +624,12 @@ fn on_menu(app: &AppHandle, id: &str) {
             }
             restart_server(app);
         }
+        "tray" => {
+            let on = !app.state::<Shell>().settings.lock().unwrap().tray;
+            tray::set(app, on);
+        }
+        // The tray's Open.
+        "tray-open" => show_hidden(app),
         "close-window" => {
             if let Some(window) = focused() {
                 let _ = window.close();
@@ -622,8 +652,10 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
         .manage(Shell::default())
         .manage(dictation::Dictating::default())
+        .manage(reminders::Reminders::default())
         .invoke_handler(tauri::generate_handler![
             flushed,
             page_ready,
@@ -644,7 +676,12 @@ pub fn run() {
             dictation::dictation_remove_model,
             dictation::dictation_offered,
             dictation::dictation_settings,
-            dictation::dictation_save_settings
+            dictation::dictation_save_settings,
+            reminders::reminders_schedule,
+            reminders::reminders_missed_since,
+            reminders::device_zone,
+            tray::tray_setting,
+            tray::set_tray
         ])
         .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
         .setup(|app| {
@@ -657,6 +694,8 @@ pub fn run() {
             let args: Vec<String> = std::env::args().skip(1).collect();
             handle_args(handle, &args, &std::env::current_dir().unwrap_or_default());
             build_menu(handle)?;
+            tray::start(handle);
+            reminders::start(handle);
             let handle = handle.clone();
             thread::spawn(move || {
                 start_server(&handle);
@@ -665,14 +704,18 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| match event {
-            // Closing a window: its page saves first, then it closes (destroy() doesn't ask again).
+            // Closing a window: its page saves first, then it closes (destroy() doesn't ask again). The
+            // last one shown, with the tray on, is hidden instead: Writer keeps running, and reminding.
             WindowEvent::CloseRequested { api, .. } => {
                 if let Some(webview) = window.get_webview_window(window.label()) {
                     api.prevent_close();
+                    let app = window.app_handle();
+                    let others = app.webview_windows().values().filter(|w| w.label() != window.label() && w.is_visible().unwrap_or(false)).count();
+                    let hide = tray::on_close(tray::showing(app), others) == tray::OnClose::Hide;
                     thread::spawn(move || {
                         dictation::closed(webview.app_handle(), webview.label());
                         flush(&webview);
-                        let _ = webview.destroy();
+                        let _ = if hide { webview.hide() } else { webview.destroy() };
                     });
                 }
             }

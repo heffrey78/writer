@@ -10,6 +10,7 @@ import {
   formatAt,
   formatRemind,
   formatRule,
+  formatTime,
   indexById,
   isDay,
   isZone,
@@ -33,6 +34,7 @@ import {
   TASKS_FOLDER,
   tickedDays,
   timedOf,
+  toInstant,
   todayOf,
   uniqueFileName,
   uniqueId,
@@ -475,6 +477,10 @@ export interface ShelfReminder {
   zone?: string;
   /** Snoozed to this instant on this device. */
   snoozed?: true;
+  /** The occurrence's own time as an instant, where the task has a time of day: what a notification shows. */
+  due?: number;
+  /** A repeating task's: Done ticks the occurrence, where a one-off is done today. */
+  repeats?: true;
 }
 
 /**
@@ -494,12 +500,13 @@ export async function shelfReminders(library: Library, { from, zone, limit }: { 
       const timed = timedOf(task);
       if (!timed) continue;
       const ticked = tickedDays(book, task.id);
-      const about = { book: entry.id, task: task.id, title: taskTitle(task), ...(task.zone ? { zone: task.zone } : {}) };
-      for (const r of upcoming(timed, ticked, from, zone, limit)) out.push({ ...about, ...r });
+      const about = { book: entry.id, task: task.id, title: taskTitle(task), ...(task.zone ? { zone: task.zone } : {}), ...(task.repeat ? { repeats: true as const } : {}) };
+      const due = (on: Day) => (task.at === undefined ? {} : { due: toInstant(`${on}T${formatTime(task.at)}`, task.zone ?? zone) });
+      for (const r of upcoming(timed, ticked, from, zone, limit)) out.push({ ...about, ...r, ...due(r.occurrence) });
       if (task.status !== "open") continue;
       for (const s of snoozes) {
         if (s.book !== entry.id || s.task !== task.id || ticked.has(s.on) || s.until <= from) continue;
-        out.push({ ...about, occurrence: s.on, wall: wallOf(s.until, task.zone ?? zone), instant: s.until, snoozed: true });
+        out.push({ ...about, occurrence: s.on, wall: wallOf(s.until, task.zone ?? zone), instant: s.until, snoozed: true, ...due(s.on) });
       }
     }
   }
