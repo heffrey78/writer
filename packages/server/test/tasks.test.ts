@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { dayNumber, dayOf, DONE_HEADER, kindByKey, loadBook, readLog, validateBook } from "@writer/core";
 import { nodeSource } from "@writer/core/node";
 import fc from "fast-check";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createServer, hashText, Library, NovelWorkspace, sessionCookie } from "../src/index.ts";
 import { memoryFilesPort, setPorts, type GitPort, type Host } from "../src/engine-index.ts";
 import { useNodePorts } from "../src/node-ports.ts";
@@ -363,10 +363,24 @@ describe("through the server", () => {
   it("lists what's due across the shelf, and the reminders in the device's zone with its snoozes", async () => {
     write(DAILY, DAILY_TEXT.replace("repeat: daily\n", 'repeat: daily\nat: "07:30"\nremind: [at the time, 30 min before]\n'));
     write("tasks/call.md", '---\nid: task_ca11ny\ntitle: Call the printer\ndue: 2026-12-03\nat: "15:00 America/New_York"\nremind: at the time\n---\n');
+    // The device's clock on the morning of the 3rd: snoozes a day past are cleared, whenever the test runs.
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 11, 3, 6, 0) });
     const { entry, server, call } = await serve();
     try {
       expect((await call("GET", "/api/tasks/due?today=2026-12-03")).body).toEqual({
-        books: [{ book: entry.id, title: entry.title, kind: "journal", now: [{ task: "task_ca11ny", day: "2026-12-03", title: "Call the printer" }, { task: "task_m0rn1n", day: "2026-12-03", missed: 2, title: "Morning pages" }] }],
+        books: [
+          {
+            book: entry.id,
+            title: entry.title,
+            kind: "journal",
+            words: { task: { label: "To-do", plural: "To do" }, now: "Today" },
+            // With what the shelf shows of each: its time (in its own zone, if it names one), and whether it repeats.
+            now: [
+              { task: "task_ca11ny", day: "2026-12-03", title: "Call the printer", at: 900, zone: "America/New_York" },
+              { task: "task_m0rn1n", day: "2026-12-03", missed: 2, title: "Morning pages", repeats: true, at: 450 },
+            ],
+          },
+        ],
       });
       const from = Date.UTC(2026, 11, 3, 6, 0); // 07:00 in Stockholm
       const reminders = (await call("GET", `/api/tasks/reminders?zone=Europe/Stockholm&from=${from}&limit=4`)).body.reminders as { task: string; wall: string; instant: number; zone?: string }[];
@@ -392,6 +406,7 @@ describe("through the server", () => {
       expect((await call("DELETE", `/api/tasks/snoozes/${entry.id}/task_m0rn1n/2026-12-03`)).body).toEqual({ removed: true });
       expect((await call("DELETE", `/api/tasks/snoozes/${entry.id}/task_m0rn1n/2026-12-03`)).body).toEqual({ removed: false });
     } finally {
+      vi.useRealTimers();
       await server.close();
     }
   });

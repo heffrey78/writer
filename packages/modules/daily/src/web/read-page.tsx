@@ -6,6 +6,7 @@ import { api, keys } from "@writer/web/api.ts";
 import type { BookView } from "@writer/web/modules.tsx";
 import { BEGIN, type Run } from "@writer/web/novel/run.tsx";
 import { WritingView } from "@writer/web/novel/writing-view.tsx";
+import { TodayStrip } from "@writer/web/tasks/today-strip.tsx";
 import { cn } from "@writer/web/ui/cn.ts";
 import { dayOf, entryOn, entryTitle, today, type Day } from "../core/index.ts";
 import { entryHtml, longDate, newestFirst } from "./read.ts";
@@ -64,6 +65,8 @@ export function ReadPage({ novelId, novel, workspace, spell, entries }: BookView
         Reading
       </button>
     ),
+    // What's due today, above today's entry, where a journal's habits are ticked (#308).
+    top: <TodayStrip novelId={novelId} novel={novel} />,
     pieces: run.map(({ piece }) => piece),
     header: (piece, body) => <Header novelId={novelId} piece={piece} day={days.get(piece.id) ?? dayOf(piece)} words={countWords(body)} />,
     // entryHtml is micromark's safe output.

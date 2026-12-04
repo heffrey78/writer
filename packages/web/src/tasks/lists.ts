@@ -1,5 +1,5 @@
-import type { AgendaItem, TaskList } from "@writer/client";
-import { dayNumber, firstWords, formatRule, formatTime, toInstant, wallOf, type Day, type Task } from "@writer/core";
+import type { AgendaItem, ShelfDue, ShelfItem, TaskList } from "@writer/client";
+import { dayNumber, firstWords, formatRule, formatTime, toInstant, wallOf, type Day, type Task, type Vocabulary } from "@writer/core";
 
 /*
  * The Tasks page's lists (D26, #307), worked out from what the engine answers for the device's
@@ -89,13 +89,31 @@ export function dayWords(day: Day, today: Day): string {
   return d === 0 ? "today" : d === -1 ? "yesterday" : d === 1 ? "tomorrow" : shortDay.format(utc(day));
 }
 
+/** What's to know of an occurrence in a list: overdue since when, the occurrences missed, skipped. */
+export function itemDetails(item: AgendaItem | undefined, today: Day): string[] {
+  return [...(item?.overdue ? [`Overdue: due ${dayWords(item.day, today)}`] : []), ...(item?.missed ? [`${item.missed} missed`] : []), ...(item?.skipped ? ["Skipped"] : [])];
+}
+
 /** What a row says under its title: overdue since when, the occurrences missed, how it repeats. */
 export function rowDetails(r: Row, today: Day): string[] {
-  const { task, item } = r;
-  return [
-    ...(item?.overdue ? [`Overdue: due ${dayWords(item.day, today)}`] : []),
-    ...(item?.missed ? [`${item.missed} missed`] : []),
-    ...(item?.skipped ? ["Skipped"] : []),
-    ...(task.repeat ? [`Repeats ${formatRule(task.repeat)}`] : []),
-  ];
+  return [...itemDetails(r.item, today), ...(r.task.repeat ? [`Repeats ${formatRule(r.task.repeat)}`] : [])];
+}
+
+/*
+ * The shelf (D26, #308): each book's count for now on its card, and the Today row, from what the
+ * engine answers across the library for the device's `today`.
+ */
+
+/** A book's count on its card, in its kind's words: "2 to do today", "1 task now"; none when nothing's left to tick. */
+export function dueCount(due: Pick<ShelfDue, "now"> | undefined, w: Pick<Vocabulary, "task" | "now">): string | undefined {
+  const open = due?.now.filter((i) => !i.ticked).length ?? 0;
+  return open ? `${w.task.count(open)} ${w.now.charAt(0).toLowerCase()}${w.now.slice(1)}` : undefined;
+}
+
+/** A book's tasks due now on the shelf, with their times on the device's clock: those with one first, by it. */
+export function shelfRows(due: Pick<ShelfDue, "now">, deviceZone: string): { item: ShelfItem; time?: string }[] {
+  return due.now
+    .map((item) => ({ item, at: timeOf(item, item.day, deviceZone) }))
+    .sort((a, b) => (a.at?.minutes ?? Infinity) - (b.at?.minutes ?? Infinity) || a.item.day.localeCompare(b.item.day) || a.item.title.localeCompare(b.item.title))
+    .map(({ item, at }) => ({ item, ...(at ? { time: at.label } : {}) }));
 }

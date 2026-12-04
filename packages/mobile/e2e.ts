@@ -910,6 +910,50 @@ try {
   writeFileSync(join(tmp, "..", "arcs.png"), execFileSync(ADB, ["exec-out", "screencap", "-p"]));
   step("arcs on the phone: one synced in from elsewhere with its session, one added on the phone with none yet, both in the dropdown");
 
+  // What's due now on the phone's shelf (#308): a to-do made on the desktop, synced in; ticked in the
+  // shelf's Today row on the phone's own date; synced, and the tick is on the desktop.
+  await back.keyboard.press("Escape");
+  const phoneToday = adb("shell", "date", "+%F").trim();
+  git(campSeed, "pull", "-q", camp, "main");
+  mkdirSync(join(campSeed, "tasks"), { recursive: true });
+  writeFileSync(join(campSeed, "tasks/read-the-notes.md"), `---\nid: task_n0tes0\ntitle: Read the notes\ndue: ${phoneToday}\nrepeat: daily\n---\n`);
+  git(campSeed, "add", "-A");
+  git(campSeed, "commit", "-q", "-m", "Read the notes");
+  git(campSeed, "push", "-q", camp, "main");
+  await back.getByRole("button", { name: /^Sync: / }).click();
+  await back.getByRole("dialog").getByRole("button", { name: "Sync now" }).click();
+  let noted = "";
+  for (let i = 0; i < 80 && !noted; i++, await sleep(250)) noted = inApp("ls books/*/tasks/read-the-notes.md 2>/dev/null || true").trim();
+  if (!noted) throw new Error("The to-do made on the desktop didn't arrive.");
+  await back.keyboard.press("Escape");
+  await back.goto("http://tauri.localhost/");
+  await expect(back.getByRole("list", { name: "Books" }).getByRole("link", { name: /^The Drowned Bell/ })).toHaveAccessibleDescription("1 to-do before the next session");
+  const dueToday = back.getByRole("region", { name: "Today", exact: true });
+  await dueToday.getByRole("checkbox", { name: "Read the notes" }).click();
+  await expect(back.getByRole("status").filter({ hasText: "Ticked “Read the notes”." })).toBeAttached();
+  const tick = `- { task: task_n0tes0, on: ${phoneToday} }`;
+  let ticked = "";
+  for (let i = 0; i < 80 && !ticked; i++, await sleep(250)) ticked = inApp(`grep -l "${tick}" books/*/tasks/_done.yaml 2>/dev/null || true`).trim();
+  if (!ticked) throw new Error("The tick isn't in the campaign's log on the phone.");
+  if (await back.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error("The shelf scrolls sideways.");
+  writeFileSync(join(tmp, "..", "shelf-today.png"), execFileSync(ADB, ["exec-out", "screencap", "-p"]));
+  await back.getByRole("list", { name: "Books" }).getByRole("link", { name: /^The Drowned Bell/ }).click();
+  await expect(back).toHaveTitle("The Drowned Bell · Writer");
+  await back.getByRole("button", { name: /^Sync: / }).click();
+  await back.getByRole("dialog").getByRole("button", { name: "Sync now" }).click();
+  let pushedTick = false;
+  for (let i = 0; i < 120 && !pushedTick; i++, await sleep(250)) {
+    try {
+      pushedTick = execFileSync("git", ["--git-dir", camp, "show", "main:tasks/_done.yaml"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).includes(tick);
+    } catch {
+      // Not there yet.
+    }
+  }
+  if (!pushedTick) throw new Error("The tick didn't reach GitHub.");
+  git(campSeed, "pull", "-q", camp, "main");
+  if (!readFileSync(join(campSeed, "tasks/_done.yaml"), "utf8").includes(tick)) throw new Error("The tick isn't on the desktop after its sync.");
+  step("a to-do made on the desktop, ticked in the phone's Today row on its own date, and the tick on the desktop after a sync");
+
   console.log(`\nAll ${steps.length} steps passed on ${device.split("\t")[0]}.`);
 } catch (e) {
   console.error(`FAIL ${e instanceof Error ? e.message : String(e)}`);
