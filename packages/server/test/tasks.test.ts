@@ -280,6 +280,9 @@ describe("two devices", () => {
       for (const d of devices) {
         gitIn(tmp, "clone", "-q", remote, d);
         open.push(await NovelWorkspace.open(d, { commit: { schedule: fakeClock().schedule }, sync: { schedule: fakeClock().schedule } }));
+        // Its first sync, started as it opens, let finish: one still under way would commit the ticks
+        // below and push them alongside the other device's push, and one of the two is refused.
+        await open.at(-1)!.syncer!.sync();
       }
       const [laptop, phone] = open as [NovelWorkspace, NovelWorkspace];
       // Each device's first tick: both make the log and the .gitattributes line.
@@ -396,7 +399,13 @@ describe("through the server", () => {
       expect(status()).toBe("?? tasks/");
       const snoozed = (await call("GET", `/api/tasks/reminders?zone=Europe/Stockholm&from=${from}&limit=1`)).body.reminders;
       expect(snoozed).toEqual([{ book: entry.id, task: "task_m0rn1n", title: "Morning pages", occurrence: "2026-12-03", wall: "2026-12-03T07:10", instant: until, snoozed: true, due: Date.UTC(2026, 11, 3, 6, 30), repeats: true }]);
-      expect((await call("GET", "/api/tasks/snoozes")).body.snoozes).toEqual([{ book: entry.id, task: "task_m0rn1n", on: "2026-12-03", until }]);
+      // Listed while it holds: the list leaves out snoozes that have run out, by the clock, which is set to `from`.
+      vi.useFakeTimers({ toFake: ["Date"], now: from });
+      try {
+        expect((await call("GET", "/api/tasks/snoozes")).body.snoozes).toEqual([{ book: entry.id, task: "task_m0rn1n", on: "2026-12-03", until }]);
+      } finally {
+        vi.useRealTimers();
+      }
       expect((await call("PUT", "/api/tasks/snoozes", { book: "../x", task: "t", on: "2026-12-03", until })).status).toBe(400);
       expect((await call("DELETE", `/api/tasks/snoozes/${entry.id}/task_m0rn1n/2026-12-03`)).body).toEqual({ removed: true });
       expect((await call("DELETE", `/api/tasks/snoozes/${entry.id}/task_m0rn1n/2026-12-03`)).body).toEqual({ removed: false });

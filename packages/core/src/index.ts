@@ -5,7 +5,7 @@ export * from "./model.ts";
 export { kindOf, loadBook } from "./load.ts";
 export { carrierOf, carryingField, entriesOf, entryIds, fieldName, itemsOf, itemText, recordEntries, roleOf, storyTimeField, storyTimeValue, graphTypes, typesThatAre } from "./fields.ts";
 export { EVENT_FILES_FORMAT, MANIFEST, NOVEL_MANIFEST, readManifest, SCHEMA_VERSION, type Manifest } from "./manifest.ts";
-export { arrangeSidebar, barPages, BASE_PAGES, sidebarOf, sidebarPages, type SidebarFile } from "./sidebar.ts";
+export { arrangeSidebar, barPages, BASE_PAGES, sidebarOf, sidebarPages, withTasks, type SidebarFile } from "./sidebar.ts";
 export { BASE_SIDEBAR, kindByKey, knownKind, knownKinds, levelFields, levelOf, readFields, registerKind, schemaKey, shapeIn, startLevels, V2_KIND, type BookKind, type FieldDef, type ItemProp, type LevelDef, type Noun, type SidebarGroup, type StatusDef } from "./kinds.ts";
 export { plural, typePlural, typesInSentence, vocabulary, word, type Vocabulary, type Word } from "./vocabulary.ts";
 export { conversionsOf, defineModule, fileTypesOf, moduleFacts, moduleSnapshots, modulesOf, recordType, recordTypesOf, registerModule, storyClock, withModules, type BookModule, type Conversion, type FileTypeDef, type Finding, type ModuleCheck, type ModuleMigration, type ModuleSnapshots, type RecordTypeDef, type StoryClock } from "./modules.ts";
@@ -20,7 +20,7 @@ export { addDays, daysBetween, LONG, median, PACE_DAYS, projection, sceneWords, 
 export { merge2, merge3, resolveMerge, type MergeChunk, type MergeResult, type Resolution } from "./merge.ts";
 export { editFrontMatter, editYaml, numberedName, readFrontMatter, slugify, uniqueFileName, uniqueId, type YamlEdit, type YamlPath } from "./edit.ts";
 export { backlinks, entriesInPiece, mentionsOf, notesMentioning, notesOfScene, relationshipHistory, type Backlinks, type InPiece, type MentionedIn, type RelationshipSpan, type SceneLink } from "./queries.ts";
-export { passageIssueBody, readAnchor, writeAnchor, type IssueAnchor, type PassageIssue } from "./issue-anchor.ts";
+export { passageIssueBody, readAnchor, readTaskFooter, withoutFooters, writeAnchor, writeTaskFooter, type IssueAnchor, type PassageIssue, type TaskFooter } from "./issue-anchor.ts";
 export { resolveAnchor, type AnchorMatch, type AnchorOptions } from "./anchor-match.ts";
 export { issueKindOf, kindLabel, STOCK_LABELS, type IssueKind } from "./issue-kinds.ts";
 export { entityLabel, entityOfLabel, type LabelDef } from "./entity-labels.ts";

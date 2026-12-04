@@ -9,6 +9,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!--
+      Reminders (#313, D26): armed again after a reboot; on the minute only if the writer asks and
+      grants it in Android's settings (exact alarms), inexact otherwise. Not USE_EXACT_ALARM: that's
+      for alarm clocks and calendars.
+    -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!--
       Take a photo in a note (#282): the webview's file chooser opens the camera for `capture` only if
       it can see a camera app. Since Android 11 that needs saying here, or it finds none and opens the
       photos instead. No CAMERA permission: the camera app takes the picture, not Writer.
@@ -23,6 +30,22 @@
             android:name="io.github.heffrey78.writer.android.DictationService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+        <!-- Reminders' alarms, Done and Snooze: Writer's own, so not exported. -->
+        <receiver
+            android:name="io.github.heffrey78.writer.android.ReminderReceiver"
+            android:exported="false" />
+        <!-- Android's news that re-arms them: a reboot, an update, a new zone or clock, exact alarms allowed. -->
+        <receiver
+            android:name="io.github.heffrey78.writer.android.ReminderReceiver$Rearm"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
         <!--
           Writer in Android's share sheet (#204): one picture or several, text, and a link. Merged into
           the app's own activity (Tauri's, singleTask: a share reaches the app already open as a new

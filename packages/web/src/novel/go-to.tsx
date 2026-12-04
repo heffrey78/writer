@@ -1,4 +1,5 @@
 import { listedOrder, pieceLevel, pieceSections, sectionById, vocabulary, type Book, type Section } from "@writer/core";
+import { keepsTasks } from "../tasks/use-tasks.ts";
 import { ArrowRight, CalendarDays, ChevronDown, ChevronRight, ChevronUp, ListTree, Plus } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -34,7 +35,7 @@ function pageOf(novelId: string, novel: Book, pathname: string, onGitHub: boolea
     const section = novel.allSections.find((s) => s.childIds.includes(id ?? ""));
     return { name: piece?.title ?? "", ...(section ? { section } : {}), ...(id ? { piece: id } : {}) };
   }
-  const { groups, hidden } = arrangement(onGitHub, novel.kind, arrangedBy(novel));
+  const { groups, hidden } = arrangement(onGitHub, novel.kind, arrangedBy(novel), keepsTasks(novel));
   const place = [...groups.flatMap((g) => g.places), ...hidden].find((p) => rest === p.path || rest.startsWith(`${p.path}/`));
   if (place) return { name: place.label };
   // A note or an entry opens over its gallery.
@@ -108,7 +109,7 @@ function GoTo({ novelId, novel, workspace, onGitHub, current }: { novelId: strin
   const q = query.trim().toLowerCase();
   const found = q ? novel.allPieces.filter((p) => p.title.toLowerCase().includes(q)) : [];
   const actions = webModulesByIds(novel.kind.modules ?? []).flatMap((m) => m.shelfActions ?? []);
-  const { groups, hidden } = arrangement(onGitHub, novel.kind, arrangedBy(novel));
+  const { groups, hidden } = arrangement(onGitHub, novel.kind, arrangedBy(novel), keepsTasks(novel));
   const calendar = [...groups.flatMap((g) => g.places), ...hidden].find((p) => p.key === "calendar");
   const row = "flex min-h-12 items-center gap-3 rounded-lg px-2";
   const piece = (p: { id: string; title: string }) => (

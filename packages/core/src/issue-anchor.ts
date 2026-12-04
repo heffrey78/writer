@@ -21,7 +21,59 @@ const FOOTER = /<!-- gh-writer (\{[\s\S]*?\}) -->/g;
  * escapes, so no quote can end the comment early or show as markup.
  */
 export function writeAnchor(anchor: IssueAnchor): string {
-  const json = JSON.stringify({ scene: anchor.scene, quote: anchor.quote, ...(anchor.commit ? { commit: anchor.commit } : {}) })
+  return footer({ scene: anchor.scene, quote: anchor.quote, ...(anchor.commit ? { commit: anchor.commit } : {}) });
+}
+
+/**
+ * A mirrored task's footer (D26, #309): the same hidden comment, with the task's ID and its schedule
+ * as the file writes them (`at` with its zone, if it names one; `repeat` in words), beside the
+ * passage's `scene` and `quote` when it's about one. readAnchor ignores the keys it doesn't know, so
+ * gh-writer and older copies of Writer still find the passage.
+ */
+export interface TaskFooter {
+  task: string;
+  scene?: string;
+  quote?: string;
+  due?: string;
+  at?: string;
+  repeat?: string;
+  until?: string;
+}
+
+const TASK_KEYS = ["task", "scene", "quote", "due", "at", "repeat", "until"] as const;
+
+export function writeTaskFooter(f: TaskFooter): string {
+  const data: Record<string, string> = {};
+  for (const key of TASK_KEYS) {
+    const value = f[key];
+    if (value !== undefined && value !== "") data[key] = value;
+  }
+  return footer(data);
+}
+
+/** The task footer in an issue's body (the last footer), or undefined when it names no task. */
+export function readTaskFooter(body: string): TaskFooter | undefined {
+  const last = [...body.matchAll(FOOTER)].at(-1);
+  if (!last) return undefined;
+  try {
+    const data = JSON.parse(last[1]!) as Record<string, unknown>;
+    if (typeof data.task !== "string" || !data.task) return undefined;
+    const out: TaskFooter = { task: data.task };
+    for (const key of TASK_KEYS) {
+      const value = data[key];
+      if (key !== "task" && typeof value === "string" && value) out[key] = value;
+    }
+    return out;
+  } catch {
+    return undefined;
+  }
+}
+
+/** An issue's body without its hidden footers. */
+export const withoutFooters = (body: string) => body.replace(FOOTER, "");
+
+function footer(data: Record<string, string>): string {
+  const json = JSON.stringify(data)
     .replace(/-(?=-)/g, "\\u002d")
     .replace(/</g, "\\u003c")
     .replace(/>/g, "\\u003e");

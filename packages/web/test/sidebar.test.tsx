@@ -73,4 +73,15 @@ describe("the sidebar", () => {
     expect(homeOf(false, { ...journal, home: "issues" })).toBeUndefined();
     expect(homeOf(true, { ...journal, home: "nowhere" })).toBeUndefined();
   });
+
+  it("has Tasks in Issues' place in a format-3 book, on GitHub or not, in the kind's words (D26)", () => {
+    const tasks = (kind: BookKind, onGitHub: boolean) => groups(onGitHub, kind, undefined, true).map((g) => [g.label, g.places.map((p) => p.label)]);
+    expect(tasks(kindByKey("journal"), false)[0]).toEqual(["Look back", ["Journal", "Calendar", "Notes", "To do"]]);
+    expect(tasks(kindByKey("journal"), true)[0]).toEqual(["Look back", ["Journal", "Calendar", "Notes", "To do"]]);
+    expect(tasks(kindByKey("novel"), true).at(-1)).toEqual(["Revise", ["Compare", "Tasks"]]);
+    expect(tasks(kindByKey("campaign"), false).flatMap(([, pages]) => pages)).toContain("To do");
+    // An arranged sidebar that names issues keeps its place for Tasks.
+    expect(groups(false, kindByKey("nonfiction"), { groups: { revise: ["issues"] } }, true).find((g) => g.key === "revise")!.places[0]!.label).toBe("Tasks");
+    expect(homeOf(true, { ...journal, home: "issues" }, true)).toBe("tasks");
+  });
 });

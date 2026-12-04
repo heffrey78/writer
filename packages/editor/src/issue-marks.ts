@@ -20,6 +20,8 @@ export interface AnchoredIssue {
   /** The scene it's about, as the editor knows scenes (the scene file). */
   scene: string;
   quote: string;
+  /** What its marker says it is, when it isn't an issue: "Task: Check the dates" (D26). */
+  label?: string;
 }
 
 export interface IssueMarksOptions {
@@ -137,7 +139,8 @@ function marker(view: EditorView, issues: AnchoredIssue[], onOpen: (numbers: num
   button.className = "ghw-issue-marker";
   button.contentEditable = "false";
   button.textContent = String(issues.length);
-  const label = issues.length === 1 ? `Issue #${issues[0]!.number}: ${issues[0]!.title}` : `${issues.length} issues: ${issues.map((i) => `#${i.number} ${i.title}`).join("; ")}`;
+  const said = (i: AnchoredIssue) => i.label ?? `Issue #${i.number}: ${i.title}`;
+  const label = issues.length === 1 ? said(issues[0]!) : issues.every((i) => i.label) ? issues.map(said).join("; ") : `${issues.length} issues: ${issues.map((i) => `#${i.number} ${i.title}`).join("; ")}`;
   button.setAttribute("aria-label", label);
   button.title = label;
   // Lit by a decoration, not by changing the text's DOM (which the editor would redraw, marker and all).
