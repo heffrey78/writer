@@ -390,8 +390,8 @@ try {
   if (author !== "Ada Writer <4242+ada@users.noreply.127.0.0.1>") throw new Error(`The commits are by ${author}.`);
   step("put on GitHub: the entry there");
 
-  // A word selected by long-press: Android's own toolbar, with Writer's Raise an issue… in it (#95),
-  // and the keyboard still up.
+  // A word selected by long-press: Android's own toolbar, with Writer's Add a to-do about this… in it
+  // (#95; Raise an issue… before a book kept tasks, D26), and the keyboard still up.
   await (await page.getByRole("textbox", { name: /Write today's entry|Entry text/ }).first()).click();
   await expect.poll(() => /mInputShown=true/.test(adb("shell", "dumpsys", "input_method")), { timeout: 10_000, message: "the keyboard up" }).toBe(true);
   await longPress(page, ".ghw-prose", "phone");
@@ -402,13 +402,13 @@ try {
   await expect(page.getByRole("menu", { name: "Selected text" })).toHaveCount(0);
   if (!/mInputShown=true/.test(adb("shell", "dumpsys", "input_method"))) throw new Error("The keyboard went away as the word was selected.");
   // Writer's item after Android's, under More options when the toolbar is full.
-  const raise = { text: "Raise an issue…" };
+  const raise = { text: "Add a to-do about this…" };
   if (!(await android!.wait(raise, { timeout: 2_000 }).then(() => true, () => false))) await android!.tap({ desc: "More options" });
   await android!.tap(raise);
-  const raising = page.getByRole("complementary", { name: "Raise an issue" });
+  const raising = page.getByRole("complementary", { name: "Add a to-do about this" });
   await expect(raising).toBeVisible();
   await raising.getByRole("button", { name: "Back to the text" }).click();
-  step("a word selected by long-press: Android's toolbar, Raise an issue… in it, the keyboard kept");
+  step("a word selected by long-press: Android's toolbar, Add a to-do about this… in it, the keyboard kept");
 
   // Writing: the bar on top of the keyboard (#96); its Commands opens the palette, the keyboard kept.
   await (await page.getByRole("textbox", { name: /Write today's entry|Entry text/ }).first()).click();
@@ -933,7 +933,7 @@ try {
   await expect(back.getByRole("status").filter({ hasText: "Ticked “Read the notes”." })).toBeAttached();
   const tick = `- { task: task_n0tes0, on: ${phoneToday} }`;
   let ticked = "";
-  for (let i = 0; i < 80 && !ticked; i++, await sleep(250)) ticked = inApp(`grep -l "${tick}" books/*/tasks/_done.yaml 2>/dev/null || true`).trim();
+  for (let i = 0; i < 80 && !ticked; i++, await sleep(250)) ticked = inApp(`grep -lF -e "${tick}" books/*/tasks/_done.yaml 2>/dev/null || true`).trim();
   if (!ticked) throw new Error("The tick isn't in the campaign's log on the phone.");
   if (await back.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error("The shelf scrolls sideways.");
   writeFileSync(join(tmp, "..", "shelf-today.png"), execFileSync(ADB, ["exec-out", "screencap", "-p"]));
