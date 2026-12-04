@@ -32,7 +32,7 @@ export type NovelEnv = { Variables: { ws: NovelWorkspace } };
  * PUT /api/novels/:id/files/<path>  { content, base } → 200 { hash }, or 409 { current } when base is stale
  * GET /api/novels/:id/events        event stream: "ready", the sync status, then a "file" event { type, path, hash } per outside change,
  *                                   and "issues" when the cached GitHub issues change
- *                                   and "tasks" when the book's tasks change, through the task store or from outside (tasks-routes.ts)
+ *                                   and "tasks" when the book's tasks change, through the task store or from outside (tasks-routes.ts), or their GitHub mirror synced
  *                                   and a "sync" event (the status) whenever it changes
  *                                   and a "ping" every 25 seconds, so the page knows the stream still holds
  * GET /api/novels/:id/sync          sync status: { state, remote, branch, ahead, behind, lastSync, conflict?, error?, commit }
@@ -225,6 +225,8 @@ export function novelRoutes(library: Library, workspaces: Workspaces, github?: G
       const offSync = ws.onSyncChange(sendSync);
       const offIssues = ws.issues?.onChange(() => void stream.writeSSE({ event: "issues", data: "{}" }));
       const offTasks = ws.tasks.onChange(tasksChanged);
+      // A mirror sync that held a field, or let one go: the task's page shows it.
+      const offMirror = ws.taskMirror?.onChange(tasksChanged);
       // A module's news (the drafting board's status), named by the module.
       const offModules = [...ws.modules].map(([module, service]) => service.onChange?.(() => void stream.writeSSE({ event: "module", data: JSON.stringify({ module }) })));
       const heartbeat = setInterval(() => void stream.writeSSE({ event: "ping", data: "{}" }), HEARTBEAT_MS);
@@ -237,6 +239,7 @@ export function novelRoutes(library: Library, workspaces: Workspaces, github?: G
         offSync();
         offIssues?.();
         offTasks();
+        offMirror?.();
         for (const off of offModules) off?.();
         unsubscribe();
       }

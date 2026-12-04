@@ -28,9 +28,13 @@ export interface FakeIssue {
   title: string;
   body: string;
   state: "open" | "closed";
+  /** Why it was closed: done (`completed`) or `not_planned`. */
+  stateReason?: "completed" | "not_planned" | null;
   labels: string[];
   milestone: number | null;
   user: string;
+  /** Deleted on github.com: GitHub answers 410 for it, and lists it no more. */
+  deleted?: boolean;
   createdAt: string;
   updatedAt: string;
   closedAt: string | null;
@@ -139,6 +143,8 @@ export async function fakeGitHub({ clientId = "Iv1.fakeclient", login = "ada", i
       Object.assign(issue, change);
       issue.updatedAt = fake.now();
       if (change.state) issue.closedAt = change.state === "closed" ? issue.updatedAt : null;
+      if (change.state === "open") issue.stateReason = null;
+      else if (change.state === "closed" && change.stateReason === undefined) issue.stateReason = "completed";
     },
     comment: (issue, body, user = "ada") => {
       const at = fake.now();
@@ -277,6 +283,7 @@ export async function fakeGitHub({ clientId = "Iv1.fakeclient", login = "ada", i
       title: i.title,
       body: i.body || null,
       state: i.state,
+      state_reason: i.state === "closed" ? (i.stateReason ?? "completed") : null,
       labels: i.labels.map(labelOf),
       milestone: i.milestone === null ? null : (data.milestones.find((m) => m.number === i.milestone) ?? null),
       user: { login: i.user },
@@ -312,7 +319,7 @@ export async function fakeGitHub({ clientId = "Iv1.fakeclient", login = "ada", i
     if (rest === "/issues" && req.method === "GET") {
       const state = url.searchParams.get("state") ?? "open";
       const items = data.issues
-        .filter((i) => (state === "all" || i.state === state) && (!since || i.updatedAt >= since))
+        .filter((i) => !i.deleted && (state === "all" || i.state === state) && (!since || i.updatedAt >= since))
         .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
       return list(items.map(issueJson));
     }
@@ -324,18 +331,20 @@ export async function fakeGitHub({ clientId = "Iv1.fakeclient", login = "ada", i
       return json(res, 201, issueJson(issue));
     }
     if (rest === "/issues/comments" && req.method === "GET") {
-      const all = data.issues.flatMap((i) => i.comments.map((c) => ({ i, c }))).filter(({ c }) => !since || c.updatedAt >= since);
+      const all = data.issues.filter((i) => !i.deleted).flatMap((i) => i.comments.map((c) => ({ i, c }))).filter(({ c }) => !since || c.updatedAt >= since);
       return list(all.sort((a, b) => a.c.updatedAt.localeCompare(b.c.updatedAt)).map(({ i, c }) => commentJson(i, c)));
     }
     if ((m = /^\/issues\/(\d+)$/.exec(rest))) {
       const issue = find(m[1]!);
       if (!issue) return json(res, 404, { message: "Not Found" });
+      if (issue.deleted) return json(res, 410, { message: "This issue was deleted" });
       if (req.method === "GET") return json(res, 200, issueJson(issue));
       if (req.method === "PATCH") {
         const change: Partial<FakeIssue> = {};
         if (typeof input.title === "string") change.title = input.title;
         if (typeof input.body === "string") change.body = input.body;
         if (input.state === "open" || input.state === "closed") change.state = input.state;
+        if (input.state_reason === "completed" || input.state_reason === "not_planned") change.stateReason = input.state_reason;
         if (Array.isArray(input.labels)) {
           ensureLabels(input.labels as string[]);
           change.labels = input.labels as string[];
@@ -348,6 +357,7 @@ export async function fakeGitHub({ clientId = "Iv1.fakeclient", login = "ada", i
     if ((m = /^\/issues\/(\d+)\/comments$/.exec(rest))) {
       const issue = find(m[1]!);
       if (!issue) return json(res, 404, { message: "Not Found" });
+      if (issue.deleted) return json(res, 410, { message: "This issue was deleted" });
       if (req.method === "GET") return list(issue.comments.map((c) => commentJson(issue, c)));
       if (req.method === "POST") {
         if (typeof input.body !== "string" || !input.body) return json(res, 422, { message: "Validation Failed" });

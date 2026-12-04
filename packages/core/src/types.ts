@@ -29,6 +29,8 @@ export interface NovelFile {
   plotline_gap?: { scenes: number } | { words: number };
   /** The writer's arrangement of the sidebar (#63), in format 3. */
   sidebar?: SidebarFile;
+  /** Format 3: whether the book's tasks are mirrored to its GitHub issues (D26). */
+  tasks?: { github?: boolean };
 }
 
 export interface CustomEntityTypeFile {
