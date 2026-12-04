@@ -43,6 +43,11 @@ export interface Vocabulary {
   time: { One: string; in: string; In: string; order: string };
   /** What's being told, inside a sentence: "story". */
   subject: string;
+  /** A task (D26): "Task"; a journal's "To-do", its page "To do". */
+  task: Word;
+  /** The Tasks page's headings: what's due now ("Now", "Today") and in the next seven days ("Next", "Coming up"). */
+  now: string;
+  next: string;
   /** A level of sections, by key: "chapter". A key the kind hasn't is said as it is. */
   level(key: string): Word;
   /** The piece or a level, by key: what a section or piece in the tree is. */
@@ -90,6 +95,9 @@ export function vocabulary(kind: BookKind): Vocabulary {
       map: word(kind.words.map ?? { label: "Map", plural: "Maps" }),
       time: { One: time.label, in: time.in, In: time.in.charAt(0).toUpperCase() + time.in.slice(1), order: time.order },
       subject: kind.words.subject ?? word(kind).one,
+      task: word(kind.words.tasks ?? { label: "Task", plural: "Tasks" }),
+      now: kind.words.now ?? "Now",
+      next: kind.words.next ?? "Next",
       level,
       of: (key) => (key === kind.piece.key ? piece : level(key)),
     };

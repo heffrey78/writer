@@ -153,7 +153,8 @@ export interface StatusDef {
 /**
  * A group of the sidebar's pages, after Write (#61): its key, its heading in the kind's words, and its
  * pages in order. A page is named by its key: the base's are outline, story-map, relationships, notes,
- * progress, index, compare and issues; a module's is its page's path (calendar).
+ * progress, index, compare, issues and tasks; a module's is its page's path (calendar). In a format-3
+ * book, issues is read as tasks (D26).
  */
 export interface SidebarGroup {
   key: string;
@@ -222,6 +223,12 @@ export interface BookKind extends Noun {
     };
     /** What a sentence calls what's being told: "story" ("when the story changes"). Without it, the book's word. */
     subject?: string;
+    /** What its tasks are called (D26): a journal's and a campaign's "To do". Without it, "Task" and "Tasks". */
+    tasks?: Noun;
+    /** The Tasks page's heading for what's due now: "Today", "Before the next session". Without it, "Now". */
+    now?: string;
+    /** Its heading for what's due in the next seven days: "Coming up", "Later". Without it, "Next". */
+    next?: string;
   };
   folders: {
     /** The sections and pieces. */

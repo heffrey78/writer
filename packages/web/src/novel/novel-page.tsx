@@ -1,4 +1,8 @@
 import type { SyncStatus } from "@writer/client";
+import { keepsTasks } from "../tasks/use-tasks.ts";
+import { TaskCommands, TasksPage } from "../tasks/tasks-page.tsx";
+import { TaskPage } from "../tasks/task-page.tsx";
+import { TaskSaid } from "../tasks/tick.tsx";
 import { levelOf, pieceLevel, pieceSections, sectionById, unreadable, vocabulary, type Book } from "@writer/core";
 import { joinSceneFile, writingModes } from "@writer/editor";
 import { useWritingModes } from "@writer/editor/react";
@@ -175,6 +179,7 @@ export function NovelPage() {
     },
     sync: (status) => keepSync(queryClient, novelId, status),
     issues: () => void queryClient.invalidateQueries({ queryKey: keys.issues(novelId) }),
+    tasks: () => void queryClient.invalidateQueries({ queryKey: keys.tasks(novelId) }),
     module: (module) => void queryClient.invalidateQueries({ queryKey: keys.module(novelId, module) }),
   });
 
@@ -246,7 +251,8 @@ export function NovelPage() {
       { id: "novel.progress", title: "Progress", group: "Go to", keywords: ["stats", "statistics", "goal", "target", "deadline", "streak", "words a day"], run: () => void navigate(`/novels/${novelId}/progress`) },
       { id: "novel.compare", title: "Compare: what changed between drafts", group: "Go to", keywords: ["diff", "changes"], run: () => void navigate(`/novels/${novelId}/compare`) },
       { id: "novel.graph", title: "Relationships", group: "Go to", keywords: ["diagram", "characters", "graph"], run: () => void navigate(`/novels/${novelId}/relationships`) },
-      ...(repo
+      // A book that keeps tasks (D26) has them in Issues' place.
+      ...(repo && !(model && keepsTasks(model))
         ? [
             { id: "novel.issues", title: "Issues", group: "Go to", keywords: ["github", "notes", "to do", "plot holes"], run: () => void navigate(`/novels/${novelId}/issues`) },
             { id: "novel.newIssue", title: "New issue", group: "GitHub", keywords: ["github", "note", "plot hole"], run: () => void navigate(`/novels/${novelId}/issues?new=1`) },
@@ -358,7 +364,7 @@ export function NovelPage() {
     );
   }
   // Where the book opens: its kind's home page (a journal's journal page), else its first section.
-  const home = homeOf(!!repo, book.kind);
+  const home = homeOf(!!repo, book.kind, keepsTasks(book));
   const sameView = viewOf(["bible", ...moduleRecordTypes(book.kind).map((t) => t.type)]);
   return (
     <BookKindContext.Provider value={book.kind}>
@@ -404,6 +410,8 @@ export function NovelPage() {
                 <Route path="issues" element={<GitHubOnly repo={repo} novelId={novelId}>{() => <IssuesPage novelId={novelId} novel={book} workspace={workspace} />}</GitHubOnly>} />
                 <Route path="issues/:number" element={<GitHubOnly repo={repo} novelId={novelId}>{() => <IssueRoute novelId={novelId} novel={book} workspace={workspace} />}</GitHubOnly>} />
                 <Route path="notes" element={<NotesPage novelId={novelId} novel={book} />} />
+                <Route path="tasks" element={keepsTasks(book) ? <TasksPage novelId={novelId} novel={book} workspace={workspace} /> : <Navigate to={`/novels/${novelId}`} replace />} />
+                <Route path="tasks/:taskId" element={keepsTasks(book) ? <TaskRoute novelId={novelId} novel={book} workspace={workspace} spell={spell} /> : <Navigate to={`/novels/${novelId}`} replace />} />
                 {moduleRoutes({ novelId, novel: book, workspace, spell, entries })}
                 <Route path="*" element={<Missing what="page" />} />
               </Routes>
@@ -424,6 +432,8 @@ export function NovelPage() {
         <ArrangeBar novelId={novelId} novel={book} onGitHub={!!repo} />
         <ModuleCommands novelId={novelId} novel={book} workspace={workspace} />
         <NoticeBar />
+        <TaskCommands novelId={novelId} novel={book} />
+        <TaskSaid />
         <DictationControls />
         {workspace && <PlacingBar novelId={novelId} novel={book} workspace={workspace} />}
         <NotesLeftDialog />
@@ -490,6 +500,11 @@ function GitHubOnly({ repo, novelId, children }: { repo: ReturnType<typeof useGi
   if (repo === undefined) return <p className="px-6 py-6 text-muted">Opening…</p>;
   if (!repo) return <Navigate to={`/novels/${novelId}`} replace />;
   return <>{children()}</>;
+}
+
+function TaskRoute({ novelId, novel, workspace, spell }: RouteProps) {
+  const { taskId } = useParams();
+  return <TaskPage key={taskId} novelId={novelId} novel={novel} workspace={workspace} id={taskId ?? ""} spell={spell} />;
 }
 
 function IssueRoute({ novelId, novel, workspace }: { novelId: string; novel: Book; workspace: Workspace }) {

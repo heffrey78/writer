@@ -1,7 +1,7 @@
 import { useTidyRose } from "../bible/tidy-state.ts";
 import { useNarrow } from "../narrow.ts";
-import { arrangeSidebar, MANIFEST, vocabulary, type Book, type BookKind, type SidebarFile } from "@writer/core";
-import { BookOpen, ChevronDown, ChevronRight, CircleDot, Columns2, Goal, ListTree, Map as MapIcon, Network, PanelLeftClose, PanelLeftOpen, PenLine, StickyNote, type LucideIcon } from "lucide-react";
+import { arrangeSidebar, MANIFEST, vocabulary, withTasks, type Book, type BookKind, type SidebarFile } from "@writer/core";
+import { BookOpen, ChevronDown, ChevronRight, CircleDot, ListChecks, Columns2, Goal, ListTree, Map as MapIcon, Network, PanelLeftClose, PanelLeftOpen, PenLine, StickyNote, type LucideIcon } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router";
@@ -10,6 +10,7 @@ import { create } from "zustand";
 import { typePlural } from "@writer/core";
 import { useCommands } from "../commands.ts";
 import { moduleStoryMapTabs, moduleViews } from "../modules.tsx";
+import { keepsTasks } from "../tasks/use-tasks.ts";
 import { cn } from "../ui/cn.ts";
 import { ManuscriptSidebar } from "./manuscript-tree.tsx";
 import type { Workspace } from "./workspace.ts";
@@ -86,8 +87,11 @@ export interface PlaceGroup {
   places: Place[];
 }
 
-/** The pages a kind's sidebar can name, by key: none where the page isn't there (Issues off GitHub). */
-function pagesOf(onGitHub: boolean, kind: BookKind): Map<string, Omit<Place, "key"> | null> {
+/**
+ * The pages a kind's sidebar can name, by key: none where the page isn't there (Issues off GitHub).
+ * A book that keeps tasks (format 3, D26) has Tasks in Issues' place.
+ */
+function pagesOf(onGitHub: boolean, kind: BookKind, tasks = false): Map<string, Omit<Place, "key"> | null> {
   return new Map<string, Omit<Place, "key"> | null>([
     ["outline", { path: "outline", label: "Outline", icon: ListTree }],
     ["story-map", moduleStoryMapTabs(kind).length ? { path: "story-map", label: vocabulary(kind).map.One, icon: MapIcon } : null],
@@ -96,13 +100,17 @@ function pagesOf(onGitHub: boolean, kind: BookKind): Map<string, Omit<Place, "ke
     ["progress", { path: "progress", label: "Progress", icon: Goal }],
     ["index", { path: "bible", label: vocabulary(kind).codex.One, icon: BookOpen }],
     ["compare", { path: "compare", label: "Compare", icon: Columns2 }],
-    ["issues", onGitHub ? { path: "issues", label: "Issues", icon: CircleDot } : null],
+    ["issues", onGitHub && !tasks ? { path: "issues", label: "Issues", icon: CircleDot } : null],
+    ["tasks", tasks ? { path: "tasks", label: vocabulary(kind).task.Many, icon: ListChecks } : null],
     ...moduleViews(kind).filter((v) => v.group).map(({ path, label, icon }): [string, Omit<Place, "key">] => [path, { path, label, icon }]),
   ]);
 }
 
 /** The path of the page a book of the kind opens on (#64), if it names one that's there. */
-export const homeOf = (onGitHub: boolean, kind: BookKind): string | undefined => (kind.home ? pagesOf(onGitHub, kind).get(kind.home)?.path : undefined);
+export const homeOf = (onGitHub: boolean, kind: BookKind, tasks = false): string | undefined => {
+  const home = tasks ? withTasks(kind).kind.home : kind.home;
+  return home ? pagesOf(onGitHub, kind, tasks).get(home)?.path : undefined;
+};
 
 /**
  * The sidebar's pages by group (#61, #63): the kind's, with the writer's arrangement over it, and the
@@ -110,9 +118,10 @@ export const homeOf = (onGitHub: boolean, kind: BookKind): string | undefined =>
  * GitHub. A module's page neither names goes last in its module's group, or the first group where
  * the kind has none of that key.
  */
-export function arrangement(onGitHub: boolean, kind: BookKind, mine?: SidebarFile): { groups: PlaceGroup[]; hidden: Place[] } {
+export function arrangement(onGitHub: boolean, kind: BookKind, mine?: SidebarFile, tasks = false): { groups: PlaceGroup[]; hidden: Place[] } {
+  if (tasks) ({ kind, mine } = withTasks(kind, mine));
   const views = moduleViews(kind).filter((v) => v.group);
-  const pages = pagesOf(onGitHub, kind);
+  const pages = pagesOf(onGitHub, kind, tasks);
   const place = (key: string): Place[] => {
     const p = pages.get(key);
     return p ? [{ key, ...p }] : [];
@@ -131,7 +140,7 @@ export function arrangement(onGitHub: boolean, kind: BookKind, mine?: SidebarFil
 }
 
 /** The sidebar's groups as it shows them: a group left empty isn't shown. */
-export const groups = (onGitHub: boolean, kind: BookKind, mine?: SidebarFile): PlaceGroup[] => arrangement(onGitHub, kind, mine).groups.filter((g) => g.places.length);
+export const groups = (onGitHub: boolean, kind: BookKind, mine?: SidebarFile, tasks = false): PlaceGroup[] => arrangement(onGitHub, kind, mine, tasks).groups.filter((g) => g.places.length);
 
 /** The writer's arrangement of a book's sidebar: book.yaml's, which a format 2 novel.yaml doesn't have (#63). */
 export const arrangedBy = (novel: Book): SidebarFile | undefined => (novel.manifest === MANIFEST ? novel.config?.sidebar : undefined);
@@ -216,7 +225,7 @@ function Expanded({ novelId, novel, workspace, current, onGitHub, toggle }: { no
       </section>
       {/* The views take at most half the height while Write is open, and scroll: a long list of recent entries no longer squeezes the book's tree. */}
       <nav aria-label="Views" className={cn("grid shrink-0 content-start gap-3 overflow-y-auto border-t border-rule px-3 py-3 text-sm", writeShut ? "min-h-0 flex-1" : "max-h-[50%]")}>
-        {groups(onGitHub, novel.kind, arrangedBy(novel)).map((g) => (
+        {groups(onGitHub, novel.kind, arrangedBy(novel), keepsTasks(novel)).map((g) => (
           <Group key={g.key} fold={`group:${g.key}`} label={g.label}>
             {g.places.map((p) => (
               <li key={p.path}>
@@ -313,7 +322,7 @@ function Strip({ novelId, novel, onGitHub, toggle }: { novelId: string; novel: B
       <Icon className="size-4" aria-hidden />
     </NavLink>
   );
-  const pages = groups(onGitHub, kind, arrangedBy(novel));
+  const pages = groups(onGitHub, kind, arrangedBy(novel), keepsTasks(novel));
   // The book's own address opens its home page, so where that's in the strip it needs no second icon.
   const homeShown = pages.some((g) => g.places.some((p) => p.key === kind.home));
   return (

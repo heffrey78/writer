@@ -11,7 +11,7 @@ export interface PassageOf {
 }
 
 const texts = new Map<string, string>();
-const textOf = (markdown: string) => {
+export const textOf = (markdown: string) => {
   let text = texts.get(markdown);
   if (text === undefined) {
     if (texts.size > 500) texts.clear();

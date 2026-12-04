@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readAnchor } from "@writer/core";
 import type { Page } from "@playwright/test";
 import { axe, expect, palette, selectionSettled, test, type App } from "./fixtures.ts";
 
@@ -106,13 +105,13 @@ test("its sidebar looks back first, then at its people and places, with no outli
   await open(page, app);
   const views = page.getByRole("navigation", { name: "Views" });
   await expect(views.getByRole("heading")).toHaveText(["Look back", "People and places"]);
-  // Issues only for a journal on GitHub, which the sample isn't.
-  await expect(views.getByRole("group", { name: "Look back" }).locator(":scope > ul > li > a")).toHaveText(["Journal", "Calendar", "Notes", "Boards"]);
+  // Its to-do list in Issues' place (D26), on GitHub or not.
+  await expect(views.getByRole("group", { name: "Look back" }).locator(":scope > ul > li > a")).toHaveText(["Journal", "Calendar", "Notes", "To do", "Boards"]);
   await expect(views.getByRole("group", { name: "People and places" }).locator(":scope > ul > li > a")).toHaveText(["Index", "Relationships", "Journal map", "Progress"]);
   // Collapsed to its strip, in the same order.
   await page.getByRole("button", { name: "Collapse the sidebar" }).click();
   const strip = page.getByRole("navigation", { name: "Views" }).getByRole("link");
-  await expect.poll(() => strip.evaluateAll((links) => links.map((l) => l.getAttribute("aria-label")))).toEqual(["Journal", "Calendar", "Notes", "Boards", "Index", "Relationships", "Journal map", "Progress"]);
+  await expect.poll(() => strip.evaluateAll((links) => links.map((l) => l.getAttribute("aria-label")))).toEqual(["Journal", "Calendar", "Notes", "To do", "Boards", "Index", "Relationships", "Journal map", "Progress"]);
 });
 
 test("an entry's card says what the rest of the journal says about it, in a journal's words", async ({ page, app }) => {
@@ -272,48 +271,48 @@ test("today's place, left untouched, makes nothing", async ({ page, app }) => {
   expect(app.git(dir, "status", "--porcelain")).toBe("");
 });
 
-test("an issue is raised about a passage in today's entry, written in its place, and in an earlier entry written in place (#70)", async ({ page, app }) => {
+test("a to-do is added about a passage in today's entry, written in its place, and in an earlier entry written in place (#70, D26)", async ({ page, app }) => {
   const dir = await open(page, app);
-  const id = new URL(page.url()).pathname.split("/")[2]!;
-  // On the (fake) GitHub, signed in through the device flow without the dialog.
-  const headers = { origin: app.url };
-  expect((await page.request.post(`${app.url}/api/github/device`, { headers })).ok()).toBe(true);
-  app.github.approve();
-  await expect.poll(async () => ((await (await page.request.post(`${app.url}/api/github/device/poll`, { headers })).json()) as { status: string }).status).toBe("done");
-  const published = await page.request.post(`${app.url}/api/novels/${id}/publish`, { data: { name: "journal" }, headers });
-  expect(published.ok(), await published.text()).toBe(true);
-  const repo = app.github.issues("ada", "journal");
-  await expect(page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Issues" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "To do" })).toBeVisible();
 
   // Today's entry, made on its first words in the editor of the place it began in.
   await begin(page).click();
   await selectionSettled(page);
   await page.keyboard.type("Fog on the water till noon.");
-  // Made: its title is a link to it (today's place has the date before there's an entry to raise an issue about).
+  // Made: its title is a link to it (today's place has the date before there's an entry to add a to-do about).
   await expect(page.getByRole("list", { name: "Journal" }).getByRole("article").first().getByRole("link", { name: "Friday, 23 October" })).toBeVisible();
   const today = begin(page);
   const passage = today.getByText("Fog on the water till noon.");
   await passage.click({ clickCount: 3 });
   await passage.click({ button: "right" });
-  await expect(page.getByRole("menu", { name: "Selected text" }).getByRole("menuitem", { name: "Raise an issue…" })).toBeFocused();
+  await expect(page.getByRole("menu", { name: "Selected text" }).getByRole("menuitem", { name: "Add a to-do about this…" })).toBeFocused();
   await page.keyboard.press("Enter");
-  const panel = page.getByRole("complementary", { name: "Raise an issue" });
+  const panel = page.getByRole("complementary", { name: "Add a to-do about this" });
   await expect(panel).toContainText("in “Friday, 23 October”");
   await expect(panel).not.toContainText(novelWords);
+  await expect(panel).not.toContainText(/\bissues?\b/i);
   await panel.getByRole("textbox", { name: "Title" }).fill("Which water?");
   await panel.getByRole("textbox", { name: "Title" }).press("Enter");
   await expect(panel).toHaveCount(0);
   await expect(today).toBeFocused();
-  await expect.poll(() => repo.issues.length).toBe(1);
+  const task = () => {
+    try {
+      return readFileSync(join(dir, "tasks/which-water.md"), "utf8");
+    } catch {
+      return "";
+    }
+  };
+  await expect.poll(task).toContain("quote: Fog on the water till noon.");
   const made = readFileSync(join(dir, "entries/01-2026/02-october/04-friday-23-october.md"), "utf8");
-  expect(readAnchor(repo.issues[0]!.body)).toMatchObject({ scene: made.match(/^id: (ent_\w+)$/m)![1], quote: "Fog on the water till noon." });
+  expect(task()).toContain(`piece: ${made.match(/^id: (ent_\w+)$/m)![1]}`);
 
   // An earlier entry, from the palette.
   const sunday = page.getByRole("textbox", { name: "Entry text: Sunday, 4 October" });
   await sunday.getByText(/A quiet day is a day too\./).click({ clickCount: 3 });
-  await palette(page, "raise an issue about the selection");
+  await palette(page, "add a to-do about this");
   await expect(panel).toContainText("in “Sunday, 4 October”");
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
   await expect(sunday).toBeFocused();
 });
+

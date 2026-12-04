@@ -3,6 +3,8 @@ import { referenceText } from "./references.ts";
 import { entityOfLabel, fieldsOfType, notesMentioning, readFields, roleOf, vocabulary, type Entity, type Book, type Relationship } from "@writer/core";
 import { useGitHubRepo } from "../github/repo.ts";
 import { EntryIssues } from "../issues/entry-issues.tsx";
+import { EntryTasks } from "../tasks/about.tsx";
+import { keepsTasks } from "../tasks/use-tasks.ts";
 import { useIssueList } from "../issues/use-issues.ts";
 import { useNotice } from "../novel/notice.tsx";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -304,7 +306,7 @@ export function EntryPage({
         <QuotesFrom novelId={novelId} novel={novel} body={notes.map((n) => n.body).join("\n\n")} />
       </NotesAbout>
 
-      {!tab && <EntryIssues novelId={novelId} novel={novel} entity={entity} />}
+      {!tab && (keepsTasks(novel) ? <EntryTasks novelId={novelId} novel={novel} entity={entity} /> : <EntryIssues novelId={novelId} novel={novel} entity={entity} />)}
 
       <InTheStory novelId={novelId} novel={novel} entity={entity} compact={tab} id={part("story")} />
       <AppearsIn novelId={novelId} novel={novel} entity={entity} workspace={workspace} passages={passages} compact={tab} id={part("passages")} />
