@@ -7,6 +7,7 @@ import type { GitHub } from "./github.ts";
 import { libraryRoutes } from "./library-routes.ts";
 import type { Library } from "./library.ts";
 import { novelRoutes, type NovelRoutesExtra } from "./novel-routes.ts";
+import { shelfTaskRoutes } from "./tasks-routes.ts";
 import { filesPort, gitPort, host } from "./ports.ts";
 import type { Workspaces } from "./workspace.ts";
 
@@ -65,5 +66,6 @@ export function createEngine({ library, workspaces, github, novelRoutes: extra }
   app.route("/api/novels", novelRoutes(library, workspaces, github, extra));
   app.route("/api/github", githubRoutes(github));
   app.route("/api/dictations", dictationRoutes());
+  app.route("/api/tasks", shelfTaskRoutes(library, workspaces));
   return app;
 }

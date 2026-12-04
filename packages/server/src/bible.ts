@@ -1120,14 +1120,8 @@ export class BibleOperations {
   }
 
   /** The book's .gitattributes with the judgements' files merged line by line (git's union driver), if it doesn't say so yet. */
-  async #unionWrites(novel: Book): Promise<FileWrite[]> {
-    const bytes = await filesPort().read(filesPort().join(this.root, GITATTRIBUTES));
-    const text = bytes === undefined ? "" : new TextDecoder().decode(bytes);
-    const have = new Set(text.split(/\r?\n/).map((l) => l.trim()));
-    const missing = unionLines(novel.kind).filter((l) => !have.has(l));
-    if (!missing.length) return [];
-    const content = `${text}${text && !text.endsWith("\n") ? "\n" : ""}${missing.join("\n")}\n`;
-    return [{ path: GITATTRIBUTES, content, base: bytes === undefined ? null : hashText(bytes), tool: true }];
+  #unionWrites(novel: Book): Promise<FileWrite[]> {
+    return unionWrites(this.root, unionLines(novel.kind));
   }
 
   // ——— Helpers ———
@@ -1218,6 +1212,20 @@ function checkFocus(focus: [number, number]): [number, number] {
     throw new OperationError("BAD_REQUEST", "A focal point is two fractions, x and y, from 0 to 1.");
   }
   return [Math.round(focus[0] * 1000) / 1000, Math.round(focus[1] * 1000) / 1000];
+}
+
+/**
+ * The book's .gitattributes with `lines` added (files git merges with its union driver, line by line:
+ * D19's judgements, D26's ticks), if it doesn't say so yet; nothing when it does.
+ */
+export async function unionWrites(root: string, lines: string[]): Promise<FileWrite[]> {
+  const bytes = await filesPort().read(filesPort().join(root, GITATTRIBUTES));
+  const text = bytes === undefined ? "" : new TextDecoder().decode(bytes);
+  const have = new Set(text.split(/\r?\n/).map((l) => l.trim()));
+  const missing = lines.filter((l) => !have.has(l));
+  if (!missing.length) return [];
+  const content = `${text}${text && !text.endsWith("\n") ? "\n" : ""}${missing.join("\n")}\n`;
+  return [{ path: GITATTRIBUTES, content, base: bytes === undefined ? null : hashText(bytes), tool: true }];
 }
 
 export function required(value: string | undefined, field: string): string {

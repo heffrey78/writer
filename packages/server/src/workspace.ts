@@ -10,6 +10,7 @@ import { bookSource, filesPort, gitPort } from "./ports.ts";
 import { githubRepoOf, type GitHub, type GitHubRepo } from "./github.ts";
 import { IssueStore } from "./issues.ts";
 import { Syncer, type SyncerOptions, type SyncStatus } from "./sync.ts";
+import { TaskStore } from "./tasks.ts";
 import { Versions } from "./versions.ts";
 
 /** A file that changed on disk. `hash` is null once the file is gone. */
@@ -61,6 +62,8 @@ export class NovelWorkspace {
   readonly bible: BibleOperations;
   /** Manuscript structure changes, one commit each. */
   readonly manuscript: ManuscriptOperations;
+  /** The book's tasks (D26): changes saved as typing is, for the background committer. */
+  readonly tasks: TaskStore;
   /** The novel's GitHub issues, cached in the clone (with a GitHub connection; empty unless the novel is on GitHub). */
   readonly issues: IssueStore | undefined;
   /** What the kind's modules keep for the book (the drafting board's store), by module id. */
@@ -129,6 +132,7 @@ export class NovelWorkspace {
     });
     this.bible = new BibleOperations(root, (fn) => this.exclusive(fn));
     this.manuscript = new ManuscriptOperations(root, (fn) => this.exclusive(fn), () => this.kind);
+    this.tasks = new TaskStore(root, { exclusive: (fn) => this.exclusive(fn), saved: () => this.committer?.notify(), kind: () => this.kind });
     this.issues = github ? new IssueStore(root, github, () => this.githubRepo(), async () => (await this.loadModel()).novel, () => this.kind) : undefined;
     this.openedAs = this.kind.key;
     this.modules = moduleServices(this.kind, this);
