@@ -1,8 +1,12 @@
-import { isDay, todayOf, type Day } from "@writer/core";
+import { isDay, MANIFEST, readManifest, todayOf, type Day } from "@writer/core";
 import { Hono, type Context } from "hono";
 import { body, operation, type Env } from "./bible-routes.ts";
+import { IssuesError } from "./issues.ts";
+import { ISSUE_STATUS } from "./issues-routes.ts";
 import type { Library } from "./library.ts";
 import { OperationError } from "./operations.ts";
+import { bookSource } from "./ports.ts";
+import { MIRRORED, type MirroredField } from "./task-mirror.ts";
 import { agenda, applyPendingTicks, knownZone, listSnoozes, shelfDue, shelfReminders, snooze, standingOf, unsnooze, type TaskFields } from "./tasks.ts";
 import type { Workspaces } from "./workspace.ts";
 
@@ -24,6 +28,7 @@ import type { Workspaces } from "./workspace.ts";
  */
 export function taskRoutes(routes: Hono<Env>): void {
   const store = (c: Context<Env>) => c.var.ws.tasks;
+  mirrorRoutes(routes);
   routes.get("/:id/tasks", (c) =>
     operation(c, async () => {
       const today = todayIn(c.req.query("today"));
@@ -61,6 +66,82 @@ export function taskRoutes(routes: Hono<Env>): void {
     const { base } = await body(c);
     return operation(c, () => store(c).delete(c.req.param("task"), typeof base === "string" ? base : undefined));
   });
+}
+
+/*
+ * The tasks' GitHub mirror (D26, #309), turned on in book.yaml (`tasks: { github: true }`):
+ *
+ * GET   /:id/tasks/github                     → { on, repo, syncedAt, conflicts, notices, error? }: what the last sync did, and what waits for the writer
+ * PUT   /:id/tasks/github                     { on } → the same: book.yaml changed (its comments and layout kept), one commit; on syncs at once.
+ *                                               A book not on GitHub can't turn it on (400); a gh-writer novel is NEEDS_MIGRATION.
+ * POST  /:id/tasks/github/sync                → the same, after a sync
+ * GET   /:id/tasks/:task/github               → { issue: { number, url, comments } | null, conflicts }: the task's issue, comments as cached
+ * POST  /:id/tasks/:task/github/comments      { body } → 201 the comment (queued while GitHub can't be reached: `pending`)
+ * POST  /:id/tasks/:task/github/settle        { field, keep: "here" | "github" } → the status, after the sync that carries the choice across
+ * Refusals as the tasks' and the issues' (403 NO_SIGN_IN, 404 NOT_ON_GITHUB, 429 RATE_LIMITED, 503 OFFLINE, 502 GITHUB).
+ */
+function mirrorRoutes(routes: Hono<Env>): void {
+  const mirror = (c: Context<Env>) => {
+    const m = c.var.ws.taskMirror;
+    if (!m) throw new IssuesError("NOT_ON_GITHUB", "GitHub isn't set up for this server.");
+    return m;
+  };
+  routes.get("/:id/tasks/github", (c) => mirrored(c, () => mirror(c).status()));
+  routes.put("/:id/tasks/github", async (c) => {
+    const { on } = await body(c);
+    return mirrored(c, async () => {
+      const ws = c.var.ws;
+      if (typeof on !== "boolean") throw new OperationError("BAD_REQUEST", "Say whether to mirror the tasks to GitHub: { on: true } or { on: false }.");
+      if ((await readManifest(bookSource(ws.root)))?.file !== MANIFEST) throw new OperationError("NEEDS_MIGRATION", "Tasks are kept in books in the new format: move this book to it first.");
+      if (on && !(await ws.githubRepo())) throw new OperationError("BAD_REQUEST", "This book isn't on GitHub. Put it there first, then its tasks can be mirrored.");
+      if ((await ws.taskMirror?.on()) !== on) {
+        await ws.bible.editManifest(on ? [{ path: ["tasks", "github"], value: true }] : [{ path: ["tasks"], remove: true }], on ? "Mirror the tasks to GitHub" : "Stop mirroring the tasks to GitHub");
+      }
+      if (on) await ws.taskMirror?.sync().catch(() => {});
+      return ws.taskMirror ? ws.taskMirror.status() : { on, repo: null, syncedAt: null, conflicts: [], notices: [] };
+    });
+  });
+  routes.post("/:id/tasks/github/sync", (c) =>
+    mirrored(c, async () => {
+      await mirror(c).sync();
+      return mirror(c).status();
+    }),
+  );
+  routes.get("/:id/tasks/:task/github", (c) =>
+    mirrored(c, async () => {
+      const task = c.req.param("task");
+      const status = await mirror(c).status();
+      return { issue: await mirror(c).issueOf(task), conflicts: status.conflicts.filter((x) => x.task === task) };
+    }),
+  );
+  routes.post("/:id/tasks/:task/github/comments", async (c) => {
+    const { body: text } = await body(c);
+    return mirrored(
+      c,
+      () => {
+        if (typeof text !== "string" || !text.trim()) throw new OperationError("BAD_REQUEST", "A comment needs some text.");
+        return mirror(c).comment(c.req.param("task"), text);
+      },
+      201,
+    );
+  });
+  routes.post("/:id/tasks/:task/github/settle", async (c) => {
+    const { field, keep } = await body(c);
+    return mirrored(c, () => {
+      if (!(MIRRORED as readonly unknown[]).includes(field) || (keep !== "here" && keep !== "github")) throw new OperationError("BAD_REQUEST", `Say which field (${MIRRORED.join(", ")}) and which side to keep ("here" or "github").`);
+      return mirror(c).settle(c.req.param("task"), field as MirroredField, keep);
+    });
+  });
+}
+
+/** An answer from the mirror: its refusals as the tasks' (OperationError) or the issues' (IssuesError). */
+async function mirrored(c: Context<Env>, run: () => Promise<object>, status: 200 | 201 = 200): Promise<Response> {
+  try {
+    return await operation(c, run, status);
+  } catch (e) {
+    if (!(e instanceof IssuesError)) throw e;
+    return c.json({ code: e.code, error: e.message, ...(e.resetAt ? { resetAt: e.resetAt } : {}) }, ISSUE_STATUS[e.code]);
+  }
 }
 
 /*

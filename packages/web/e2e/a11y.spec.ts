@@ -267,8 +267,10 @@ test("Read at a scene, from the palette: the list of scenes in focus (#140, #178
 /** "#rrggbb" as getComputedStyle gives it. */
 const asRgb = (hex: string) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
 
-test("every theme reads, light and dark: the shelf, the writing view, the index, an entry and a dialog pass axe in each (#189)", async ({ page, app }) => {
-  test.setTimeout(240_000);
+// One test per theme: nine themes in one ran past any sensible limit in WebKit, and the server was
+// gone before the last of them.
+for (const theme of THEMES) test(`${theme.name} reads, light and dark: the shelf, the writing view, the index, an entry and a dialog pass axe (#189)`, async ({ page, app }) => {
+  test.setTimeout(90_000);
   await app.restart(app.novelRepo("varn"));
   await page.goto(app.launchUrl);
   const text = page.getByRole("textbox", { name: "Chapter text" });
@@ -281,26 +283,24 @@ test("every theme reads, light and dark: the shelf, the writing view, the index,
     [`${book}/bible`, () => expect(page.getByRole("heading", { level: 1, name: "Story bible" })).toBeVisible()],
     [`${book}/bible/char_7f3k2q`, () => expect(page.getByRole("heading", { level: 2, name: "Ada Varn" })).toBeVisible()],
   ];
-  for (const theme of THEMES) {
-    await page.evaluate((palette) => localStorage.setItem("ghw:appearance", JSON.stringify({ mode: "system", palette })), theme.id);
-    for (const [url, ready] of pages) {
-      await page.goto(url);
-      await ready();
-      if (theme.id === "paper") await expect(page.locator("html")).not.toHaveAttribute("data-palette");
-      else await expect(page.locator("html")).toHaveAttribute("data-palette", theme.id);
-      for (const mode of ["light", "dark"] as const) {
-        await page.emulateMedia({ colorScheme: mode });
-        await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor), `${theme.name} ${mode}`).toBe(asRgb(tokensOf(theme, mode).paper));
-        await axe(page);
-      }
-      await page.emulateMedia({ colorScheme: "light" });
+  await page.evaluate((palette) => localStorage.setItem("ghw:appearance", JSON.stringify({ mode: "system", palette })), theme.id);
+  for (const [url, ready] of pages) {
+    await page.goto(url);
+    await ready();
+    if (theme.id === "paper") await expect(page.locator("html")).not.toHaveAttribute("data-palette");
+    else await expect(page.locator("html")).toHaveAttribute("data-palette", theme.id);
+    for (const mode of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: mode });
+      await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor), `${theme.name} ${mode}`).toBe(asRgb(tokensOf(theme, mode).paper));
+      await axe(page);
     }
-    // A dialog, over the entry.
-    await page.keyboard.press("ControlOrMeta+k");
-    await expect(page.getByRole("dialog")).toBeVisible();
-    await audit(page);
-    await page.keyboard.press("Escape");
+    await page.emulateMedia({ colorScheme: "light" });
   }
+  // A dialog, over the entry.
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await audit(page);
+  await page.keyboard.press("Escape");
 });
 
 test("light or dark chosen before themes stays chosen, and a theme is chosen with it on this device alone (#189)", async ({ page, app }) => {

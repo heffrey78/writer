@@ -44,3 +44,4 @@ export { readKind } from "./workspace.ts";
 export { encode, decode, httpChannel, remoteFetch, remoteFilesPort, remoteGitPort, remoteHost, remoteTokenStore, type HostFacts, type PortChannel, type RemoteFailure } from "./remote-ports.ts";
 export { agenda, applyPendingTicks, listSnoozes, readTasks, shelfDue, shelfReminders, snooze, standingOf, TaskStore, taskTitle, unsnooze, type Agenda, type AgendaItem, type BookTasks, type PendingTick, type ShelfDue, type ShelfReminder, type Snooze, type TaskChange, type TaskFields } from "./tasks.ts";
 export { shelfTaskRoutes, taskRoutes } from "./tasks-routes.ts";
+export { TaskMirror, type MirrorConflict, type MirrorNotice, type MirrorStatus, type MirroredField, type TaskIssue } from "./task-mirror.ts";

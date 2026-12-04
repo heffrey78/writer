@@ -10,6 +10,7 @@ import { bookSource, filesPort, gitPort } from "./ports.ts";
 import { githubRepoOf, type GitHub, type GitHubRepo } from "./github.ts";
 import { IssueStore } from "./issues.ts";
 import { Syncer, type SyncerOptions, type SyncStatus } from "./sync.ts";
+import { TaskMirror } from "./task-mirror.ts";
 import { TaskStore } from "./tasks.ts";
 import { Versions } from "./versions.ts";
 
@@ -66,6 +67,8 @@ export class NovelWorkspace {
   readonly tasks: TaskStore;
   /** The novel's GitHub issues, cached in the clone (with a GitHub connection; empty unless the novel is on GitHub). */
   readonly issues: IssueStore | undefined;
+  /** The tasks mirrored to the book's GitHub issues, when book.yaml turns it on (D26): with a GitHub connection. */
+  readonly taskMirror: TaskMirror | undefined;
   /** What the kind's modules keep for the book (the drafting board's store), by module id. */
   readonly modules: ReadonlyMap<string, ModuleService>;
   /** The kind it was opened as: a book made another kind since (#39) is opened afresh, with that kind's modules. */
@@ -134,6 +137,9 @@ export class NovelWorkspace {
     this.manuscript = new ManuscriptOperations(root, (fn) => this.exclusive(fn), () => this.kind);
     this.tasks = new TaskStore(root, { exclusive: (fn) => this.exclusive(fn), saved: () => this.committer?.notify(), kind: () => this.kind });
     this.issues = github ? new IssueStore(root, github, () => this.githubRepo(), async () => (await this.loadModel()).novel, () => this.kind) : undefined;
+    this.taskMirror = this.issues
+      ? new TaskMirror(root, { tasks: this.tasks, issues: this.issues, repo: () => this.githubRepo(), book: async () => (await this.loadModel()).novel, kind: () => this.kind })
+      : undefined;
     this.openedAs = this.kind.key;
     this.modules = moduleServices(this.kind, this);
     // Issues and the modules' services (a board that's set up) are brought up to date with each sync
@@ -145,13 +151,21 @@ export class NovelWorkspace {
         .then(async (s) => {
           if (s.lastSync === lastSync || !s.lastSync) return;
           lastSync = s.lastSync;
-          void this.issues?.refresh().catch(() => {});
+          // Git sync first, then GitHub: the files are as current as they can be when they're compared.
+          void this.syncGitHub();
           for (const service of this.modules.values()) await service.synced?.().catch(() => {});
         })
         .catch(() => {});
     });
     this.stopped = new Promise((resolve) => (this.#stop = resolve));
     this.syncer?.start();
+  }
+
+  /** Bring the issues up to date, then the tasks mirrored to them (when turned on). */
+  async syncGitHub(): Promise<void> {
+    // The mirror's sync brings the issues up to date first.
+    if (this.taskMirror && (await this.taskMirror.on().catch(() => false))) await this.taskMirror.sync().catch(() => {});
+    else await this.issues?.refresh().catch(() => {});
   }
 
   /** The GitHub connection, if the server has one: for a module's service that works with GitHub. */

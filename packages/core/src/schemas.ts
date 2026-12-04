@@ -166,6 +166,8 @@ function bookSchema(): object {
       schema_version: { type: "integer", minimum: 3 },
       kind: ref("nonEmptyText"),
       sidebar,
+      // Whether the book's tasks are mirrored to its GitHub issues (D26, #309): the same on every device.
+      tasks: { type: "object", properties: { github: { type: "boolean" } }, additionalProperties: false },
       entity_types: { ...entityTypes, items: ownType },
       entity_fields: { type: "object", propertyNames: { pattern: "^[a-z][a-z0-9_]*$" }, additionalProperties: FIELD_LIST },
     },
