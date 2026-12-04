@@ -285,3 +285,49 @@ export async function saveDictationSettings(settings: DictationSettings): Promis
 export async function removeDictationModel(): Promise<void> {
   await (await hearer())?.invoke<void>("dictation_remove_model");
 }
+
+/**
+ * A reminder as the shell fires it (#312, D26): when (`at`, ms), its words, and what it's about.
+ * `data` comes back to the page with the writer's Done, Snooze or Open.
+ */
+export interface ShellReminder<T = unknown> {
+  id: string;
+  at: number;
+  title: string;
+  body: string;
+  book: string;
+  task: string;
+  data: T;
+}
+
+/** Hand the shell the shelf's next reminders, replacing those handed over before. Desktop only. */
+export function scheduleReminders(reminders: ShellReminder[]): Promise<void> {
+  return shell ? shell.invoke<void>("reminders_schedule", { reminders }).catch(() => {}) : Promise.resolve();
+}
+
+/** Since when reminders passed while Writer was closed (ms): to the first page that asks, once a launch; null otherwise. */
+export function remindersMissedSince(): Promise<number | null> {
+  return shell ? shell.invoke<number | null>("reminders_missed_since").catch(() => null) : Promise.resolve(null);
+}
+
+/** The device's IANA zone as the shell reads it now (the page's own can be the one it started in); null in a browser. */
+export function deviceZone(): Promise<string | null> {
+  return shell ? shell.invoke<string | null>("device_zone").catch(() => null) : Promise.resolve(null);
+}
+
+/** *Keep Writer running in the tray*: whether it's on, whether it can be here, and why not. */
+export interface TrayState {
+  on: boolean;
+  available: boolean;
+  why?: string;
+}
+
+/** The tray setting, where the shell has one (null otherwise). */
+export function traySetting(): Promise<TrayState | null> {
+  return shell ? shell.invoke<TrayState>("tray_setting").catch(() => null) : Promise.resolve(null);
+}
+
+/** Turn the tray on or off; on where it can't be, it stays off and says why. */
+export function setTray(on: boolean): Promise<TrayState | null> {
+  return shell ? shell.invoke<TrayState>("set_tray", { on }).catch(() => null) : Promise.resolve(null);
+}

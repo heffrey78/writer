@@ -178,8 +178,13 @@ export function removeTick(log: string, tick: Pick<Tick, "task" | "on">): string
     .join("");
 }
 
+/** A line as tickLine writes it: read without a YAML parser, as nearly every line is (#308: a shelf of logs years long). */
+const WRITTEN = /^- \{ task: (task_[0-9a-hjkmnp-tv-z]{6}), on: (\d{4}-\d{2}-\d{2})(, skipped: true)? \}$/;
+
 function readLine(raw: string): Tick | undefined {
   const line = raw.trim();
+  const written = WRITTEN.exec(line);
+  if (written && isDay(written[2])) return { task: written[1]!, on: written[2], ...(written[3] ? { skipped: true } : {}) };
   if (!line.startsWith("- ")) return undefined;
   try {
     const v = parse(line.slice(2)) as unknown;
@@ -199,6 +204,7 @@ function readLine(raw: string): Tick | undefined {
  */
 export function readLog(text: string, file = DONE_FILE): { ticks: Record<string, TaskTick[]>; diagnostics: Diagnostic[] } {
   const ticks: Record<string, TaskTick[]> = {};
+  const seen: Record<string, Set<Day>> = {};
   const diagnostics: Diagnostic[] = [];
   text.split(/\r?\n/).forEach((raw, i) => {
     const line = raw.trim();
@@ -209,7 +215,10 @@ export function readLog(text: string, file = DONE_FILE): { ticks: Record<string,
       return;
     }
     const list = (ticks[t.task] ??= []);
-    if (!list.some((x) => x.on === t.on)) list.push({ ...t, line: i + 1 });
+    const days = (seen[t.task] ??= new Set());
+    if (days.has(t.on)) return;
+    days.add(t.on);
+    list.push({ ...t, line: i + 1 });
   });
   return { ticks, diagnostics };
 }

@@ -4,7 +4,7 @@
  */
 
 import type { Comparison, ParagraphDiff } from "@writer/core/compare";
-import type { Day, EntryFieldDef, FieldChange, SetPlan, NoteColor, NotName, SeriesSlot, SidebarFile, Standing, Task, TaskStatus, TaskTick, WritingDay } from "@writer/core";
+import type { Day, EntryFieldDef, Noun, FieldChange, SetPlan, NoteColor, NotName, SeriesSlot, SidebarFile, Standing, Task, TaskStatus, TaskTick, WritingDay } from "@writer/core";
 
 /** GET /stats: the open version's writing days, the manuscript's words now, and novel.yaml's target. */
 /** How a relationship type is drawn: a palette slot and a line. */
@@ -843,8 +843,13 @@ export interface ShelfDue {
   book: string;
   title: string;
   kind: string;
-  now: (AgendaItem & { title: string })[];
+  /** Its kind's words for tasks and for now ("To do", "Today"). */
+  words: { task: Noun; now: string };
+  now: ShelfItem[];
 }
+
+/** A task due now on the shelf: its occurrence, its title, its time (minutes after midnight, in `zone` if it names one), and whether it repeats. */
+export type ShelfItem = AgendaItem & { title: string; repeats?: true; at?: number; zone?: string };
 
 /** A reminder across the shelf: `instant` (ms) when it fires on this device; `wall` the file's own wall-clock time. */
 export interface ShelfReminder {
@@ -856,6 +861,10 @@ export interface ShelfReminder {
   instant: number;
   zone?: string;
   snoozed?: true;
+  /** The occurrence's own time (ms), where the task has a time of day. */
+  due?: number;
+  /** A repeating task's occurrence: Done ticks it. */
+  repeats?: true;
 }
 
 export interface Snooze {

@@ -95,6 +95,32 @@ class ShareArgs {
     lateinit var id: String
 }
 
+/** One of the next reminders, as the page hands it over (#313): see Reminder. */
+@InvokeArg
+class ReminderArg {
+    lateinit var book: String
+    lateinit var task: String
+    lateinit var occurrence: String
+    lateinit var wall: String
+    var zone: String? = null
+    var due: String? = null
+    var until: Long? = null
+    var title: String = ""
+    var bookTitle: String = ""
+    var word: String = "Task"
+}
+
+@InvokeArg
+class RemindersArgs {
+    var reminders: Array<ReminderArg> = arrayOf()
+}
+
+@InvokeArg
+class TimingArgs {
+    /** On the minute (true) or within ten minutes (false); unset, as it is. */
+    var exact: Boolean? = null
+}
+
 @InvokeArg
 class BytesArgs {
     /** Base64. */
@@ -121,6 +147,7 @@ class WriterPlugin(private val activity: Activity) : Plugin(activity) {
         keepClearOfBars(webView)
         serveTheWorker(webView)
         addToSelectionToolbar(webView)
+        ReminderReceiver.onChange = { tellPage("writer-reminders") }
         received(activity.intent)
     }
 
@@ -138,8 +165,18 @@ class WriterPlugin(private val activity: Activity) : Plugin(activity) {
     /** Dictate from the launcher's shortcut (#262), not yet taken by the page. */
     private var dictateAsked = false
 
+    /** A reminder's task, tapped in its notification (#313), not yet opened by the page. */
+    private var opened: JSObject? = null
+
     private fun received(intent: Intent?) {
         if (intent == null) return
+        if (intent.action == OPEN_TASK) {
+            intent.action = null
+            val task = JSObject().put("book", intent.getStringExtra("book") ?: "").put("task", intent.getStringExtra("task") ?: "")
+            opened = task
+            webView?.post { webView?.evaluateJavascript("dispatchEvent(new CustomEvent('writer-open-task', { detail: $task }))", null) }
+            return
+        }
         if (intent.action == DICTATE) {
             intent.action = null
             dictateAsked = true
@@ -530,6 +567,66 @@ class WriterPlugin(private val activity: Activity) : Plugin(activity) {
         val asked = dictateAsked
         dictateAsked = false
         invoke.resolve(JSObject().put("asked", asked))
+    }
+
+    /**
+     * The page's next reminders (#313), in place of the last, and the earliest armed. The page sends
+     * them as it opens and whenever a task changes; the receiver re-arms from them on its own.
+     */
+    @Command
+    fun setReminders(invoke: Invoke) {
+        val list = invoke.parseArgs(RemindersArgs::class.java).reminders.map {
+            Reminder(it.book, it.task, it.occurrence, it.wall, it.zone, it.due, it.until, it.title, it.bookTitle, it.word)
+        }
+        Thread {
+            try {
+                ReminderReceiver.replace(activity, list)
+                invoke.resolve()
+            } catch (e: Exception) {
+                invoke.reject(e.message ?: e.javaClass.simpleName)
+            }
+        }.start()
+    }
+
+    /**
+     * Reminders on the minute, or within ten minutes (the default, D26): `exact` sets it, unset asks.
+     * On the minute needs exact alarms, which the writer grants in Android's settings, sent there
+     * when it's asked for and not granted; until then, and if it's taken away, they're inexact.
+     * Answers `{ exact, allowed }`: what the writer asked for, and whether Android allows it now.
+     */
+    @Command
+    fun reminderTiming(invoke: Invoke) {
+        val exact = invoke.parseArgs(TimingArgs::class.java).exact
+        if (exact != null) ReminderReceiver.setExactWanted(activity, exact)
+        val allowed = ReminderReceiver.exactAllowed(activity)
+        if (exact == true && !allowed && Build.VERSION.SDK_INT >= 31) {
+            try {
+                activity.startActivity(Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${activity.packageName}")))
+            } catch (e: Exception) {
+                Log.w("Writer", "No exact alarms' setting: ${e.message}")
+            }
+        }
+        Thread { runCatching { ReminderReceiver.arm(activity) } }.start()
+        invoke.resolve(JSObject().put("exact", ReminderReceiver.exactWanted(activity)).put("allowed", allowed))
+    }
+
+    /** Android's settings for Writer's notifications: where the writer turns them on, after saying no. */
+    @Command
+    fun notificationSettings(invoke: Invoke) {
+        try {
+            activity.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, activity.packageName))
+            invoke.resolve()
+        } catch (e: Exception) {
+            invoke.reject(e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    /** The task a reminder's notification opened the app at, once: `{ book, task }`, or nothing. */
+    @Command
+    fun reminderOpened(invoke: Invoke) {
+        val task = opened
+        opened = null
+        invoke.resolve(task ?: JSObject())
     }
 
     @Command

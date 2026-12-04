@@ -153,6 +153,20 @@ describe("the log of ticked occurrences", () => {
     );
   });
 
+  it("reads a line as tickLine writes it as it reads the same line written by hand (#308: without the YAML parser)", () => {
+    fc.assert(
+      fc.property(tick, fc.constantFrom("", "  ", "\t"), (t, pad) => {
+        const written = appendTick("", t);
+        // The same tick in YAML's other spellings: quoted, its keys the other way round, a false skip left in.
+        const byHand = `${DONE_HEADER}${pad}- { on: "${t.on}", task: '${t.task}'${t.skipped ? ", skipped: true" : ", skipped: false"} }${pad}\n`;
+        expect(readLog(written).ticks).toEqual(readLog(byHand).ticks);
+        expect(readLog(byHand).diagnostics).toEqual([]);
+      }),
+    );
+    // A day that isn't one is still not a tick, read either way.
+    expect(readLog("- { task: task_4k8h2c, on: 2026-02-30 }\n").diagnostics.map((d) => d.code)).toEqual(["W_TASK_TICK"]);
+  });
+
   it("is read leniently: a line that isn't a tick is W_TASK_TICK and skipped; the same tick twice counts once", () => {
     const { ticks, diagnostics } = readLog(`${DONE_HEADER}- { task: task_4k8h2c, on: 2026-12-01 }\nnot a tick\n- { task: task_4k8h2c, on: 2026-12-01, skipped: true }\n- { task: task_4k8h2c, on: 2026-02-30 }\n- { task: task_4k8h2c, on: 2026-12-02, skipped: true }\n`);
     expect(ticks).toEqual({ task_4k8h2c: [{ task: "task_4k8h2c", on: "2026-12-01", line: 2 }, { task: "task_4k8h2c", on: "2026-12-02", skipped: true, line: 6 }] });

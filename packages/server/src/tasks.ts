@@ -10,6 +10,7 @@ import {
   formatAt,
   formatRemind,
   formatRule,
+  formatTime,
   indexById,
   isDay,
   isZone,
@@ -33,12 +34,14 @@ import {
   TASKS_FOLDER,
   tickedDays,
   timedOf,
+  toInstant,
   todayOf,
   uniqueFileName,
   uniqueId,
   upcoming,
   wallOf,
   type BookKind,
+  type Noun,
   type Day,
   type Standing,
   type Task,
@@ -480,9 +483,13 @@ export interface ShelfDue {
   book: string;
   title: string;
   kind: string;
-  /** What's due now, each with the task's title. */
-  now: (AgendaItem & { title: string })[];
+  /** Its kind's words for tasks and for now ("To do", "Today"): the shelf has no kinds of its own to read them from. */
+  words: { task: Noun; now: string };
+  /** What's due now, each with what the shelf shows of its task: its title, its time, and whether it repeats (a tick names the occurrence). */
+  now: ShelfItem[];
 }
+
+export type ShelfItem = AgendaItem & { title: string; repeats?: true; at?: number; zone?: string };
 
 /** What's due on `today` in each book of the library that keeps tasks and has something due. */
 export async function shelfDue(library: Library, today: Day): Promise<ShelfDue[]> {
@@ -491,9 +498,12 @@ export async function shelfDue(library: Library, today: Day): Promise<ShelfDue[]
     const kind = await readKind(entry.path).catch(() => undefined);
     const book = kind && (await readTasks(entry.path, kind).catch(() => undefined));
     if (!book) continue;
-    const titles = new Map(book.tasks.map((t) => [t.id, taskTitle(t)]));
-    const now = agenda(book, today).now.map((item) => ({ ...item, title: titles.get(item.task)! }));
-    if (now.length) out.push({ book: entry.id, title: entry.title, kind: kind.key, now });
+    const tasks = new Map(book.tasks.map((t) => [t.id, t]));
+    const now = agenda(book, today).now.map((item): ShelfItem => {
+      const t = tasks.get(item.task)!;
+      return { ...item, title: taskTitle(t), ...(t.repeat ? { repeats: true as const } : {}), ...(t.at !== undefined ? { at: t.at } : {}), ...(t.zone ? { zone: t.zone } : {}) };
+    });
+    if (now.length) out.push({ book: entry.id, title: entry.title, kind: kind.key, words: { task: kind.words.tasks ?? { label: "Task", plural: "Tasks" }, now: kind.words.now ?? "Now" }, now });
   }
   return out;
 }
@@ -510,6 +520,10 @@ export interface ShelfReminder {
   zone?: string;
   /** Snoozed to this instant on this device. */
   snoozed?: true;
+  /** The occurrence's own time as an instant, where the task has a time of day: what a notification shows. */
+  due?: number;
+  /** A repeating task's: Done ticks the occurrence, where a one-off is done today. */
+  repeats?: true;
 }
 
 /**
@@ -529,12 +543,13 @@ export async function shelfReminders(library: Library, { from, zone, limit }: { 
       const timed = timedOf(task);
       if (!timed) continue;
       const ticked = tickedDays(book, task.id);
-      const about = { book: entry.id, task: task.id, title: taskTitle(task), ...(task.zone ? { zone: task.zone } : {}) };
-      for (const r of upcoming(timed, ticked, from, zone, limit)) out.push({ ...about, ...r });
+      const about = { book: entry.id, task: task.id, title: taskTitle(task), ...(task.zone ? { zone: task.zone } : {}), ...(task.repeat ? { repeats: true as const } : {}) };
+      const due = (on: Day) => (task.at === undefined ? {} : { due: toInstant(`${on}T${formatTime(task.at)}`, task.zone ?? zone) });
+      for (const r of upcoming(timed, ticked, from, zone, limit)) out.push({ ...about, ...r, ...due(r.occurrence) });
       if (task.status !== "open") continue;
       for (const s of snoozes) {
         if (s.book !== entry.id || s.task !== task.id || ticked.has(s.on) || s.until <= from) continue;
-        out.push({ ...about, occurrence: s.on, wall: wallOf(s.until, task.zone ?? zone), instant: s.until, snoozed: true });
+        out.push({ ...about, occurrence: s.on, wall: wallOf(s.until, task.zone ?? zone), instant: s.until, snoozed: true, ...due(s.on) });
       }
     }
   }

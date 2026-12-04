@@ -37,6 +37,11 @@ export function useTaskList(novelId: string, today: Day, { enabled = true } = {}
   return useQuery({ queryKey: [...keys.tasks(novelId), "list", today], queryFn: () => api.tasks.list(novelId, today), enabled });
 }
 
+/** What's due on `today` in each book on the shelf that keeps tasks (#308): its card's count, and the Today row. */
+export function useShelfDue(today: Day) {
+  return useQuery({ queryKey: keys.shelfTasks(today), queryFn: () => api.shelfTasks.due(today) });
+}
+
 /** One task, its file's hash, its ticks, and where a repeating one stands on `today`. */
 export function useTask(novelId: string, id: string, today: Day) {
   return useQuery({ queryKey: [...keys.tasks(novelId), "task", id, today], queryFn: () => api.tasks.get(novelId, id, today), retry: false });

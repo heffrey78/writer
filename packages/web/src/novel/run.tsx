@@ -23,6 +23,8 @@ export interface Run {
   heading: string;
   /** Beside the heading: the run's own controls (Reading). */
   controls?: ReactNode;
+  /** Under the heading, over the run: a journal's Today strip (#308). */
+  top?: ReactNode;
   pieces: readonly Piece[];
   /** Over a piece's text: its title, its date. `body` is its text as it stands. */
   header(piece: Piece, body: string): ReactNode;

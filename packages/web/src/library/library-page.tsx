@@ -1,8 +1,8 @@
-import { coverUrl, type LibraryEntry } from "@writer/client";
+import { coverUrl, type LibraryEntry, type ShelfDue } from "@writer/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FolderOpen, GitBranch, MoreHorizontal, Plus, X } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 import { api, keys } from "../api.ts";
 import { useCommands, type Command } from "../commands.ts";
@@ -21,6 +21,8 @@ import { onAndroid } from "../platform.ts";
 import { Cover } from "./cover.tsx";
 import { DictateOnShelf, WaitingToBePlaced } from "../dictation/on-the-shelf.tsx";
 import { DeleteBook } from "./delete-book.tsx";
+import { countOf, DueCount, ShelfToday } from "../tasks/shelf-today.tsx";
+import { useShelfDue, useToday } from "../tasks/use-tasks.ts";
 
 export type AddMode = "new" | "open" | "clone";
 const MODES: AddMode[] = ["new", "open", "clone"];
@@ -50,6 +52,10 @@ export function LibraryPage() {
   // under the action's own command for the one opened last (books come most recent first), so the
   // desktop menu's item works from here too.
   const openNovel = useOpenNovel();
+  // What's due now in each book (#308), on this device's date: the cards' counts and the Today row.
+  const today = useToday();
+  const due = useShelfDue(today);
+  const dueIn = new Map((due.data ?? []).map((d) => [d.book, d]));
   useCommands(
     (): Command[] => {
       const offered = (library.data?.novels ?? []).flatMap((n) => shelfActions(n).map((a) => ({ n, a })));
@@ -113,6 +119,8 @@ export function LibraryPage() {
 
       <FromGhWriter books={library.data?.ghWriter ?? []} />
 
+      <ShelfToday books={due.data} today={today} error={due.error} />
+
       <section ref={setMenus} aria-labelledby="shelf-heading" className="mt-8">
         <h2 id="shelf-heading" className="mb-4 text-sm font-medium tracking-[0.14em] text-muted uppercase">
           Works in progress
@@ -132,7 +140,7 @@ export function LibraryPage() {
             )}
             <Shelf>
               {library.data.novels.map((novel) => (
-                <Book key={novel.id} novel={novel} menus={menus} onSaid={setSaid} />
+                <Book key={novel.id} novel={novel} due={dueIn.get(novel.id)} menus={menus} onSaid={setSaid} />
               ))}
               <li>
                 <button
@@ -260,7 +268,7 @@ function NotOnTheShelf({ books, folder, onSaid }: { books: { path: string; title
   );
 }
 
-function Book({ novel, menus, onSaid }: { novel: LibraryEntry; menus: HTMLElement | null; onSaid: (said: string) => void }) {
+function Book({ novel, due, menus, onSaid }: { novel: LibraryEntry; due: ShelfDue | undefined; menus: HTMLElement | null; onSaid: (said: string) => void }) {
   const openNovel = useOpenNovel();
   const queryClient = useQueryClient();
   const [removing, setRemoving] = useState(false);
@@ -283,6 +291,8 @@ function Book({ novel, menus, onSaid }: { novel: LibraryEntry; menus: HTMLElemen
   });
   const [removingCover, setRemovingCover] = useState(false);
   const item = "flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-accent-soft";
+  const counted = useId();
+  const count = countOf(due);
   return (
     <li className="flex min-w-0 flex-col">
       <Link
@@ -293,8 +303,11 @@ function Book({ novel, menus, onSaid }: { novel: LibraryEntry; menus: HTMLElemen
           e.preventDefault();
           openNovel(novel.id);
         }}
-        className="block w-fit rounded-[2px_5px_5px_2px] transition-transform hover:-translate-y-1 focus-visible:-translate-y-1" title={novel.path} aria-label={novel.author ? `${novel.title}, by ${novel.author}` : novel.title}>
+        className="relative block w-fit rounded-[2px_5px_5px_2px] transition-transform hover:-translate-y-1 focus-visible:-translate-y-1" title={novel.path} aria-label={novel.author ? `${novel.title}, by ${novel.author}` : novel.title}
+        {...(count ? { "aria-describedby": counted } : {})}>
         <Cover id={novel.id} title={novel.title} author={novel.author} image={coverUrl(novel)} />
+        {/* What's due now in it (#308), on the foot of its cover: the link's name is the book's, and this describes it. */}
+        {count && <DueCount count={count} id={counted} />}
       </Link>
       <div className="mt-[1.4rem] flex items-start gap-1">
         <div className="min-w-0 flex-1 text-xs leading-4">

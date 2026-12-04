@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { _android, expect as baseExpect, type AndroidDevice, type Page } from "@playwright/test";
+import { toInstant } from "../core/src/reminders.ts";
 import { fakeGitHub } from "../server/test/fake-github.ts";
 
 /**
@@ -55,6 +56,27 @@ async function tapAndroid(text: RegExp) {
     if (node) return void tapAt(node);
   }
   throw new Error(`Android showed nothing matching ${text}.`);
+}
+
+/**
+ * In the shade, the button `button` of the notification titled `title` pressed: the notification
+ * expanded first where Android shows it collapsed (only the top one is expanded, and another app's
+ * may be on top). Playwright lets go of the device first: its connection holds the UI automation.
+ */
+async function pressInShade(title: string, button: RegExp) {
+  const middle = (n: { y1: number; y2: number }) => (n.y1 + n.y2) / 2;
+  for (let i = 0; ; i++, await sleep(500)) {
+    adb("shell", "cmd", "statusbar", "expand-notifications");
+    const ui = androidUi();
+    const heading = ui.find((n) => n.text === title);
+    if (heading) {
+      const press = ui.find((n) => (button.test(n.text) || button.test(n.desc)) && n.y1 >= heading.y1);
+      if (press) return void tapAt(press);
+      const expand = ui.filter((n) => /^expand/i.test(n.desc)).sort((a, b) => Math.abs(middle(a) - middle(heading)) - Math.abs(middle(b) - middle(heading)))[0];
+      if (expand && Math.abs(middle(expand) - middle(heading)) < 200) tapAt(expand);
+    }
+    if (i > 30) throw new Error(`The notification “${title}” has no ${button}.`);
+  }
 }
 
 /**
@@ -390,8 +412,8 @@ try {
   if (author !== "Ada Writer <4242+ada@users.noreply.127.0.0.1>") throw new Error(`The commits are by ${author}.`);
   step("put on GitHub: the entry there");
 
-  // A word selected by long-press: Android's own toolbar, with Writer's Raise an issue… in it (#95),
-  // and the keyboard still up.
+  // A word selected by long-press: Android's own toolbar, with Writer's Add a to-do about this… in it
+  // (#95; Raise an issue… before a book kept tasks, D26), and the keyboard still up.
   await (await page.getByRole("textbox", { name: /Write today's entry|Entry text/ }).first()).click();
   await expect.poll(() => /mInputShown=true/.test(adb("shell", "dumpsys", "input_method")), { timeout: 10_000, message: "the keyboard up" }).toBe(true);
   await longPress(page, ".ghw-prose", "phone");
@@ -402,13 +424,13 @@ try {
   await expect(page.getByRole("menu", { name: "Selected text" })).toHaveCount(0);
   if (!/mInputShown=true/.test(adb("shell", "dumpsys", "input_method"))) throw new Error("The keyboard went away as the word was selected.");
   // Writer's item after Android's, under More options when the toolbar is full.
-  const raise = { text: "Raise an issue…" };
+  const raise = { text: "Add a to-do about this…" };
   if (!(await android!.wait(raise, { timeout: 2_000 }).then(() => true, () => false))) await android!.tap({ desc: "More options" });
   await android!.tap(raise);
-  const raising = page.getByRole("complementary", { name: "Raise an issue" });
+  const raising = page.getByRole("complementary", { name: "Add a to-do about this" });
   await expect(raising).toBeVisible();
   await raising.getByRole("button", { name: "Back to the text" }).click();
-  step("a word selected by long-press: Android's toolbar, Raise an issue… in it, the keyboard kept");
+  step("a word selected by long-press: Android's toolbar, Add a to-do about this… in it, the keyboard kept");
 
   // Writing: the bar on top of the keyboard (#96); its Commands opens the palette, the keyboard kept.
   await (await page.getByRole("textbox", { name: /Write today's entry|Entry text/ }).first()).click();
@@ -829,15 +851,7 @@ try {
   // automation that reads the shade), and the shade opened each time it's looked in.
   await android!.close();
   adb("shell", "am", "force-stop", "com.microsoft.playwright.androiddriver");
-  for (let i = 0; ; i++, await sleep(500)) {
-    adb("shell", "cmd", "statusbar", "expand-notifications");
-    const pause = androidUi().find((n) => /^pause$/i.test(n.text));
-    if (pause) {
-      tapAt(pause);
-      break;
-    }
-    if (i > 30) throw new Error("The notification has no Pause.");
-  }
+  await pressInShade("Dictating", /^pause$/i);
   await expect.poll(service, { timeout: 10_000, message: "the service stopped by Pause" }).toBe(false);
   adb("shell", "cmd", "statusbar", "collapse");
   adb("shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1");
@@ -858,7 +872,7 @@ try {
   adb("shell", "am", "force-stop", PACKAGE);
   await expect.poll(() => android!.webViews().filter((w) => w.pkg() === PACKAGE).length).toBe(0);
   adb("shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1");
-  const back: Page = await (await android!.webView({ pkg: PACKAGE }, { timeout: 30_000 })).page();
+  let back: Page = await (await android!.webView({ pkg: PACKAGE }, { timeout: 30_000 })).page();
   const waitingHere = back.getByRole("region", { name: /^Waiting to be placed/ });
   await expect(waitingHere).toContainText(/kinder to her than ever/i, { timeout: 30_000 });
   const words = Number(/words: (\d+)/.exec(keptNow())?.[1]);
@@ -910,11 +924,170 @@ try {
   writeFileSync(join(tmp, "..", "arcs.png"), execFileSync(ADB, ["exec-out", "screencap", "-p"]));
   step("arcs on the phone: one synced in from elsewhere with its session, one added on the phone with none yet, both in the dropdown");
 
+  // What's due now on the phone's shelf (#308): a to-do made on the desktop, synced in; ticked in the
+  // shelf's Today row on the phone's own date; synced, and the tick is on the desktop.
+  await back.keyboard.press("Escape");
+  const phoneToday = adb("shell", "date", "+%F").trim();
+  git(campSeed, "pull", "-q", camp, "main");
+  mkdirSync(join(campSeed, "tasks"), { recursive: true });
+  writeFileSync(join(campSeed, "tasks/read-the-notes.md"), `---\nid: task_n0tes0\ntitle: Read the notes\ndue: ${phoneToday}\nrepeat: daily\n---\n`);
+  git(campSeed, "add", "-A");
+  git(campSeed, "commit", "-q", "-m", "Read the notes");
+  git(campSeed, "push", "-q", camp, "main");
+  await back.getByRole("button", { name: /^Sync: / }).click();
+  await back.getByRole("dialog").getByRole("button", { name: "Sync now" }).click();
+  let noted = "";
+  for (let i = 0; i < 80 && !noted; i++, await sleep(250)) noted = inApp("ls books/*/tasks/read-the-notes.md 2>/dev/null || true").trim();
+  if (!noted) throw new Error("The to-do made on the desktop didn't arrive.");
+  await back.keyboard.press("Escape");
+  await back.goto("http://tauri.localhost/");
+  await expect(back.getByRole("list", { name: "Books" }).getByRole("link", { name: /^The Drowned Bell/ })).toHaveAccessibleDescription("1 to-do before the next session");
+  const dueToday = back.getByRole("region", { name: "Today", exact: true });
+  await dueToday.getByRole("checkbox", { name: "Read the notes" }).click();
+  await expect(back.getByRole("status").filter({ hasText: "Ticked “Read the notes”." })).toBeAttached();
+  const tick = `- { task: task_n0tes0, on: ${phoneToday} }`;
+  let ticked = "";
+  for (let i = 0; i < 80 && !ticked; i++, await sleep(250)) ticked = inApp(`grep -lF -e "${tick}" books/*/tasks/_done.yaml 2>/dev/null || true`).trim();
+  if (!ticked) throw new Error("The tick isn't in the campaign's log on the phone.");
+  if (await back.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error("The shelf scrolls sideways.");
+  writeFileSync(join(tmp, "..", "shelf-today.png"), execFileSync(ADB, ["exec-out", "screencap", "-p"]));
+  await back.getByRole("list", { name: "Books" }).getByRole("link", { name: /^The Drowned Bell/ }).click();
+  await expect(back).toHaveTitle("The Drowned Bell · Writer");
+  await back.getByRole("button", { name: /^Sync: / }).click();
+  await back.getByRole("dialog").getByRole("button", { name: "Sync now" }).click();
+  let pushedTick = false;
+  for (let i = 0; i < 120 && !pushedTick; i++, await sleep(250)) {
+    try {
+      pushedTick = execFileSync("git", ["--git-dir", camp, "show", "main:tasks/_done.yaml"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).includes(tick);
+    } catch {
+      // Not there yet.
+    }
+  }
+  if (!pushedTick) throw new Error("The tick didn't reach GitHub.");
+  git(campSeed, "pull", "-q", camp, "main");
+  if (!readFileSync(join(campSeed, "tasks/_done.yaml"), "utf8").includes(tick)) throw new Error("The tick isn't on the desktop after its sync.");
+  step("a to-do made on the desktop, ticked in the phone's Today row on its own date, and the tick on the desktop after a sync");
+
+  // Reminders (#313): a task in the campaign reminds at its time with the app killed; Done there
+  // keeps the tick on the phone, and the next open writes it into the book. Snooze arms it again in
+  // ten minutes. A new zone moves a reminder of the phone's own clock, and not a zoned one's; a
+  // reboot arms it again, all without the page.
+  const campId = decodeURIComponent(/\/novels\/([^/]+)/.exec(back.url())![1]!);
+  const deviceZone = adb("shell", "getprop", "persist.sys.timezone").trim() || "UTC";
+  const deviceNow = () => Number(adb("shell", "date", "+%s").trim()) * 1000;
+  const wallIn = (instant: number, zone: string) => {
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(new Date(instant)).map((x) => [x.type, x.value]));
+    return { day: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
+  };
+  const armed = () => JSON.parse(inApp("cat files/reminders/armed.json")) as { at: number | null; exact: boolean; zone: string; when: number };
+  /** A task made in the campaign as the page makes one, and the page told, as its API tells it. */
+  const newTask = async (fields: Record<string, unknown>) => {
+    const made = await back.evaluate(
+      async ([book, fields]) => {
+        const res = await fetch(`/api/novels/${encodeURIComponent(book)}/tasks`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(fields) });
+        dispatchEvent(new Event("writer-tasks-changed"));
+        return (await res.json()) as { id: string };
+      },
+      [campId, fields] as const,
+    );
+    return made.id;
+  };
+  /** The notification titled `title` in the shade, and its button `button` pressed (Playwright let go of the device first). */
+  const pressInNotification = async (title: string, button: RegExp) => {
+    await expect.poll(() => adb("shell", "dumpsys", "notification", "--noredact").includes(`android.title=String (${title})`), { timeout: 240_000, message: `the notification “${title}”` }).toBe(true);
+    await pressInShade(title, button);
+    adb("shell", "cmd", "statusbar", "collapse");
+  };
+  const killBehind = async () => {
+    await android!.close();
+    adb("shell", "am", "force-stop", "com.microsoft.playwright.androiddriver");
+    adb("shell", "input", "keyevent", "KEYCODE_HOME");
+    await sleep(1000);
+    // Killed as Android kills an app behind when it wants the memory, not force-stopped (which would
+    // cancel its alarms too). `am kill` leaves an app it doesn't think idle; the app's own user may kill it.
+    const pid = adb("shell", `pidof ${PACKAGE} || true`).trim();
+    if (pid) inApp(`kill -9 ${pid}`);
+    await expect.poll(() => adb("shell", `pidof ${PACKAGE} || true`).trim(), { timeout: 10_000, message: "the app killed" }).toBe("");
+  };
+  const reopen = async () => {
+    adb("shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1");
+    android = await attach();
+    return (await android!.webView({ pkg: PACKAGE }, { timeout: 30_000 })).page();
+  };
+
+  const soon = wallIn(deviceNow() + 150_000, deviceZone);
+  const bell = await newTask({ title: "Ring the bell", due: soon.day, at: soon.time, remind: "at the time" });
+  const bellAt = toInstant(`${soon.day}T${soon.time}`, deviceZone);
+  await expect.poll(() => armed().at, { message: "the reminder armed, inexact" }).toBe(bellAt);
+  if (armed().exact) throw new Error("Reminders are on the minute before the writer asked.");
+  // On the minute, as the writer would ask for it, with exact alarms allowed as Android's settings allow them.
+  adb("shell", "appops", "set", PACKAGE, "SCHEDULE_EXACT_ALARM", "allow");
+  await back.evaluate(() => (window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string, a: unknown) => Promise<unknown> } }).__TAURI_INTERNALS__.invoke("reminders", { op: "reminderTiming", args: { exact: true } }));
+  await expect.poll(() => armed().exact, { message: "the reminder armed on the minute" }).toBe(true);
+  await killBehind();
+  await pressInNotification("To do: Ring the bell", /^done$/i);
+  await expect.poll(() => inApp("cat config/pending-ticks/*.json 2>/dev/null || true"), { message: "Done's tick kept on the phone" }).toContain(`"task":"${bell}"`);
+  await expect.poll(() => adb("shell", "dumpsys", "notification", "--noredact").includes("android.title=String (Done: Ring the bell)"), { message: "the notification saying Done" }).toBe(true);
+  back = await reopen();
+  await expect.poll(() => inApp(`grep -l "status: done" books/*/tasks/*.md 2>/dev/null || true`), { timeout: 30_000, message: "the tick written into the book on the next open" }).toMatch(/ring-the-bell\.md/);
+  await expect.poll(() => inApp("ls config/pending-ticks 2>/dev/null || true").trim(), { message: "the kept tick let go" }).toBe("");
+  step("a reminder with the app killed: in the kind's words, Done from the notification kept on the phone, and written into the book on the next open");
+
+  const later = wallIn(deviceNow() + 150_000, deviceZone);
+  const lanterns = await newTask({ title: "Light the lanterns", due: later.day, at: later.time, remind: "at the time" });
+  await expect.poll(() => armed().at, { message: "the second reminder armed" }).toBe(toInstant(`${later.day}T${later.time}`, deviceZone));
+  await killBehind();
+  await pressInNotification("To do: Light the lanterns", /^snooze/i);
+  const snoozed = () => inApp(`cat config/snoozes/*.${lanterns}.*.json 2>/dev/null || true`);
+  await expect.poll(snoozed, { message: "the snooze kept on the phone" }).toContain('"until":');
+  const until = (JSON.parse(snoozed()) as { until: number }).until;
+  if (Math.abs(until - deviceNow() - 10 * 60_000) > 60_000) throw new Error(`Snoozed till ${new Date(until).toISOString()}, not ten minutes on.`);
+  await expect.poll(() => armed().at, { message: "armed again for the snooze" }).toBe(until);
+  if (inApp("ls books/*/tasks/").includes("light-the-lanterns") && inApp(`grep -c "status: done" books/*/tasks/light-the-lanterns.md || true`).trim() !== "0") throw new Error("Snooze ticked the task.");
+  step("Snooze from the notification: kept on the phone only, and the reminder armed again ten minutes on");
+
+  // A new zone: a reminder on the phone's own clock moves with it, a zoned one keeps its instant.
+  back = await reopen();
+  const away = deviceZone === "Asia/Tokyo" ? "America/New_York" : "Asia/Tokyo";
+  const day3 = wallIn(deviceNow() + 3 * 86_400_000, deviceZone).day;
+  await back.evaluate(() => (window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string, a: unknown) => Promise<unknown> } }).__TAURI_INTERNALS__.invoke("reminders", { op: "reminderTiming", args: { exact: false } }));
+  // The snooze let go, so the next is the new task's.
+  inApp("rm -f config/snoozes/*.json");
+  await newTask({ title: "Toll the hour", due: day3, at: "06:00", remind: "at the time" });
+  await expect.poll(() => armed().at, { message: "the unzoned reminder armed on this clock" }).toBe(toInstant(`${day3}T06:00`, deviceZone));
+  await android!.close();
+  adb("shell", "cmd", "alarm", "set-timezone", away);
+  await expect.poll(() => armed().zone, { message: "re-armed in the new zone" }).toBe(away);
+  if (armed().at !== toInstant(`${day3}T06:00`, away)) throw new Error(`The unzoned reminder didn't move to the new clock: ${armed().at}.`);
+  back = await reopen();
+  await newTask({ title: "Call the harbour", due: day3, at: "05:00 Europe/Stockholm", remind: "at the time" });
+  const harbour = toInstant(`${day3}T05:00`, "Europe/Stockholm");
+  // In the app's list first: the earlier reminder here may be either.
+  await expect.poll(() => inApp("cat files/reminders/list.json"), { message: "the zoned task handed to the alarms" }).toContain('"zone":"Europe\\/Stockholm"');
+  await expect.poll(() => armed().at, { message: "the zoned reminder armed at its instant" }).toBe(Math.min(harbour, toInstant(`${day3}T06:00`, away)));
+  await android!.close();
+  adb("shell", "cmd", "alarm", "set-timezone", deviceZone);
+  await expect.poll(() => armed().zone, { message: "re-armed back home" }).toBe(deviceZone);
+  if (armed().at !== Math.min(harbour, toInstant(`${day3}T06:00`, deviceZone))) throw new Error(`Back home, armed at ${armed().at}.`);
+  step("a new zone: the reminder on the phone's clock moved with it, the zoned one kept its instant, re-armed without the page");
+
+  const armedBefore = armed();
+  const rebooted = deviceNow();
+  adb("reboot");
+  adb("wait-for-device");
+  for (let i = 0; i < 120 && adb("shell", "getprop", "sys.boot_completed").trim() !== "1"; i++) await sleep(1000);
+  await expect.poll(() => armed().when, { timeout: 120_000, message: "armed again after the reboot" }).toBeGreaterThan(rebooted);
+  if (armed().at !== armedBefore.at) throw new Error(`After the reboot, armed at ${armed().at}, not ${armedBefore.at}.`);
+  await expect.poll(() => adb("shell", "dumpsys alarm | grep -c 'writer.reminders.FIRE' || true").trim(), { message: "Writer's alarms set after the reboot" }).not.toBe("0");
+  step("rebooted: the next reminder armed again without the app opened");
+
   console.log(`\nAll ${steps.length} steps passed on ${device.split("\t")[0]}.`);
 } catch (e) {
   console.error(`FAIL ${e instanceof Error ? e.message : String(e)}`);
   try {
     writeFileSync(join(tmp, "..", "failed.png"), execFileSync(ADB, ["exec-out", "screencap", "-p"]));
+    // The shade left open over the app would keep the keyboard down in the next run.
+    adb("shell", "cmd", "statusbar", "collapse");
   } catch {
     // Only a picture of what went wrong.
   }
