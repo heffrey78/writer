@@ -29,6 +29,8 @@ export interface Issue {
   title: string;
   body: string;
   state: "open" | "closed";
+  /** Why it was closed, when GitHub says: done (`completed`) or `not_planned`. */
+  stateReason?: "completed" | "not_planned";
   labels: string[];
   /** Its milestone's number, or null. */
   milestone: number | null;
@@ -130,6 +132,8 @@ export interface IssueInput {
   labels?: string[];
   milestone?: number | null;
   state?: "open" | "closed";
+  /** With a close: done (`completed`) or `not_planned`. */
+  stateReason?: "completed" | "not_planned";
 }
 
 interface Cache {
@@ -241,20 +245,22 @@ export class IssueStore {
     return this.#refreshing;
   }
 
-  async create(input: IssueInput & { title: string }): Promise<Issue> {
+  /** `queue: false` (the task mirror's): sent now or refused, never queued. */
+  async create(input: IssueInput & { title: string }, { queue = true } = {}): Promise<Issue> {
     if (!input.title.trim()) throw new IssuesError("BAD_REQUEST", "An issue needs a title.");
     const repo = await this.#requireRepo();
     const fields = { ...clean(input), title: input.title.trim() } as IssueInput & { title: string };
     await this.#ensureKnown(input.labels);
     // Marked from the first try: if GitHub makes it but its answer is lost, the resend finds it.
     const marker = crypto.randomUUID();
-    const sent = await this.#direct(() => this.#send(repo, "/issues", "POST", { ...fields, body: withMarker(fields.body, marker) }));
+    const send = () => this.#send(repo, "/issues", "POST", { ...fields, body: withMarker(fields.body, marker) });
+    const sent = queue ? await this.#direct(send) : await send();
     if (sent) return this.#upsert(fromIssue(sent as GhIssue), []);
     const key = this.#cache!.nextKey--;
     return this.#queue({ kind: "create", key, marker, input: fields }, `New issue “${fields.title}”`, key);
   }
 
-  async update(number: number, input: IssueInput): Promise<Issue> {
+  async update(number: number, input: IssueInput, { queue = true } = {}): Promise<Issue> {
     if (input.title !== undefined && !input.title.trim()) throw new IssuesError("BAD_REQUEST", "An issue needs a title.");
     const repo = await this.#requireRepo();
     const n = this.#resolve(number);
@@ -262,7 +268,8 @@ export class IssueStore {
     const fields = clean(input);
     await this.#ensureKnown(input.labels);
     // An issue made offline can only be changed in the queue, after it.
-    const sent = n > 0 ? await this.#direct(() => this.#send(repo, `/issues/${n}`, "PATCH", fields)) : undefined;
+    const send = () => this.#send(repo, `/issues/${n}`, "PATCH", fields);
+    const sent = n > 0 ? (queue ? await this.#direct(send) : await send()) : undefined;
     if (sent) return this.#upsert(fromIssue(sent as GhIssue), this.#cache!.issues.find((i) => i.number === n)?.comments ?? []);
     return this.#queue({ kind: "update", number: n, input: fields }, `Change to ${label(n)}`, n);
   }
@@ -304,6 +311,16 @@ export class IssueStore {
     });
     const labels = [...new Set([...(passage.kind ? [passage.kind.name] : []), ...(passage.labels ?? [])])];
     return this.create({ title: passage.title, body, labels });
+  }
+
+  /** Let go of an issue GitHub no longer has (deleted, or moved to another repository): a refresh can't tell. */
+  async forget(number: number): Promise<void> {
+    const cache = await this.#load();
+    const before = cache.issues.length;
+    cache.issues = cache.issues.filter((i) => i.number !== number);
+    if (cache.issues.length === before) return;
+    await this.#save();
+    this.#changed();
   }
 
   /** Delete a label from the repository (an entry's, once the entry is gone): its issues lose it. */
@@ -760,6 +777,7 @@ function clean(input: IssueInput): Record<string, unknown> {
   if (input.labels !== undefined) out.labels = input.labels;
   if (input.milestone !== undefined) out.milestone = input.milestone;
   if (input.state !== undefined) out.state = input.state;
+  if (input.stateReason !== undefined) out.state_reason = input.stateReason;
   return out;
 }
 
@@ -788,7 +806,8 @@ async function check(res: Response): Promise<void> {
     const resetAt = Number.isFinite(reset) && reset > 0 ? new Date(reset * 1000).toISOString() : undefined;
     throw new IssuesError("RATE_LIMITED", "GitHub has had enough requests from Writer for now.", resetAt);
   }
-  if (res.status === 404) throw new IssuesError("NOT_FOUND", "GitHub doesn't have that (or doesn't let this sign-in see it).");
+  // 410: an issue deleted on GitHub.
+  if (res.status === 404 || res.status === 410) throw new IssuesError("NOT_FOUND", "GitHub doesn't have that (or doesn't let this sign-in see it).");
   if (res.status === 422) throw new IssuesError("BAD_REQUEST", `GitHub refused it: ${body.message ?? "invalid"}.`);
   if (res.status === 403) throw new IssuesError("NO_SIGN_IN", `GitHub refused: ${body.message ?? "not allowed"}. Reconnect GitHub with the permissions Writer asks for.`);
   throw new IssuesError("GITHUB", `GitHub answered ${res.status}${body.message ? `: ${body.message}` : ""}.`);
@@ -806,6 +825,7 @@ interface GhIssue {
   title: string;
   body: string | null;
   state: "open" | "closed";
+  state_reason?: string | null;
   labels: ({ name: string } | string)[];
   milestone: { number: number } | null;
   user: { login: string } | null;
@@ -836,6 +856,7 @@ function fromIssue(j: GhIssue): Issue {
     // The marker of an issue Writer queued offline is for Writer only.
     body: marker ? raw.replace(MARKER, "") : raw,
     state: j.state,
+    ...(j.state === "closed" && (j.state_reason === "completed" || j.state_reason === "not_planned") ? { stateReason: j.state_reason } : {}),
     labels: j.labels.map((l) => (typeof l === "string" ? l : l.name)),
     milestone: j.milestone?.number ?? null,
     author: j.user?.login ?? "",

@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { passageIssueBody, readAnchor, writeAnchor } from "../src/index.ts";
+import { passageIssueBody, readAnchor, readTaskFooter, withoutFooters, writeAnchor, writeTaskFooter } from "../src/index.ts";
+
+describe("a mirrored task's footer (D26)", () => {
+  it("carries the task's ID and schedule, and gh-writer's reader still finds the passage in it", () => {
+    const footer = writeTaskFooter({ task: "task_4k8h2c", scene: "sc_5tat1n", quote: "the seventh -- pier <here>", due: "2026-12-05", at: "15:00 America/New_York", repeat: "on mon, thu", until: "" });
+    expect(footer.slice(4, -3)).not.toMatch(/--|<|>/);
+    const body = `Check the tides.\n\n${footer}`;
+    expect(readTaskFooter(body)).toEqual({ task: "task_4k8h2c", scene: "sc_5tat1n", quote: "the seventh -- pier <here>", due: "2026-12-05", at: "15:00 America/New_York", repeat: "on mon, thu" });
+    expect(readAnchor(body)).toEqual({ scene: "sc_5tat1n", quote: "the seventh -- pier <here>" });
+    expect(withoutFooters(body).trim()).toBe("Check the tides.");
+    // An issue's anchor without a task isn't a task's.
+    expect(readTaskFooter(writeAnchor({ scene: "sc_5tat1n", quote: "A line." }))).toBeUndefined();
+  });
+});
 
 describe("issue anchors", () => {
   it("round-trips through a footer that no quote can break out of", () => {

@@ -891,7 +891,50 @@ function tasksApi(root: (novelId: string) => string, request: Request) {
     untick: (novelId: string, id: string, on?: Day) => call<TaskChange>("POST", novelId, `${task(id)}/untick`, on ? { on } : {}),
     /** `removed` is the file's text, for an Undo to write back (files.write with base null). */
     delete: (novelId: string, id: string, base?: string) => call<{ files: string[]; file: string; removed: string }>("POST", novelId, `${task(id)}/delete`, base ? { base } : {}),
+    /** The GitHub mirror (D26, #309): turned on in book.yaml, the same on every device. */
+    github: {
+      /** When it last synced, the fields waiting for the writer's choice, and what the last sync has to say. */
+      status: (novelId: string) => call<TaskMirrorStatus>("GET", novelId, "/github"),
+      /** Turn the mirror on or off (book.yaml, one commit); on syncs at once. */
+      setOn: (novelId: string, on: boolean) => call<TaskMirrorStatus>("PUT", novelId, "/github", { on }),
+      sync: (novelId: string) => call<TaskMirrorStatus>("POST", novelId, "/github/sync"),
+      /** A task's issue and its comments as cached (null: not mirrored), and its held fields. */
+      issue: (novelId: string, id: string) => call<{ issue: TaskIssue | null; conflicts: TaskMirrorConflict[] }>("GET", novelId, `${task(id)}/github`),
+      /** Sent now, or queued while GitHub can't be reached (`pending`). */
+      comment: (novelId: string, id: string, body: string) => call<IssueComment>("POST", novelId, `${task(id)}/github/comments`, { body }),
+      /** Settle a held field: keep this side's value or GitHub's. */
+      settle: (novelId: string, id: string, field: TaskMirrorField, keep: "here" | "github") => call<TaskMirrorStatus>("POST", novelId, `${task(id)}/github/settle`, { field, keep }),
+    },
   };
+}
+
+/** A task's field the GitHub mirror compares three ways. */
+export type TaskMirrorField = "title" | "body" | "status" | "kind" | "entries" | "due" | "at" | "repeat" | "until";
+
+/** A field changed here and on GitHub to different values, held until the writer chooses (*Changed here and on GitHub*). */
+export interface TaskMirrorConflict {
+  task: string;
+  title: string;
+  field: TaskMirrorField;
+  here: string | string[] | null;
+  github: string | string[] | null;
+}
+
+export interface TaskMirrorStatus {
+  on: boolean;
+  repo: GitHubRepo | null;
+  /** When the last sync finished (ISO), for "Last synced …". */
+  syncedAt: string | null;
+  conflicts: TaskMirrorConflict[];
+  /** What the last sync has to say: an issue gone, a change from GitHub the file couldn't take. */
+  notices: { task: string; title: string; message: string }[];
+  error?: { code: string; message: string; resetAt?: string };
+}
+
+export interface TaskIssue {
+  number: number;
+  url: string;
+  comments: IssueComment[];
 }
 
 function shelfTasksApi(request: Request) {
