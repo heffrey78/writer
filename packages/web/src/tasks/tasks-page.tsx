@@ -10,6 +10,7 @@ import { Modal } from "../ui/dialog.tsx";
 import { Field } from "../ui/field.tsx";
 import { PAGE } from "../ui/page.ts";
 import type { Workspace } from "../novel/workspace.ts";
+import { BringIssuesIn, BringIssuesInCommand } from "./bring-in.tsx";
 import { dayHeading, listsOf, rowDetails, taskTitle, type Row } from "./lists.ts";
 import { PassageLine, taskPassage } from "./passage.tsx";
 import { TickBox } from "./tick.tsx";
@@ -35,6 +36,7 @@ export function TasksPage({ novelId, novel, workspace }: { novelId: string; nove
           <Plus className="size-4" aria-hidden /> New {w.task.one}
         </Button>
       </div>
+      <BringIssuesIn novelId={novelId} novel={novel} />
       {list.isError ? (
         <p role="alert" className="text-warn">
           Couldn't read the {w.task.many}: {list.error.message}
@@ -177,5 +179,10 @@ export function TaskCommands({ novelId, novel }: { novelId: string; novel: Book 
         : [],
     [keeps, novelId, novel.tasks, w],
   );
-  return opened && keeps ? <NewTask novelId={novelId} novel={novel} /> : null;
+  return keeps ? (
+    <>
+      <BringIssuesInCommand novelId={novelId} novel={novel} />
+      {opened && <NewTask novelId={novelId} novel={novel} />}
+    </>
+  ) : null;
 }

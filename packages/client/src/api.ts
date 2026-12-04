@@ -904,8 +904,32 @@ function tasksApi(root: (novelId: string) => string, request: Request) {
       comment: (novelId: string, id: string, body: string) => call<IssueComment>("POST", novelId, `${task(id)}/github/comments`, { body }),
       /** Settle a held field: keep this side's value or GitHub's. */
       settle: (novelId: string, id: string, field: TaskMirrorField, keep: "here" | "github") => call<TaskMirrorStatus>("POST", novelId, `${task(id)}/github/settle`, { field, keep }),
+      /** The book's GitHub issues that aren't tasks yet (#310): the open ones, and how many are closed. Nothing changes. */
+      waiting: (novelId: string) => call<IssuesWaiting>("GET", novelId, "/github/issues"),
+      /** Bring the open ones in as tasks: one commit, the mirror turned on, each issue naming its task, then a sync. */
+      bringIn: (novelId: string) => call<IssuesBroughtIn>("POST", novelId, "/github/import"),
     },
   };
+}
+
+/** GitHub issues that aren't tasks yet: what *Bring your GitHub issues in as tasks* would bring in. */
+export interface IssuesWaiting {
+  repo: GitHubRepo;
+  open: { number: number; title: string; url: string }[];
+  /** Closed issues stay on GitHub. */
+  closed: number;
+}
+
+export interface IssuesBroughtIn {
+  /** Tasks written: an issue another copy of the book brought in already is only linked. */
+  made: number;
+  /** Issues now naming their task. */
+  linked: number;
+  commit: string | null;
+  /** Issues whose footer couldn't be set yet: the next sync does it. */
+  failed: { number: number; message: string }[];
+  closed: number;
+  status: TaskMirrorStatus;
 }
 
 /** A task's field the GitHub mirror compares three ways. */

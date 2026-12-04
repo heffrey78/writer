@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { dayNumber, dayOf, DONE_HEADER, kindByKey, loadBook, readLog, validateBook } from "@writer/core";
 import { nodeSource } from "@writer/core/node";
 import fc from "fast-check";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createServer, hashText, Library, NovelWorkspace, sessionCookie } from "../src/index.ts";
 import { memoryFilesPort, setPorts, type GitPort, type Host } from "../src/engine-index.ts";
 import { useNodePorts } from "../src/node-ports.ts";
@@ -387,7 +387,13 @@ describe("through the server", () => {
       expect(status()).toBe("?? tasks/");
       const snoozed = (await call("GET", `/api/tasks/reminders?zone=Europe/Stockholm&from=${from}&limit=1`)).body.reminders;
       expect(snoozed).toEqual([{ book: entry.id, task: "task_m0rn1n", title: "Morning pages", occurrence: "2026-12-03", wall: "2026-12-03T07:10", instant: until, snoozed: true }]);
-      expect((await call("GET", "/api/tasks/snoozes")).body.snoozes).toEqual([{ book: entry.id, task: "task_m0rn1n", on: "2026-12-03", until }]);
+      // Listed while it holds: the list leaves out snoozes that have run out, by the clock, which is set to `from`.
+      vi.useFakeTimers({ toFake: ["Date"], now: from });
+      try {
+        expect((await call("GET", "/api/tasks/snoozes")).body.snoozes).toEqual([{ book: entry.id, task: "task_m0rn1n", on: "2026-12-03", until }]);
+      } finally {
+        vi.useRealTimers();
+      }
       expect((await call("PUT", "/api/tasks/snoozes", { book: "../x", task: "t", on: "2026-12-03", until })).status).toBe(400);
       expect((await call("DELETE", `/api/tasks/snoozes/${entry.id}/task_m0rn1n/2026-12-03`)).body).toEqual({ removed: true });
       expect((await call("DELETE", `/api/tasks/snoozes/${entry.id}/task_m0rn1n/2026-12-03`)).body).toEqual({ removed: false });

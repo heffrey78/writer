@@ -64,6 +64,12 @@ export function word(noun: Noun): Word {
   return { One: noun.label, Many: noun.plural, one, many, a: `${article} ${one}`, A: `${article === "an" ? "An" : "A"} ${one}`, short: noun.short ? inSentence(noun.short) : one, Short: noun.short ?? noun.label, count: (n) => `${n} ${n === 1 ? one : many}` };
 }
 
+/**
+ * Where GitHub issues are brought (D26, #310), in the kind's words: "in as tasks"; a journal's "into
+ * To do", since its name for them is its page's, not a plural ("Bring your GitHub issues into To do").
+ */
+export const intoTasks = (task: Pick<Word, "many" | "Many">) => (/s$/.test(task.many) ? `in as ${task.many}` : `into ${task.Many}`);
+
 /** A name in the plural, for a list of what it names: "Characters", "Witnesses", "Diaries". */
 export const plural = (label: string) => (/(s|x|ch|sh)$/i.test(label) ? `${label}es` : /[^aeiou]y$/i.test(label) ? `${label.slice(0, -1)}ies` : `${label}s`);
 
