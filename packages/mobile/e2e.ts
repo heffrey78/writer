@@ -412,8 +412,8 @@ try {
   if (author !== "Ada Writer <4242+ada@users.noreply.127.0.0.1>") throw new Error(`The commits are by ${author}.`);
   step("put on GitHub: the entry there");
 
-  // A word selected by long-press: Android's own toolbar, with Writer's Raise an issue… in it (#95),
-  // and the keyboard still up.
+  // A word selected by long-press: Android's own toolbar, with Writer's Add a to-do about this… in it
+  // (#95; Raise an issue… before a book kept tasks, D26), and the keyboard still up.
   await (await page.getByRole("textbox", { name: /Write today's entry|Entry text/ }).first()).click();
   await expect.poll(() => /mInputShown=true/.test(adb("shell", "dumpsys", "input_method")), { timeout: 10_000, message: "the keyboard up" }).toBe(true);
   await longPress(page, ".ghw-prose", "phone");
@@ -424,13 +424,13 @@ try {
   await expect(page.getByRole("menu", { name: "Selected text" })).toHaveCount(0);
   if (!/mInputShown=true/.test(adb("shell", "dumpsys", "input_method"))) throw new Error("The keyboard went away as the word was selected.");
   // Writer's item after Android's, under More options when the toolbar is full.
-  const raise = { text: "Raise an issue…" };
+  const raise = { text: "Add a to-do about this…" };
   if (!(await android!.wait(raise, { timeout: 2_000 }).then(() => true, () => false))) await android!.tap({ desc: "More options" });
   await android!.tap(raise);
-  const raising = page.getByRole("complementary", { name: "Raise an issue" });
+  const raising = page.getByRole("complementary", { name: "Add a to-do about this" });
   await expect(raising).toBeVisible();
   await raising.getByRole("button", { name: "Back to the text" }).click();
-  step("a word selected by long-press: Android's toolbar, Raise an issue… in it, the keyboard kept");
+  step("a word selected by long-press: Android's toolbar, Add a to-do about this… in it, the keyboard kept");
 
   // Writing: the bar on top of the keyboard (#96); its Commands opens the palette, the keyboard kept.
   await (await page.getByRole("textbox", { name: /Write today's entry|Entry text/ }).first()).click();
@@ -923,6 +923,50 @@ try {
   await expect(goToDialog.getByRole("list", { name: "The Thaw" }).getByRole("button", { name: /^Session 3/ })).toBeVisible();
   writeFileSync(join(tmp, "..", "arcs.png"), execFileSync(ADB, ["exec-out", "screencap", "-p"]));
   step("arcs on the phone: one synced in from elsewhere with its session, one added on the phone with none yet, both in the dropdown");
+
+  // What's due now on the phone's shelf (#308): a to-do made on the desktop, synced in; ticked in the
+  // shelf's Today row on the phone's own date; synced, and the tick is on the desktop.
+  await back.keyboard.press("Escape");
+  const phoneToday = adb("shell", "date", "+%F").trim();
+  git(campSeed, "pull", "-q", camp, "main");
+  mkdirSync(join(campSeed, "tasks"), { recursive: true });
+  writeFileSync(join(campSeed, "tasks/read-the-notes.md"), `---\nid: task_n0tes0\ntitle: Read the notes\ndue: ${phoneToday}\nrepeat: daily\n---\n`);
+  git(campSeed, "add", "-A");
+  git(campSeed, "commit", "-q", "-m", "Read the notes");
+  git(campSeed, "push", "-q", camp, "main");
+  await back.getByRole("button", { name: /^Sync: / }).click();
+  await back.getByRole("dialog").getByRole("button", { name: "Sync now" }).click();
+  let noted = "";
+  for (let i = 0; i < 80 && !noted; i++, await sleep(250)) noted = inApp("ls books/*/tasks/read-the-notes.md 2>/dev/null || true").trim();
+  if (!noted) throw new Error("The to-do made on the desktop didn't arrive.");
+  await back.keyboard.press("Escape");
+  await back.goto("http://tauri.localhost/");
+  await expect(back.getByRole("list", { name: "Books" }).getByRole("link", { name: /^The Drowned Bell/ })).toHaveAccessibleDescription("1 to-do before the next session");
+  const dueToday = back.getByRole("region", { name: "Today", exact: true });
+  await dueToday.getByRole("checkbox", { name: "Read the notes" }).click();
+  await expect(back.getByRole("status").filter({ hasText: "Ticked “Read the notes”." })).toBeAttached();
+  const tick = `- { task: task_n0tes0, on: ${phoneToday} }`;
+  let ticked = "";
+  for (let i = 0; i < 80 && !ticked; i++, await sleep(250)) ticked = inApp(`grep -lF -e "${tick}" books/*/tasks/_done.yaml 2>/dev/null || true`).trim();
+  if (!ticked) throw new Error("The tick isn't in the campaign's log on the phone.");
+  if (await back.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error("The shelf scrolls sideways.");
+  writeFileSync(join(tmp, "..", "shelf-today.png"), execFileSync(ADB, ["exec-out", "screencap", "-p"]));
+  await back.getByRole("list", { name: "Books" }).getByRole("link", { name: /^The Drowned Bell/ }).click();
+  await expect(back).toHaveTitle("The Drowned Bell · Writer");
+  await back.getByRole("button", { name: /^Sync: / }).click();
+  await back.getByRole("dialog").getByRole("button", { name: "Sync now" }).click();
+  let pushedTick = false;
+  for (let i = 0; i < 120 && !pushedTick; i++, await sleep(250)) {
+    try {
+      pushedTick = execFileSync("git", ["--git-dir", camp, "show", "main:tasks/_done.yaml"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).includes(tick);
+    } catch {
+      // Not there yet.
+    }
+  }
+  if (!pushedTick) throw new Error("The tick didn't reach GitHub.");
+  git(campSeed, "pull", "-q", camp, "main");
+  if (!readFileSync(join(campSeed, "tasks/_done.yaml"), "utf8").includes(tick)) throw new Error("The tick isn't on the desktop after its sync.");
+  step("a to-do made on the desktop, ticked in the phone's Today row on its own date, and the tick on the desktop after a sync");
 
   // Reminders (#313): a task in the campaign reminds at its time with the app killed; Done there
   // keeps the tick on the phone, and the next open writes it into the book. Snooze arms it again in

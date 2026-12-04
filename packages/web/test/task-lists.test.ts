@@ -2,7 +2,7 @@ import type { AgendaItem, TaskList } from "@writer/client";
 import { kindByKey, parseRule, vocabulary, type Task } from "@writer/core";
 import "@writer/kinds";
 import { describe, expect, it } from "vitest";
-import { dayHeading, dayWords, listsOf, rowDetails, taskTitle, timeOf } from "../src/tasks/lists.ts";
+import { dayHeading, dayWords, dueCount, itemDetails, listsOf, rowDetails, shelfRows, taskTitle, timeOf } from "../src/tasks/lists.ts";
 
 /** The Tasks page's lists (D26, #307), on fixed days: Now ordered by time, Next by day, Any time. */
 
@@ -101,5 +101,38 @@ describe("each kind's words for tasks", () => {
     expect(said("nonfiction")).toEqual(["Tasks", "a task", "Now", "Next"]);
     expect(said("journal")).toEqual(["To do", "a to-do", "Today", "Coming up"]);
     expect(said("campaign")).toEqual(["To do", "a to-do", "Before the next session", "Later"]);
+  });
+});
+
+describe("what's due on the shelf (#308)", () => {
+  const today = "2026-12-03";
+  const due = {
+    now: [
+      { task: "task_aaaaaa", day: today, title: "Morning pages", repeats: true as const, at: 7 * 60 + 30, missed: 2 },
+      { task: "task_bbbbbb", day: "2026-12-02", title: "Call the archive", overdue: true as const },
+      { task: "task_cccccc", day: today, title: "Call the printer", at: 9 * 60, zone: "America/New_York" },
+      { task: "task_dddddd", day: today, title: "Ticked today", ticked: true as const },
+    ],
+  };
+
+  it("counts what's left to tick in each kind's words, and nothing when there's none", () => {
+    const count = (key: string, d: typeof due) => dueCount(d, vocabulary(kindByKey(key)));
+    expect(count("journal", due)).toBe("3 to do today");
+    expect(count("novel", due)).toBe("3 tasks now");
+    expect(count("campaign", { now: due.now.slice(0, 1) })).toBe("1 to-do before the next session");
+    expect(count("journal", { now: due.now.slice(3) })).toBeUndefined();
+    expect(dueCount(undefined, vocabulary(kindByKey("journal")))).toBeUndefined();
+  });
+
+  it("orders a book's by the device's clock, those without a time after, and says what's overdue or missed", () => {
+    const rows = shelfRows(due, "Europe/Paris");
+    expect(rows.map((r) => [r.item.title, r.time])).toEqual([
+      ["Morning pages", "07:30"],
+      ["Call the printer", "09:00 New York (15:00 here)"],
+      ["Call the archive", undefined],
+      ["Ticked today", undefined],
+    ]);
+    expect(itemDetails(rows[0]!.item, today)).toEqual(["2 missed"]);
+    expect(itemDetails(rows[2]!.item, today)).toEqual(["Overdue: due yesterday"]);
   });
 });

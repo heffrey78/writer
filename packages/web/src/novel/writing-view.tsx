@@ -582,6 +582,7 @@ export function WritingView({ novelId, novel, workspace, view, spell, entries }:
           {"run" in view ? view.run.controls : <WordCount show={"scene" in view ? ["scene"] : ["chapter"]} words={words} />}
         </div>
         {"scene" in view && pinned[view.scene.file] && <p className="ghw-pinned -mt-2 text-[13px] text-muted">{pinned[view.scene.file]}</p>}
+        {"run" in view && view.run.top}
         {/* A book in its kind's earlier shape (D23) has no scenes to add until it moves: said here, where
             they'd be added, and not only in the palette. */}
         {!("run" in view) && novel.kind.moveOn && (

@@ -1,5 +1,8 @@
+import type { ShelfItem } from "@writer/client";
 import type { Day, Task } from "@writer/core";
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { api, keys } from "../api.ts";
 import { cn } from "../ui/cn.ts";
 import { taskTitle } from "./lists.ts";
 import { useTaskChanges, useTaskSaid } from "./use-tasks.ts";
@@ -30,15 +33,47 @@ export function TickBox({
   className?: string;
 }) {
   const changes = useTaskChanges(novelId, noun);
+  const repeats = task.repeat !== undefined;
+  const change = async (on: boolean) => !!(on ? await changes.tick(task.id, repeats && day ? day : today) : await changes.untick(task.id, repeats ? day : undefined));
+  return <Box title={taskTitle(task)} ticked={ticked} change={change} label={label} className={className} />;
+}
+
+/**
+ * A box on the shelf's Today row (#308): the same, for a task in a book that isn't open, which the
+ * shelf knows only by what's due. A failure is said in the live region.
+ */
+export function ShelfTickBox({ book, item, today, noun, label, className }: { book: string; item: ShelfItem; today: Day; noun: string; label?: string; className?: string }) {
+  const tick = useShelfTick();
+  return <Box title={item.title} ticked={!!item.ticked} change={(on) => tick(book, item, on, today, noun)} label={label} className={className} />;
+}
+
+/** Tick or untick a task due now in a book on the shelf: true once it's written, else false after saying why. */
+export function useShelfTick() {
+  const queryClient = useQueryClient();
+  const say = useTaskSaid((s) => s.say);
+  return async (book: string, item: ShelfItem, on: boolean, today: Day, noun: string): Promise<boolean> => {
+    try {
+      if (on) await api.tasks.tick(book, item.task, { on: item.repeats ? item.day : today });
+      else await api.tasks.untick(book, item.task, item.repeats ? item.day : undefined);
+      return true;
+    } catch (e) {
+      say(`Couldn't ${on ? "tick" : "untick"} the ${noun} “${item.title}”: ${e instanceof Error ? e.message : String(e)}`);
+      return false;
+    } finally {
+      await Promise.all([queryClient.invalidateQueries({ queryKey: ["tasks", "shelf"] }), queryClient.invalidateQueries({ queryKey: keys.tasks(book) }), queryClient.invalidateQueries({ queryKey: keys.novel(book) })]);
+    }
+  };
+}
+
+/** The box itself: it shows the change at once, says it once it's written, and goes back if it wasn't. */
+function Box({ title, ticked, change, label, className }: { title: string; ticked: boolean; change: (on: boolean) => Promise<boolean>; label?: string | undefined; className?: string | undefined }) {
   const say = useTaskSaid((s) => s.say);
   const [shown, setShown] = useState<boolean>();
   const checked = shown ?? ticked;
-  const title = taskTitle(task);
   const toggle = async () => {
     const on = !checked;
     setShown(on);
-    const repeats = task.repeat !== undefined;
-    const done = on ? await changes.tick(task.id, repeats && day ? day : today) : await changes.untick(task.id, repeats ? day : undefined);
+    const done = await change(on);
     setShown(undefined);
     if (done) say(on ? `Ticked “${title}”.` : `“${title}” isn't ticked now.`);
   };
