@@ -9,7 +9,8 @@ android {
     namespace = "io.github.heffrey78.writer.android"
     compileSdk = 36
     defaultConfig {
-        minSdk = 24
+        // As the app (build.sh): reminders make their times with java.time (#313).
+        minSdk = 26
         consumerProguardFiles("consumer-rules.pro")
     }
     compileOptions {
