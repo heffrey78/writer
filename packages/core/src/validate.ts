@@ -3,7 +3,9 @@ import { idPrefix, isId, RECORD_PREFIXES, type EntryFieldDef } from "./ids.ts";
 import type { FieldDef } from "./kinds.ts";
 import { loadBook } from "./load.ts";
 import { fileTypesOf, moduleDiagnostics, recordTypesOf } from "./modules.ts";
+import { occursOn } from "./recurrence.ts";
 import { allRecords, levelLabel, mentions, pieceLevel, picturePath, pictures, sectionsAt, type Book, type Picture, type RecordRef } from "./model.ts";
+import { DONE_FILE } from "./tasks.ts";
 import { sidebarOf, sidebarPages, type SidebarFile } from "./sidebar.ts";
 import type { FileSource } from "./source.ts";
 import type { Diagnostic, Severity } from "./types.ts";
@@ -43,6 +45,7 @@ export const RULES: Readonly<Record<string, Severity>> = {
   W_FIELD_CHANGE: "warning",
   W_ENTRY_BODY: "warning",
   W_JUDGEMENT: "warning",
+  W_TASK_TICK: "warning",
 };
 
 export interface ValidationResult {
@@ -246,6 +249,25 @@ export function validateBook(novel: Book): Diagnostic[] {
     for (const pic of pictures(n.body)) outsideImages(pic, n.file, n.bodyLine);
   }
 
+  // Tasks (D26): what they're about, and the mentions in their prose.
+  for (const t of novel.tasks) {
+    ref(t.piece, [kind.piece.key], t.file, "/piece", "piece");
+    t.entries.forEach((id, i) => ref(id, ["*entity"], t.file, `/entries/${i}`, "entries"));
+    for (const m of mentions(t.body)) ref(m.id, MENTIONABLE, t.file, "", `Mention "${m.text}"`, t.bodyLine + m.line - 1);
+    for (const pic of pictures(t.body)) outsideImages(pic, t.file, t.bodyLine);
+  }
+  // The log's ticks: each of a repeating task there is, on one of its days. One that isn't is harmless, so a warning.
+  const taskById = new Map(novel.tasks.map((t) => [t.id, t]));
+  for (const ticks of Object.values(novel.ticks)) {
+    for (const tick of ticks) {
+      const task = taskById.get(tick.task);
+      const warn = (message: string) => push("warning", "W_TASK_TICK", DONE_FILE, message, { line: tick.line });
+      if (!task) warn(`Ticks ${tick.task}, which isn't one of the book's tasks`);
+      else if (!task.repeat || task.due === undefined) warn(`Ticks ${tick.task} on ${tick.on}, but it doesn't repeat: a one-off task is ticked done in its own file`);
+      else if (!occursOn(task.repeat, task.due, tick.on, task.until)) warn(`Ticks ${tick.task} on ${tick.on}, which isn't one of its days`);
+    }
+  }
+
   // Relationship types.
   const relTypes = new Map<string, (typeof novel.relationshipTypes)[number]>();
   novel.relationshipTypes.forEach((t, i) => {
@@ -362,6 +384,7 @@ async function missingImages(novel: Book, source: FileSource): Promise<Diagnosti
     ...novel.entities.flatMap((e) => inProse(e.body, e.file, e.bodyLine)),
     ...novel.moduleRecords.flatMap((r) => (r.pointer === undefined ? inProse(r.body, r.file, r.bodyLine) : [])),
     ...novel.notes.flatMap((n) => inProse(n.body, n.file, n.bodyLine)),
+    ...novel.tasks.flatMap((t) => inProse(t.body, t.file, t.bodyLine)),
     // The pictures modules' files show (a mood board's, #206).
     ...novel.moduleFiles.flatMap((f) => f.pictures.map((path) => ({ path, file: f.file, what: `A picture on “${f.title}”` }))),
   ];

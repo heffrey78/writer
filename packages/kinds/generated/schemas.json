@@ -1,6 +1,6 @@
 {
   "novel": {
-    "fingerprint": "29021eb1f49f7117",
+    "fingerprint": "1a50d87d00577e5a",
     "exports": {
       "novel": "v0",
       "manuscript-order": "v1",
@@ -8,18 +8,19 @@
       "entity": "v3",
       "relationships": "v4",
       "note": "v5",
-      "layouts": "v6",
-      "compile": "v7",
-      "book": "v8",
-      "part": "v9",
-      "chapter": "v10",
-      "event": "v11",
-      "event-list": "v12",
-      "board": "v13"
+      "task": "v6",
+      "layouts": "v7",
+      "compile": "v8",
+      "book": "v9",
+      "part": "v10",
+      "chapter": "v11",
+      "event": "v12",
+      "event-list": "v13",
+      "board": "v14"
     }
   },
   "journal": {
-    "fingerprint": "bd97d4437941676c",
+    "fingerprint": "6efd85e0a74dc8a9",
     "exports": {
       "novel": "v0",
       "manuscript-order": "v1",
@@ -27,16 +28,17 @@
       "entity": "v3",
       "relationships": "v4",
       "note": "v5",
-      "layouts": "v6",
-      "compile": "v7",
-      "book": "v8",
-      "year": "v9",
-      "month": "v10",
-      "board": "v11"
+      "task": "v6",
+      "layouts": "v7",
+      "compile": "v8",
+      "book": "v9",
+      "year": "v10",
+      "month": "v11",
+      "board": "v12"
     }
   },
   "campaign": {
-    "fingerprint": "3d2cb0c76e46eb7c",
+    "fingerprint": "fd80225db7b2564f",
     "exports": {
       "novel": "v0",
       "manuscript-order": "v1",
@@ -44,16 +46,17 @@
       "entity": "v3",
       "relationships": "v4",
       "note": "v5",
-      "layouts": "v6",
-      "compile": "v7",
-      "book": "v8",
-      "arc": "v9",
-      "session": "v10",
-      "board": "v11"
+      "task": "v6",
+      "layouts": "v7",
+      "compile": "v8",
+      "book": "v9",
+      "arc": "v10",
+      "session": "v11",
+      "board": "v12"
     }
   },
   "campaign@sessions": {
-    "fingerprint": "cdcdb02bab7feaf2",
+    "fingerprint": "2f87bbf3103c5dab",
     "exports": {
       "novel": "v0",
       "manuscript-order": "v1",
@@ -61,15 +64,16 @@
       "entity": "v3",
       "relationships": "v4",
       "note": "v5",
-      "layouts": "v6",
-      "compile": "v7",
-      "book": "v8",
-      "arc": "v9",
-      "board": "v10"
+      "task": "v6",
+      "layouts": "v7",
+      "compile": "v8",
+      "book": "v9",
+      "arc": "v10",
+      "board": "v11"
     }
   },
   "nonfiction": {
-    "fingerprint": "1e12c6c55eeeae55",
+    "fingerprint": "6267bac64ba57a0a",
     "exports": {
       "novel": "v0",
       "manuscript-order": "v1",
@@ -77,11 +81,12 @@
       "entity": "v3",
       "relationships": "v4",
       "note": "v5",
-      "layouts": "v6",
-      "compile": "v7",
-      "book": "v8",
-      "part": "v9",
-      "chapter": "v10"
+      "task": "v6",
+      "layouts": "v7",
+      "compile": "v8",
+      "book": "v9",
+      "part": "v10",
+      "chapter": "v11"
     }
   }
 }

@@ -197,6 +197,18 @@ describe.each([
     expect(JSON.parse(r.stdout).diagnostics).toEqual(app.diagnostics);
   });
 
+  it("and its vendored validator reads tasks and their log as the app does (D26)", async () => {
+    const copy = join(tmp, `tasks-${kind}`);
+    cpSync(join(repo, sample), copy, { recursive: true });
+    mkdirSync(join(copy, "tasks"));
+    writeFileSync(join(copy, "tasks/morning-pages.md"), '---\nid: task_m0rn1n\ndue: 2026-12-01\nrepeat: on mon, thu\nat: "07:30 US/Eastern"\nremind: [30 min before, soon]\nentries: [task_m0rn1n]\n---\n');
+    writeFileSync(join(copy, "tasks/_done.yaml"), "- { task: task_m0rn1n, on: 2026-12-03 }\n- { task: task_m0rn1n, on: 2026-12-02 }\n");
+    const r = node([join(dir, ".github/gh-writer/validate.mjs"), copy, "--json"]);
+    const app = await validate(nodeSource(copy));
+    expect(app.diagnostics.map((d) => [d.code, d.pointer ?? d.line])).toEqual([["W_TASK_TICK", 2], ["E_REF_TYPE", "/entries/0"], ["E_SCHEMA", "/remind/1"]]);
+    expect(JSON.parse(r.stdout).diagnostics).toEqual(app.diagnostics);
+  });
+
   it("and its sample book's snapshots are current", () => {
     for (const book of [dir, join(repo, sample)]) {
       const check = node([join(dir, ".github/gh-writer/snapshots.mjs"), book, "--check"]);

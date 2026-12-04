@@ -1,5 +1,7 @@
 import type { EntityTypeDef } from "./ids.ts";
 import type { BookKind } from "./kinds.ts";
+import type { Day, Rule } from "./recurrence.ts";
+import type { Remind, Time } from "./reminders.ts";
 import type {
   CompileFile,
   Diagnostic,
@@ -37,6 +39,10 @@ export interface Book {
   moduleFiles: ModuleFile[];
   /** The writer's notes (notes/, D12), not story facts. */
   notes: Note[];
+  /** Work on the book (tasks/, D26): format 3's; none in a gh-writer novel. */
+  tasks: Task[];
+  /** Ticked occurrences of repeating tasks (tasks/_done.yaml), by task ID, each occurrence once, in the log's order. */
+  ticks: Record<string, TaskTick[]>;
   layouts: Record<string, { nodes: Record<string, { x: number; y: number }> }>;
   /** compile.yaml, if there is one. */
   compile?: CompileFile;
@@ -204,8 +210,55 @@ export interface Note {
   file: string;
 }
 
+export type TaskStatus = "open" | "done" | "dropped";
+
+/**
+ * A task: tasks/<slug>.md (D26). Its fields as the file has them, read: a field Writer can't read is
+ * reported (E_SCHEMA) and left out. Nothing worked out from them (the next occurrence, overdue, a
+ * reminder's instant) is here or in the file.
+ */
+export interface Task {
+  id: string;
+  /** As written; without one, the app shows its first words. */
+  title?: string;
+  /** `open` unless the file says otherwise. For a repeating task, `done` ends the series. */
+  status: TaskStatus;
+  /** Its due day; for a repeating task, the day its series starts. */
+  due?: Day;
+  repeat?: Rule;
+  /** The last day a series may fall on. */
+  until?: Day;
+  /** Its time of day, in minutes after midnight, on the wall clock. */
+  at?: Time;
+  /** The IANA zone its time is in, when the writer named one (a task fixed to another place); otherwise the device's own. */
+  zone?: string;
+  remind?: Remind[];
+  /** The day a one-off task was done. */
+  done?: Day;
+  /** One of the book's kinds of task, by key. */
+  kind?: string;
+  /** The piece it's about, and the passage in it. */
+  piece?: string;
+  quote?: string;
+  /** Entries it's about, beyond those its prose mentions. */
+  entries: string[];
+  created?: string;
+  body: string;
+  bodyLine: number;
+  file: string;
+}
+
+/** An occurrence of a repeating task, ticked done or skipped: a line of tasks/_done.yaml. */
+export interface TaskTick {
+  task: string;
+  on: Day;
+  skipped?: boolean;
+  /** Its line in the log. */
+  line: number;
+}
+
 /** What a record is: the base's kinds of record, or a module's record type's key ("event"). */
-export type RecordKind = "book" | "section" | "piece" | "entity" | "relationship" | "note" | (string & {});
+export type RecordKind = "book" | "section" | "piece" | "entity" | "relationship" | "note" | "task" | (string & {});
 
 export interface RecordRef {
   kind: RecordKind;
@@ -229,6 +282,7 @@ export function allRecords(novel: Book): RecordRef[] {
   for (const r of novel.relationships) out.push({ kind: "relationship", id: r.id, file: r.file });
   for (const r of novel.moduleRecords) out.push({ kind: r.type, id: r.id, file: r.file });
   for (const n of novel.notes) out.push({ kind: "note", id: n.id, file: n.file });
+  for (const t of novel.tasks) out.push({ kind: "task", id: t.id, file: t.file });
   for (const f of novel.moduleFiles) out.push({ kind: f.type, id: f.id, file: f.file });
   return out;
 }

@@ -8,6 +8,7 @@ import { judgementFiles, readDifferent, readNotNames } from "./judgements.ts";
 import { parseMarkdown, parseYaml } from "./parse.ts";
 import { checkSchema, type SchemaKind } from "./schemas.ts";
 import { joinPath, type FileSource } from "./source.ts";
+import { DONE_FILE, readLog, readTask, TASKS_FOLDER } from "./tasks.ts";
 import { firstWords, UNTITLED_NOTE, untitledNote } from "./words.ts";
 import type { CompileFile, Diagnostic, NovelFile, RelationshipTypeFile, PieceStatus } from "./types.ts";
 
@@ -57,6 +58,8 @@ export async function loadBook(source: FileSource, kind?: BookKind): Promise<Boo
     moduleRecords: [],
     moduleFiles: [],
     notes: [],
+    tasks: [],
+    ticks: {},
     layouts: {},
     notNames: [],
     different: [],
@@ -117,6 +120,8 @@ export async function loadBook(source: FileSource, kind?: BookKind): Promise<Boo
   await loadManuscript();
   await loadBible();
   await loadNotes();
+  // Tasks are format 3's (D26): a gh-writer novel keeps its Issues, and its tools never saw tasks/.
+  if (file === MANIFEST) await loadTasks();
   await loadModuleFiles();
 
   // The index's judgements (D19): read leniently, a line that isn't one skipped with a warning.
@@ -391,6 +396,22 @@ export async function loadBook(source: FileSource, kind?: BookKind): Promise<Boo
         file,
       });
     }
+  }
+
+  /** The book's tasks (D26): tasks/*.md, and the occurrences ticked in tasks/_done.yaml. */
+  async function loadTasks() {
+    for (const f of await source.list(TASKS_FOLDER)) {
+      if (f.dir || !f.name.endsWith(".md")) continue;
+      const file = joinPath(TASKS_FOLDER, f.name);
+      const read = readTask((await source.read(file)) ?? "", file, bookKind);
+      diagnostics.push(...read.diagnostics);
+      if (read.task) novel.tasks.push(read.task);
+    }
+    const log = await source.read(DONE_FILE);
+    if (log === undefined) return;
+    const read = readLog(log, DONE_FILE);
+    novel.ticks = read.ticks;
+    diagnostics.push(...read.diagnostics);
   }
 
   async function loadEntity(file: string, type: string) {
