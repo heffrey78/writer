@@ -3,7 +3,7 @@
 //! phone's browser; asks for the microphone, for dictation (#86), and keeps the screen on while it
 //! listens (#97); adds Writer's actions on selected
 //! text to Android's selection toolbar (#95); keeps what other apps share with Writer for the page
-//! (#204); and, when the webview loads, keeps the page clear of the system's bars and gives
+//! (#204); arms reminders' alarms and shows their notifications (#313); and, when the webview loads, keeps the page clear of the system's bars and gives
 //! the page's service worker (packages/web/public/engine-sw.js) the same answers as the page, which
 //! Android's webview otherwise asks the network for.
 
@@ -226,6 +226,19 @@ impl<R: Runtime> Android<R> {
         return {
             let _ = ShareId { id };
             Ok(())
+        };
+    }
+
+    /// Reminders (#313): the plugin's `op` (setReminders, reminderTiming, notificationSettings,
+    /// reminderOpened, notifications) with `args`, and its answer. Some wait on the writer, so not
+    /// from the main thread.
+    pub fn reminders(&self, op: &str, args: serde_json::Value) -> Result<serde_json::Value, String> {
+        #[cfg(target_os = "android")]
+        return self.0.run_mobile_plugin::<serde_json::Value>(op, args).map_err(|e| e.to_string());
+        #[cfg(not(target_os = "android"))]
+        return {
+            let _ = (op, args);
+            Ok(serde_json::Value::Null)
         };
     }
 

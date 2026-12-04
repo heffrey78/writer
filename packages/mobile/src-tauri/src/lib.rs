@@ -133,6 +133,16 @@ async fn share_done<R: Runtime>(app: AppHandle<R>, id: String) -> Result<(), Str
     app.try_state::<writer_android::Android<R>>().map_or(Ok(()), |android| android.share_done(id))
 }
 
+/// Reminders on the phone (#313): the page's next reminders handed to the alarms, their timing,
+/// Android's notification settings and permission, and the task a notification opened the app at.
+#[tauri::command]
+async fn reminders<R: Runtime>(app: AppHandle<R>, op: String, args: Value) -> Result<Value, String> {
+    if !matches!(op.as_str(), "setReminders" | "reminderTiming" | "notificationSettings" | "reminderOpened" | "notifications") {
+        return Err(format!("No reminders operation {op}."));
+    }
+    tauri::async_runtime::spawn_blocking(move || app.try_state::<writer_android::Android<R>>().map_or(Ok(Value::Null), |android| android.reminders(&op, args))).await.map_err(|e| e.to_string())?
+}
+
 /// The page's commands: the engine's ports, what's shared with Writer, and dictation's where the phone can hear.
 fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
     #[cfg(target_os = "android")]
@@ -143,6 +153,7 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         selection_actions,
         shares,
         share_done,
+        reminders,
         dictation::dictation_available,
         dictation::dictate_start,
         dictation::dictate_stop,
@@ -159,7 +170,7 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         dictation::dictation_save_settings
     ];
     #[cfg(not(target_os = "android"))]
-    return tauri::generate_handler![git, listen, port, selection_actions, shares, share_done];
+    return tauri::generate_handler![git, listen, port, selection_actions, shares, share_done, reminders];
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

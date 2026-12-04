@@ -32,6 +32,7 @@ import { DictatePage } from "./dictation/dictate-page.tsx";
 import { PlacePage } from "./dictation/place-page.tsx";
 import { DictateFromLauncher } from "./dictation/on-the-shelf.tsx";
 import { SaveToWriterPage, ShareWatcher } from "./share/save-to-writer.tsx";
+import { PhoneReminders } from "./reminders/phone-reminders-watch.tsx";
 import { onAndroid } from "./platform.ts";
 import { apply } from "./theme.ts";
 import { ThemePicker } from "./theme-picker.tsx";
@@ -81,6 +82,7 @@ void ready.then(() =>
             <FirstRunIdentity />
             <DesktopBridge />
             <ShareWatcher />
+            {onAndroid && <PhoneReminders />}
             <DictateFromLauncher />
             <ErrorBoundary what="this page">
               <Routes>
