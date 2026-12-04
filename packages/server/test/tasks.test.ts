@@ -366,13 +366,15 @@ describe("through the server", () => {
   it("lists what's due across the shelf, and the reminders in the device's zone with its snoozes", async () => {
     write(DAILY, DAILY_TEXT.replace("repeat: daily\n", 'repeat: daily\nat: "07:30"\nremind: [at the time, 30 min before]\n'));
     write("tasks/call.md", '---\nid: task_ca11ny\ntitle: Call the printer\ndue: 2026-12-03\nat: "15:00 America/New_York"\nremind: at the time\n---\n');
+    // The snoozes are a few minutes ahead of the clock, as they would be: listed snoozes a day past now are let go.
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 11, 3, 6, 0) });
     const { entry, server, call } = await serve();
     try {
       expect((await call("GET", "/api/tasks/due?today=2026-12-03")).body).toEqual({
         books: [{ book: entry.id, title: entry.title, kind: "journal", now: [{ task: "task_ca11ny", day: "2026-12-03", title: "Call the printer" }, { task: "task_m0rn1n", day: "2026-12-03", missed: 2, title: "Morning pages" }] }],
       });
       const from = Date.UTC(2026, 11, 3, 6, 0); // 07:00 in Stockholm
-      const reminders = (await call("GET", `/api/tasks/reminders?zone=Europe/Stockholm&from=${from}&limit=4`)).body.reminders as { task: string; wall: string; instant: number; zone?: string }[];
+      const reminders = (await call("GET", `/api/tasks/reminders?zone=Europe/Stockholm&from=${from}&limit=4`)).body.reminders as { task: string; wall: string; instant: number; zone?: string; due?: number; repeats?: true }[];
       expect(reminders.map((r) => [r.task, r.wall, new Date(r.instant).toISOString()])).toEqual([
         // 07:00's "30 min before" is now, not after it.
         ["task_m0rn1n", "2026-12-03T07:30", "2026-12-03T06:30:00.000Z"],
@@ -381,6 +383,13 @@ describe("through the server", () => {
         ["task_m0rn1n", "2026-12-04T07:30", "2026-12-04T06:30:00.000Z"],
       ]);
       expect(reminders[1]!.zone).toBe("America/New_York");
+      // What a notification shows: the occurrence's own time (the zoned task's at its zone's instant), and whether Done ticks an occurrence.
+      expect(reminders.map((r) => [r.due && new Date(r.due).toISOString(), r.repeats])).toEqual([
+        ["2026-12-03T06:30:00.000Z", true],
+        ["2026-12-03T20:00:00.000Z", undefined],
+        ["2026-12-04T06:30:00.000Z", true],
+        ["2026-12-04T06:30:00.000Z", true],
+      ]);
       expect((await call("GET", "/api/tasks/reminders?zone=Nowhere/Atlantis")).status).toBe(400);
 
       // Snoozed on this device: kept in the config folder, never in the book.
@@ -389,7 +398,7 @@ describe("through the server", () => {
       expect(existsSync(join(config, "snoozes", `${entry.id}.task_m0rn1n.2026-12-03.json`))).toBe(true);
       expect(status()).toBe("?? tasks/");
       const snoozed = (await call("GET", `/api/tasks/reminders?zone=Europe/Stockholm&from=${from}&limit=1`)).body.reminders;
-      expect(snoozed).toEqual([{ book: entry.id, task: "task_m0rn1n", title: "Morning pages", occurrence: "2026-12-03", wall: "2026-12-03T07:10", instant: until, snoozed: true }]);
+      expect(snoozed).toEqual([{ book: entry.id, task: "task_m0rn1n", title: "Morning pages", occurrence: "2026-12-03", wall: "2026-12-03T07:10", instant: until, snoozed: true, due: Date.UTC(2026, 11, 3, 6, 30), repeats: true }]);
       // Listed while it holds: the list leaves out snoozes that have run out, by the clock, which is set to `from`.
       vi.useFakeTimers({ toFake: ["Date"], now: from });
       try {
@@ -401,6 +410,7 @@ describe("through the server", () => {
       expect((await call("DELETE", `/api/tasks/snoozes/${entry.id}/task_m0rn1n/2026-12-03`)).body).toEqual({ removed: true });
       expect((await call("DELETE", `/api/tasks/snoozes/${entry.id}/task_m0rn1n/2026-12-03`)).body).toEqual({ removed: false });
     } finally {
+      vi.useRealTimers();
       await server.close();
     }
   });
