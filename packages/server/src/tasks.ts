@@ -54,7 +54,7 @@ import { Scalar } from "yaml";
 import { unionWrites, withProse } from "./bible.ts";
 import { hashText } from "./files.ts";
 import type { Library } from "./library.ts";
-import { applyWrites, OperationError, type FileWrite } from "./operations.ts";
+import { applyWrites, OperationError, transaction, type FileWrite, type OperationResult } from "./operations.ts";
 import { bookSource, filesPort, host } from "./ports.ts";
 import { readKind, type Workspaces } from "./workspace.ts";
 
@@ -258,8 +258,7 @@ export class TaskStore {
       const id = wanted ?? uniqueId(RECORD_PREFIXES.task, new Set(book.tasks.map((t) => t.id)));
       const title = typeof fields.title === "string" ? fields.title.trim() : "";
       const file = title ? await this.#fileFor(title) : `${TASKS_FOLDER}/${id}.md`;
-      const edits: YamlEdit[] = [{ path: ["id"], value: id }, ...fieldEdits(fields).filter((e) => !("remove" in e)), { path: ["created"], value: localDateTime(new Date()) }];
-      const content = withProse(`---\n${editYaml("", edits)}---\n`, fields.body ?? "");
+      const content = newTaskText(id, fields, localDateTime(new Date()));
       await this.#check(content, file, "", fields);
       const files = await applyWrites(this.root, [{ path: file, content, base: null }]);
       return { files, file, hash: hashText(content), id };
@@ -338,6 +337,36 @@ export class TaskStore {
     });
   }
 
+  /**
+   * Make several tasks at once, with `also` (book.yaml turning the mirror on), as one commit: the
+   * GitHub issues brought in (#310), which the writer sees in the history as one step. Each has the ID
+   * and the `created` asked for, so two copies of the book bringing in the same issues write the same
+   * bytes. A task whose ID is in the book already is left as it is. Every task is checked before
+   * anything is written; a failure writes nothing.
+   */
+  bringIn(made: { id: string; fields: TaskFields; created: string }[], also: FileWrite[], message: string): Promise<OperationResult & { made: string[] }> {
+    return this.#run(async (book) => {
+      const have = new Set(book.tasks.map((t) => t.id));
+      const taken = new Set((await bookSource(this.root).list(TASKS_FOLDER)).map((e) => e.name));
+      const writes: FileWrite[] = [];
+      const ids: string[] = [];
+      for (const { id, fields, created } of made) {
+        if (have.has(id)) continue;
+        have.add(id);
+        const title = typeof fields.title === "string" ? fields.title.trim() : "";
+        const name = title ? uniqueFileName(slugify(title), ".md", taken) : `${id}.md`;
+        taken.add(name);
+        const file = `${TASKS_FOLDER}/${name}`;
+        const content = newTaskText(id, fields, created);
+        await this.#check(content, file, "", fields);
+        writes.push({ path: file, content, base: null });
+        ids.push(id);
+      }
+      if (!writes.length && !also.length) return { commit: null, files: [], made: [] };
+      return { ...(await transaction(this.root, [...writes, ...also], message)), made: ids };
+    });
+  }
+
   #run<T extends { files: string[] }>(fn: (book: BookTasks) => Promise<T>): Promise<T> {
     return this.#exclusive(async () => {
       const result = await fn(await this.list());
@@ -377,6 +406,12 @@ export class TaskStore {
     const bytes = await filesPort().read(filesPort().join(this.root, path));
     return bytes === undefined ? "" : decoder.decode(bytes);
   }
+}
+
+/** A new task's file: its ID, its fields in the format's order, when it was made, then its prose. */
+function newTaskText(id: string, fields: TaskFields, created: string): string {
+  const edits: YamlEdit[] = [{ path: ["id"], value: id }, ...fieldEdits(fields).filter((e) => !("remove" in e)), { path: ["created"], value: created }];
+  return withProse(`---\n${editYaml("", edits)}---\n`, fields.body ?? "");
 }
 
 function find(book: BookTasks, id: string): Task {

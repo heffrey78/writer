@@ -75,6 +75,9 @@ export function taskRoutes(routes: Hono<Env>): void {
  * PUT   /:id/tasks/github                     { on } → the same: book.yaml changed (its comments and layout kept), one commit; on syncs at once.
  *                                               A book not on GitHub can't turn it on (400); a gh-writer novel is NEEDS_MIGRATION.
  * POST  /:id/tasks/github/sync                → the same, after a sync
+ * GET   /:id/tasks/github/issues              → { repo, open: [{ number, title, url }], closed }: the issues that aren't tasks yet (#310); nothing changes
+ * POST  /:id/tasks/github/import              → { made, linked, commit, failed: [{ number, message }], closed, status }: each open one brought in as a task,
+ *                                               in one commit that turns the mirror on, then its task's ID put in its footer, then a sync
  * GET   /:id/tasks/:task/github               → { issue: { number, url, comments } | null, conflicts }: the task's issue, comments as cached
  * POST  /:id/tasks/:task/github/comments      { body } → 201 the comment (queued while GitHub can't be reached: `pending`)
  * POST  /:id/tasks/:task/github/settle        { field, keep: "here" | "github" } → the status, after the sync that carries the choice across
@@ -101,6 +104,15 @@ function mirrorRoutes(routes: Hono<Env>): void {
       return ws.taskMirror ? ws.taskMirror.status() : { on, repo: null, syncedAt: null, conflicts: [], notices: [] };
     });
   });
+  routes.get("/:id/tasks/github/issues", (c) => mirrored(c, () => mirror(c).waiting()));
+  routes.post("/:id/tasks/github/import", (c) =>
+    mirrored(c, async () => {
+      const result = await mirror(c).importIssues();
+      // The mirror is on now: it syncs at once, as turning it on does.
+      await mirror(c).sync().catch(() => {});
+      return { ...result, status: await mirror(c).status() };
+    }),
+  );
   routes.post("/:id/tasks/github/sync", (c) =>
     mirrored(c, async () => {
       await mirror(c).sync();

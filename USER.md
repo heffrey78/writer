@@ -4,7 +4,7 @@ This guide is for the person writing the book. It assumes Writer is installed an
 
 Most of it uses a novel's words: scene, chapter, story bible. [Kinds of book](#kinds-of-book) says what they're called in yours, and what each kind has of its own. The app always shows your book's own words.
 
-**Contents:** [Your library](#your-library) · [Kinds of book](#kinds-of-book) · [Finding your way](#finding-your-way) · [Writing](#writing) · [Dictation](#dictation) · [On a phone](#on-a-phone) · [Structure](#structure-parts-chapters-and-scenes) · [The story bible](#the-story-bible) · [Story map and relationships](#story-map-and-relationships) · [Progress](#progress) · [Saving and sync](#saving-and-sync) · [Drafts: versions and checkpoints](#drafts-versions-and-checkpoints) · [GitHub](#github) · [Issues](#issues) · [Compiling](#compiling) · [Keyboard](#keyboard) · [Your files](#your-files) · [The command line](#the-command-line)
+**Contents:** [Your library](#your-library) · [Kinds of book](#kinds-of-book) · [Finding your way](#finding-your-way) · [Writing](#writing) · [Dictation](#dictation) · [On a phone](#on-a-phone) · [Structure](#structure-parts-chapters-and-scenes) · [The story bible](#the-story-bible) · [Story map and relationships](#story-map-and-relationships) · [Progress](#progress) · [Saving and sync](#saving-and-sync) · [Drafts: versions and checkpoints](#drafts-versions-and-checkpoints) · [GitHub](#github) · [Tasks](#tasks) · [Compiling](#compiling) · [Keyboard](#keyboard) · [Your files](#your-files) · [The command line](#the-command-line)
 
 ## Your library
 
@@ -281,9 +281,28 @@ On the **Board**, **Put this board on GitHub** makes a GitHub project for the no
 - **Nothing to lose.** Your novel's files are what count. Delete the project on GitHub and nothing in the novel changes; the board says so and offers to make a new one.
 - If you signed in before the board existed, GitHub may ask you to **reconnect** once, to let Writer use Projects.
 
-## Issues
+## Tasks
 
-Issues are for the work around the book: plot holes, continuity errors, research questions, ideas and revision notes. (Story facts belong in the story bible.) They're GitHub issues, so you can also see and edit them on github.com.
+Tasks are the work around the book: plot holes, research questions, fact checks, a journal keeper's habits, a game master's preparation. (Story facts belong in the index.) Each kind says it its own way: a novel and a non-fiction book have **Tasks**, a journal and a campaign **To do**. Each task is a file in the book's `tasks/` folder, so it works offline and without GitHub, and syncs to your other devices with the book.
+
+- **Tasks** in the views lists what's due now, the next seven days and what has no day. *Add a task…* makes one; on its page it can have a due day, a repeat (`daily`, `on mon, thu`, `monthly`…), a time and reminders. Tick one with Space.
+- **About a passage**: select some text and right-click, *Add a task about this…*. A marker in the margin shows it.
+- **On GitHub, if you want it**: *Mirror tasks to GitHub* (in the palette) makes each open task an issue and keeps the two in step at each sync. A change made both here and on GitHub to the same thing waits for you to choose which to keep.
+
+### Your issues on GitHub
+
+A book that was on GitHub before it had tasks still has its issues there. Nothing happens to them until you choose: the Tasks page lists how many are open, with a link to them on github.com, and offers **Bring your GitHub issues in as tasks** (also in the palette). That makes a task of each open issue, in one step you'll see in the book's history:
+
+- its title and text become the task's, without Writer's hidden note at the end;
+- its kind label (`kind/research`) becomes the task's kind, and the labels of people, places and other entries become the entries it's about;
+- an issue about a passage becomes a task about that passage;
+- each issue gets the task's ID in its hidden note, and the mirror to GitHub is turned on, so each task and its issue stay in step from then on.
+
+Closed issues stay on GitHub, and the Tasks page links to them there. Bringing them in again, or on another computer, makes no task twice. On the command line, `npx writer tasks import [dir]` does the same.
+
+### Issues, in a gh-writer novel
+
+A novel still in gh-writer's format (it has `novel.yaml`) keeps its Issues page as it was, and no `tasks/` folder is written into it. Its tasks come when you move it to the new format (*Move this book to the new format…*).
 
 - **Issues** in the views lists them, with search and filters for state, kind, label and milestone. **New issue** creates one; **Milestones** organises them (e.g. "Second draft").
 - **Kinds** (plot hole, continuity, research, idea, revision) are labels with colours.
@@ -348,6 +367,7 @@ From the Writer folder:
 | `npx writer snapshots [dir]` | Redraw the diagram snapshots in `diagrams/` |
 | `npx writer compile [dir]` | Compile to `compiled/` in the book. `--format docx,epub,pdf`, `--preset`, `--from`/`--to` (chapter IDs), `--out` |
 | `npx writer migrate [dir]` | Move a book to the newest format as one commit, and update its tools in `.github/gh-writer/` ([format spec](docs/format/v3.md#versioning)) |
+| `npx writer tasks import [dir]` | Bring a book's open GitHub issues in as tasks, as one commit, and turn on the mirror to GitHub (see [Your issues on GitHub](#your-issues-on-github)) |
 | `npx writer convert [dir] --to journal` | Make a journal kept as a novel a Journal, as one commit (see [A journal](#a-journal)) |
 | `npx writer new-id <prefix>` | A new ID, for editing files by hand |
 

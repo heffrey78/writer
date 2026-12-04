@@ -1,10 +1,12 @@
 import {
   dayNumber,
+  editYaml,
   entityLabel,
   entityOfLabel,
   formatAt,
   formatRule,
   indexById,
+  intoTasks,
   issueKindOf,
   kindLabel,
   MANIFEST,
@@ -15,6 +17,7 @@ import {
   readManifest,
   readTaskFooter,
   todayOf,
+  vocabulary,
   weekdayIndex,
   WEEKDAYS,
   withoutFooters,
@@ -28,6 +31,7 @@ import {
 } from "@writer/core";
 import { hashText } from "./files.ts";
 import type { GitHubRepo } from "./github.ts";
+import type { FileWrite } from "./operations.ts";
 import { IssuesError, type Issue, type IssueComment, type IssueInput, type IssuesErrorCode, type IssueStore, type Label } from "./issues.ts";
 import { OperationError } from "./operations.ts";
 import { bookSource, filesPort, gitPort } from "./ports.ts";
@@ -101,6 +105,28 @@ export interface TaskIssue {
   number: number;
   url: string;
   comments: IssueComment[];
+}
+
+/** The issues on GitHub that aren't tasks yet, for the writer to bring in (#310): the open ones, and how many are closed. */
+export interface IssuesWaiting {
+  repo: GitHubRepo;
+  open: { number: number; title: string; url: string }[];
+  /** Closed issues: they stay on GitHub, and the page links to them there. */
+  closed: number;
+}
+
+/** What bringing the issues in did. */
+export interface IssuesBroughtIn {
+  /** Tasks written: an issue another copy of the book brought in already is only linked. */
+  made: number;
+  /** Issues given their task's ID in the footer. */
+  linked: number;
+  /** The one commit, or null when there was nothing to write. */
+  commit: string | null;
+  /** Issues whose footer couldn't be set: their tasks are in the book, and the next sync links them by ID. */
+  failed: { number: number; message: string }[];
+  /** Closed issues, left on GitHub. */
+  closed: number;
 }
 
 interface Link {
@@ -318,8 +344,89 @@ export class TaskMirror {
         });
       return this.#again;
     }
-    this.#syncing = this.#sync().finally(() => (this.#syncing = undefined));
-    return this.#syncing;
+    const run: Promise<void> = this.#sync().finally(() => {
+      if (this.#syncing === run) this.#syncing = undefined;
+    });
+    this.#syncing = run;
+    return run;
+  }
+
+  /** The issues not brought in yet: nothing changes on GitHub, and nothing is written, until the writer chooses. */
+  async waiting(): Promise<IssuesWaiting> {
+    const repo = await this.#ready();
+    // The cache serves when GitHub can't be reached.
+    await this.#deps.issues.refresh().catch(() => {});
+    const all = notTasks(await this.#issues());
+    return { repo, open: all.filter((i) => i.state === "open").map((i) => ({ number: i.number, title: i.title, url: i.url })), closed: all.filter((i) => i.state === "closed").length };
+  }
+
+  /**
+   * Bring the book's open issues in as tasks (#310), as the writer asked: one commit with a task for
+   * each, and the mirror turned on in book.yaml; then each issue gets its task's ID in the footer. Each
+   * task's ID comes from its issue's number, so bringing in twice, or on two copies, makes no task
+   * twice. Closed issues stay on GitHub. It runs between syncs, never during one.
+   */
+  importIssues(): Promise<IssuesBroughtIn> {
+    const before = this.#syncing;
+    const run = (async () => {
+      await before?.catch(() => {});
+      return this.#import();
+    })();
+    const held: Promise<void> = run
+      .then(
+        () => {},
+        () => {},
+      )
+      .finally(() => {
+        if (this.#syncing === held) this.#syncing = undefined;
+      });
+    this.#syncing = held;
+    return run;
+  }
+
+  async #import(): Promise<IssuesBroughtIn> {
+    const repo = await this.#ready();
+    const state = await this.#load();
+    const issues = this.#deps.issues;
+    await issues.refresh();
+    const all = await this.#issues();
+    state.floor ??= all.reduce((max, i) => Math.max(max, i.number), 0);
+    const model = await this.#deps.book();
+    const kind = this.#deps.kind();
+    const map = { model, kind, labels: (await issues.list({ state: "all" })).labels, ids: indexById(model) };
+    const waiting = notTasks(all);
+    const plan = waiting.filter((i) => i.state === "open").map((issue) => importOf(issue, repo, map));
+    const manifest = await readManifest(bookSource(this.root));
+    const also: FileWrite[] = manifest && !(await this.on()) ? [{ path: MANIFEST, content: editYaml(manifest.text, [{ path: ["tasks", "github"], value: true }]), base: hashText(manifest.text) }] : [];
+    const written = await this.#deps.tasks.bringIn(plan, also, `Bring the GitHub issues ${intoTasks(vocabulary(kind).task)}`);
+    // Then GitHub: each issue names its task. One that fails is found by its ID at the next sync.
+    const failed: IssuesBroughtIn["failed"] = [];
+    for (const p of plan) {
+      try {
+        await this.#send(p.number, { body: p.body });
+        state.links[p.id] = { number: p.number, base: p.github, ticks: [] };
+      } catch (e) {
+        if (!(e instanceof IssuesError)) throw e;
+        failed.push({ number: p.number, message: e.message });
+      }
+    }
+    await this.#save();
+    this.#changed();
+    return { made: written.made.length, linked: plan.length - failed.length, commit: written.commit, failed, closed: waiting.length - plan.length };
+  }
+
+  /** The repository, in a book of format 3 on GitHub; refused otherwise. */
+  async #ready(): Promise<GitHubRepo> {
+    if ((await readManifest(bookSource(this.root)))?.file !== MANIFEST) throw new OperationError("NEEDS_MIGRATION", "Tasks are kept in books in the new format: move this book to it first.");
+    const repo = await this.#deps.repo();
+    if (!repo) throw new IssuesError("NOT_ON_GITHUB", "This book isn't on GitHub, so it has no issues to bring in.");
+    return repo;
+  }
+
+  /** The issues on GitHub, as cached, by number: none made offline and not sent yet. */
+  async #issues(): Promise<Omit<Issue, "comments">[]> {
+    const listed = await this.#deps.issues.list({ state: "all" });
+    return listed.issues.filter((i) => i.number > 0 && !i.pending).sort((a, b) => a.number - b.number);
   }
 
   async #sync(): Promise<void> {
@@ -356,14 +463,25 @@ export class TaskMirror {
     const map = { model, kind, labels, ids };
 
     const byTask = new Map<string, Omit<Issue, "comments">>();
+    // Issues without a task's ID, by the ID bringing one in gives it: a task brought in whose footer
+    // didn't reach GitHub (#310) finds its issue so, rather than being put there twice.
+    const byNumber = new Map<string, Omit<Issue, "comments">>();
     for (const issue of all) {
       const id = readTaskFooter(issue.body)?.task;
       if (id && !byTask.has(id)) byTask.set(id, issue);
+      if (!id) byNumber.set(taskIdFor(repo, issue.number), issue);
     }
 
     for (const task of book.tasks) {
       const issue = byTask.get(task.id);
       const link = state.links[task.id];
+      const unnamed = !issue && !link ? byNumber.get(task.id) : undefined;
+      if (unnamed) {
+        const github = githubOf(unnamed, map);
+        await this.#send(unnamed.number, { body: issueBody(github, task) });
+        state.links[task.id] = { number: unnamed.number, base: github, ticks: daysOf(book.ticks[task.id]) };
+        continue;
+      }
       if (!issue) {
         if (link) this.#unlink(state, task, "Its issue isn't on GitHub any more. The task is kept here, and no longer mirrored.");
         // Only open tasks are put on GitHub: a book's done and dropped tasks stay in the book.
@@ -387,7 +505,7 @@ export class TaskMirror {
 
     // Issues made on github.com since this clone first synced become tasks, with their ID in the footer.
     for (const issue of all) {
-      if (issue.number <= state.floor || readTaskFooter(issue.body)) continue;
+      if (issue.number <= state.floor || readTaskFooter(issue.body) || kept.has(taskIdFor(repo, issue.number))) continue;
       await this.#bringIn(state, repo, issue, map, kept);
     }
 
@@ -467,22 +585,9 @@ export class TaskMirror {
 
   /** An issue made on github.com, made a task: the file first (with an ID that's the same on every clone), then the footer. */
   async #bringIn(state: State, repo: GitHubRepo, issue: Omit<Issue, "comments">, map: LabelMap, kept: Set<string>): Promise<void> {
-    const id = taskIdFor(repo, issue.number);
-    const github = githubOf(issue, map);
-    const anchor = readAnchor(issue.body);
-    const piece = anchor && map.ids.has(anchor.scene) ? anchor : undefined;
-    const fields: TaskFields = {
-      title: github.title,
-      ...(github.status !== "open" ? { status: github.status } : {}),
-      ...(github.status === "done" ? { done: (issue.closedAt ?? "").slice(0, 10) || todayOf(new Date()) } : {}),
-      ...(github.kind ? { kind: github.kind } : {}),
-      ...(github.entries.length ? { entries: github.entries } : {}),
-      ...(piece ? { piece: piece.scene, quote: piece.quote } : {}),
-      body: github.body,
-    };
+    const { id, fields, github, body } = importOf(issue, repo, map);
     const made = await this.#deps.tasks.create(fields, id);
     kept.add(made.id);
-    const body = issueBody(github, { id, ...(piece ? { piece: piece.scene, quote: piece.quote } : {}) });
     await this.#send(issue.number, { body });
     state.links[id] = { number: issue.number, base: github, ticks: [] };
   }
@@ -523,6 +628,44 @@ export class TaskMirror {
     await filesPort().write(this.#file, JSON.stringify(this.#state));
   }
 }
+
+/** An issue brought in as a task, worked out from the issue and the book alone. */
+export interface Imported {
+  number: number;
+  id: string;
+  fields: TaskFields;
+  /** When the issue was made, as the task's `created`: in UTC, so every copy of the book writes the same bytes. */
+  created: string;
+  /** The issue as mirrored: the link's base. */
+  github: Mirrored;
+  /** The issue's body with the task's ID in its footer. */
+  body: string;
+}
+
+/**
+ * An issue as a task: its title; its prose without the footer; its `kind/` label as the kind and its
+ * entries' labels as entries; its anchor's scene and quote as the piece and quote, when that piece is
+ * in the book; and its state. The ID is the same on every copy of the book.
+ */
+export function importOf(issue: Omit<Issue, "comments">, repo: Pick<GitHubRepo, "owner" | "name">, map: Pick<LabelMap, "model" | "kind" | "labels" | "ids">): Imported {
+  const id = taskIdFor(repo, issue.number);
+  const github = githubOf(issue, map);
+  const anchor = readAnchor(issue.body);
+  const piece = anchor && map.ids.has(anchor.scene) ? { piece: anchor.scene, quote: anchor.quote } : undefined;
+  const fields: TaskFields = {
+    title: github.title,
+    ...(github.status !== "open" ? { status: github.status } : {}),
+    ...(github.status === "done" ? { done: (issue.closedAt ?? "").slice(0, 10) || todayOf(new Date()) } : {}),
+    ...(github.kind ? { kind: github.kind } : {}),
+    ...(github.entries.length ? { entries: github.entries } : {}),
+    ...piece,
+    body: github.body,
+  };
+  return { number: issue.number, id, fields, created: new Date(issue.createdAt).toISOString().slice(0, 19), github, body: issueBody(github, { id, ...piece }) };
+}
+
+/** Issues that aren't a task's: no task ID in their footer. */
+const notTasks = (issues: Omit<Issue, "comments">[]) => issues.filter((i) => !readTaskFooter(i.body));
 
 const ignoreGone = (e: unknown) => {
   if (!(e instanceof IssuesError) || e.code !== "NOT_FOUND") throw e;
