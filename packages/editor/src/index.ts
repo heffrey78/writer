@@ -3,6 +3,7 @@ export { parseProse, serializeProse } from "./markdown.ts";
 export { joinSceneFile, splitSceneFile, type SceneFile } from "./scene-file.ts";
 export { insertSectionBreak, Picture, proseContent, type PictureOptions } from "./extensions.ts";
 export { insertTable, setHeading, structureCommands } from "./structure.ts";
+export { applyFormat, formatsAt, nextHeading, type Format, type Formats } from "./formatting.ts";
 export { insertPicture, movePicture, pictureAt, PicturesExtension, removePicture, setPicture, type PictureAttrs, type PictureCallbacks } from "./pictures.ts";
 export { getMarkdown, loadMarkdown, setInitialMarkdown } from "./editor.ts";
 export { sound, spellNames, spokenPhrase, type Spoken, type SpokenName } from "./spoken.ts";

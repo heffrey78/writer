@@ -3,6 +3,7 @@ import { AtSign, Camera, ChevronDown, Command, ImagePlus, Images, Keyboard, Mess
 import { useEffect, useReducer, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { openOverlay } from "../palette.tsx";
 import { cn } from "../ui/cn.ts";
+import { FormattingToggle } from "./formatting-bar.tsx";
 
 /** One of the selected text's actions in the bar: Raise an issue…. */
 export interface BarAction {
@@ -28,7 +29,7 @@ export function useTextFocused(): boolean {
 }
 
 /** Follow `editor` as it changes: for Undo and Redo's state and the selection's actions. */
-function useEditorChanges(editor: Editor | undefined): void {
+export function useEditorChanges(editor: Editor | undefined): void {
   const [, bump] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
     if (!editor) return;
@@ -51,8 +52,8 @@ const keepFocus = (e: MouseEvent) => e.preventDefault();
  * On a phone, while writing (#96): what's wanted at hand, on top of the keyboard, without leaving the
  * text. Commands (the palette), then `dictate` where the device can hear, Undo, Redo, then @ to
  * mention and a picture where pictures can go (#203), or, while there's a selection, its actions in
- * their place; last, Hide the keyboard. Every target is at least 48 px, a finger's, and they fit a
- * phone's width.
+ * their place; Aa, the formatting bar (#274), shown above this one; last, Hide the keyboard. Every
+ * target is 48 px high, a finger's, and 44 px wide or more: they fit a 390 px phone.
  */
 export function WritingBar({ editor, dictate, selection, picture }: { editor: Editor | undefined; dictate?: ReactNode; selection: BarAction[]; picture?: (file: File) => void }) {
   useEditorChanges(editor);
@@ -62,7 +63,7 @@ export function WritingBar({ editor, dictate, selection, picture }: { editor: Ed
   const [picking, setPicking] = useState(false);
   const choosing = picking && !selected && !!picture;
   return (
-    <div role="toolbar" aria-label="Writing" className="flex w-full items-center gap-1 overflow-x-auto">
+    <div role="toolbar" aria-label="Writing" className="flex w-full items-center gap-0.5 overflow-x-auto">
       {!choosing && (
         <>
           <BarButton label="Commands" icon={Command} onPress={() => openOverlay("palette")} />
@@ -79,6 +80,7 @@ export function WritingBar({ editor, dictate, selection, picture }: { editor: Ed
         selection.map((a) => (
           <BarButton key={a.label} label={a.label} icon={a.icon ?? MessageSquarePlus} onPress={a.run} wide={selection.length === 1} />
         ))}
+      {!choosing && <FormattingToggle bar />}
       {/* The keyboard put away, and the book's bar back (#100): the sign phones' keyboards use for it. */}
       <button
         type="button"
@@ -104,7 +106,7 @@ function BarButton({ label, icon: Icon, onPress, disabled, wide }: { label: stri
       disabled={disabled}
       onMouseDown={keepFocus}
       onClick={onPress}
-      className={cn("inline-flex h-12 shrink-0 items-center justify-center gap-1.5 rounded-md text-ink hover:bg-panel disabled:opacity-40", wide ? "px-3 text-sm" : "w-12")}
+      className={cn("inline-flex h-12 items-center justify-center gap-1.5 rounded-md text-ink hover:bg-panel disabled:opacity-40", wide ? "shrink-0 px-3 text-sm" : "w-12 min-w-11")}
     >
       <Icon className="size-5" aria-hidden />
       {wide && label}
@@ -141,7 +143,7 @@ function PictureButton({ disabled, open, setOpen, onPicture }: { disabled: boole
         disabled={disabled}
         onMouseDown={keepFocus}
         onClick={() => setOpen(!open)}
-        className={cn("inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-md text-ink hover:bg-panel disabled:opacity-40", open && "bg-accent-soft")}
+        className={cn("inline-flex h-12 w-12 min-w-11 items-center justify-center rounded-md text-ink hover:bg-panel disabled:opacity-40", open && "bg-accent-soft")}
       >
         <ImagePlus className="size-5" aria-hidden />
       </button>
