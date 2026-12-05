@@ -456,7 +456,7 @@ try {
   const more = page.getByRole("dialog", { name: "Days: more" });
   await expect(more.getByRole("region", { name: "This entry" })).toBeVisible();
   // Who's in the entry (#149), from More: on the entry's tab (#160), as a sheet. While the keyboard's away:
-  // back on the journal's page, the caret goes to today's entry and the keyboard (and the bar) come and go.
+  // back on the journal's page, today's entry is shown and the keyboard stays down until a tap (#325).
   await more.getByRole("button", { name: "Details" }).click();
   const sheet = page.getByRole("complementary", { name: "Right sidebar" });
   await expect(sheet.getByRole("tab").first()).toHaveAttribute("aria-selected", "true");
@@ -471,11 +471,13 @@ try {
   await expect(book.getByRole("link", { name: "Calendar" })).toHaveAttribute("aria-current", "page");
   await book.getByRole("link", { name: "Journal" }).click();
   await expect(page.getByRole("textbox", { name: /Entry text/ }).first()).toBeVisible();
+  await sleep(1_000);
+  expect(/mInputShown=false/.test(adb("shell", "dumpsys", "input_method")), "the keyboard still down on the journal's page").toBe(true);
+  await expect(book.getByRole("link")).toHaveText(["Journal", "Calendar", "Notes", "Index"]);
   step("the book's bar: away for the keyboard, back once it's hidden; More closed by Android's back; a page from it; who's in the entry from it");
 
   // A note's writing bar (#278): on the keyboard while it's up, and back on the screen's foot once the
   // keyboard's own key (Back, here) puts it away, the text keeping the focus.
-  // By its address: back on the journal's page the caret is in today's entry, the keyboard up, the book's bar away.
   await page.goto(`http://tauri.localhost/novels/${new URL(page.url()).pathname.split("/")[2]}/notes`);
   await page.getByRole("button", { name: /^New note/ }).first().click();
   const noteBar = page.getByRole("toolbar", { name: "Writing" }).locator("..");

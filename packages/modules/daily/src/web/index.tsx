@@ -24,5 +24,5 @@ export const dailyWeb: WebModule = {
   placeTargets: [{ key: "today", label: (w) => `Today's ${w.piece.one}`, piece: async (bookId) => (await api.module<{ id: string }>(bookId, "daily", "POST", "today", { day: today() })).id }],
   // Straight to the journal page, not by /today: on the page already, a redirect would make it
   // afresh, and the place's first words, typed as the palette closed, went with the one before.
-  commands: ({ novelId, navigate }) => [{ id: "daily.today", title: "Today's entry", group: "Write", keywords: ["today", "daily", "journal", "new entry"], run: () => navigate(`/novels/${novelId}/read`) }],
+  commands: ({ novelId, navigate }) => [{ id: "daily.today", title: "Today's entry", group: "Write", keywords: ["today", "daily", "journal", "new entry"], run: () => navigate(`/novels/${novelId}/today`) }],
 };

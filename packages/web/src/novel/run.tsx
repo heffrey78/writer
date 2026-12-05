@@ -53,9 +53,10 @@ export interface Run {
   keepOf?(piece: Piece): string | undefined;
   /**
    * Where the caret goes, at the end: a piece's ID, or BEGIN for the place to begin one. Once for each
-   * `asked`: the navigation that asked for it (Today's entry, again).
+   * `asked`: the navigation that asked for it (Today's entry, again). On a phone only with `write`
+   * (asked for to write in): otherwise the piece is shown, and the keyboard waits for a tap.
    */
-  caret?: { to: string; asked: string };
+  caret?: { to: string; asked: string; write?: boolean };
 }
 
 /**
@@ -140,7 +141,8 @@ export function RunPieces({ run, workspace, label, tools, onFocus, piece: noun }
   const more = shown < items.length;
 
   // The caret where the run's caller asks, once each time it asks. On a phone only the piece, in view
-  // and ready to write in: focus there opens the keyboard over a page opened to read (#325, as #277).
+  // and ready to write in: focus there opens the keyboard over a page opened to read (#325, as #277),
+  // unless the caller says it was asked for to write in (Today's entry).
   const placed = useRef<string | undefined>(undefined);
   useEffect(() => {
     const caret = run.caret;
@@ -149,7 +151,7 @@ export function RunPieces({ run, workspace, label, tools, onFocus, piece: noun }
     if (at < 0) return;
     placed.current = caret.asked;
     setShown((n) => Math.max(n, at + 1));
-    setWant({ key: items[at]!.key, at: "end", quiet: narrow });
+    setWant({ key: items[at]!.key, at: "end", quiet: narrow && !caret.write });
   }, [run.caret?.to, run.caret?.asked, run.pieces, run.reading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {

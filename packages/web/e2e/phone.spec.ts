@@ -390,6 +390,12 @@ test("on a phone, a journal opens with the keyboard closed until a tap, and Go t
   await expect(journal.getByRole("article").nth(1)).toBeVisible();
   await expect(today).not.toBeFocused();
   await expect(writing).toHaveCount(0);
+
+  // Today's entry, asked for to write in: the caret there, and the keyboard up.
+  await page.keyboard.press("Control+k");
+  await page.getByRole("dialog", { name: "Command palette" }).getByRole("combobox").fill("today's entry");
+  await page.keyboard.press("Enter");
+  await expect(today).toBeFocused();
 });
 
 test("on a phone, Arrange the sidebar fits, from the ⋯ menu, and closes by its button", async ({ page, app }) => {

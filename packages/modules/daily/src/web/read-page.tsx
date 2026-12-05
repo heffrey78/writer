@@ -104,7 +104,7 @@ export function ReadPage({ novelId, novel, workspace, spell, entries }: BookView
       const day = days.get(piece.id) ?? dayOf(piece);
       return day ? keepOn(day) : undefined;
     },
-    caret: { to: todays?.id ?? BEGIN, asked: location.key },
+    caret: { to: todays?.id ?? BEGIN, asked: location.key, write: (location.state as { write?: boolean } | null)?.write === true },
   };
 
   return <WritingView novelId={novelId} novel={novel} workspace={workspace} spell={spell} entries={entries} view={{ run: view }} />;
