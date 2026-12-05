@@ -323,7 +323,7 @@ export function NotePage({
         <>
           {/* Room under the text for the bar, which is over the page's foot. */}
           <div aria-hidden className="h-14" />
-          <div className={cn("fixed inset-x-0 z-10 border-t border-rule bg-paper px-2 py-1", barAbove)}>
+          <div data-covers-text className={cn("fixed inset-x-0 z-10 border-t border-rule bg-paper px-2 py-1", barAbove)}>
             <WritingBar editor={editor} dictate={<DictateButton editor={editor} bar />} selection={[]} picture={(file) => askPicture(editor, file)} />
           </div>
         </>

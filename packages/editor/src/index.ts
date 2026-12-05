@@ -24,7 +24,9 @@ export {
 } from "./chapter.ts";
 export {
   centreCaret,
+  COVERS_TEXT,
   TYPEWRITER_LINE,
+  uncoverCaret,
   writingModeCommands,
   writingModes,
   WritingModesExtension,
