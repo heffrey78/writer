@@ -23,6 +23,7 @@ import { ErrorAlert } from "../ui/alert.tsx";
 import { Button } from "../ui/button.tsx";
 import { Confirm } from "../ui/confirm.tsx";
 import { usePictures } from "../novel/use-pictures.tsx";
+import { FormattingBar, FormattingToggle, useFormattingBar, useFormattingCommand } from "../novel/formatting-bar.tsx";
 import { useTextFocused, WritingBar } from "../novel/writing-bar.tsx";
 import { DictateButton } from "../dictation/dictation-ui.tsx";
 import { useNarrow } from "../narrow.ts";
@@ -94,6 +95,9 @@ export function NotePage({
   // keyboard went down by its own key and the text kept the focus (#278).
   const bookBar = useBookBar();
   const barAbove = bookBar && !embedded?.modal ? "bottom-[4.75rem]" : "bottom-0";
+  // The formatting bar (#274): over the note's text on a wide screen, over the writing bar on a phone.
+  const formatting = useFormattingBar((f) => f.shown);
+  useFormattingCommand();
   useCommands(
     () => [
       { id: "note.promote", title: `Make “${note.title}” ${becomes}`, group: "Notes", keywords: ["promote", ...into.map((x) => x.one), w.piece.one], run: () => setPromoting(true) },
@@ -191,6 +195,11 @@ export function NotePage({
             <Button variant="ghost" size="sm" onClick={() => askPicture(editor)} disabled={!editor}>
               <ImagePlus className="size-4" aria-hidden /> Add a picture
             </Button>
+          )}
+          {!narrow && (
+            <span className="text-sm text-muted">
+              <FormattingToggle />
+            </span>
           )}
           <Button variant="ghost" size="sm" className={iconOnly} aria-label={narrow ? `Make it ${becomes}` : undefined} onClick={() => setPromoting(true)}>
             <ArrowUpRight className={narrow ? "size-5" : "size-4"} aria-hidden /> {!narrow && `Make it ${becomes}`}
@@ -297,6 +306,7 @@ export function NotePage({
         <h2 id={proseId} className="sr-only">
           The note
         </h2>
+        {formatting && !narrow && <FormattingBar editor={editor} className="sticky top-0 z-10 -mx-1 border-b border-rule bg-paper px-1 py-1" />}
         {file ? (
           <div ref={prose}>
             <SceneEditor
@@ -322,8 +332,9 @@ export function NotePage({
       {writing && (
         <>
           {/* Room under the text for the bar, which is over the page's foot. */}
-          <div aria-hidden className="h-14" />
-          <div className={cn("fixed inset-x-0 z-10 border-t border-rule bg-paper px-2 py-1", barAbove)}>
+          <div aria-hidden className={formatting ? "h-28" : "h-14"} />
+          <div className={cn("fixed inset-x-0 z-10 border-t border-rule bg-paper px-1 py-1", barAbove)}>
+            {formatting && <FormattingBar editor={editor} phone className="border-b border-rule pb-1" />}
             <WritingBar editor={editor} dictate={<DictateButton editor={editor} bar />} selection={[]} picture={(file) => askPicture(editor, file)} />
           </div>
         </>
