@@ -107,7 +107,7 @@ export function RunPieces({ run, workspace, label, tools, onFocus, piece: noun }
   const [shown, setShown] = useState(BATCH);
   const list = useRef<HTMLOListElement>(null);
   const narrow = useNarrow();
-  const [want, setWant] = useState<{ key: string; at: "start" | "end" }>();
+  const [want, setWant] = useState<{ key: string; at: "start" | "end"; quiet?: boolean }>();
   // The piece made in the place to begin one: it keeps the place's key, so React keeps its editor
   // and what's typed in it. Known from make()'s answer, or from the run (`begun`) once the place
   // starts making it: the book can reload with the piece before make() answers, and a piece the
@@ -139,7 +139,8 @@ export function RunPieces({ run, workspace, label, tools, onFocus, piece: noun }
   ];
   const more = shown < items.length;
 
-  // The caret where the run's caller asks, once each time it asks.
+  // The caret where the run's caller asks, once each time it asks. On a phone only the piece, in view
+  // and ready to write in: focus there opens the keyboard over a page opened to read (#325, as #277).
   const placed = useRef<string | undefined>(undefined);
   useEffect(() => {
     const caret = run.caret;
@@ -148,7 +149,7 @@ export function RunPieces({ run, workspace, label, tools, onFocus, piece: noun }
     if (at < 0) return;
     placed.current = caret.asked;
     setShown((n) => Math.max(n, at + 1));
-    setWant({ key: items[at]!.key, at: "end" });
+    setWant({ key: items[at]!.key, at: "end", quiet: narrow });
   }, [run.caret?.to, run.caret?.asked, run.pieces, run.reading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -199,6 +200,7 @@ export function RunPieces({ run, workspace, label, tools, onFocus, piece: noun }
               label={piece ? label(piece) : (run.begin?.label ?? "")}
               tools={tools}
               want={want?.key === key ? want.at : undefined}
+              quiet={want?.key === key && !!want.quiet}
               onWanted={() => setWant(undefined)}
               onFocus={(editor) => {
                 active.current = key;
@@ -242,6 +244,8 @@ interface PieceProps {
   tools: Props["tools"];
   /** The caret is asked for here, at the start or the end. */
   want: "start" | "end" | undefined;
+  /** Asked for without the caret: the piece in view, its text unfocused (a phone's keyboard stays down). */
+  quiet: boolean;
   onWanted: () => void;
   onFocus: (editor: Editor) => void;
   /** Off the end or the start of the text by arrow: on to the next piece or back to the one before. */
@@ -256,7 +260,7 @@ interface PieceProps {
  * One piece of a run: its header, then its text, as a preview until it comes near the screen and as
  * an editor from then on. Or the place to begin one, whose editor becomes the piece's once it's made.
  */
-function RunPiece({ piece, began, adopt, run, workspace, label, tools, want, onWanted, onFocus, onStep, onMaking, onMade, onFailed }: PieceProps) {
+function RunPiece({ piece, began, adopt, run, workspace, label, tools, want, quiet, onWanted, onFocus, onStep, onMaking, onMade, onFailed }: PieceProps) {
   const at = useRef<HTMLElement>(null);
   const [near, setNear] = useState(false);
   const [editor, setEditor] = useState<Editor>();
@@ -334,6 +338,11 @@ function RunPiece({ piece, began, adopt, run, workspace, label, tools, want, onW
     if (!want) return;
     // Asked for, it's written in from now on, as one that has come near the screen is.
     setNear(true);
+    if (quiet) {
+      at.current?.scrollIntoView({ block: "nearest" });
+      onWanted();
+      return;
+    }
     if (!editor || editor.isDestroyed) {
       at.current?.scrollIntoView({ block: "nearest" });
       return;

@@ -337,6 +337,9 @@ test("on a phone, a journal opens on today's entry with the screen to write in, 
   await launch(page, app);
   const today = page.getByRole("textbox", { name: "Write today's entry" });
   await expect(today).toBeVisible();
+  // Opened with the keyboard closed (#325, as a chapter since #277): nothing focused, no writing bar.
+  await expect(today).not.toBeFocused();
+  await expect(page.getByRole("toolbar", { name: "Writing" })).toHaveCount(0);
   // The place to write takes most of the screen; the earlier entries are a tap away.
   expect((await page.getByRole("list", { name: "Journal" }).getByRole("listitem").first().boundingBox())!.height).toBeGreaterThan(viewport.height * 0.6);
   const bar = page.getByRole("navigation", { name: "Book" });
@@ -355,6 +358,38 @@ test("on a phone, a journal opens on today's entry with the screen to write in, 
   await arrange.getByRole("button", { name: "Save" }).tap();
   await expect(bar.getByRole("link")).toHaveText(["Journal", "Calendar", "Index", "Relationships"]);
   await expect.poll(() => readFileSync(join(dir, "book.yaml"), "utf8")).toMatch(/bar:\s*\n?\s*- calendar\s+- index\s+- relationships|bar: \[calendar, index, relationships\]/);
+});
+
+test("on a phone, a journal opens with the keyboard closed until a tap, and Go to the next entry still moves the caret (#325)", async ({ page, app }) => {
+  await app.restart(app.bookRepo(fileURLToPath(new URL("../../../examples/sample-journal", import.meta.url)), "journal"));
+  await launch(page, app);
+  const journal = page.getByRole("list", { name: "Journal" });
+  const today = page.getByRole("textbox", { name: "Write today's entry" });
+  const writing = page.getByRole("toolbar", { name: "Writing" });
+  await expect(today).toBeVisible();
+  await expect(journal.getByRole("article").nth(1)).toBeVisible();
+  await focusSettled(page);
+  await expect(today).not.toBeFocused();
+  await expect(writing).toHaveCount(0);
+
+  // A tap in today's place: the caret there, and the writing bar for the keyboard.
+  await today.tap();
+  await expect(today).toBeFocused();
+  await expect(writing).toBeVisible();
+
+  // Asked for, the caret goes on to the entry before.
+  await page.keyboard.press("Alt+PageDown");
+  await expect(journal.getByRole("textbox").nth(1)).toBeFocused();
+
+  // Away and back by the bottom bar: the journal opens unfocused again.
+  const bar = page.getByRole("navigation", { name: "Book" });
+  await bar.getByRole("link", { name: "Calendar" }).tap();
+  await expect(today).toHaveCount(0);
+  await bar.getByRole("link", { name: "Journal" }).tap();
+  await expect(today).toBeVisible();
+  await expect(journal.getByRole("article").nth(1)).toBeVisible();
+  await expect(today).not.toBeFocused();
+  await expect(writing).toHaveCount(0);
 });
 
 test("on a phone, Arrange the sidebar fits, from the ⋯ menu, and closes by its button", async ({ page, app }) => {
