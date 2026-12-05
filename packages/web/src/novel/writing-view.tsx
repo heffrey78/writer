@@ -70,6 +70,7 @@ import type { Workspace } from "./workspace.ts";
 import { onAndroid } from "../platform.ts";
 import { useSelectionToolbar } from "../selection-toolbar.ts";
 import { useNarrow } from "./sidebar.tsx";
+import { FormattingBar, FormattingToggle, useFormattingBar, useFormattingCommand } from "./formatting-bar.tsx";
 import { useTextFocused, WritingBar, type BarAction } from "./writing-bar.tsx";
 import { cn } from "../ui/cn.ts";
 import { useBookBar } from "./bottom-bar.tsx";
@@ -101,6 +102,8 @@ export function WritingView({ novelId, novel, workspace, view, spell, entries }:
   const words = useMemo(() => editorWords(novel.kind), [novel.kind]);
   const files = useStore(workspace.store, (s) => s.files);
   const [editor, setEditor] = useState<Editor>();
+  const formatting = useFormattingBar((f) => f.shown);
+  useFormattingCommand();
   // Pieces folded on a section's page (#217), for as long as it's open.
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const byId = useMemo(() => new Map(novel.allPieces.map((s) => [s.id, s])), [novel]);
@@ -562,6 +565,7 @@ export function WritingView({ novelId, novel, workspace, view, spell, entries }:
     <div className="flex min-h-full flex-col max-md:flex-1 lg:h-full lg:min-h-0 lg:flex-row">
       <div className="flex min-w-0 flex-1 flex-col lg:overflow-y-auto">
       <NameReviewBar novelId={novelId} novel={novel} workspace={workspace} />
+      {formatting && !narrow && <FormattingBar editor={editor} className="sticky top-0 z-10 border-b border-rule bg-paper px-6 py-1" />}
       <div
         className="mx-auto grid w-full max-w-[calc(var(--ghw-prose-measure)+3rem)] flex-1 content-start gap-3 px-6 py-6"
         onContextMenu={(e) => {
@@ -816,9 +820,11 @@ function StatusBar({ novelId, workspace, editor, selection, picture }: { novelId
   const writing = narrow && focused;
   // On a phone, above the book's bar while it's there (#100): it gives way to the keyboard.
   const above = useBookBar() ? "bottom-[4.75rem]" : "bottom-0";
+  const formatting = useFormattingBar((f) => f.shown);
   if (writing)
     return (
-      <div className={cn("sticky z-10 border-t border-rule bg-paper px-2 py-1 text-[13px] text-muted", above)}>
+      <div className={cn("sticky z-10 border-t border-rule bg-paper px-1 py-1 text-[13px] text-muted", above)}>
+        {formatting && <FormattingBar editor={editor} phone className="border-b border-rule pb-1" />}
         <WritingBar editor={editor} dictate={<DictateButton editor={editor} bar />} selection={selection} picture={picture} />
       </div>
     );
@@ -826,6 +832,7 @@ function StatusBar({ novelId, workspace, editor, selection, picture }: { novelId
   return (
     <div className={cn("sticky z-10 flex flex-wrap items-baseline justify-end gap-x-4 gap-y-1 border-t border-rule bg-paper px-6 py-1.5 text-[13px] text-muted", above)}>
       <DictateButton editor={editor} />
+      {!narrow && <FormattingToggle />}
       <WordCount show={["session"]} label="This session" words={words} />
       <TodayCount novelId={novelId} workspace={workspace} />
     </div>
