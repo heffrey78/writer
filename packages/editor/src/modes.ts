@@ -165,8 +165,13 @@ function writingModesPlugin(): Plugin {
         },
       },
       // ProseMirror asks before scrolling the selection into view; in typewriter mode, centre it.
+      // Otherwise ProseMirror scrolls it into the scrolling area, then the caret is lifted clear of
+      // any bar over that area's foot, which ProseMirror counts as in view.
       handleScrollToSelection: (view) => {
-        if (!writingModes.getState().typewriter) return false;
+        if (!writingModes.getState().typewriter) {
+          queueMicrotask(() => uncoverCaret(view));
+          return false;
+        }
         centreCaret(view);
         return true;
       },
@@ -226,6 +231,38 @@ export function centreCaret(view: EditorView): void {
   const scroller = scrollParent(view.dom);
   const target = scroller ? scroller.getBoundingClientRect().top + scroller.clientHeight * TYPEWRITER_LINE : window.innerHeight * TYPEWRITER_LINE;
   scrollBy(view, line - target);
+}
+
+/**
+ * Marks an element over the foot of the text's scrolling area (a status bar, a bar above the
+ * keyboard, a phone's bottom bar): the caret is kept above it while typing.
+ */
+export const COVERS_TEXT = "data-covers-text";
+/** Room kept between the caret and a bar over the text. */
+const CLEAR = 8;
+
+/**
+ * Scroll the caret up from under whatever covers the text at the foot of the screen: an element
+ * marked COVERS_TEXT, or the bottom of the window (a phone's keyboard shortens the visual viewport).
+ * Only the focused editor's: a page of several editors scrolls to the writer's caret alone.
+ */
+export function uncoverCaret(view: EditorView): void {
+  if (view.isDestroyed || !view.hasFocus()) return;
+  let caret: { top: number; bottom: number; left: number };
+  try {
+    caret = view.coordsAtPos(view.state.selection.head);
+  } catch {
+    return; // Not laid out (e.g. hidden).
+  }
+  let foot = window.visualViewport ? window.visualViewport.offsetTop + window.visualViewport.height : window.innerHeight;
+  for (const bar of document.querySelectorAll<HTMLElement>(`[${COVERS_TEXT}]`)) {
+    const r = bar.getBoundingClientRect();
+    // A bar beside the caret's column, or above the caret, doesn't hide it.
+    if (r.height === 0 || r.left > caret.left || r.right < caret.left || r.bottom <= caret.top) continue;
+    foot = Math.min(foot, r.top);
+  }
+  const under = caret.bottom + CLEAR - foot;
+  if (under > 0) scrollBy(view, Math.min(under, caret.top - CLEAR));
 }
 
 /** The caret line's vertical middle in the window, or undefined when the editor isn't laid out. */

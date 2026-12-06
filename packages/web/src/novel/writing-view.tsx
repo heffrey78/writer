@@ -823,14 +823,14 @@ function StatusBar({ novelId, workspace, editor, selection, picture }: { novelId
   const formatting = useFormattingBar((f) => f.shown);
   if (writing)
     return (
-      <div className={cn("sticky z-10 border-t border-rule bg-paper px-1 py-1 text-[13px] text-muted", above)}>
+      <div data-covers-text className={cn("sticky z-10 border-t border-rule bg-paper px-1 py-1 text-[13px] text-muted", above)}>
         {formatting && <FormattingBar editor={editor} phone className="border-b border-rule pb-1" />}
         <WritingBar editor={editor} dictate={<DictateButton editor={editor} bar />} selection={selection} picture={picture} />
       </div>
     );
   if (hidden) return null;
   return (
-    <div className={cn("sticky z-10 flex flex-wrap items-baseline justify-end gap-x-4 gap-y-1 border-t border-rule bg-paper px-6 py-1.5 text-[13px] text-muted", above)}>
+    <div data-covers-text className={cn("sticky z-10 flex flex-wrap items-baseline justify-end gap-x-4 gap-y-1 border-t border-rule bg-paper px-6 py-1.5 text-[13px] text-muted", above)}>
       <DictateButton editor={editor} />
       {!narrow && <FormattingToggle />}
       <WordCount show={["session"]} label="This session" words={words} />
