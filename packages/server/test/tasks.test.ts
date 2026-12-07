@@ -9,7 +9,7 @@ import { createServer, hashText, Library, NovelWorkspace, sessionCookie } from "
 import { memoryFilesPort, setPorts, type GitPort, type Host } from "../src/engine-index.ts";
 import { useNodePorts } from "../src/node-ports.ts";
 import { agenda, readTasks, TaskStore } from "../src/tasks.ts";
-import { bookRepo, fakeClock, gitIn, novelRepo, scratch } from "./fixtures.ts";
+import { asFormat2, bookRepo, fakeClock, gitIn, novelRepo, scratch } from "./fixtures.ts";
 import { send } from "./http.ts";
 
 /** The engine's task store (D26, #306): tasks made, changed, ticked and unticked through the files port. */
@@ -254,7 +254,7 @@ describe("what's due", () => {
 
 describe("a gh-writer novel", () => {
   it("is refused: its tasks/ isn't read, and nothing is written there", async () => {
-    const novel = await NovelWorkspace.open(novelRepo(fresh("novel")), { commit: false, sync: false });
+    const novel = await NovelWorkspace.open(asFormat2(novelRepo(fresh("novel")), true), { commit: false, sync: false });
     try {
       await expect(novel.tasks.list()).rejects.toMatchObject({ code: "NEEDS_MIGRATION" });
       await expect(novel.tasks.create({ title: "x" })).rejects.toMatchObject({ code: "NEEDS_MIGRATION" });
@@ -354,7 +354,7 @@ describe("through the server", () => {
   });
 
   it("refuses a task in a gh-writer novel", async () => {
-    const { server, call, book } = await serve(novelRepo(fresh("novel")));
+    const { server, call, book } = await serve(asFormat2(novelRepo(fresh("novel")), true));
     try {
       expect(await call("GET", book(""))).toMatchObject({ status: 409, body: { code: "NEEDS_MIGRATION" } });
       expect(await call("POST", book(""), { title: "x" })).toMatchObject({ status: 409, body: { code: "NEEDS_MIGRATION" } });

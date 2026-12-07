@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -96,8 +96,24 @@ export function diaryRepo(dir: string): string {
 /** The sample's off-page events as format v1 kept them, in bible/events.yaml (D11). */
 export const SAMPLE_EVENTS_V1 = readFileSync(fileURLToPath(new URL("../../core/test/fixtures/sample-events-v1.yaml", import.meta.url)), "utf8");
 
+/**
+ * Turn a copy of the sample novel in `dir` back into format 2: its settings in novel.yaml, with no kind.
+ * For the tests of what's left of format 2 (D27 removes it). Committed if `commit` says so.
+ */
+export function asFormat2(dir: string, commit = false): string {
+  const manifest = readFileSync(join(dir, "book.yaml"), "utf8");
+  rmSync(join(dir, "book.yaml"));
+  writeFileSync(join(dir, "novel.yaml"), manifest.replace(/^schema_version: 3\nkind: novel\n/, "schema_version: 2\n"));
+  if (commit) {
+    gitIn(dir, "add", "-A");
+    gitIn(dir, "commit", "-qm", "Format 2");
+  }
+  return dir;
+}
+
 /** Turn a copy of the sample novel in `dir` back into format v1: its events in bible/events.yaml. Not committed. */
 export function asFormatV1(dir: string): string {
+  if (existsSync(join(dir, "book.yaml"))) asFormat2(dir);
   rmSync(join(dir, "bible/events"), { recursive: true, force: true });
   writeFileSync(join(dir, "bible/events.yaml"), SAMPLE_EVENTS_V1);
   const config = join(dir, "novel.yaml");

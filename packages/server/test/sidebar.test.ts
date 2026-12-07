@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BibleOperations, OperationError } from "../src/index.ts";
-import { bookRepo, gitIn, novelRepo, scratch } from "./fixtures.ts";
+import { asFormat2, bookRepo, gitIn, novelRepo, scratch } from "./fixtures.ts";
 
 /** The writer's arrangement of the sidebar in book.yaml (#63): one commit, the author's comments kept, never in a format 2 novel.yaml. */
 
@@ -41,7 +41,7 @@ describe("arranging the sidebar", () => {
   });
 
   it("refuses a novel still in novel.yaml, which gh-writer reads: it moves to the new format first", async () => {
-    const dir = novelRepo(fresh("novel"));
+    const dir = asFormat2(novelRepo(fresh("novel")), true);
     const before = readFileSync(join(dir, "novel.yaml"), "utf8");
     const refusal = await new BibleOperations(dir, (fn) => fn()).updateSidebar({ hidden: ["outline"] }).catch((e: unknown) => e);
     expect(refusal).toBeInstanceOf(OperationError);

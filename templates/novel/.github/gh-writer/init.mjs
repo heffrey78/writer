@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// One-time setup for a novel created from the gh-writer template: replaces the
+// One-time setup for a novel created from the Writer template: replaces the
 // template's placeholder IDs with fresh random ones (so books never share IDs,
 // even in a series) and sets the title.
 //
@@ -11,9 +11,9 @@ import { join } from "node:path";
 
 const TEMPLATE_IDS = ["nv_temp1a", "ch_temp1a", "sc_temp1a"];
 const ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
-const ROOTS = ["novel.yaml", "manuscript", "bible", "diagrams"];
+const ROOTS = ["book.yaml", "manuscript", "bible", "diagrams"];
 
-if (!readFileSync("novel.yaml", "utf8").includes(`id: ${TEMPLATE_IDS[0]}`)) {
+if (!readFileSync("book.yaml", "utf8").includes(`id: ${TEMPLATE_IDS[0]}`)) {
   console.log("Novel is already set up; nothing to do.");
   process.exit(0);
 }
@@ -35,8 +35,8 @@ if (name) {
   const title = /[-_]/.test(name) || name === name.toLowerCase()
     ? name.split(/[-_\s]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ")
     : name;
-  const novel = readFileSync("novel.yaml", "utf8");
-  writeFileSync("novel.yaml", novel.replace(/^title: .*$/m, `title: ${JSON.stringify(title)}`));
+  const novel = readFileSync("book.yaml", "utf8");
+  writeFileSync("book.yaml", novel.replace(/^title: .*$/m, `title: ${JSON.stringify(title)}`));
 }
 
 console.log(`Set up novel with ${[...ids.values()].join(", ")}`);

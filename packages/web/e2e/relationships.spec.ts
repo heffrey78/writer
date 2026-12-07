@@ -117,9 +117,9 @@ test("a new kind of relationship, one-way, is used at once from either side", as
   expect(novel.relationships().at(-1)).toMatchObject({ from: "char_t0ma5h", to: "char_b3n0vs", type: "owes-a-favour-to" });
 });
 
-test("a kind of relationship's colour and line are chosen by keyboard, saved in novel.yaml, and drawn in the graph", async ({ page, app }) => {
+test("a kind of relationship's colour and line are chosen by keyboard, saved in book.yaml, and drawn in the graph", async ({ page, app }) => {
   const { dir } = await openEntry(page, app, ADA);
-  const yaml = () => readFileSync(join(dir, "novel.yaml"), "utf8");
+  const yaml = () => readFileSync(join(dir, "book.yaml"), "utf8");
   const before = yaml();
   await page.getByRole("link", { name: "Story bible" }).first().click();
   const kinds = page.getByRole("region", { name: "Kinds of relationship" });
