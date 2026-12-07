@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "The desktop app: a Tauri shell that runs the server bundle on its own Node and git (D9).",
+  "description": "The desktop app: a Tauri shell that runs the server bundle on its own Node and git.",
   "scripts": {
     "tauri": "tauri",
     "dev": "tauri dev",
