@@ -139,12 +139,12 @@ test("a new note, as Keep makes one: the caret in its words, no title needed, it
   await expect.poll(() => readFileSync(join(dir, `notes/${id}.md`), "utf8")).toMatch(/---\n\n?Count the flags on the bridge, all nine of them\. One is missing\.\n$/);
   await expect(page.getByRole("heading", { level: 1, name: "Count the flags on the bridge…" })).toBeAttached();
 
-  // Left, it's named for its first words, which are its title (in a gh-writer novel, written in).
+  // Left, it's named for its first words, which are its title, worked out rather than written in.
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   const named = "notes/count-the-flags-on-the-bridge.md";
   await expect.poll(() => existsSync(join(dir, named))).toBe(true);
-  expect(readFileSync(join(dir, named), "utf8")).toContain("\ntitle: Count the flags on the bridge…\n");
+  expect(readFileSync(join(dir, named), "utf8")).not.toContain("\ntitle:");
   expect(existsSync(join(dir, `notes/${id}.md`))).toBe(false);
 
   // A new note left with nothing in it isn't kept.

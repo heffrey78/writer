@@ -111,14 +111,14 @@ describe("restoring", () => {
     rmSync(join(dir, SCENE2));
     write("manuscript/01-return/01-arrival/03-new.md", "---\nid: sc_n3wn3w\ntitle: New\n---\n\nNew.\n");
     append(ADA, "New notes.\n");
-    write("novel.yaml", `${read("novel.yaml")}# kept\n`);
+    write("book.yaml", `${read("book.yaml")}# kept\n`);
     commitAll("Big cut");
 
     const result = await checkpoints.restore(checkpoint.id);
     expect(tree("HEAD", "manuscript", "bible")).toBe(tree(tag, "manuscript", "bible"));
     expect(existsSync(join(dir, "manuscript/01-return/01-arrival/03-new.md"))).toBe(false);
     expect(read(SCENE)).toBe(gitIn(dir, "show", `${tag}:${SCENE}`));
-    expect(read("novel.yaml")).toContain("# kept");
+    expect(read("book.yaml")).toContain("# kept");
     expect(gitIn(dir, "status", "--porcelain")).toBe("");
     expect(gitIn(dir, "log", "-1", "--format=%s").trim()).toBe("Restore the manuscript from checkpoint “Before the big cut”");
     expect(result.files.sort()).toEqual(["manuscript/01-return/01-arrival/03-new.md", SCENE, SCENE2, ADA].sort());

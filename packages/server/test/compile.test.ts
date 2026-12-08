@@ -51,11 +51,11 @@ describe("POST /api/novels/:id/compile", () => {
     }
   });
 
-  it("puts novel.yaml's cover on the EPUB and the PDF, not the Word file, and says when it can't", async () => {
+  it("puts book.yaml's cover on the EPUB and the PDF, not the Word file, and says when it can't", async () => {
     const dir = novelRepo(fresh("novel"));
     mkdirSync(join(dir, "images"));
     copyFileSync(new URL("../../export/test/fixtures/cover.jpg", import.meta.url), join(dir, "images/cover.jpg"));
-    appendFileSync(join(dir, "novel.yaml"), "cover: images/cover.jpg\n");
+    appendFileSync(join(dir, "book.yaml"), "cover: images/cover.jpg\n");
     const library = await Library.open({ configDir: fresh("config") });
     const novel = await library.add(dir);
     const server = await createServer({ library, token: "t", sync: false, commit: false });
@@ -65,7 +65,7 @@ describe("POST /api/novels/:id/compile", () => {
       expect(Object.keys(unzipSync(epub.bytes))).toContain("OEBPS/images/cover.jpg");
       expect(Object.keys(unzipSync((await compile(server.port, novel.id, { format: "docx" })).bytes)).some((f) => f.includes("cover"))).toBe(false);
 
-      const yaml = join(dir, "novel.yaml");
+      const yaml = join(dir, "book.yaml");
       writeFileSync(yaml, readFileSync(yaml, "utf8").replace("cover: images/cover.jpg", "cover: images/gone.jpg"));
       const pdf = await compile(server.port, novel.id, { format: "pdf" });
       expect(pdf.status).toBe(200);

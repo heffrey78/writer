@@ -151,7 +151,7 @@ test("quiet stretches show under a lower threshold, in scenes or words, and the 
 
   // Kept as the novel's own.
   await page.getByRole("button", { name: "Make this the novel's default" }).click();
-  await expect.poll(() => novel.read("novel.yaml")).toContain("plotline_gap:\n  words: 50\n");
+  await expect.poll(() => novel.read("book.yaml")).toContain("plotline_gap:\n  words: 50\n");
   await page.reload();
   await expect(page.getByRole("spinbutton", { name: "How many" })).toHaveValue("50");
   await expect(page.getByRole("button", { name: "Make this the novel's default" })).toHaveCount(0);

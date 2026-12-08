@@ -31,18 +31,18 @@ async function serve(dir: string) {
 }
 
 describe("the calendar route", () => {
-  it("says when Day 1 is in novel.yaml, or that it has no date, one commit each (heffrey78/gh-writer#239)", async () => {
+  it("says when Day 1 is in book.yaml, or that it has no date, one commit each (heffrey78/gh-writer#239)", async () => {
     const dir = novelRepo(fresh("calendar"));
     const { put, close } = await serve(dir);
     try {
       expect((await put({ start: "2026-10-10" })).status).toBe(200);
-      expect(read(dir, "novel.yaml")).toMatch(/calendar:\n {2}start: 2026-10-10\n/);
+      expect(read(dir, "book.yaml")).toMatch(/calendar:\n {2}start: 2026-10-10\n/);
       expect(gitIn(dir, "log", "-1", "--format=%s").trim()).toBe("Set when Day 1 is");
       await put({ start: "2026-07-01" });
-      expect(read(dir, "novel.yaml")).toMatch(/calendar:\n {2}start: 2026-07-01\n/);
+      expect(read(dir, "book.yaml")).toMatch(/calendar:\n {2}start: 2026-07-01\n/);
       for (const bad of [{ start: "10 Oct" }, { start: "2026-13-40" }, { start: 5 }, {}]) expect(await put(bad)).toMatchObject({ status: 400, json: { code: "BAD_REQUEST" } });
       await put({ start: null });
-      expect(read(dir, "novel.yaml")).not.toContain("calendar");
+      expect(read(dir, "book.yaml")).not.toContain("calendar");
       expect(gitIn(dir, "log", "-1", "--format=%s").trim()).toBe("Day 1 has no date");
     } finally {
       await close();

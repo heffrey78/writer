@@ -8,7 +8,7 @@ import { runTasksImport } from "../../cli/src/tasks-command.ts";
 import { createServer, GitHub, Library, memoryStore, NovelWorkspace, sessionCookie } from "../src/index.ts";
 import { proseOf, taskIdFor } from "../src/task-mirror.ts";
 import { fakeGitHub, type FakeGitHub } from "./fake-github.ts";
-import { bookRepo, fakeClock, gitIn, novelRepo, scratch } from "./fixtures.ts";
+import { asFormat2, bookRepo, fakeClock, gitIn, novelRepo, scratch } from "./fixtures.ts";
 import { send } from "./http.ts";
 
 /** Bringing a book's GitHub issues in as tasks (#310), against the fake GitHub. */
@@ -214,7 +214,7 @@ describe("bringing issues in", () => {
 
 describe("gh-writer's novels", () => {
   it("keep their Issues: nothing is brought in, no tasks/ folder is written, and the issues are as they were", async () => {
-    const novel = novelRepo(fresh("novel"));
+    const novel = asFormat2(novelRepo(fresh("novel")), true);
     onGitHub(novel);
     const issue = fake.addIssue("ada", name, { title: "A plot hole", body: "Why the ferry?" });
     const nws = await open(novel);
@@ -268,7 +268,7 @@ describe("through the server and the CLI", () => {
   });
 
   it("refuses a gh-writer novel on the CLI, saying what to do", async () => {
-    const novel = novelRepo(fresh("novel"));
+    const novel = asFormat2(novelRepo(fresh("novel")), true);
     onGitHub(novel);
     const errors: string[] = [];
     expect(await runTasksImport(novel, () => {}, (s) => errors.push(s), github)).toBe(1);

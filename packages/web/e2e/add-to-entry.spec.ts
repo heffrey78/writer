@@ -67,7 +67,9 @@ test("selected words go into a note about an entry as a quote that opens its sen
   await paragraph.click({ clickCount: 3 });
   await paragraph.click({ button: "right" });
   const menu = page.getByRole("menu", { name: "Selected text" });
-  await expect(menu.getByRole("menuitem")).toHaveText(["Add to an entry…"]);
+  await expect(menu.getByRole("menuitem")).toHaveText(["Add a task about this…", "Add to an entry…"]);
+  await expect(menu.getByRole("menuitem", { name: "Add a task about this…" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
   await expect(menu.getByRole("menuitem", { name: "Add to an entry…" })).toBeFocused();
   await page.keyboard.press("Enter");
   await page.keyboard.type("ada");

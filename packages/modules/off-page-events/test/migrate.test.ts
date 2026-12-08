@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { EVENT_FILES_FORMAT, memorySource, migration, validate, type Migration } from "@writer/core";
+import { asFormat2 } from "../../../core/test/format2.ts";
 import { SAMPLE_EVENTS_V1 } from "../../../server/test/fixtures.ts";
 import { eventsOf, type StoryEvent } from "../src/core/index.ts";
 
@@ -37,7 +38,8 @@ const facts = (e: StoryEvent) => ({ id: e.id, title: e.title, when: e.when, dura
 
 describe("migration to format v2 (D11)", () => {
   it("moves the sample in format v1 to exactly the sample as it is, losing nothing, and validates clean", async () => {
-    const now = filesOf(SAMPLE);
+    // The sample as format 2 kept it (the sample itself is format 3 now).
+    const now = asFormat2(filesOf(SAMPLE));
     // The sample as format v1 had it: its events in bible/events.yaml.
     const before = Object.fromEntries(Object.entries(now).filter(([p]) => !p.startsWith("bible/events/")));
     before["bible/events.yaml"] = SAMPLE_EVENTS_V1;
