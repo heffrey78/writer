@@ -168,7 +168,8 @@ export function asFormat2(dir: string): string {
   rmSync(join(dir, "book.yaml"));
   writeFileSync(join(dir, "novel.yaml"), manifest.replace(/^schema_version: 3\nkind: novel\n/, "schema_version: 2\n"));
   git(dir, "add", "-A");
-  git(dir, "commit", "-qm", "Format 2");
+  // Its own author: the machine running the tests may have none (CI hasn't).
+  git(dir, "-c", "user.name=Writer", "-c", "user.email=writer@example.com", "commit", "-qm", "Format 2");
   return dir;
 }
 
