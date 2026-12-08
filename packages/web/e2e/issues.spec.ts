@@ -1,14 +1,14 @@
 import { passageIssueBody, readAnchor } from "@writer/core";
 import type { Page } from "@playwright/test";
-import { axe, expect, palette, textOpened, test, type App } from "./fixtures.ts";
+import { axe, expect, palette, textOpened, test, type App, asFormat2 } from "./fixtures.ts";
 
 const views = (page: Page) => page.getByRole("navigation", { name: "Views" });
 const issueList = (page: Page) => page.getByRole("list", { name: "Issues" });
 const notice = (page: Page) => page.getByRole("status").filter({ has: page.getByRole("button", { name: "Dismiss" }) });
 
-/** The sample novel, open in the app, local only. */
+/** The sample novel in format 2, which keeps its Issues, open in the app, local only. */
 async function open(page: Page, app: App) {
-  await app.restart(app.novelRepo("varn"));
+  await app.restart(asFormat2(app.novelRepo("varn")));
   await page.goto(app.launchUrl);
   await textOpened(page.getByRole("textbox", { name: "Chapter text" }));
   return new URL(page.url()).pathname.split("/")[2]!;

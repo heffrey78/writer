@@ -1,5 +1,5 @@
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -158,6 +158,20 @@ export const calls = (page: Page, command: string) =>
   page.evaluate((c) => (window as unknown as { __calls: [string, unknown][] }).__calls.filter(([name]) => name === c).map(([, args]) => args), command);
 
 export const git = (dir: string, ...args: string[]) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+
+/**
+ * A copy of the sample novel in `dir` turned back into format 2, as gh-writer kept it: its settings in
+ * novel.yaml, with no kind. Committed. For the tests of what's left of format 2, which D27 removes.
+ */
+export function asFormat2(dir: string): string {
+  const manifest = readFileSync(join(dir, "book.yaml"), "utf8");
+  rmSync(join(dir, "book.yaml"));
+  writeFileSync(join(dir, "novel.yaml"), manifest.replace(/^schema_version: 3\nkind: novel\n/, "schema_version: 2\n"));
+  git(dir, "add", "-A");
+  // Its own author: the machine running the tests may have none (CI hasn't).
+  git(dir, "-c", "user.name=Writer", "-c", "user.email=writer@example.com", "commit", "-qm", "Format 2");
+  return dir;
+}
 
 /**
  * No axe violations on the page as it settles: colour transitions (a theme switch, a hover) finish

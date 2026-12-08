@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { axe, expect, palette, selectionSettled, test, type App } from "./fixtures.ts";
+import { axe, expect, palette, selectionSettled, test, type App, asFormat2 } from "./fixtures.ts";
 
 const ADA = "char_7f3k2q";
 
@@ -193,7 +193,7 @@ test("a new type of entry works at once, with no code changes", async ({ page, a
   await page.getByRole("dialog").getByRole("textbox", { name: "Name, singular" }).fill("Vehicle");
   await page.getByRole("dialog").getByRole("button", { name: "Add type" }).click();
   await expect(page.getByRole("heading", { level: 2, name: /^Vehicles/ })).toBeVisible();
-  expect(novel.read("novel.yaml")).toMatch(/- key: vehicle\n {4}prefix: vehi\n {4}folder: vehicles\n {4}label: Vehicle\n/);
+  expect(novel.read("book.yaml")).toMatch(/- key: vehicle\n {4}prefix: vehi\n {4}folder: vehicles\n {4}label: Vehicle\n/);
   await page.getByRole("button", { name: "New vehicle" }).click();
   await page.getByRole("dialog").getByRole("textbox", { name: "Name" }).fill("The Night Train");
   await page.keyboard.press("Enter");
@@ -646,7 +646,9 @@ test("the index by the keyboard alone: / searches, j and k open the next and pre
 });
 
 test("a type's fields in a novel in gh-writer's format: the dialog asks to move it to the new format first (#164)", async ({ page, app }) => {
-  await open(page, app);
+  await app.restart(asFormat2(app.novelRepo("varn")));
+  await page.goto(app.launchUrl);
+  await expect(page.getByRole("textbox", { name: "Chapter text" })).toBeFocused();
   await palette(page, "fields of characters");
   const dialog = page.getByRole("dialog", { name: "Fields of characters" });
   await expect(dialog).toContainText("Move it to the new format first.");

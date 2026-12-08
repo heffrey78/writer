@@ -8,7 +8,7 @@ import { axe, expect, openView, palette, test, type App } from "./fixtures.ts";
 /** The sample novel with Day 1 undated: its days and its dates can't be placed together. */
 async function openUndated(page: Page, app: App) {
   const dir = app.novelRepo("varn");
-  const yaml = join(dir, "novel.yaml");
+  const yaml = join(dir, "book.yaml");
   writeFileSync(yaml, readFileSync(yaml, "utf8").replace(/\ncalendar:\n {2}start: [\d-]+\n/, "\n"));
   app.git(dir, "commit", "-qam", "No calendar");
   await app.restart(dir);

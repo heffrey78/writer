@@ -153,13 +153,13 @@ describe("an entry's picture", () => {
 });
 
 describe("the book's cover", () => {
-  it("is saved as images/cover.jpg and named in novel.yaml, changed and removed, one commit each", async () => {
-    const yaml = read("novel.yaml");
+  it("is saved as images/cover.jpg and named in book.yaml, changed and removed, one commit each", async () => {
+    const yaml = read("book.yaml");
     const { cover } = await bible.setCover(jpeg());
     expect(cover).toBe("images/cover.jpg");
     expect(lastCommit()).toBe("Add a cover to the book");
-    expect(changedInLastCommit()).toEqual(["A\timages/cover.jpg", "M\tnovel.yaml"]);
-    expect(read("novel.yaml")).toBe(`${yaml}cover: images/cover.jpg\n`);
+    expect(changedInLastCommit()).toEqual(["A\timages/cover.jpg", "M\tbook.yaml"]);
+    expect(read("book.yaml")).toBe(`${yaml}cover: images/cover.jpg\n`);
     expect((await loadBook(nodeSource(dir))).config?.cover).toBe("images/cover.jpg");
 
     await bible.setCover(png());
@@ -168,7 +168,7 @@ describe("the book's cover", () => {
 
     await bible.removeCover();
     expect(lastCommit()).toBe("Remove the book's cover");
-    expect(read("novel.yaml")).toBe(yaml);
+    expect(read("book.yaml")).toBe(yaml);
     expect(images()).toEqual([]);
     clean();
     expect(await warnings()).toEqual([]);
@@ -328,7 +328,7 @@ describe("through the server", () => {
     mkdirSync(join(dir, "images"));
     writeFileSync(join(dir, "images/notes.md"), "# not an image\n");
     writeFileSync(join(dir, "images/logo.svg"), "<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>");
-    symlinkSync(join(dir, "novel.yaml"), join(dir, "images/link.png"));
+    symlinkSync(join(dir, "book.yaml"), join(dir, "images/link.png"));
     try {
       for (const path of ["/images/notes.md", "/images/logo.svg", "/images/link.png", "/images/..%2Fnovel.yaml", "/images/.hidden.png"]) {
         expect((await get(path)).status, path).toBe(400);

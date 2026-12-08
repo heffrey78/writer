@@ -98,8 +98,8 @@ jobs:
 
   e2e:
     runs-on: ubuntu-24.04
-    # A run takes half an hour; one that hangs stops here, not at GitHub's six.
-    timeout-minutes: 75
+    # A run takes an hour or more now; one that hangs stops here, not at GitHub's six.
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

@@ -1,12 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 import { afterAll, describe, expect, it } from "vitest";
 import { appendTick, DONE_FILE, DONE_HEADER, loadBook, memorySource, readLog, readTask, removeTick, reservedPrefixes, setDone, tickedDays, timedOf, upcoming, validate, type Diagnostic, type Tick } from "../src/index.ts";
-import { nodeSource } from "../src/node.ts";
+import { asFormat2 } from "./format2.ts";
 
 /*
  * Tasks (D26, #305): a task's file and the log of ticked occurrences, byte for byte, and what the
@@ -268,7 +268,12 @@ describe("tasks in a book", () => {
 
   it("aren't read in a gh-writer novel (formats 1 and 2), which keeps its Issues", async () => {
     const SAMPLE = fileURLToPath(new URL("../../../examples/sample-novel/", import.meta.url));
-    const sample = nodeSource(SAMPLE);
+    const files = Object.fromEntries(
+      readdirSync(SAMPLE, { recursive: true, withFileTypes: true })
+        .filter((e) => e.isFile())
+        .map((e) => [join(e.parentPath, e.name).slice(SAMPLE.length), readFileSync(join(e.parentPath, e.name), "utf8")]),
+    );
+    const sample = memorySource(asFormat2(files));
     const withTasks = {
       list: (dir: string) => (dir === "tasks" ? Promise.resolve([{ name: "a.md", dir: false }, { name: "_done.yaml", dir: false }]) : sample.list(dir)),
       read: (path: string) => (path === "tasks/a.md" ? Promise.resolve("not a task") : path === DONE_FILE ? Promise.resolve("- nonsense\n") : sample.read(path)),

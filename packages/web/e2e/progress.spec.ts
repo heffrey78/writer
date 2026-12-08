@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { axe, expect, test } from "./fixtures.ts";
 
-test("Progress shows the length against the target, today's words and streak, and keeps the targets in novel.yaml", async ({ page, app }) => {
+test("Progress shows the length against the target, today's words and streak, and keeps the targets in book.yaml", async ({ page, app }) => {
   const dir = app.novelRepo("varn");
   await app.restart(dir);
   await page.goto(app.launchUrl);
@@ -31,7 +31,7 @@ test("Progress shows the length against the target, today's words and streak, an
   await expect(length).toContainText("before your deadline.");
   await expect(glance).toContainText("of 500 a day · goal met");
   await expect(glance).toContainText("Streak1 daybest 1 day");
-  expect(readFileSync(join(dir, "novel.yaml"), "utf8")).toMatch(/target:\n {2}words: 2000\n {2}date: 2099-12-31\n {2}daily: 500\n/);
+  expect(readFileSync(join(dir, "book.yaml"), "utf8")).toMatch(/target:\n {2}words: 2000\n {2}date: 2099-12-31\n {2}daily: 500\n/);
   await axe(page);
   await page.emulateMedia({ colorScheme: "dark" });
   await axe(page);

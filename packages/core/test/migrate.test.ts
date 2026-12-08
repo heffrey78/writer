@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { EVENT_FILES_FORMAT, loadBook, memorySource, migration, type Migration } from "../src/index.ts";
+import { asFormat2 } from "./format2.ts";
 
 const SAMPLE = fileURLToPath(new URL("../../../examples/sample-novel", import.meta.url));
 
@@ -63,7 +64,7 @@ describe("migration to format v3 (D15)", () => {
   });
 
   it("gives the sample, moved, the same model as before, now with book.yaml as its manifest", async () => {
-    const before = filesOf(SAMPLE);
+    const before = asFormat2(filesOf(SAMPLE));
     const after = applied(before, await migration(memorySource(before)));
     const [a, b] = await Promise.all([loadBook(memorySource(before)), loadBook(memorySource(after))]);
     expect(b.diagnostics).toEqual([]);

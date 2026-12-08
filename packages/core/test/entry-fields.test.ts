@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { asFormat2 } from "./format2.ts";
 import { backlinks, cardFields, editFrontMatter, editYaml, fieldGroups, entriesNamedBy, fieldLabel, fieldsAt, fieldsOfType, merge3, fieldText, holdsValue, kindByKey, knownKinds, loadBook, memorySource, sharedFields, validate } from "../src/index.ts";
 
 /** A type's fields (D18, #138): declared by the kind and the book, values in an entry's fields, checked alike everywhere. */
@@ -19,6 +20,8 @@ const files = (dir: string): Record<string, string> =>
   );
 const CAMPAIGN = files(sample("campaign"));
 const NOVEL = files(sample("novel"));
+/** The sample novel as format 2 kept it. */
+const NOVEL_2 = asFormat2(NOVEL);
 const VOSS = "codex/npcs/voss.md";
 /** Voss with these lines under `fields:`. */
 const voss = (fields: string) => CAMPAIGN[VOSS]!.replace("summary: Choirmaster of the Tide Choir.\n", `summary: Choirmaster of the Tide Choir.\nfields:\n${fields}`);
@@ -83,9 +86,9 @@ describe("an entry's values", () => {
   });
 
   it("refuses a list in a novel in format 2, which gh-writer reads, and reads its fields as before", async () => {
-    expect(await said(memorySource(NOVEL))).toEqual([]);
+    expect(await said(memorySource(NOVEL_2))).toEqual([]);
     const ada = "bible/characters/ada.md";
-    const source = memorySource({ ...NOVEL, [ada]: NOVEL[ada]!.replace("  eyes: grey\n", "  eyes: grey\n  friends: [char_b3n000]\n") });
+    const source = memorySource({ ...NOVEL_2, [ada]: NOVEL_2[ada]!.replace("  eyes: grey\n", "  eyes: grey\n  friends: [char_b3n000]\n") });
     expect(await said(source)).toEqual([["E_SCHEMA", ada, "/fields/friends", "fields.friends is a list, which only a book in format 3 may have"]]);
     const book = await loadBook(source);
     expect(book.entities.find((e) => e.file === ada)!.fields).toEqual({ age: 31, occupation: "Structural engineer", eyes: "grey" });
@@ -292,7 +295,7 @@ describe("a value that changes at a piece (#140, #165)", () => {
 
   it("is format 3's: a novel in format 2 refuses one", async () => {
     const ada = "bible/characters/ada.md";
-    const source = memorySource({ ...NOVEL, [ada]: NOVEL[ada]!.replace("tags:", "changes:\n  - field: age\n    value: 32\n    since: sc_5tat1n\ntags:") });
+    const source = memorySource({ ...NOVEL_2, [ada]: NOVEL_2[ada]!.replace("tags:", "changes:\n  - field: age\n    value: 32\n    since: sc_5tat1n\ntags:") });
     expect((await said(source)).map(([code, , pointer]) => [code, pointer])).toEqual([["E_SCHEMA", "/changes"]]);
     expect((await loadBook(source)).entities.find((e) => e.file === ada)!.changes).toBeUndefined();
   });
