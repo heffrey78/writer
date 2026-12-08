@@ -3,6 +3,7 @@ import type { Node } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { SCENE_STRUCTURE } from "./chapter.ts";
+import { dispatchAside } from "./editor.ts";
 
 /*
  * Pinned details (heffrey78/gh-writer#149): in the chapter view, a quiet line under each scene's title holding the
@@ -52,7 +53,7 @@ function sameScenes(a: Node, b: Node): boolean {
 export function refreshPinnedLines(editor: Editor): void {
   if (editor.isDestroyed) return;
   const lines = (editor.extensionManager.extensions.find((e) => e.name === "pinnedLines")?.options as PinnedLinesOptions | undefined)?.lines() ?? {};
-  editor.view.dispatch(editor.state.tr.setMeta(pinnedLinesKey, decoratePinned(editor.state.doc, lines)).setMeta("addToHistory", false));
+  dispatchAside(editor.view, (state) => state.tr.setMeta(pinnedLinesKey, decoratePinned(state.doc, lines)).setMeta("addToHistory", false));
 }
 
 export const PinnedLinesExtension = Extension.create<PinnedLinesOptions>({

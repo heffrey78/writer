@@ -3,6 +3,7 @@ import { Extension, type Editor } from "@tiptap/core";
 import type { Node } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import { dispatchAside } from "./editor.ts";
 import { parseProse } from "./markdown.ts";
 import { proseSchema } from "./schema.ts";
 import { editorScenes } from "./search.ts";
@@ -88,7 +89,7 @@ export function refreshIssueMarks(editor: Editor): void {
 }
 
 function place(editor: Editor): void {
-  editor.view.dispatch(editor.state.tr.setMeta(issueMarksKey, decorate(editor)).setMeta("addToHistory", false));
+  dispatchAside(editor.view, (state) => state.tr.setMeta(issueMarksKey, decorate(editor)).setMeta("addToHistory", false));
 }
 
 /** The decorations for the editor's issues in its scenes: a highlight per passage, a marker per paragraph. */

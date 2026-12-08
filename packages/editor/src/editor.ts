@@ -1,5 +1,6 @@
 import type { Content, Editor } from "@tiptap/core";
-import { EditorState, Selection } from "@tiptap/pm/state";
+import { EditorState, Selection, type Transaction } from "@tiptap/pm/state";
+import type { EditorView } from "@tiptap/pm/view";
 import { parseProse, serializeProse } from "./markdown.ts";
 
 /**
@@ -25,4 +26,18 @@ export function setInitialMarkdown(editor: Editor, markdown: string): void {
 /** The editor's document as a scene body. */
 export function getMarkdown(editor: Editor): string {
   return serializeProse(editor.state.doc);
+}
+
+/**
+ * Dispatch what came on its own, not from the writer (spelling checked in a worker, issues or
+ * judgements loaded), after a caret the browser has just put down is taken in. ProseMirror reads
+ * a tap's caret on the selectionchange that follows it; a redraw in between puts the old selection
+ * back in the page, and the caret jumps to where it was (a link tapped as its note opened, its bar
+ * not shown, #318). Reading it first is what ProseMirror's own event handlers do.
+ */
+export function dispatchAside(view: EditorView, make: (state: EditorState) => Transaction): void {
+  if (view.isDestroyed) return;
+  // Not in ProseMirror's types, but there in every version: it reads what changed in the page.
+  (view as unknown as { domObserver?: { flush(): void } }).domObserver?.flush();
+  view.dispatch(make(view.state));
 }

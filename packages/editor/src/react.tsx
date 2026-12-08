@@ -6,7 +6,7 @@ import { useEffect, useRef } from "react";
 import { useStore } from "zustand";
 import { chapterContent, loadChapter, parseChapter, replaceScene, Scene, type SceneMarkdown, type SceneSource } from "./chapter.ts";
 import type { EditorWords } from "./words.ts";
-import { loadMarkdown, setInitialMarkdown } from "./editor.ts";
+import { dispatchAside, loadMarkdown, setInitialMarkdown } from "./editor.ts";
 import { Picture, proseContent } from "./extensions.ts";
 import { DictationExtension, leaveDictation } from "./dictation.ts";
 import { FootnotesExtension } from "./footnotes.ts";
@@ -211,7 +211,7 @@ function useMentionExtension(entities: readonly MentionEntity[] | undefined, new
 function useNotNamesRefresh(editor: Editor | null, notNames: NotNamesProps | undefined) {
   const judgements = notNames?.judgements;
   useEffect(() => {
-    if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(linkSuggestKey, true));
+    if (editor && !editor.isDestroyed) dispatchAside(editor.view, (state) => state.tr.setMeta(linkSuggestKey, true));
   }, [editor, judgements]);
 }
 

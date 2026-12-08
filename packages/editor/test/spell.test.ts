@@ -147,4 +147,28 @@ describe("SpellCheckExtension", () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(openSpellingMenu(editor, 5)).toBe(false);
   });
+
+  test("underlines that come just after a tap leave its caret where it was put (#318)", async () => {
+    // The check held until the caret is down, as a slow worker's can be.
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    const check = service.check.bind(service);
+    service.check = async (texts) => (await held, check(texts));
+    open("A statoin by the river.\n");
+    editor.view.focus();
+    expect(editor.state.selection.from).toBe(1);
+    // A tap puts the browser's caret after "river"; ProseMirror hasn't had its selectionchange yet.
+    const notYet = (e: Event) => e.stopImmediatePropagation();
+    document.addEventListener("selectionchange", notYet, true);
+    try {
+      const text = editor.view.dom.querySelector("p")!.firstChild!;
+      getSelection()!.collapse(text, "A statoin by the river".length);
+      release();
+      await vi.waitFor(() => expect(misspelled()).toEqual(["statoin"]));
+    } finally {
+      document.removeEventListener("selectionchange", notYet, true);
+    }
+    expect(editor.state.selection.from).toBe(1 + "A statoin by the river".length);
+    expect(getSelection()!.anchorOffset).toBe(" by the river".length);
+  });
 });
