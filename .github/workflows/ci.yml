@@ -213,16 +213,19 @@ jobs:
           rm -rf packages/mobile/src-tauri/target/sherpa-onnx-prebuilt
           cargo clean --manifest-path packages/mobile/src-tauri/Cargo.toml --target aarch64-linux-android -p sherpa-onnx-sys
       # Gradle's downloads (its plugins, Kotlin's, Android's) kept between runs, so a build seldom asks
-      # Maven Central, which has refused CI with 429 Too Many Requests.
+      # Maven Central, which has refused CI with 429 Too Many Requests. Saved by main's runs, and read
+      # by a PR's.
       - uses: gradle/actions/setup-gradle@v6
-      # And a build that still fails on a download is tried again, twice, a minute apart; any other
-      # failure fails at once.
+      # And a build that still fails on a download is tried again, after one minute and then three;
+      # any other failure fails at once.
       - name: The APK
         run: |
-          for attempt in 1 2 3; do
+          # The build's own status, not tee's.
+          set -o pipefail
+          for wait in 60 180 0; do
             packages/mobile/build.sh aarch64 2>&1 | tee build.log && exit 0
             grep -qE "Could not (GET|HEAD|resolve|download)|status code (429|5[0-9][0-9])|Connection reset|Read timed out" build.log || exit 1
-            [ "$attempt" = 3 ] || { echo "::warning::A download failed (attempt $attempt): trying the build again in a minute."; sleep 60; }
+            [ "$wait" = 0 ] || { echo "::warning::A download failed: trying the build again in $wait seconds."; sleep "$wait"; }
           done
           exit 1
       - name: Signed with the owner's key, or it isn't published
