@@ -69,6 +69,8 @@ jobs:
           workspaces: |
             packages/git2-port
             packages/mobile/ports
+          # Saved by main alone: a PR restores main's, and the repository's 10 GB of caches isn't filled with copies.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: npm ci
       - run: cargo build --release && cargo test --release --lib
         working-directory: packages/git2-port
@@ -84,6 +86,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: packages/dictation
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       # The speech model (208 MB installed, 420 MB to download), kept until the manifest changes.
       - uses: actions/cache@v4
         with:
@@ -191,6 +194,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: packages/mobile/src-tauri
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: The NDK
         run: |
           ndk="$ANDROID_HOME/ndk/$NDK_VERSION"
