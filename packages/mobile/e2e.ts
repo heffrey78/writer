@@ -47,6 +47,9 @@ function screenOn() {
   return windows.some((w) => w.includes(`${PACKAGE}/`) && /\bKEEP_SCREEN_ON\b/.test(w));
 }
 
+/** Whether Writer's window has the focus: nothing of Android's (the shade, a dialog) is over it. */
+const focused = () => new RegExp(`mCurrentFocus=Window\\{\\S+ \\S+ ${PACKAGE}/`).test(execFileSync(ADB, ["shell", "dumpsys", "window"], { encoding: "utf8" }));
+
 const tapAt = (n: { x1: number; y1: number; x2: number; y2: number }) => adb("shell", "input", "tap", String((n.x1 + n.x2) >> 1), String((n.y1 + n.y2) >> 1));
 
 /** Tap what Android shows with text matching `text` (its own dialogs, outside the webview), once it's there. */
@@ -226,7 +229,13 @@ try {
   adb("push", "-q", sentence, `${MODELS}/dictated.wav`);
   inApp(`cp -r ${MODELS}/models ${MODELS}/dictated.wav .`);
   adb("shell", "pm", "revoke", PACKAGE, "android.permission.RECORD_AUDIO");
+  // The shade put away first: a run stopped while it was open (the notification steps open it), or an
+  // emulator booted from a snapshot taken then, leaves it over the app. Everything in the webview
+  // still works under it, through Playwright, but Android raises no keyboard for a window without
+  // the focus, and the first tap that wants one (after voice typing) fails.
+  adb("shell", "cmd", "statusbar", "collapse");
   adb("shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1");
+  await expect.poll(focused, { message: "Writer's window in front, with the focus" }).toBe(true);
 
   // The app's webview, through Playwright's own adb driver (its CDP connection wants a browser's
   // contexts, which a webview hasn't).
@@ -333,7 +342,7 @@ try {
   await text.evaluate((el) => el.blur());
   await text.click();
   // Typing once Android has the keyboard up.
-  await expect.poll(() => /mInputShown=true/.test(adb("shell", "dumpsys", "input_method")), { timeout: 10_000 }).toBe(true);
+  await expect.poll(() => /mInputShown=true/.test(adb("shell", "dumpsys", "input_method")), { timeout: 10_000, message: "the keyboard up for today's entry" }).toBe(true);
   await page.keyboard.press("Control+End");
   await page.keyboard.type(" Written on the phone.");
   let entry = "";
