@@ -210,7 +210,7 @@ test("the book's cover: set from the shelf, shown there and in Compile, in the E
   await dialog.getByRole("button", { name: "Use this cover" }).click();
   await expect(book.getByRole("img", { name: "The cover of The Bridge at Varn" })).toBeVisible();
   expect(pictureIn(dir, "images/cover.jpg")).toEqual({ type: "image/jpeg", width: 1600, height: 2560 });
-  expect(read("novel.yaml")).toMatch(/\ncover: images\/cover\.jpg\n/);
+  expect(read("book.yaml")).toMatch(/\ncover: images\/cover\.jpg\n/);
   expect(lastCommit()).toBe("Add a cover to the book");
   await axe(page);
   await page.emulateMedia({ colorScheme: "dark" });
@@ -258,7 +258,7 @@ test("the book's cover: set from the shelf, shown there and in Compile, in the E
   await expect(row.getByRole("button", { name: "Add a cover…" })).toBeVisible();
   await expect.poll(lastCommit).toBe("Remove the book's cover");
   expect(images()).toEqual([]);
-  expect(read("novel.yaml")).not.toContain("cover:");
+  expect(read("book.yaml")).not.toContain("cover:");
 
   // The shelf has its generated cover back.
   await page.goto(`${app.url}/`);

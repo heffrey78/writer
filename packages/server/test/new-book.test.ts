@@ -47,7 +47,7 @@ describe("Library.create", () => {
 
     const result = await validate(nodeSource(novel.path));
     expect(result.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
-    const yaml = readFileSync(join(novel.path, "novel.yaml"), "utf8");
+    const yaml = readFileSync(join(novel.path, "book.yaml"), "utf8");
     expect(yaml).toMatch(/^title: The Salt Road$/m);
     expect(yaml).toMatch(/^author: "Jeff Wikstrom"$/m);
     expect(yaml).toMatch(/^id: nv_[0-9a-z]{6}$/m);
@@ -144,7 +144,7 @@ describe("Library.create", () => {
     const library = await openLibrary();
     const a = await library.create({ title: "One" });
     const b = await library.create({ title: "Two" });
-    const id = (n: LibraryEntry) => /^id: (\S+)$/m.exec(readFileSync(join(n.path, "novel.yaml"), "utf8"))![1];
+    const id = (n: LibraryEntry) => /^id: (\S+)$/m.exec(readFileSync(join(n.path, "book.yaml"), "utf8"))![1];
     expect(id(a)).not.toBe(id(b));
   });
 

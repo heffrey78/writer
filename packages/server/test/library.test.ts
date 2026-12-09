@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { classifyGitError } from "../src/git.ts";
 import { cloneUrl, createServer, expandHome, GitFailure, Library, LibraryError, sessionCookie, type LibraryEntry } from "../src/index.ts";
-import { gitIn, novelRepo as novelRepoIn, sample, scratch } from "./fixtures.ts";
+import { asFormat2, gitIn, novelRepo as novelRepoIn, sample, scratch } from "./fixtures.ts";
 import { send, sseEvents } from "./http.ts";
 
 let tmp: string;
@@ -31,7 +31,7 @@ beforeAll(() => ({ tmp, fresh, cleanUp } = scratch("library")));
 afterAll(() => cleanUp());
 
 describe("Library.add", () => {
-  it("adds a git repository holding novel.yaml, with its title and remote", async () => {
+  it("adds a git repository holding book.yaml, with its title and remote", async () => {
     const library = await openLibrary();
     const dir = novelRepo();
     gitIn(dir, "remote", "add", "origin", "https://writer:ghp_secret@github.com/writer/the-bridge.git");
@@ -58,11 +58,9 @@ describe("Library.add", () => {
     await expect(library.add(dir)).rejects.toMatchObject({ code: "NOT_A_REPO" });
   });
 
-  it("adds a book in format 3, from its book.yaml (D15)", async () => {
+  it("adds a novel still in format 2, from its novel.yaml, until D27 removes format 2", async () => {
     const library = await openLibrary();
-    const dir = novelRepo();
-    writeFileSync(join(dir, "book.yaml"), readFileSync(join(dir, "novel.yaml"), "utf8").replace("schema_version: 2", "schema_version: 3\nkind: novel"));
-    rmSync(join(dir, "novel.yaml"));
+    const dir = asFormat2(novelRepo());
     expect(await library.add(dir)).toMatchObject({ title: "The Bridge at Varn" });
   });
 
@@ -81,17 +79,17 @@ describe("Library.add", () => {
     expect(await library.ghWriterBooks(fresh("no-gh-writer"))).toEqual([]);
   });
 
-  it("rejects a git repository without novel.yaml", async () => {
+  it("rejects a git repository without book.yaml", async () => {
     const library = await openLibrary();
     const dir = novelRepo();
-    rmSync(join(dir, "novel.yaml"));
+    rmSync(join(dir, "book.yaml"));
     await expect(library.add(dir)).rejects.toMatchObject({ code: "NOT_A_NOVEL" });
   });
 
   it("rejects a path that isn't a folder", async () => {
     const library = await openLibrary();
     await expect(library.add(join(tmp, "nowhere"))).rejects.toMatchObject({ code: "NOT_A_DIRECTORY" });
-    await expect(library.add(join(novelRepo(), "novel.yaml"))).rejects.toBeInstanceOf(LibraryError);
+    await expect(library.add(join(novelRepo(), "book.yaml"))).rejects.toBeInstanceOf(LibraryError);
   });
 });
 
@@ -139,7 +137,7 @@ describe("persistence", () => {
     const library = await openLibrary();
     const novel = await library.add(novelRepo());
     expect(novel.author).toBe("Writer sample");
-    const yaml = join(novel.path, "novel.yaml");
+    const yaml = join(novel.path, "book.yaml");
     writeFileSync(yaml, readFileSync(yaml, "utf8").replace(/^title: .*$/m, "title: Varn").replace(/^author: .*$/m, "") + "author: Ada Writer\n");
     await library.touch(novel.id);
     expect(library.get(novel.id)).toMatchObject({ title: "Varn", author: "Ada Writer" });
@@ -184,13 +182,13 @@ describe("Library.clone", () => {
     const library = await openLibrary();
     const into = novelRepo();
     await expect(library.clone(bareRemote(novelRepo()), { into })).rejects.toMatchObject({ code: "DESTINATION_EXISTS" });
-    expect(existsSync(join(into, "novel.yaml"))).toBe(true);
+    expect(existsSync(join(into, "book.yaml"))).toBe(true);
   });
 
   it("removes a clone that isn't a novel", async () => {
     const library = await openLibrary();
     const notNovel = novelRepo();
-    gitIn(notNovel, "rm", "-q", "novel.yaml");
+    gitIn(notNovel, "rm", "-q", "book.yaml");
     gitIn(notNovel, "commit", "-qm", "No novel");
     const into = fresh("clone");
     await expect(library.clone(bareRemote(notNovel), { into })).rejects.toMatchObject({ code: "NOT_A_NOVEL" });

@@ -1,12 +1,12 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { axe, expect, palette, test, type App } from "./fixtures.ts";
+import { asFormat2, axe, expect, palette, test, type App } from "./fixtures.ts";
 
 /** Format 3 (D15): a novel moves to book.yaml only when the writer asks, and reads the same after. */
 
 async function open(page: Page, app: App) {
-  const dir = app.novelRepo("varn");
+  const dir = asFormat2(app.novelRepo("varn"));
   await app.restart(dir);
   await page.goto(app.launchUrl);
   await expect(page.getByRole("textbox", { name: "Chapter text" })).toBeFocused();

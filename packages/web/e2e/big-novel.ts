@@ -54,7 +54,7 @@ export function writeBigNovel(dir: string, { total = 150_000, parts = 3, chapter
   // The sample's relationships point at its own scenes; its events are left out.
   cpSync(join(sample, "../../templates/novel/bible/relationships.yaml"), join(dir, "bible/relationships.yaml"));
   rmSync(join(dir, "bible/events"), { recursive: true, force: true });
-  writeFileSync(join(dir, "novel.yaml"), readFileSync(join(sample, "novel.yaml"), "utf8").replace(/^title: .*$/m, "title: The Long Crossing").replace(/^id: .*$/m, "id: nv_b1gb1g"));
+  writeFileSync(join(dir, "book.yaml"), readFileSync(join(sample, "book.yaml"), "utf8").replace(/^title: .*$/m, "title: The Long Crossing").replace(/^id: .*$/m, "id: nv_b1gb1g"));
   for (let i = 0; i < extraCharacters; i++) {
     const id = character();
     writeFileSync(join(dir, "bible/characters", `${id}.md`), `---\nid: ${id}\nname: Extra Person ${i + 1}\nsummary: A face in the crowd at Varn.\n---\n\nNotes about Extra Person ${i + 1}.\n`);

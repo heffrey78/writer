@@ -6,7 +6,7 @@ import { axe, expect, test } from "./fixtures.ts";
 
 test("a novel in a newer format says to update Writer, and nothing in it can be changed", async ({ page, app }) => {
   const dir = app.novelRepo("varn");
-  const config = join(dir, "novel.yaml");
+  const config = join(dir, "book.yaml");
   writeFileSync(config, readFileSync(config, "utf8").replace(/^schema_version: \d+/m, "schema_version: 99"));
   app.git(dir, "commit", "-qam", "From a newer Writer");
   await app.restart(dir);

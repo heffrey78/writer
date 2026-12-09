@@ -108,7 +108,7 @@ jobs:
   e2e:
     name: e2e (${{ matrix.shard }}/4)
     runs-on: ubuntu-24.04
-    # A part takes about 20 minutes; one that hangs stops here, not at GitHub's six hours.
+    # A part takes 16 to 22 minutes (12 to 18 of tests, by runner); one that hangs stops here, not at GitHub's six hours.
     timeout-minutes: 40
     strategy:
       # Every part runs to its end, so one run names every failure.

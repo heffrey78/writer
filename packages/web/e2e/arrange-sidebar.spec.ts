@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
-import { axe, expect, palette, test } from "./fixtures.ts";
+import { asFormat2, axe, expect, palette, test } from "./fixtures.ts";
 
 /**
  * Arrange the sidebar (#63): a journal's pages moved, hidden and shown by keyboard, saved in
@@ -81,7 +81,7 @@ test("a journal's sidebar arranged by keyboard: kept in book.yaml in one commit,
 });
 
 test("a novel in gh-writer's format is asked to move to the new format before its sidebar is arranged", async ({ page, app }) => {
-  const dir = app.novelRepo("varn");
+  const dir = asFormat2(app.novelRepo("varn"));
   const before = readFileSync(join(dir, "novel.yaml"), "utf8");
   await app.restart(dir);
   await page.goto(app.launchUrl);

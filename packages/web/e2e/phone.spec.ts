@@ -486,10 +486,10 @@ test("on a phone, writing: the bar on top of the keyboard, every tap leaving the
   await page.keyboard.press("Control+End");
 
   // A selection's actions while there's one.
-  await expect(bar.getByRole("button", { name: "Raise an issue…" })).toHaveCount(0);
+  await expect(bar.getByRole("button", { name: "Add a task about this…" })).toHaveCount(0);
   await page.keyboard.press("Shift+Home");
-  await bar.getByRole("button", { name: "Raise an issue…" }).tap();
-  await expect(page.getByRole("complementary", { name: "Raise an issue" })).toBeVisible();
+  await bar.getByRole("button", { name: "Add a task about this…" }).tap();
+  await expect(page.getByRole("complementary", { name: "Add a task about this" })).toBeVisible();
 });
 
 // The palette has what it has on a wide screen, though the tree that's beside the text there isn't here.

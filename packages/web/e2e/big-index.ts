@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ID_ALPHABET } from "@writer/core";
 import { writeBigNovel } from "./big-novel.ts";
@@ -46,10 +46,8 @@ export function writeBigIndex(app: App, counts: Partial<BigIndex> = {}): string 
   writeBigNovel(dir, { total: 200_000, extraCharacters: 0 });
 
   // Format 3, the types' fields declared: the artifact (the sample's own type) in its entry, the kind's types in entity_fields.
-  const manifest = readFileSync(join(dir, "novel.yaml"), "utf8")
-    .replace(/^schema_version: 2$/m, "schema_version: 3\nkind: novel")
+  const manifest = readFileSync(join(dir, "book.yaml"), "utf8")
     .replace(/^(\s+)color: 8c564b$/m, `$1color: 8c564b\n$1fields:\n$1  - key: maker\n$1    holds: entry\n$1    type: character\n$1  - key: condition\n$1    holds: choice\n$1    options: [whole, cracked, lost]\n$1    card: true`);
-  rmSync(join(dir, "novel.yaml"));
   writeFileSync(
     join(dir, "book.yaml"),
     `${manifest.trimEnd()}

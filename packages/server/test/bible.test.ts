@@ -5,7 +5,7 @@ import { loadBook, relationshipsAt, relationshipStyle, validateBook } from "@wri
 import { nodeSource } from "@writer/core/node";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { BibleOperations, createServer, hashText, Library, ManuscriptOperations, sessionCookie, transaction } from "../src/index.ts";
-import { asFormatV1, bookRepo, gitIn, novelRepo, scratch } from "./fixtures.ts";
+import { asFormat2, asFormatV1, bookRepo, gitIn, novelRepo, scratch } from "./fixtures.ts";
 import { send } from "./http.ts";
 
 const ADA = "char_7f3k2q";
@@ -102,6 +102,7 @@ describe("entities", () => {
   });
 
   it("never writes a list of entries into a novel in format 2, which gh-writer reads (D18)", async () => {
+    asFormat2(dir, true);
     await expect(bible.updateEntity(ADA, hash(ADA_FILE), { fields: { friends: [BEN] } })).rejects.toMatchObject({ code: "NEEDS_MIGRATION" });
     clean();
     await bible.migrate(3);
@@ -111,6 +112,7 @@ describe("entities", () => {
   });
 
   it("writes a value that changes at a piece into the entry's file alone, in a book in format 3 (#165)", async () => {
+    asFormat2(dir, true);
     const change = { field: "occupation", value: "Bridge keeper", since: "sc_5tat1n" };
     await expect(bible.updateEntity(ADA, hash(ADA_FILE), { changes: [change] })).rejects.toMatchObject({ code: "NEEDS_MIGRATION" });
     await bible.migrate(3);
@@ -422,6 +424,7 @@ describe("relationships", () => {
 
 describe("types", () => {
   it("sets a type's fields in book.yaml, renaming a field's values in its entries in the same commit (#164)", async () => {
+    asFormat2(dir, true);
     await expect(bible.setTypeFields("character", [{ key: "age", holds: "number" }])).rejects.toMatchObject({ code: "NEEDS_MIGRATION" });
     await bible.migrate(3);
     const before = read("book.yaml");
@@ -501,9 +504,9 @@ describe("types", () => {
     // Nobody else repainted.
     expect(novel.relationshipTypes.filter((t) => t.key !== "loves").map((t) => [t.key, relationshipStyle(novel, t.key)])).toEqual(before);
 
-    const yaml = read("novel.yaml");
+    const yaml = read("book.yaml");
     await bible.updateRelationshipType("rivals", { style: { color: "series-7", line: "dotted" } });
-    expect(read("novel.yaml")).toBe(yaml.replace("style: { color: series-8, line: dashed }", "style: { color: series-7, line: dotted }"));
+    expect(read("book.yaml")).toBe(yaml.replace("style: { color: series-8, line: dashed }", "style: { color: series-7, line: dotted }"));
     await bible.updateRelationshipType("sibling", { style: { color: "series-3" } });
     expect(relationshipStyle(await model(), "sibling")).toEqual({ slot: "series-3", line: "solid" });
     await valid();
@@ -685,6 +688,7 @@ describe("notes (D12)", () => {
   });
 
   it("makes an untitled note, as Keep does, titled by its first words; left, its file is named from them once, or, empty, it's removed", async () => {
+    asFormat2(dir, true);
     // A gh-writer novel: its tools need a title, "Untitled note" in a file named by its ID until it settles.
     const empty = await bible.createNote({});
     expect(empty.file).toBe(`notes/${empty.id}.md`);

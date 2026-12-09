@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { checkPath, createServer, hashText, Library, MAX_FILE_BYTES, sessionCookie, TEMP_SUFFIX, type FileEvent, type RunningServer } from "../src/index.ts";
-import { novelRepo, scratch } from "./fixtures.ts";
+import { asFormat2, novelRepo, scratch } from "./fixtures.ts";
 import { send } from "./http.ts";
 
 const SCENE = "manuscript/01-return/01-arrival/01-the-station.md";
@@ -93,7 +93,7 @@ describe("GET /api/novels/:id", () => {
     expect(novel.config.title).toBe("The Bridge at Varn");
     expect(novel.allPieces.map((s) => s.file)).toContain(SCENE);
     expect(files[SCENE]).toBe(hashText(readFileSync(join(root, SCENE))));
-    expect(files["novel.yaml"]).toBeDefined();
+    expect(files["book.yaml"]).toBeDefined();
   });
 
   it("404s for a novel that isn't in the library", async () => {
@@ -104,8 +104,8 @@ describe("GET /api/novels/:id", () => {
 
 describe("a novel in a newer format (D11)", () => {
   it("reads, but refuses every change but a sync with 409 TOO_NEW, leaving the files alone", async () => {
-    const config = readFileSync(join(root, "novel.yaml"), "utf8");
-    writeFileSync(join(root, "novel.yaml"), config.replace(/^schema_version: \d+/m, "schema_version: 99"));
+    const config = readFileSync(join(root, "book.yaml"), "utf8");
+    writeFileSync(join(root, "book.yaml"), config.replace(/^schema_version: \d+/m, "schema_version: 99"));
     const model = json<{ novel: { diagnostics: { code: string }[] } }>(await api("GET", ""));
     expect(model.novel.diagnostics.map((d) => d.code)).toEqual(["E_SCHEMA_VERSION"]);
 
@@ -124,9 +124,8 @@ describe("a novel in a newer format (D11)", () => {
   });
 
   it("reads a book of a kind this copy doesn't ship as unreadable, and refuses changes with 409 TOO_NEW (D15)", async () => {
-    const config = readFileSync(join(root, "novel.yaml"), "utf8");
-    rmSync(join(root, "novel.yaml"));
-    writeFileSync(join(root, "book.yaml"), config.replace(/^schema_version: \d+/m, "schema_version: 3\nkind: almanac"));
+    const config = readFileSync(join(root, "book.yaml"), "utf8");
+    writeFileSync(join(root, "book.yaml"), config.replace(/^kind: novel$/m, "kind: almanac"));
     const model = json<{ novel: { diagnostics: { code: string }[] } }>(await api("GET", ""));
     expect(model.novel.diagnostics.map((d) => d.code)).toEqual(["E_UNKNOWN_KIND"]);
     const r = await api("POST", "/bible/entities", { type: "character", fields: { name: "Zed" } });
@@ -136,11 +135,14 @@ describe("a novel in a newer format (D11)", () => {
 
 describe("a novel in format v3 (D15)", () => {
   it("reads as it did in format v2, and its settings change in book.yaml", async () => {
-    const config = readFileSync(join(root, "novel.yaml"), "utf8");
-    const v2 = json<{ novel: Record<string, unknown> }>(await api("GET", "")).novel;
-    rmSync(join(root, "novel.yaml"));
-    writeFileSync(join(root, "book.yaml"), config.replace(/^schema_version: \d+/m, "schema_version: 3\nkind: novel"));
     const v3 = json<{ novel: Record<string, unknown> }>(await api("GET", "")).novel;
+    const config = readFileSync(join(root, "book.yaml"), "utf8");
+    asFormat2(root);
+    const v2 = json<{ novel: Record<string, unknown> }>(await api("GET", "")).novel;
+    expect(v2["manifest"]).toBe("novel.yaml");
+    rmSync(join(root, "novel.yaml"));
+    writeFileSync(join(root, "book.yaml"), config);
+    expect(json<{ novel: Record<string, unknown> }>(await api("GET", "")).novel).toEqual(v3);
     expect(v3["manifest"]).toBe("book.yaml");
     expect(v3["diagnostics"]).toEqual([]);
     expect({ ...v3, manifest: v2["manifest"], config: v2["config"] }).toEqual(v2);

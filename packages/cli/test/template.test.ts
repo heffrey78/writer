@@ -57,7 +57,7 @@ describe("novel template", () => {
     // With a cover, and the kind the PDF has to flatten: a PNG with transparency.
     mkdirSync(join(novel, "images"));
     cpSync(join(repo, "packages/export/test/fixtures/cover-alpha.png"), join(novel, "images/cover.png"));
-    appendFileSync(join(novel, "novel.yaml"), "cover: images/cover.png\n");
+    appendFileSync(join(novel, "book.yaml"), "cover: images/cover.png\n");
     // And a scene holding a heading, a list, a table and a picture (D10).
     cpSync(join(repo, "packages/export/test/fixtures/cover.jpg"), join(novel, "images/map.jpg"));
     appendFileSync(join(novel, "manuscript/01-return/01-arrival/01-the-station.md"), "\n## A letter\n\n1. Sell.\n2. Pay.\n\n| Day | Miles |\n|:--|--:|\n| Monday | 12 |\n\n![A map](/images/map.jpg \"The valley\")\n");
@@ -118,7 +118,7 @@ describe("novel template", () => {
       jobs: { snapshots: { if: string; steps: { run?: string }[] } };
     };
     expect(wf.on.push.branches).toEqual(["main"]);
-    expect(wf.on.push.paths).toEqual(["manuscript/**", "bible/**", "book.yaml", "novel.yaml", "diagrams/layouts.yaml"]);
+    expect(wf.on.push.paths).toEqual(["manuscript/**", "bible/**", "book.yaml", "diagrams/layouts.yaml"]);
     expect(wf.permissions.contents).toBe("write");
     expect(wf.jobs.snapshots.if).toContain("is_template");
     const runs = wf.jobs.snapshots.steps.map((s) => s.run ?? "");
@@ -134,7 +134,7 @@ describe("novel template", () => {
     const init = join(copy, ".github/gh-writer/init.mjs");
 
     expect(node([init, "my-great-novel"], copy).status).toBe(0);
-    const novel = parse(readFileSync(join(copy, "novel.yaml"), "utf8")) as { id: string; title: string };
+    const novel = parse(readFileSync(join(copy, "book.yaml"), "utf8")) as { id: string; title: string };
     expect(novel.title).toBe("My Great Novel");
     expect(novel.id).toMatch(/^nv_[0-9a-hjkmnp-tv-z]{6}$/);
     expect(novel.id).not.toBe("nv_temp1a");
@@ -145,7 +145,7 @@ describe("novel template", () => {
 
     const again = node([init, "Something Else"], copy);
     expect(again.stdout).toContain("already set up");
-    expect((parse(readFileSync(join(copy, "novel.yaml"), "utf8")) as { id: string }).id).toBe(novel.id);
+    expect((parse(readFileSync(join(copy, "book.yaml"), "utf8")) as { id: string }).id).toBe(novel.id);
   });
 });
 

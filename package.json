@@ -2,7 +2,7 @@
   "name": "writer",
   "private": true,
   "type": "module",
-  "description": "Plan and write a novel with GitHub: local-first writing app, story bible and diagrams.",
+  "description": "A local-first writing app for novels, journals, campaigns and non-fiction, kept in git and synced through GitHub.",
   "workspaces": [
     "packages/*",
     "packages/modules/*"

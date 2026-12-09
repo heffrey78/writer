@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readTaskFooter } from "@writer/core";
 import type { Page } from "@playwright/test";
-import { axe, expect, palette, textOpened, test, type App } from "./fixtures.ts";
+import { axe, expect, palette, textOpened, test, type App, asFormat2 } from "./fixtures.ts";
 
 /**
  * A book's GitHub issues brought in as tasks (D26, #310): offered on the Tasks page of a book in the
@@ -110,7 +110,7 @@ test("a journal brings its issues into To do from the palette", async ({ page, a
 });
 
 test("a gh-writer novel keeps its Issues: nothing is offered, and no tasks/ folder is written", async ({ page, app }) => {
-  const dir = app.novelRepo("varn");
+  const dir = asFormat2(app.novelRepo("varn"));
   await app.restart(dir);
   await page.goto(app.launchUrl);
   await textOpened(page.getByRole("textbox", { name: "Chapter text" }));
