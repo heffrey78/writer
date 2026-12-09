@@ -79,7 +79,8 @@ describe("setting up the board", () => {
     const status = ok(await board.setUp());
     const p = project();
     expect(status.project).toEqual({ number: p.number, title: "The Bridge at Varn: drafting board", url: `${fake.url}/users/ada/projects/${p.number}` });
-    expect(p.readme).toContain("<!-- gh-writer-board: nv_4k8h2c -->");
+    expect(p.readme).toContain("<!-- writer-board: nv_4k8h2c -->");
+    expect(p.readme).not.toContain("gh-writer");
     expect(p.items).toHaveLength(8);
     expect(status.last).toMatchObject({ added: 8, removed: 0, fromBoard: [], putBack: [] });
 

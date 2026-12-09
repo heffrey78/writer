@@ -139,7 +139,7 @@ describe("issues", () => {
     const made = await issues.create({ title: "  The ferry's name changes in chapter four  ", body: "It's *Marta* in chapter one.", labels: ["kind/continuity"], milestone: 1 });
     expect(made).toMatchObject({ number: 5, title: "The ferry's name changes in chapter four", labels: ["kind/continuity"], milestone: 1, state: "open" });
     // On GitHub with Writer's marker hidden after it; in Writer without.
-    expect(issuesOf().issues.find((i) => i.number === 5)).toMatchObject({ body: expect.stringMatching(/^It's \*Marta\* in chapter one\.\n\n<!-- gh-writer-create: [\w-]+ -->$/), user: "ada" });
+    expect(issuesOf().issues.find((i) => i.number === 5)).toMatchObject({ body: expect.stringMatching(/^It's \*Marta\* in chapter one\.\n\n<!-- writer-create: [\w-]+ -->$/), user: "ada" });
     expect(made.body).toBe("It's *Marta* in chapter one.");
 
     await issues.update(5, { title: "The ferry is Marta, not Martha", labels: ["kind/continuity", "kind/revision"] });
@@ -325,6 +325,14 @@ describe("offline", () => {
     expect(issuesOf().issues.filter((i) => i.title === "Did this get made?")).toHaveLength(1);
     expect(await issues.get(-1)).toMatchObject({ number: 5, title: "Did this get made?" });
     expect((await issues.status()).queued).toBe(0);
+  });
+
+  it("hides the marker an older copy of Writer gave an issue it queued, under its old name too", async () => {
+    seed();
+    const old = fake.addIssue("ada", repoName(), { title: "Queued by an older copy", body: "Made offline.\n\n<!-- gh-writer-create: 0f3a-9c -->" });
+    const issues = open();
+    await issues.refresh();
+    expect((await issues.get(old.number)).body).toBe("Made offline.");
   });
 
   it("queues while rate limited too", async () => {
