@@ -103,8 +103,12 @@ export function EntryPage({
   useEffect(() => void workspace.open([entity.file]), [workspace, entity.file]);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: keys.novel(novelId) });
-  /** The file's current hash, after any change still being saved. */
+  /**
+   * The file's current hash, after any change still being saved. Once it's read: an entry just made is
+   * still being opened when a field is picked at once, and with no hash its save was refused as changed.
+   */
   const base = async () => {
+    await workspace.open([entity.file]);
     await workspace.autosave.flush();
     return workspace.store.getState().files[entity.file]?.hash ?? "";
   };

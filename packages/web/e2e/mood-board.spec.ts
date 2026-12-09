@@ -277,6 +277,8 @@ async function forAdding(page: Page, app: App) {
 const openTheBelfry = async (page: Page) => {
   await page.getByRole("navigation", { name: "Views" }).getByRole("list", { name: "Boards" }).getByRole("link", { name: "The Belfry" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "The Belfry" })).toBeVisible();
+  // The title comes before the board, which waits for its file to be read.
+  await expect(page.getByRole("region", { name: /^Board: The Belfry, / })).toBeVisible();
 };
 
 const pick = async (page: Page, dialog: ReturnType<Page["getByRole"]>, label: string, name: string) => {

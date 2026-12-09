@@ -23,20 +23,19 @@ async function open(page: Page, app: App) {
   await app.restart(dir);
   await page.goto(app.launchUrl);
   await expect(begin(page)).toBeFocused();
+  // In WebKit TipTap focuses today's place at once and again a frame later: focus moved to the tree
+  // in between went back to the text, and the keys pressed there with it (CI).
+  await selectionSettled(page);
   return dir;
 }
 
 /** A month folded in the tree, unfolded from the keyboard. */
 async function unfold(page: Page, month: string) {
   const item = page.getByRole("tree").getByRole("treeitem", { name: new RegExp(`^${month},`) });
-  // The journal page can still take the focus back as it opens: then ArrowRight went to its text. Until
-  // the month is open, focus it and try again.
-  await expect(async () => {
-    await item.focus();
-    await expect(item).toBeFocused({ timeout: 1_000 });
-    await page.keyboard.press("ArrowRight");
-    await expect(item).toHaveAttribute("aria-expanded", "true", { timeout: 1_000 });
-  }).toPass({ timeout: 10_000 });
+  await item.focus();
+  await expect(item).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(item).toHaveAttribute("aria-expanded", "true");
 }
 
 test("opens on its journal page, in its months and entries, in a journal's words", async ({ page, app }) => {
@@ -186,6 +185,8 @@ test("written where it's read: today on top, made with its first words, and earl
   await page.keyboard.press("ArrowDown");
   const sunday = page.getByRole("textbox", { name: "Entry text: Sunday, 4 October" });
   await expect(sunday).toBeFocused();
+  // Ctrl+End pressed before the editor's focus settles goes back to the start (selectionSettled).
+  await selectionSettled(page);
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.type(" Rain at dusk.");
   const sundayFile = join(dir, "entries/01-2026/02-october/03-sunday-4-october.md");
@@ -195,6 +196,7 @@ test("written where it's read: today on top, made with its first words, and earl
   await page.keyboard.press("Alt+PageDown");
   const saturday = page.getByRole("textbox", { name: "Entry text: Saturday, 3 October" });
   await expect(saturday).toBeFocused();
+  await selectionSettled(page);
   await page.keyboard.press("ControlOrMeta+End");
   await palette(page, "add a footnote");
   // The command runs once the palette has given the text its focus back: then the caret is in the note.

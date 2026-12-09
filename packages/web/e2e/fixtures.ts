@@ -176,10 +176,33 @@ export function asFormat2(dir: string): string {
 /**
  * No axe violations on the page as it settles: colour transitions (a theme switch, a hover) finish
  * first, or axe would measure the colours halfway.
+ *
+ * Waiting for the running ones isn't enough in WebKit: an element it hasn't restyled since the switch
+ * (the page behind an open dialog) has no transition yet when asked, and starts one from the old
+ * colours when axe reads its style. On CI that measured dark's text on light's buttons (#339). So
+ * transitions are off while axe looks: every element at the colours it settles on.
  */
 export async function axe(page: Page) {
   await page.waitForFunction(() => document.getAnimations().every((a) => !(a instanceof CSSTransition) || a.playState !== "running"));
-  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  // A constructed sheet, which the page's Content Security Policy allows (a <style> it would refuse).
+  await page.evaluate(() => {
+    const still = new CSSStyleSheet();
+    still.replaceSync("*, *::before, *::after { transition: none !important; }");
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, still];
+    (window as unknown as { __axeStill: CSSStyleSheet }).__axeStill = still;
+    // Restyled now, at once, before axe reads a colour.
+    void document.documentElement.offsetHeight;
+  });
+  try {
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  } finally {
+    await page
+      .evaluate(() => {
+        const still = (window as unknown as { __axeStill?: CSSStyleSheet }).__axeStill;
+        document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== still);
+      })
+      .catch(() => {});
+  }
 }
 
 /**
@@ -373,10 +396,20 @@ export { expect };
  * Wait until the editor has taken in a click's caret. ProseMirror reads the selection on the
  * browser's selectionchange event, which comes after the click; a key pressed sooner (as
  * Playwright can, and no person does) acts on the old selection.
+ *
+ * The same once an editor has taken the focus. TipTap focuses it again in the next frame (WebKit), and
+ * ProseMirror, 20 ms after it's focused, puts its own selection back if the page's differs: a caret
+ * moved by a key in between (Ctrl+End) whose selectionchange hasn't come yet goes back where it was,
+ * and the words typed next land there (CI: an entry's words typed at its start, not its end). Both
+ * are set before the focus is seen, so two frames and then a timer of 20 ms come after them.
  */
 export async function selectionSettled(page: Page): Promise<void> {
   await expect.poll(() => page.evaluate(() => document.activeElement?.contains(getSelection()?.anchorNode ?? null) ?? false)).toBe(true);
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  // Not a wait for time to pass: ProseMirror's timer can't be seen from outside (the selections agree
+  // until a key moves the caret), but timers run in the order they're due, so one of 20 ms set now
+  // runs after it, however slow the machine (on CI it ran 200 ms after the focus).
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 20)));
 }
 
 /** A view of the open novel, as the sidebar reaches it. */

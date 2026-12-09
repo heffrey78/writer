@@ -88,6 +88,15 @@ test("an NPC's fields are ready; a faction picked from its list is written by it
   await page.goto(app.launchUrl);
   await expect(page.getByRole("textbox", { name: "Session text" })).toBeFocused();
   const read = (path: string) => readFileSync(join(dir, path), "utf8");
+  // The new NPC's file is read late (as on a busy machine), until the faction is picked: the pick waits
+  // for it, where it was refused as "changed since it was read".
+  let answer!: () => void;
+  const late = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(/\/files\/codex\/npcs\/orrin\.md(\?|$)/, async (route) => {
+    const made = await route.fetch();
+    await late;
+    await route.fulfill({ response: made });
+  });
 
   await palette(page, "new npc");
   await page.getByRole("dialog").getByRole("textbox", { name: "Name" }).fill("Orrin");
@@ -103,8 +112,12 @@ test("an NPC's fields are ready; a faction picked from its list is written by it
   await page.getByRole("button", { name: "Add faction" }).click();
   await expect(page.getByRole("button", { name: /^Faction/ })).toBeFocused();
   await page.keyboard.press("Enter");
+  // The list's search takes the focus a moment after it opens: in WebKit on a busy machine, keys typed
+  // before then are lost ("The Lighthouse" below became "Lighthouse", and on CI the test waited out its minute).
+  await expect(page.getByRole("dialog", { name: "Faction" }).getByRole("combobox")).toBeFocused();
   await page.keyboard.type("tide");
   await page.keyboard.press("Enter");
+  answer();
   await expect(profile.getByRole("link", { name: "The Tide Choir" })).toBeVisible();
   await expect.poll(() => read(file)).toMatch(/^---\nid: npc_[0-9a-z]{6}\nname: Orrin\nfields:\n {2}faction: fac_t1de00\n---\n$/);
   await expect(page.getByRole("button", { name: "Edit faction" })).toBeFocused();
@@ -114,9 +127,16 @@ test("an NPC's fields are ready; a faction picked from its list is written by it
   await page.getByRole("combobox", { name: "Status" }).selectOption("missing");
   await page.keyboard.press("Enter");
   await expect.poll(() => read(file)).toContain("  status: missing\n");
+  // Saved and the book read back (the focus returns once it is), so the location is written beside the status, not over it.
+  await expect(page.getByRole("button", { name: "Edit status" })).toBeFocused();
   await page.getByRole("button", { name: "Add location" }).click();
+  await expect(page.getByRole("button", { name: /^Location/ })).toBeFocused();
   await page.keyboard.press("Enter");
+  const search = page.getByRole("dialog", { name: "Location" }).getByRole("combobox");
+  await expect(search).toBeFocused();
   await page.keyboard.type("The Lighthouse");
+  // Said here if a key went astray, rather than the click below waiting out the test for an option that never comes.
+  await expect(search).toHaveValue("The Lighthouse");
   await page.getByRole("option", { name: "New location “The Lighthouse”" }).click();
   await expect(profile.getByRole("link", { name: "The Lighthouse" })).toBeVisible();
   await expect.poll(() => read(file)).toMatch(/ {2}location: loc_[0-9a-z]{6}\n/);
@@ -398,7 +418,8 @@ test("the D&D 5.5e set added to a campaign under way: what it adds, what of your
   await page.keyboard.press("Enter");
   await expect(profile.getByRole("region", { name: "Character" }).getByRole("definition").filter({ hasText: "Kobold" })).toBeVisible();
   await expect.poll(() => readFileSync(join(dir, "book.yaml"), "utf8")).toContain("        - Tiefling\n        - Kobold\n");
-  expect(readFileSync(aya, "utf8")).toContain("  species: Kobold\n");
+  // The choice is added to book.yaml first, then Aya's file is saved with it: hers can land a moment later.
+  await expect.poll(() => readFileSync(aya, "utf8")).toContain("  species: Kobold\n");
 
   // Undone as one, from a fresh start: book.yaml and the README as they were.
   app.git(dir, "reset", "-q", "--hard", start);

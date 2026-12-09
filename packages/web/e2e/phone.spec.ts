@@ -1001,11 +1001,9 @@ test("Save to Writer: a picture and a link shared from another app become a new 
   // The link in it, tapped: where it goes shown under it, to open, or to change its words and address.
   const noteText = page.getByRole("textbox", { name: "Note: The toll house" });
   const bar = page.getByRole("toolbar", { name: "Link" });
-  // Tapped again if the first tap came while the note was still settling (seen once on CI, #318).
-  await expect(async () => {
-    await noteText.getByRole("link").tap();
-    await expect(bar).toBeVisible({ timeout: 1_000 });
-  }).toPass({ timeout: 10_000 });
+  // Once: its caret is kept even when the note's spelling marks come in just after it (#318).
+  await noteText.getByRole("link").tap();
+  await expect(bar).toBeVisible();
   await expect(bar).toContainText("https://example.com/tolls");
   for (const name of ["Open", "Edit", "Remove link"]) expect((await bar.getByRole("button", { name }).boundingBox())!.height).toBeGreaterThanOrEqual(48);
   await audit(page);

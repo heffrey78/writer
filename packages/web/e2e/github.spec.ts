@@ -128,7 +128,10 @@ test("a clone GitHub refuses offers to connect, then clones and syncs with the c
   await expect(badge(page)).toHaveAccessibleName("Sync: Synced");
   await expect.poll(() => app.git(app.github.repoPath("ada", "varn"), "log", "-1", "--format=%s")).not.toContain("Start");
 
-  // No token anywhere on disk: not in the novel's git config, not in the library.
+  // No token anywhere on disk: not in the novel's git config, not in the library. Read once Writer has
+  // stopped, which waits for its work in the book to finish: git still at work in the folder has lock
+  // files there that can go between being listed and being read.
+  await app.stop();
   const here = join(app.home, "writer", "varn");
   for (const file of [...contents(join(here, ".git")), ...contents(join(app.home, "config"))]) expect(file.includes(app.github.deviceToken)).toBe(false);
 });

@@ -5,17 +5,23 @@ on:
     branches: [main]
     paths-ignore:
       - README.md
+      - CLAUDE.md
+      - LICENSE.md
       - USER.md
       - DEVELOPER.md
       - "packages/*/README.md"
       - docs/architecture/**
+      - docs/screenshots/**
   pull_request:
     paths-ignore:
       - README.md
+      - CLAUDE.md
+      - LICENSE.md
       - USER.md
       - DEVELOPER.md
       - "packages/*/README.md"
       - docs/architecture/**
+      - docs/screenshots/**
 
 # A newer push makes a run for an older commit on the same branch moot: it includes that commit.
 # Cancelling it saves Actions minutes, which a private repository on the free plan has 2,000 of a month.
@@ -96,10 +102,19 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev > /dev/null && cargo test --release --features mic,download --lib
         working-directory: packages/dictation
 
+  # The web app's e2e, in four parts on four runners at once: 1,000 tests take 100 minutes of a
+  # runner's two workers, too long for one (#339). Each part is a quarter of the tests of every
+  # project but the benchmarks, which run in a job of their own.
   e2e:
+    name: e2e (${{ matrix.shard }}/4)
     runs-on: ubuntu-24.04
-    # A run takes an hour or more now; one that hangs stops here, not at GitHub's six.
-    timeout-minutes: 110
+    # A part takes 16 to 22 minutes (12 to 18 of tests, by runner); one that hangs stops here, not at GitHub's six hours.
+    timeout-minutes: 40
+    strategy:
+      # Every part runs to its end, so one run names every failure.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -107,38 +122,44 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      # The browsers, and the Ubuntu packages they need, from the cache: Ubuntu's mirror has taken 47
-      # minutes to hand over the packages. Saved as soon as they're in, whatever the tests do after.
-      - id: browsers
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            ~/.cache/ms-playwright
-            ~/apt-debs
-          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - name: Install Chromium and WebKit
-        run: |
-          mkdir -p ~/apt-debs
-          # apt installs the packages it has in its archive without downloading them, and keeps
-          # what it downloads there, for the cache.
-          echo 'APT::Keep-Downloaded-Packages "true";' | sudo tee /etc/apt/apt.conf.d/99-keep-debs > /dev/null
-          sudo rm -f /etc/apt/apt.conf.d/docker-clean
-          sudo cp ~/apt-debs/*.deb /var/cache/apt/archives/ 2> /dev/null || true
-          npx playwright install --with-deps chromium webkit
-          cp /var/cache/apt/archives/*.deb ~/apt-debs/ 2> /dev/null || true
-        working-directory: packages/editor
-      - if: steps.browsers.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            ~/.cache/ms-playwright
-            ~/apt-debs
-          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - run: npm run test:e2e
+      - uses: ./.github/actions/playwright-browsers
+      - run: npx vite build
+        working-directory: packages/web
+      - run: npx playwright test --shard=${{ matrix.shard }}/4 --project=chromium --project=webkit --project=engine-in-page-chromium --project=engine-in-page-webkit
+        working-directory: packages/web
+      - name: Flaky tests
+        if: ${{ !cancelled() }}
+        run: node scripts/flaky-tests.ts packages/web/playwright-report/results.json
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-results
+          name: playwright-results-${{ matrix.shard }}
+          path: packages/web/test-results/
+          retention-days: 7
+
+  # The editor's playground, then the benchmarks: the web app's (#170) and the editor's latency, each
+  # alone on its runner with nothing else competing for the CPU, held to their budgets.
+  e2e-editor-and-benchmarks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: ./.github/actions/playwright-browsers
+      - run: npm run test:e2e -w @writer/editor
+      - run: npx vite build && npx playwright test --project=performance --no-deps
+        working-directory: packages/web
+      - name: Flaky tests
+        if: ${{ !cancelled() }}
+        run: node scripts/flaky-tests.ts packages/editor/playwright-report/results.json packages/web/playwright-report/results.json
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-results-editor-and-benchmarks
           path: |
             packages/editor/test-results/
             packages/web/test-results/
@@ -191,7 +212,22 @@ jobs:
       - run: |
           rm -rf packages/mobile/src-tauri/target/sherpa-onnx-prebuilt
           cargo clean --manifest-path packages/mobile/src-tauri/Cargo.toml --target aarch64-linux-android -p sherpa-onnx-sys
-      - run: packages/mobile/build.sh aarch64
+      # Gradle's downloads (its plugins, Kotlin's, Android's) kept between runs, so a build seldom asks
+      # Maven Central, which has refused CI with 429 Too Many Requests. Saved by main's runs, and read
+      # by a PR's.
+      - uses: gradle/actions/setup-gradle@v6
+      # And a build that still fails on a download is tried again, after one minute and then three;
+      # any other failure fails at once.
+      - name: The APK
+        run: |
+          # The build's own status, not tee's.
+          set -o pipefail
+          for wait in 60 180 0; do
+            packages/mobile/build.sh aarch64 2>&1 | tee build.log && exit 0
+            grep -qE "Could not (GET|HEAD|resolve|download)|status code (429|5[0-9][0-9])|Connection reset|Read timed out" build.log || exit 1
+            [ "$wait" = 0 ] || { echo "::warning::A download failed: trying the build again in $wait seconds."; sleep "$wait"; }
+          done
+          exit 1
       - name: Signed with the owner's key, or it isn't published
         id: signer
         run: |
@@ -215,7 +251,7 @@ jobs:
   # check doesn't offer it.
   android-latest:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [check, git2-port, dictation, e2e, android]
+    needs: [check, git2-port, dictation, e2e, e2e-editor-and-benchmarks, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write

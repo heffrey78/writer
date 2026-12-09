@@ -1,0 +1,34 @@
+name: Chromium and WebKit
+description: Playwright's Chromium and WebKit, and the Ubuntu packages they need, from the cache when it has them.
+runs:
+  using: composite
+  steps:
+    # From the cache: Ubuntu's mirror has taken 47 minutes to hand over the packages. Saved as soon as
+    # they're in, whatever the tests do after. Each e2e job asks; the first to miss saves.
+    - id: browsers
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ~/.cache/ms-playwright
+          ~/apt-debs
+        key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+    - shell: bash
+      working-directory: packages/editor
+      run: |
+        mkdir -p ~/apt-debs
+        # apt installs the packages it has in its archive without downloading them, and keeps
+        # what it downloads there, for the cache.
+        echo 'APT::Keep-Downloaded-Packages "true";' | sudo tee /etc/apt/apt.conf.d/99-keep-debs > /dev/null
+        sudo rm -f /etc/apt/apt.conf.d/docker-clean
+        sudo cp ~/apt-debs/*.deb /var/cache/apt/archives/ 2> /dev/null || true
+        npx playwright install --with-deps chromium webkit
+        cp /var/cache/apt/archives/*.deb ~/apt-debs/ 2> /dev/null || true
+    # Two jobs missing at once both try to save; the second is told the key is taken, and goes on.
+    - if: steps.browsers.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      continue-on-error: true
+      with:
+        path: |
+          ~/.cache/ms-playwright
+          ~/apt-debs
+        key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}

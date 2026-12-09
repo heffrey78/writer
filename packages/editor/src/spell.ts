@@ -3,6 +3,7 @@ import type { Node } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { appContextMenu, contributeMenuItems } from "./context-menu.ts";
+import { dispatchAside } from "./editor.ts";
 import { writingModes, type EditorCommand } from "./modes.ts";
 import { SpellEngine, type Misspellings, type SpellDictionary } from "./spell-engine.ts";
 import type { SpellRequest } from "./spell.worker.ts";
@@ -173,7 +174,7 @@ function checker(view: EditorView, options: SpellCheckOptions) {
   const { service } = options;
 
   const publish = (set: DecorationSet) => {
-    if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(spellKey, set).setMeta("addToHistory", false));
+    dispatchAside(view, (state) => state.tr.setMeta(spellKey, set).setMeta("addToHistory", false));
   };
 
   const run = async () => {
