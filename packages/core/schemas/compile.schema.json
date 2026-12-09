@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/heffrey78/gh-writer/schemas/v1/compile.schema.json",
+  "$id": "https://github.com/heffrey78/writer/schemas/v1/compile.schema.json",
   "title": "compile.yaml",
   "description": "How the manuscript is compiled to DOCX, EPUB and PDF: named presets.",
   "type": "object",

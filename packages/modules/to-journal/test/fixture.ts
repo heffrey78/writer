@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 /*
- * A journal kept as a novel, as gh-writer's journal keepers have them: a chapter a month, a scene a
+ * A journal kept as a novel, as journals were kept before the Journal: a chapter a month, a scene a
  * day titled by its date (some dated in `when`, some not), the people and places in the story bible,
  * a theme with a strength, relationships, a note on a day, and a kind of relationship for plotlines
  * that nothing uses. Format 3 (book.yaml, kind: novel), as the owner's.

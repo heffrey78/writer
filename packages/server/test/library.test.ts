@@ -59,7 +59,7 @@ describe("Library.add", () => {
     await expect(library.add(dir)).rejects.toMatchObject({ code: "NOT_A_REPO" });
   });
 
-  it("refuses a novel in gh-writer's format (novel.yaml), saying what to do, and changes nothing (#334)", async () => {
+  it("refuses a novel in the older format (novel.yaml), saying what to do, and changes nothing (#334)", async () => {
     const library = await openLibrary();
     const dir = asOlderFormat(novelRepo(), true);
     const head = gitIn(dir, "rev-parse", "HEAD");
@@ -187,7 +187,7 @@ describe("Library.clone", () => {
     expect(await library.list()).toEqual([]);
   });
 
-  it("removes a clone of a novel in gh-writer's format, saying what to do (#334)", async () => {
+  it("removes a clone of a novel in the older format, saying what to do (#334)", async () => {
     const library = await openLibrary();
     const into = fresh("clone");
     const refusal = await library.clone(bareRemote(asOlderFormat(novelRepo(), true)), { into }).catch((e: unknown) => e);

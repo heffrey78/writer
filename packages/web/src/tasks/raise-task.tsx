@@ -9,8 +9,8 @@ import { Field } from "../ui/field.tsx";
 import { useTaskChanges } from "./use-tasks.ts";
 
 /**
- * Add a task about the selected passage (D26), beside the text, as an issue is raised in a gh-writer
- * novel: its kind, a title, a due day and a note. The task keeps the passage as `piece` and `quote`,
+ * Add a task about the selected passage (D26), beside the text, as issues once were
+ * raised: its kind, a title, a due day and a note. The task keeps the passage as `piece` and `quote`,
  * and a marker shows it in the margin.
  */
 export function RaiseTaskPanel({ novelId, novel }: { novelId: string; novel: Book }) {
