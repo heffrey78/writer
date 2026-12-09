@@ -1,11 +1,12 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { asFormatV1 } from "../../server/test/fixtures.ts";
+import { OLDER_FORMAT } from "@writer/core";
+import { asOlderFormat } from "../../server/test/fixtures.ts";
 
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
 const main = join(repo, "packages/cli/src/main.ts");
@@ -296,10 +297,9 @@ describe("server bundle", () => {
 });
 
 describe("writer migrate", () => {
-  it("moves the sample to the newest format (v3) in one commit, with its entries' notes and the template's tools; it compiles the same and its own validator passes", () => {
+  it("moves the sample's entries' notes in one commit, with the template's tools; it compiles the same and its own validator passes", () => {
     const novel = join(tmp, "migrate-me");
     cpSync(sample, novel, { recursive: true });
-    asFormatV1(novel);
     // An entry with notes of its own, from before D20: moved into a note about it.
     appendFileSync(join(novel, "bible/characters/ada.md"), "Counts things when she is frightened.\n");
     mkdirSync(join(novel, ".github/gh-writer"), { recursive: true });
@@ -316,24 +316,18 @@ describe("writer migrate", () => {
 
     const r = spawnSync("node", [main, "migrate", novel], { encoding: "utf8", env: { ...env(), ...date } });
     expect(r.status, r.stdout + r.stderr).toBe(0);
-    expect(r.stdout).toMatch(/^Moved from format v1 to v3, in commit [0-9a-f]{7}: “Format v3: off-page events as files, and the book's settings in book.yaml, naming its kind, and an entry's notes moved into the book's notes, each in a note that mentions it”\.\n/);
-    expect(git("log", "-1", "--format=%s")).toBe("Format v3: off-page events as files, and the book's settings in book.yaml, naming its kind, and an entry's notes moved into the book's notes, each in a note that mentions it\n");
+    expect(r.stdout).toMatch(/^Moved, in commit [0-9a-f]{7}: “An entry's notes moved into the book's notes, each in a note that mentions it”\.\n/);
+    expect(git("log", "-1", "--format=%s")).toBe("An entry's notes moved into the book's notes, each in a note that mentions it\n");
     expect(git("status", "--porcelain")).toBe("");
     expect(git("show", "--name-status", "--format=", "HEAD").split("\n").filter(Boolean).sort()).toEqual([
       "A\t.github/gh-writer/compile.mjs",
       ...["LICENSE-LiberationSerif.txt", "LiberationSerif-Bold.ttf", "LiberationSerif-BoldItalic.ttf", "LiberationSerif-Italic.ttf", "LiberationSerif-Regular.ttf"].map((f) => `A\t.github/gh-writer/fonts/${f}`),
       "A\t.github/gh-writer/init.mjs",
       "A\t.github/gh-writer/snapshots.mjs",
-      "A\tbible/events/ada-leaves-for-the-polytechnic.md",
-      "A\tbible/events/the-flood-of-09.md",
-      "A\tbible/events/the-plans-are-stolen.md",
-      "D\tbible/events.yaml",
       "M\t.github/gh-writer/validate.mjs",
       // Each entry's notes, in a note that mentions it (D20).
       "M\tbible/characters/ada.md",
       "A\tnotes/ada-varn-2.md",
-      // novel.yaml becomes book.yaml: a rename, so its history follows.
-      "R096\tnovel.yaml\tbook.yaml",
     ].sort());
     expect(readFileSync(join(novel, ".github/gh-writer/validate.mjs")).equals(readFileSync(join(repo, "templates/novel/.github/gh-writer/validate.mjs")))).toBe(true);
     expect(run(join(novel, ".github/gh-writer/validate.mjs"), novel)).toMatchObject({ code: 0, out: expect.stringContaining("0 errors, 0 warnings") });
@@ -365,13 +359,37 @@ describe("writer migrate", () => {
     expect(run(main, "migrate", book)).toMatchObject({ code: 0, out: "Already in the newest format: nothing to do.\n" });
   }, 30_000);
 
-  it("says why it can't migrate, exiting 1", () => {
-    const novel = join(tmp, "migrate-clash");
-    cpSync(sample, novel, { recursive: true });
-    asFormatV1(novel);
-    const config = join(novel, "novel.yaml");
-    writeFileSync(config, readFileSync(config, "utf8").replace("folder: artifacts", "folder: events"));
-    expect(run(main, "migrate", novel)).toMatchObject({ code: 1, err: expect.stringContaining("keeps its entries in bible/events/") });
+});
+
+describe("a novel in gh-writer's format (novel.yaml, #334)", () => {
+  let novel: string;
+  let head: string;
+  const git = (...args: string[]) => spawnSync("git", ["-C", novel, ...args], { encoding: "utf8" }).stdout;
+
+  beforeAll(() => {
+    novel = asOlderFormat(sampleRepo("older-format"), true);
+    head = git("rev-parse", "HEAD");
+  });
+
+  /** Refused with the writer's words and what to do, exiting 1, and nothing in the folder changed. */
+  const refused = (r: { code: number | null; out: string; err: string }) => {
+    expect(r.code, r.out + r.err).toBe(1);
+    expect(r.out + r.err).toContain(OLDER_FORMAT);
+    expect([git("rev-parse", "HEAD"), git("status", "--porcelain")]).toEqual([head, ""]);
+  };
+
+  it("is refused by validate, compile, snapshots and migrate", () => {
+    refused(run(main, "validate", novel));
+    refused(run(main, "compile", novel, "--format", "docx", "--out", join(tmp, "older-format-out")));
+    refused(run(main, "snapshots", novel));
+    refused(run(main, "migrate", novel));
+  });
+
+  it("is refused by serve, named or as the folder it's run in, and isn't put on the shelf", () => {
+    refused(run(main, "serve", novel, "--no-open"));
+    const r = spawnSync("node", [main, "serve", "--no-open"], { cwd: novel, encoding: "utf8", env: env() });
+    refused({ code: r.status, out: r.stdout, err: r.stderr });
+    expect(existsSync(join(tmp, "config/library.json")) ? readFileSync(join(tmp, "config/library.json"), "utf8") : "").not.toContain(novel);
   });
 });
 

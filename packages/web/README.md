@@ -15,7 +15,7 @@ npm run test:e2e -w @writer/web   # build, then Playwright against real servers
 | `src/main.tsx` | Routes: `/` the library, `/novels/:novelId/*` a book's workspace. It also registers the modules' web halves. |
 | `src/layout.tsx` | The frame: skip link, top bar, theme choice |
 | `src/github/` | The GitHub connection: the account control in the top bar (Connect GitHub, or the login with Sign out), and the Connect dialog (gh's account, or a code entered on github.com), opened from anywhere with `useConnect` |
-| `src/library/` | The library: novels on a shelf, each in its own cover (from `/api/library/:id/cover`) or a generated one (`cover.tsx`), its menu setting or removing the cover or deleting the book (`delete-book.tsx`), and the New book, Open a folder and Clone from GitHub dialogs (`?add=new\|open\|clone`, also in the palette). Also books in gh-writer's library, and those not on the shelf (On this phone) |
+| `src/library/` | The library: novels on a shelf, each in its own cover (from `/api/library/:id/cover`) or a generated one (`cover.tsx`), its menu setting or removing the cover or deleting the book (`delete-book.tsx`), and the New book, Open a folder and Clone from GitHub dialogs (`?add=new\|open\|clone`, also in the palette). Also books not on the shelf (On this phone) |
 | `src/novel/` | A book's workspace, of any kind: navigation, the writing view and a run of pieces (`run.tsx`), the sidebars, save and sync state, conflicts, spell check, and at phone width the bottom bar, More, Go to and the writing bar |
 | `src/modules.tsx` | The extension points of a module's web half ([DEVELOPER.md](../../DEVELOPER.md#kinds-and-modules)) |
 | `src/dictation/` | Dictate, the Listening indicator and the settings (D17) |

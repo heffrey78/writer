@@ -55,9 +55,9 @@ const asTasks = (pages: readonly string[]): string[] => [...new Set(pages.map((p
 const withTasksOf = new WeakMap<BookKind, BookKind>();
 
 /**
- * A format-3 book's sidebar (D26): tasks take the Issues page's place, so `issues` in the kind's
+ * A book's sidebar (D26): tasks take the Issues page's place, so `issues` in the kind's
  * sidebar, bar and home, and in the writer's arrangement (book.yaml's `sidebar:`), reads as `tasks`.
- * An arranged sidebar keeps its place. A gh-writer novel's (formats 1 and 2) is left as it is.
+ * An arranged sidebar keeps its place.
  */
 export function withTasks(kind: BookKind, mine?: SidebarFile): { kind: BookKind; mine: SidebarFile | undefined } {
   let k = withTasksOf.get(kind);

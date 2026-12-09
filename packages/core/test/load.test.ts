@@ -67,7 +67,7 @@ describe("loading the sample novel", () => {
 /** A minimal valid novel organised directly in chapters. */
 function tiny(overrides: Record<string, string | undefined> = {}) {
   const files: Record<string, string | undefined> = {
-    "novel.yaml": "schema_version: 1\nid: nv_4k8h2c\ntitle: Tiny\n",
+    "book.yaml": "schema_version: 3\nkind: novel\nid: nv_4k8h2c\ntitle: Tiny\n",
     "manuscript/_order.yaml": "chapters: [ch_aaaaaa]\n",
     "manuscript/01-one/_chapter.yaml": "id: ch_aaaaaa\nscenes: [sc_aaaaaa, sc_bbbbbb]\n",
     "manuscript/01-one/01-a.md": "---\nid: sc_aaaaaa\ntitle: A\n---\nOne.\n",
@@ -90,7 +90,7 @@ describe("loader structure checks", () => {
   });
 
   it("reports missing required files", async () => {
-    expect(codes(await tiny({ "novel.yaml": undefined }))).toEqual(["E_MISSING_FILE"]);
+    expect(codes(await tiny({ "book.yaml": undefined }))).toEqual(["E_MISSING_FILE"]);
     expect(codes(await tiny({ "manuscript/_order.yaml": undefined }))).toEqual(["E_MISSING_FILE"]);
   });
 
@@ -102,7 +102,7 @@ describe("loader structure checks", () => {
   });
 
   it("stops at a newer schema version", async () => {
-    expect(codes(await tiny({ "novel.yaml": "schema_version: 3\nid: nv_4k8h2c\ntitle: Tiny\n" }))).toEqual(["E_SCHEMA_VERSION"]);
+    expect(codes(await tiny({ "book.yaml": "schema_version: 4\nkind: novel\nid: nv_4k8h2c\ntitle: Tiny\n" }))).toEqual(["E_SCHEMA_VERSION"]);
   });
 
   it("reports order problems", async () => {
@@ -126,7 +126,7 @@ describe("loader structure checks", () => {
 
   it("rejects custom entity types that clash with built-in ones", async () => {
     const n = await tiny({
-      "novel.yaml": "schema_version: 1\nid: nv_4k8h2c\ntitle: T\nentity_types:\n  - {key: beast, prefix: char, folder: beasts}\n  - {key: ship, prefix: ship, folder: ships}\n",
+      "book.yaml": "schema_version: 3\nkind: novel\nid: nv_4k8h2c\ntitle: T\nentity_types:\n  - {key: beast, prefix: char, folder: beasts}\n  - {key: ship, prefix: ship, folder: ships}\n",
     });
     expect(codes(n)).toEqual(["E_ENTITY_TYPE"]);
     expect(n.entityTypes.map((t) => t.key)).toContain("ship");
@@ -152,7 +152,7 @@ describe("a scene's notes (heffrey78/gh-writer#222)", () => {
   it("lists the notes on a scene, the one pinned there first, then newest", async () => {
     const note = (id: string, title: string, front: string) => `---\nid: ${id}\ntitle: ${title}\n${front}---\n`;
     const files: Record<string, string> = {
-      "novel.yaml": "schema_version: 2\nid: nv_4k8h2c\ntitle: Tiny\n",
+      "book.yaml": "schema_version: 3\nkind: novel\nid: nv_4k8h2c\ntitle: Tiny\n",
       "notes/a.md": note("note_aaaaaa", "Older", "scenes: [sc_aaaaaa]\ncreated: 2026-01-01\n"),
       "notes/b.md": note("note_bbbbbb", "Newer", "scenes: [sc_aaaaaa, sc_bbbbbb]\ncreated: 2026-02-01\n"),
       "notes/c.md": note("note_cccccc", "Pinned", "scenes: [sc_aaaaaa]\npinned: [sc_aaaaaa]\ncreated: 2025-01-01\n"),

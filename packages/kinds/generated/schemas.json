@@ -1,8 +1,8 @@
 {
   "novel": {
-    "fingerprint": "2dfde36058ae78a4",
+    "fingerprint": "1383f9e92c3b8706",
     "exports": {
-      "novel": "v0",
+      "book": "v0",
       "manuscript-order": "v1",
       "scene": "v2",
       "entity": "v3",
@@ -11,18 +11,16 @@
       "task": "v6",
       "layouts": "v7",
       "compile": "v8",
-      "book": "v9",
-      "part": "v10",
-      "chapter": "v11",
-      "event": "v12",
-      "event-list": "v13",
-      "board": "v14"
+      "part": "v9",
+      "chapter": "v10",
+      "event": "v11",
+      "board": "v12"
     }
   },
   "journal": {
-    "fingerprint": "f15b531224b6ef1b",
+    "fingerprint": "9c6fdcc83492ea56",
     "exports": {
-      "novel": "v0",
+      "book": "v0",
       "manuscript-order": "v1",
       "scene": "v2",
       "entity": "v3",
@@ -31,51 +29,15 @@
       "task": "v6",
       "layouts": "v7",
       "compile": "v8",
-      "book": "v9",
-      "year": "v10",
-      "month": "v11",
-      "board": "v12"
-    }
-  },
-  "campaign": {
-    "fingerprint": "cd37cd11b5a42519",
-    "exports": {
-      "novel": "v0",
-      "manuscript-order": "v1",
-      "scene": "v2",
-      "entity": "v3",
-      "relationships": "v4",
-      "note": "v5",
-      "task": "v6",
-      "layouts": "v7",
-      "compile": "v8",
-      "book": "v9",
-      "arc": "v10",
-      "session": "v11",
-      "board": "v12"
-    }
-  },
-  "campaign@sessions": {
-    "fingerprint": "cb2608e9feda2285",
-    "exports": {
-      "novel": "v0",
-      "manuscript-order": "v1",
-      "scene": "v2",
-      "entity": "v3",
-      "relationships": "v4",
-      "note": "v5",
-      "task": "v6",
-      "layouts": "v7",
-      "compile": "v8",
-      "book": "v9",
-      "arc": "v10",
+      "year": "v9",
+      "month": "v10",
       "board": "v11"
     }
   },
-  "nonfiction": {
-    "fingerprint": "c6652c83fa4d87f4",
+  "campaign": {
+    "fingerprint": "39eb57c67826fc8e",
     "exports": {
-      "novel": "v0",
+      "book": "v0",
       "manuscript-order": "v1",
       "scene": "v2",
       "entity": "v3",
@@ -84,9 +46,41 @@
       "task": "v6",
       "layouts": "v7",
       "compile": "v8",
-      "book": "v9",
-      "part": "v10",
-      "chapter": "v11"
+      "arc": "v9",
+      "session": "v10",
+      "board": "v11"
+    }
+  },
+  "campaign@sessions": {
+    "fingerprint": "d63bac53f6001616",
+    "exports": {
+      "book": "v0",
+      "manuscript-order": "v1",
+      "scene": "v2",
+      "entity": "v3",
+      "relationships": "v4",
+      "note": "v5",
+      "task": "v6",
+      "layouts": "v7",
+      "compile": "v8",
+      "arc": "v9",
+      "board": "v10"
+    }
+  },
+  "nonfiction": {
+    "fingerprint": "911ab35ae1a410b9",
+    "exports": {
+      "book": "v0",
+      "manuscript-order": "v1",
+      "scene": "v2",
+      "entity": "v3",
+      "relationships": "v4",
+      "note": "v5",
+      "task": "v6",
+      "layouts": "v7",
+      "compile": "v8",
+      "part": "v9",
+      "chapter": "v10"
     }
   }
 }

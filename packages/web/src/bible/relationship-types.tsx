@@ -51,7 +51,7 @@ export function RelationshipTypes({ novelId, novel }: { novelId: string; novel: 
       setEditing(undefined);
     },
   });
-  /** Only what changed in its look, so a type keeps the lines it had in novel.yaml otherwise. */
+  /** Only what changed in its look, so a type keeps the lines it had in book.yaml otherwise. */
   const styleChanges = (key: string, e: Editing) => {
     const was = relationshipStyle(novel, key);
     const style = { ...(e.color !== was.slot ? { color: e.color } : {}), ...(e.line !== was.line ? { line: e.line } : {}) };

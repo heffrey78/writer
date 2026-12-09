@@ -5,7 +5,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 /**
  * Story time's server half (#30), under /api/novels/:id/story-time:
  *
- * PUT /calendar  { start } (a date, or null to remove it) → { commit, files }: when Day 1 is, novel.yaml's
+ * PUT /calendar  { start } (a date, or null to remove it) → { commit, files }: when Day 1 is, book.yaml's
  *                calendar.start (heffrey78/gh-writer#239), so days of the story sit among dates (Day 0 the
  *                day before). null removes it, and the calendar with it. One commit.
  */

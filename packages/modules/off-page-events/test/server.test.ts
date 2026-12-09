@@ -4,7 +4,7 @@ import { loadBook, validateBook } from "@writer/core";
 import { nodeSource } from "@writer/core/node";
 import { BibleOperations, createServer, hashText, Library, ManuscriptOperations, registerServerModule, sessionCookie } from "@writer/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { asFormatV1, diaryRepo, gitIn, novelRepo, scratch } from "../../../server/test/fixtures.ts";
+import { diaryRepo, gitIn, novelRepo, scratch } from "../../../server/test/fixtures.ts";
 import { send } from "../../../server/test/http.ts";
 import { eventsOf } from "../src/core/index.ts";
 import { EventOperations, offPageEventsServer } from "../src/server/index.ts";
@@ -130,42 +130,6 @@ describe("events", () => {
     const head = gitIn(dir, "rev-parse", "HEAD");
     await expect(events.writeAsScene("evt_9ab3kd", { chapter: "ch_01dde6", keep: false }, new ManuscriptOperations(dir, (fn) => fn()))).rejects.toMatchObject({ code: "REFERENCED" });
     expect(gitIn(dir, "rev-parse", "HEAD")).toBe(head);
-  });
-
-  describe("in a novel in format v1", () => {
-    beforeEach(() => {
-      asFormatV1(dir);
-      gitIn(dir, "add", "-A");
-      gitIn(dir, "commit", "-qm", "Format v1");
-    });
-
-    it("refuses an event change with NEEDS_MIGRATION, writing nothing", async () => {
-      const head = gitIn(dir, "rev-parse", "HEAD");
-      await expect(events.create({ title: "Storm" })).rejects.toMatchObject({ code: "NEEDS_MIGRATION", details: { from: 1, to: 2 } });
-      await expect(events.update("evt_1eave5", { duration: "P1D" })).rejects.toMatchObject({ code: "NEEDS_MIGRATION" });
-      await expect(events.delete("evt_1eave5")).rejects.toMatchObject({ code: "NEEDS_MIGRATION" });
-      expect(gitIn(dir, "rev-parse", "HEAD")).toBe(head);
-      clean();
-    });
-
-    it("with migrate, moves the novel to v2 and makes the change, in one commit", async () => {
-      const { file } = await events.update("evt_1eave5", { duration: "P1D", note: "By the night train." }, { migrate: true });
-      expect(file).toBe(LEAVING);
-      expect(lastCommit()).toBe("Format v2: off-page events as files; Bible: edit event “Ada leaves for the polytechnic”");
-      expect(changedInLastCommit()).toEqual([
-        `A\t${LEAVING}`,
-        `A\t${FLOOD}`,
-        "A\tbible/events/the-plans-are-stolen.md",
-        "D\tbible/events.yaml",
-        "M\tnovel.yaml",
-      ].sort());
-      expect(read(LEAVING)).toBe("---\nid: evt_1eave5\ntitle: Ada leaves for the polytechnic\nwhen:\n  at: 2012-09-01\ncharacters:\n  - char_7f3k2q\nlocations:\n  - loc_5tat10\nduration: P1D\n---\n\nBy the night train.\n");
-      clean();
-      const novel = await valid();
-      expect(novel.config?.schema_version).toBe(2);
-      expect(validateBook(novel)).toEqual([]);
-    });
-
   });
 
   it("refuses an event without a title, with a bad time or duration, or naming the wrong kind of entry", async () => {

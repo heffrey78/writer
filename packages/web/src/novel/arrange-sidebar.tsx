@@ -1,5 +1,4 @@
 import { sidebarOf, vocabulary, type Book, type SidebarFile } from "@writer/core";
-import { keepsTasks } from "../tasks/use-tasks.ts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Eye, EyeOff } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -21,8 +20,8 @@ interface Arranged {
   hidden: string[];
 }
 
-/** Every page as the dialog lists it: on GitHub or not, so a page's place is kept while the book isn't. */
-const listed = (novel: Book, mine?: SidebarFile) => arrangement(true, novel.kind, mine, keepsTasks(novel));
+/** Every page as the dialog lists it. */
+const listed = (novel: Book, mine?: SidebarFile) => arrangement(novel.kind, mine);
 const asArranged = ({ groups, hidden }: ReturnType<typeof listed>): Arranged => ({ groups: groups.map((g) => ({ key: g.key, label: g.label, pages: g.places.map((p) => p.key) })), hidden: hidden.map((p) => p.key) });
 const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((k, i) => k === b[i]);
 
@@ -40,36 +39,18 @@ function toFile(novel: Book, arranged: Arranged): SidebarFile | null {
   return { groups: Object.fromEntries(arranged.groups.map((g) => [g.key, g.pages])), ...(hidden.length ? { hidden } : {}), ...kept };
 }
 
-export function ArrangeSidebar({ novelId, novel, onGitHub, onNewFormat }: { novelId: string; novel: Book; onGitHub: boolean; onNewFormat: (() => void) | undefined }) {
+export function ArrangeSidebar({ novelId, novel }: { novelId: string; novel: Book }) {
   const { open, set } = useArrangeSidebar();
   useEffect(() => () => set(false), [novelId, set]);
   if (!open) return null;
   return (
     <Modal title="Arrange the sidebar" onClose={() => set(false)} className="w-[min(32rem,calc(100vw-2rem))]">
-      {onNewFormat ? (
-        <>
-          <p className="text-sm text-muted">The sidebar's arrangement is kept in the book's settings, which this book has in gh-writer's format. Move it to the new format first.</p>
-          <div className="flex justify-end gap-2">
-            <Button onClick={() => set(false)}>Cancel</Button>
-            <Button
-              variant="primary"
-              onClick={() => {
-                set(false);
-                onNewFormat();
-              }}
-            >
-              Move to the new format…
-            </Button>
-          </div>
-        </>
-      ) : (
-        <Arranging novelId={novelId} novel={novel} onGitHub={onGitHub} close={() => set(false)} />
-      )}
+      <Arranging novelId={novelId} novel={novel} close={() => set(false)} />
     </Modal>
   );
 }
 
-function Arranging({ novelId, novel, onGitHub, close }: { novelId: string; novel: Book; onGitHub: boolean; close: () => void }) {
+function Arranging({ novelId, novel, close }: { novelId: string; novel: Book; close: () => void }) {
   const queryClient = useQueryClient();
   const show = useNotice((n) => n.show);
   const [arranged, setArranged] = useState(() => asArranged(listed(novel, arrangedBy(novel))));
@@ -139,7 +120,7 @@ function Arranging({ novelId, novel, onGitHub, close }: { novelId: string; novel
             {g.pages.length ? (
               <ol className="grid gap-1">
                 {g.pages.map((key) => (
-                  <Row key={key} place={places.get(key)} name={name(key)} pageKey={key} note={key === "issues" && !onGitHub ? "once the book is on GitHub" : undefined}>
+                  <Row key={key} place={places.get(key)} name={name(key)} pageKey={key}>
                     <Icon action="up" label={`Move “${name(key)}” up`} disabled={flat[0] === key} onClick={() => move(key, -1)}>
                       <ArrowUp className="size-4" aria-hidden />
                     </Icon>
@@ -213,15 +194,12 @@ function Section({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function Row({ place, name, pageKey, note, children }: { place: Place | undefined; name: string; pageKey: string; note?: string | undefined; children: ReactNode }) {
+function Row({ place, name, pageKey, children }: { place: Place | undefined; name: string; pageKey: string; children: ReactNode }) {
   const Glyph = place?.icon;
   return (
     <li data-page={pageKey} className="flex items-center gap-2 rounded-md px-2 py-1 hover:bg-panel">
       {Glyph && <Glyph className="size-4 shrink-0 text-muted" aria-hidden />}
-      <span className="flex-1 text-sm">
-        {name}
-        {note && <span className="text-muted"> ({note})</span>}
-      </span>
+      <span className="flex-1 text-sm">{name}</span>
       {children}
     </li>
   );

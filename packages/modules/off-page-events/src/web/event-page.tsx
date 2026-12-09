@@ -10,7 +10,7 @@ import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { useStore } from "zustand";
 import { keys } from "@writer/web/api.ts";
-import { AddButton, EditorButtons, EditorFrame, Lead, PencilButton, ProfileSection, TextEditor, useInPlace, type InPlace } from "@writer/web/bible/profile.tsx";
+import { AddButton, EditorButtons, EditorFrame, Lead, PencilButton, ProfileSection, TextEditor, useInPlace } from "@writer/web/bible/profile.tsx";
 import { referenceText } from "@writer/web/bible/references.ts";
 import { mentionEntities } from "@writer/web/bible/types.ts";
 import { useNotice } from "@writer/web/novel/notice.tsx";
@@ -24,7 +24,6 @@ import { useCommands } from "@writer/web/commands.ts";
 import { NotesAbout } from "@writer/web/notes/notes-about.tsx";
 import { around, eventFields, type StoryEvent } from "../core/index.ts";
 import { events } from "./client.ts";
-import { useFormatMove } from "./format-move.tsx";
 import { WriteAsSceneDialog } from "./write-as-scene.tsx";
 
 /** Who, where and which plotlines: the lists an event names, as its rows say them. Those the kind has, with their entry types. */
@@ -44,7 +43,7 @@ const listsOf = (novel: Book) =>
  * An off-page event as a profile (heffrey78/gh-writer#165), in the design of an entry's (heffrey78/gh-writer#148): its title, when and how
  * long as the lead, who, where and its plotlines as rows, its note as prose, and where it falls among
  * the scenes in story time. Each part edits in place, saved to the event's file as it's made, like a
- * scene card's details. In a novel in format v1, the first change asks to move it to v2 (D11).
+ * scene card's details.
  */
 export function EventPage({
   novelId,
@@ -69,20 +68,15 @@ export function EventPage({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const show = useNotice((n) => n.show);
-  const { ensure, dialog } = useFormatMove(novelId, novel);
-  // In format v1 the event has no file of its own: what's shown is the model's, until it's moved.
-  const own = event.index === undefined;
-  const file = useStore(workspace.store, (s) => (own ? s.files[event.file] : undefined));
+  const file = useStore(workspace.store, (s) => s.files[event.file]);
   const fm = useMemo(() => (file ? (readFrontMatter(joinSceneFile(file)) ?? {}) : fromModel(event)), [file?.frontMatter, event]); // eslint-disable-line react-hooks/exhaustive-deps
   const mentions = useMemo(() => mentionEntities(novel), [novel]);
   const notesId = useId();
-  const inPlace = useInPlace();
-  // Every part's pencil asks to move a v1 novel first.
-  const place: InPlace = { ...inPlace, start: (key: string) => ensure(() => inPlace.start(key)) };
+  const place = useInPlace();
 
   useEffect(() => {
-    if (own) void workspace.open([event.file]);
-  }, [workspace, own, event.file]);
+    void workspace.open([event.file]);
+  }, [workspace, event.file]);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: keys.novel(novelId) });
   /** The file's current hash, after anything still being saved. */
@@ -148,7 +142,7 @@ export function EventPage({
             <Button variant="ghost" size="sm" onClick={() => setWriting(true)}>
               <PenLine className="size-4" aria-hidden /> Write it as a scene
             </Button>
-            <Button variant="ghost" size="sm" onClick={() => ensure(() => remove.mutate(false))} disabled={remove.isPending}>
+            <Button variant="ghost" size="sm" onClick={() => remove.mutate(false)} disabled={remove.isPending}>
               <Trash2 className="size-4" aria-hidden /> Delete
             </Button>
           </div>
@@ -241,13 +235,8 @@ export function EventPage({
             className="ghw-notes"
             {...(spell ? { spell } : {})}
           />
-        ) : own ? (
-          <p className="text-sm text-muted">Opening…</p>
         ) : (
-          <div className="group flex items-start gap-1">
-            <p className="flex-1 font-prose">{event.body || <span className="text-muted">No note yet.</span>}</p>
-            <PencilButton place={place} part="note" label="the note" />
-          </div>
+          <p className="text-sm text-muted">Opening…</p>
         )}
       </section>
 
@@ -276,7 +265,6 @@ export function EventPage({
         </Link>
       )}
 
-      {dialog}
       {writing && <WriteAsSceneDialog novelId={novelId} novel={novel} event={event} open onOpenChange={setWriting} />}
       <AlertDialog.Root open={references !== undefined} onOpenChange={(o) => !o && setReferences(undefined)}>
         <AlertDialog.Portal>
@@ -317,7 +305,7 @@ function Row({ label, compact, children }: { label: string; compact?: boolean; c
   );
 }
 
-/** An event's fields as front matter would hold them, from the model (an event of format v1, with no file). */
+/** An event's fields as front matter would hold them, from the model: what's shown until its file is open. */
 function fromModel(e: StoryEvent): Record<string, unknown> {
   return { ...(e.when ? { when: e.when } : {}), ...(e.duration ? { duration: e.duration } : {}), characters: e.characters ?? [], locations: e.locations ?? [], plotlines: e.plotlines ?? [], ...(e.scene ? { scene: e.scene } : {}) };
 }

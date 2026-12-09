@@ -16,14 +16,12 @@ import {
   isZone,
   loadBook,
   localDateTime,
-  MANIFEST,
   occurrences,
   occursOn,
   parseAt,
   parseRemind,
   parseRule,
   readLog,
-  readManifest,
   readTask,
   RECORD_PREFIXES,
   removeTick,
@@ -74,8 +72,6 @@ import { readKind, type Workspaces } from "./workspace.ts";
  * What's kept on this device only is in the config folder, never in a book: snoozes, and ticks made
  * from a notification's Done while the app was asleep (Android's receiver, #313), which the page writes
  * into their books through this store when it wakes.
- *
- * Tasks are format 3's: a gh-writer novel keeps its Issues, and is refused here (NEEDS_MIGRATION).
  */
 
 /** A book's tasks as their files have them, with what a change is checked against. */
@@ -119,18 +115,15 @@ const FIELDS = ["title", "status", "due", "repeat", "until", "at", "remind", "do
 
 const decoder = new TextDecoder();
 
-const notHere = () => new OperationError("NEEDS_MIGRATION", "Tasks are kept in books in the new format: move this book to it first.");
-
 /** A task's title as a list shows it: its own, or its first words. */
 export const taskTitle = (task: Pick<Task, "title" | "body">) => task.title ?? (firstWords(task.body) || "Untitled task");
 
 /**
  * The tasks of the book at `root`, read from tasks/ and the log alone (not the whole book: the shelf
- * reads every book's), or undefined for a book that doesn't keep tasks (a gh-writer novel, format 1 or 2).
+ * reads every book's).
  */
-export async function readTasks(root: string, kind?: BookKind): Promise<BookTasks | undefined> {
+export async function readTasks(root: string, kind?: BookKind): Promise<BookTasks> {
   const source = bookSource(root);
-  if ((await readManifest(source))?.file !== MANIFEST) return undefined;
   const files = filesPort();
   const tasks: Task[] = [];
   const hashes: Record<string, string> = {};
@@ -236,11 +229,9 @@ export class TaskStore {
     return () => void this.#listeners.delete(listener);
   }
 
-  /** The book's tasks; NEEDS_MIGRATION in a gh-writer novel. */
-  async list(): Promise<BookTasks> {
-    const read = await readTasks(this.root, this.#kind());
-    if (!read) throw notHere();
-    return read;
+  /** The book's tasks. */
+  list(): Promise<BookTasks> {
+    return readTasks(this.root, this.#kind());
   }
 
   /**

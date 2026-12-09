@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { axe, expect, palette, selectionSettled, test, type App, asFormat2 } from "./fixtures.ts";
+import { axe, expect, palette, selectionSettled, test, type App } from "./fixtures.ts";
 
 const ADA = "char_7f3k2q";
 
@@ -120,7 +120,7 @@ test("notes still in an entry's file show on its profile until they're moved int
   await expect(page.getByRole("status").filter({ hasText: "Moved: the entries' notes are in your notes now" })).toBeVisible();
   await expect(kept).toHaveCount(0);
   expect(app.git(dir, "log", "-1", "--format=%s").trim()).toBe("An entry's notes moved into the book's notes, each in a note that mentions it");
-  // A gh-writer novel stays one: only the notes moved.
+  // Only the notes moved.
   expect(app.git(dir, "show", "--name-status", "--format=", "HEAD").trim().split("\n").sort()).toEqual(["A\tnotes/mirela-kost-2.md", "M\tbible/characters/mirela-kost.md"]);
   expect(readFileSync(join(dir, MIRELA), "utf8")).toMatch(/\n---\n$/);
   const about = page.getByRole("region", { name: "In your notes" }).getByRole("link");
@@ -643,17 +643,6 @@ test("the index by the keyboard alone: / searches, j and k open the next and pre
   await expect(page.getByRole("dialog", { name: "Command palette" }).getByRole("option", { name: /Next entry/ })).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("region", { name: "Ben Varn" })).toBeVisible();
-});
-
-test("a type's fields in a novel in gh-writer's format: the dialog asks to move it to the new format first (#164)", async ({ page, app }) => {
-  await app.restart(asFormat2(app.novelRepo("varn")));
-  await page.goto(app.launchUrl);
-  await expect(page.getByRole("textbox", { name: "Chapter text" })).toBeFocused();
-  await palette(page, "fields of characters");
-  const dialog = page.getByRole("dialog", { name: "Fields of characters" });
-  await expect(dialog).toContainText("Move it to the new format first.");
-  await dialog.getByRole("button", { name: "Move to the new format…" }).click();
-  await expect(page.getByRole("alertdialog", { name: "Move this book to the new format?" })).toBeVisible();
 });
 
 test("the index as a table: one type's entries side by side, sorted by a column, gaps counted, a cell edited in place by keyboard (#139, #168)", async ({ page, app }) => {

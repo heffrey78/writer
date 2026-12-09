@@ -1,7 +1,7 @@
 import type { SidebarFile } from "./sidebar.ts";
 import type { EntryFieldDef } from "./ids.ts";
 
-// File shapes of the v1 novel repository format, mirroring packages/core/schemas.
+// File shapes of the book repository format, mirroring packages/core/schemas.
 // Keep these in sync with the JSON Schemas; test/schemas.test.ts checks the examples.
 
 /** One of the book's kind's statuses (BookKind.statuses): a novel's are idea, outlined, drafted, revised and final. */
@@ -21,15 +21,15 @@ export interface NovelFile {
   /** The length to reach, by when, and the words a day aimed for. */
   target?: { words?: number; date?: string; daily?: number };
   entity_types?: CustomEntityTypeFile[];
-  /** Format 3: the fields of the kind's types, by type key, in place of the kind's (D18). */
+  /** The fields of the kind's types, by type key, in place of the kind's (D18). */
   entity_fields?: Record<string, EntryFieldDef[]>;
   relationship_types?: RelationshipTypeFile[];
   calendar?: { start?: string };
   /** How long a plotline may go unmentioned before the swimlanes show a gap. */
   plotline_gap?: { scenes: number } | { words: number };
-  /** The writer's arrangement of the sidebar (#63), in format 3. */
+  /** The writer's arrangement of the sidebar (#63). */
   sidebar?: SidebarFile;
-  /** Format 3: whether the book's tasks are mirrored to its GitHub issues (D26). */
+  /** Whether the book's tasks are mirrored to its GitHub issues (D26). */
   tasks?: { github?: boolean };
 }
 
@@ -39,7 +39,7 @@ export interface CustomEntityTypeFile {
   folder: string;
   label?: string;
   color?: string;
-  /** Format 3: its entries' fields, in order (D18). */
+  /** Its entries' fields, in order (D18). */
   fields?: EntryFieldDef[];
 }
 
@@ -106,7 +106,7 @@ export interface EntityFrontMatter {
   image?: string;
   /** Where thumbnails of the image centre: x and y, fractions of its width and height. */
   image_focus?: [number, number];
-  /** A list of IDs (an entries field) in a format 3 book only (D18). */
+  /** A list of IDs (an entries field, D18). */
   fields?: Record<string, string | number | boolean | string[]>;
   tags?: string[];
 }

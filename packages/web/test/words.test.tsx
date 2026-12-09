@@ -36,7 +36,7 @@ const lines = (...l: string[]) => `${l.join("\n")}\n`;
 const book = (kind: BookKind) =>
   loadBook(
     memorySource({
-      "novel.yaml": lines("schema_version: 2", "id: nv_000001", "title: The Year"),
+      "book.yaml": lines("schema_version: 3", "kind: novel", "id: nv_000001", "title: The Year"),
       "pages/_order.yaml": lines("months: [mon_000001]"),
       "pages/01-march/_month.yaml": lines("id: mon_000001", "title: March", "days: [day_000001]"),
       "pages/01-march/01-monday.md": lines("---", "id: day_000001", "title: Monday", "characters: [char_000001]", "---", "Words."),
@@ -81,10 +81,10 @@ describe("a kind's words on screen", () => {
   });
 
   it("name the codex in the sidebar", () => {
-    const plan = groups(false, diary).find((g) => g.label === "Plan")!.places.map((p) => p.label);
+    const plan = groups(diary).find((g) => g.label === "Plan")!.places.map((p) => p.label);
     expect(plan).toContain("Index");
     expect(plan).not.toContain("Story bible");
-    expect(groups(false, novel).find((g) => g.label === "Plan")!.places.map((p) => p.label)).toContain("Story bible");
+    expect(groups(novel).find((g) => g.label === "Plan")!.places.map((p) => p.label)).toContain("Story bible");
   });
 
   it("name the codex, its items and the pieces they're in", async () => {

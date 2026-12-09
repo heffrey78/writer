@@ -2,9 +2,7 @@ import type { EntityFields, Reference } from "@writer/client";
 import { referenceText } from "./references.ts";
 import { entityOfLabel, fieldsOfType, notesMentioning, readFields, roleOf, vocabulary, type Entity, type Book, type Relationship } from "@writer/core";
 import { useGitHubRepo } from "../github/repo.ts";
-import { EntryIssues } from "../issues/entry-issues.tsx";
 import { EntryTasks } from "../tasks/about.tsx";
-import { keepsTasks } from "../tasks/use-tasks.ts";
 import { useIssueList } from "../issues/use-issues.ts";
 import { useNotice } from "../novel/notice.tsx";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -39,7 +37,7 @@ import { useEntryNotesMove } from "../novel/new-format.tsx";
 /**
  * A bible entry as a profile (heffrey78/gh-writer#158), read first: its type, tags, name and other names, a portrait,
  * the summary as a lead, its fields as rows, what names it in theirs (Links), then the notes that
- * mention it, issues, scenes and relationships. Each part edits in place from its pencil (or "+ Add…"
+ * mention it, tasks, scenes and relationships. Each part edits in place from its pencil (or "+ Add…"
  * while empty), saved to the entry's file at once. An entry has no notes of its own (D20): what's said
  * about it is in the book's notes that mention it.
  */
@@ -310,7 +308,7 @@ export function EntryPage({
         <QuotesFrom novelId={novelId} novel={novel} body={notes.map((n) => n.body).join("\n\n")} />
       </NotesAbout>
 
-      {!tab && (keepsTasks(novel) ? <EntryTasks novelId={novelId} novel={novel} entity={entity} /> : <EntryIssues novelId={novelId} novel={novel} entity={entity} />)}
+      {!tab && <EntryTasks novelId={novelId} novel={novel} entity={entity} />}
 
       <InTheStory novelId={novelId} novel={novel} entity={entity} compact={tab} id={part("story")} />
       <AppearsIn novelId={novelId} novel={novel} entity={entity} workspace={workspace} passages={passages} compact={tab} id={part("passages")} />

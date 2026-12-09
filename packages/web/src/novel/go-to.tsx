@@ -1,5 +1,4 @@
 import { listedOrder, pieceLevel, pieceSections, sectionById, vocabulary, type Book, type Section } from "@writer/core";
-import { keepsTasks } from "../tasks/use-tasks.ts";
 import { ArrowRight, CalendarDays, ChevronDown, ChevronRight, ChevronUp, ListTree, Plus } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -23,7 +22,7 @@ import type { Workspace } from "./workspace.ts";
  */
 
 /** The page in view, by its address: its name, and the piece or section it's on. */
-function pageOf(novelId: string, novel: Book, pathname: string, onGitHub: boolean): { name: string; section?: Section; piece?: string; sectionPage?: string } {
+function pageOf(novelId: string, novel: Book, pathname: string): { name: string; section?: Section; piece?: string; sectionPage?: string } {
   const rest = pathname.slice(`/novels/${novelId}/`.length);
   const [kind, id] = rest.split("/");
   if (kind === "chapter") {
@@ -35,7 +34,7 @@ function pageOf(novelId: string, novel: Book, pathname: string, onGitHub: boolea
     const section = novel.allSections.find((s) => s.childIds.includes(id ?? ""));
     return { name: piece?.title ?? "", ...(section ? { section } : {}), ...(id ? { piece: id } : {}) };
   }
-  const { groups, hidden } = arrangement(onGitHub, novel.kind, arrangedBy(novel), keepsTasks(novel));
+  const { groups, hidden } = arrangement(novel.kind, arrangedBy(novel));
   const place = [...groups.flatMap((g) => g.places), ...hidden].find((p) => rest === p.path || rest.startsWith(`${p.path}/`));
   if (place) return { name: place.label };
   // A note or an entry opens over its gallery.
@@ -43,7 +42,7 @@ function pageOf(novelId: string, novel: Book, pathname: string, onGitHub: boolea
   return { name: novel.config?.title ?? "Untitled" };
 }
 
-export function GoToButton({ novelId, novel, workspace, onGitHub }: { novelId: string; novel: Book; workspace: Workspace; onGitHub: boolean }) {
+export function GoToButton({ novelId, novel, workspace }: { novelId: string; novel: Book; workspace: Workspace }) {
   const { pathname } = useLocation();
   // Open on the page it was opened on: going anywhere closes it in the render that shows the new page.
   // Closed a render later (an effect on the address), it still held the focus as a new scene's text
@@ -55,7 +54,7 @@ export function GoToButton({ novelId, novel, workspace, onGitHub }: { novelId: s
     if (openOn !== undefined && openOn !== pathname) setOpenOn(undefined);
   }, [openOn, pathname]);
   const openedAt = useRef<string>(undefined);
-  const page = pageOf(novelId, novel, pathname, onGitHub);
+  const page = pageOf(novelId, novel, pathname);
   const title = novel.config?.title ?? "Untitled";
   const w = vocabulary(novel.kind);
   return (
@@ -87,7 +86,7 @@ export function GoToButton({ novelId, novel, workspace, onGitHub }: { novelId: s
           }}
           className="fixed inset-x-0 top-0 z-50 grid max-h-[85dvh] gap-2 overflow-y-auto rounded-b-2xl border-b border-rule bg-raised px-4 pt-3 pb-1 text-ink shadow-xl"
         >
-          <GoTo novelId={novelId} novel={novel} workspace={workspace} onGitHub={onGitHub} current={page} />
+          <GoTo novelId={novelId} novel={novel} workspace={workspace} current={page} />
           <SheetHandle edge="top" onClose={() => setOpen(false)} />
         </Dialog.Content>
       </Dialog.Portal>
@@ -95,7 +94,7 @@ export function GoToButton({ novelId, novel, workspace, onGitHub }: { novelId: s
   );
 }
 
-function GoTo({ novelId, novel, workspace, onGitHub, current }: { novelId: string; novel: Book; workspace: Workspace; onGitHub: boolean; current: { section?: Section; piece?: string; sectionPage?: string } }) {
+function GoTo({ novelId, novel, workspace, current }: { novelId: string; novel: Book; workspace: Workspace; current: { section?: Section; piece?: string; sectionPage?: string } }) {
   const w = vocabulary(novel.kind);
   const structure = useStructure(novelId, novel, workspace);
   const [dialog, setDialog] = useState<StructureDialog>();
@@ -109,7 +108,7 @@ function GoTo({ novelId, novel, workspace, onGitHub, current }: { novelId: strin
   const q = query.trim().toLowerCase();
   const found = q ? novel.allPieces.filter((p) => p.title.toLowerCase().includes(q)) : [];
   const actions = webModulesByIds(novel.kind.modules ?? []).flatMap((m) => m.shelfActions ?? []);
-  const { groups, hidden } = arrangement(onGitHub, novel.kind, arrangedBy(novel), keepsTasks(novel));
+  const { groups, hidden } = arrangement(novel.kind, arrangedBy(novel));
   const calendar = [...groups.flatMap((g) => g.places), ...hidden].find((p) => p.key === "calendar");
   const row = "flex min-h-12 items-center gap-3 rounded-lg px-2";
   const piece = (p: { id: string; title: string }) => (

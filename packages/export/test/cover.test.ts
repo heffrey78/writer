@@ -48,13 +48,13 @@ describe("a cover image", () => {
     expect(pixel(100, 120)[2]).toBeLessThan(120);
   });
 
-  it("is read from novel.yaml's cover, or says why it can't be", async () => {
+  it("is read from book.yaml's cover, or says why it can't be", async () => {
     const root = mkdtempSync(join(tmpdir(), "writer-cover-"));
     mkdirSync(join(root, "images"));
     writeFileSync(join(root, "images/cover.jpg"), JPEG);
     writeFileSync(join(root, "images/notes.jpg"), "not an image");
     const novel = async (yaml: string) => {
-      writeFileSync(join(root, "novel.yaml"), `schema_version: 1\nid: nv_4k8h2c\ntitle: T\n${yaml}`);
+      writeFileSync(join(root, "book.yaml"), `schema_version: 3\nkind: novel\nid: nv_4k8h2c\ntitle: T\n${yaml}`);
       return loadBook(nodeSource(root));
     };
     expect(await readCover(root, await novel(""))).toEqual({});

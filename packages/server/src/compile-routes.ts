@@ -10,7 +10,7 @@ import { bookSource, gitPort } from "./ports.ts";
  * Compiles what's saved on disk. Its dates are the latest commit's when everything saved is
  * committed (so the same commit compiles to the same file here and in the novel's GitHub Action),
  * otherwise now. X-Missing-Characters lists what the PDF's type has no letter for. The cover in
- * novel.yaml goes on EPUBs and PDFs; X-Cover-Problem says why it couldn't (a missing file…). The
+ * book.yaml goes on EPUBs and PDFs; X-Cover-Problem says why it couldn't (a missing file…). The
  * text's pictures go in every format; X-Picture-Problems lists those left out, a line each.
  * Refusals: 400 BAD_REQUEST (an unknown format, preset or chapter).
  */

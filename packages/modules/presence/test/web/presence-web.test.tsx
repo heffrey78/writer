@@ -39,7 +39,7 @@ const entry = (id: string, name: string) => lines("---", `id: ${id}`, `name: ${n
 const book = () =>
   loadBook(
     memorySource({
-      "novel.yaml": lines("schema_version: 2", "id: nv_000001", "title: The Year"),
+      "book.yaml": lines("schema_version: 3", "kind: novel", "id: nv_000001", "title: The Year"),
       "manuscript/_order.yaml": lines("months: [mon_000001]"),
       "manuscript/01-march/_month.yaml": lines("id: mon_000001", "title: March", "days: [day_000001, day_000002]"),
       "manuscript/01-march/01-monday.md": day("day_000001", "Monday", "people: [char_000001]"),

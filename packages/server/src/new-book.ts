@@ -1,4 +1,4 @@
-import { editYaml, kindOf, knownSet, loadBook, manifestWithSet, MANIFEST, newId, NOVEL_MANIFEST, planSet, readmeWithSet } from "@writer/core";
+import { editYaml, kindOf, knownSet, loadBook, manifestWithSet, MANIFEST, newId, planSet, readmeWithSet } from "@writer/core";
 import { snapshots } from "@writer/core/snapshots";
 import { hasGitIdentity } from "./committer.ts";
 import { filesUnder } from "./files.ts";
@@ -47,7 +47,7 @@ export async function writeNewBook(template: string, dest: string, { title, auth
     return bytes === undefined ? undefined : decoder.decode(bytes);
   };
   const kind = await kindOf({ read: (path) => text(files.join(template, path)) });
-  const roots = [MANIFEST, NOVEL_MANIFEST, ...(kind ? [kind.folders.content, kind.folders.codex, kind.folders.notes].map((f) => `${f}/`) : []), "diagrams/"];
+  const roots = [MANIFEST, ...(kind ? [kind.folders.content, kind.folders.codex, kind.folders.notes].map((f) => `${f}/`) : []), "diagrams/"];
 
   for (const file of await filesUnder(template)) {
     const to = files.join(dest, file);
@@ -57,7 +57,7 @@ export async function writeNewBook(template: string, dest: string, { title, auth
       continue;
     }
     let content = (await text(files.join(template, file)))!.replace(TEMPLATE_ID, (id, prefix: string) => fresh(id, prefix));
-    if (file === NOVEL_MANIFEST || file === MANIFEST) content = editYaml(content, [{ path: ["title"], value: title }, ...(author ? [{ path: ["author"], value: author }] : [])]);
+    if (file === MANIFEST) content = editYaml(content, [{ path: ["title"], value: title }, ...(author ? [{ path: ["author"], value: author }] : [])]);
     await files.write(to, content);
   }
   const readme = files.join(dest, "README.md");

@@ -26,7 +26,7 @@ const DAY = (id: string, title: string, ...front: string[]) => lines("---", `id:
 const book = (kind: BookKind) =>
   loadBook(
     memorySource({
-      "novel.yaml": lines("schema_version: 2", "id: dia_000001", "title: Test"),
+      "book.yaml": lines("schema_version: 3", "kind: novel", "id: dia_000001", "title: Test"),
       "pages/_order.yaml": lines("months: [mon_000001]"),
       "pages/01-march/_month.yaml": lines("id: mon_000001", "days: [day_000001, day_000002]"),
       "pages/01-march/01-monday.md": DAY("day_000001", "Monday", "people: [char_000001]", "with: [char_000001, loc_000001]"),
@@ -106,7 +106,7 @@ const sleuthing: BookKind = { ...diary, key: "sleuthing", label: "Casebook", mod
 const casebook = (clue: string, kind: BookKind = sleuthing) =>
   loadBook(
     memorySource({
-      "novel.yaml": lines("schema_version: 2", "id: dia_000001", "title: Test"),
+      "book.yaml": lines("schema_version: 3", "kind: novel", "id: dia_000001", "title: Test"),
       "pages/_order.yaml": lines("months: [mon_000001]"),
       "pages/01-march/_month.yaml": lines("id: mon_000001", "days: [day_000001]"),
       "pages/01-march/01-monday.md": DAY("day_000001", "Monday").replace("Words.", "We found [the glove](#clue_000001)."),

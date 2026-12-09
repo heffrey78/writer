@@ -7,7 +7,8 @@ import { nodeSource } from "../src/node.ts";
 
 const SAMPLE = fileURLToPath(new URL("../../../examples/sample-novel", import.meta.url));
 
-const NOVEL = `schema_version: 1
+const NOVEL = `schema_version: 3
+kind: novel
 id: nv_4k8h2c
 title: Fixture
 relationship_types:
@@ -23,7 +24,7 @@ const scene = (id: string, title: string, extra = "", body = "Prose.\n") => `---
 /** A small valid novel: one chapter, three scenes, a few bible entries. Override or delete (undefined) files per test. */
 function fixture(overrides: Record<string, string | undefined> = {}) {
   const files: Record<string, string | undefined> = {
-    "novel.yaml": NOVEL,
+    "book.yaml": NOVEL,
     "manuscript/_order.yaml": "chapters: [ch_aaaaaa]\n",
     "manuscript/01-one/_chapter.yaml": "id: ch_aaaaaa\nscenes: [sc_aaaaaa, sc_bbbbbb, sc_cccccc]\n",
     "manuscript/01-one/01-a.md": scene("sc_aaaaaa", "A", "pov: char_aaaaaa\ncharacters: [char_aaaaaa]\nlocations: [loc_aaaaaa]\nplotlines: [plot_aaaaaa]\nthemes: [theme_aaaaaa]\n"),
@@ -56,7 +57,7 @@ describe("validate", () => {
 
   it("W_MISSING_IMAGE for a cover or an entry's picture that isn't in the repository", async () => {
     const present = await fixture({
-      "novel.yaml": `${NOVEL}cover: images/cover.jpg\n`,
+      "book.yaml": `${NOVEL}cover: images/cover.jpg\n`,
       "images/cover.jpg": "\xff\xd8",
       "bible/characters/ada.md": "---\nid: char_aaaaaa\nname: Ada\nimage: images/ada.jpg\nimage_focus: [0.5, 0.3]\n---\n",
       "images/ada.jpg": "\xff\xd8",
@@ -66,13 +67,13 @@ describe("validate", () => {
     expect(present.novel.entities.find((e) => e.id === "char_aaaaaa")).toMatchObject({ image: "images/ada.jpg", imageFocus: [0.5, 0.3] });
 
     const missing = await fixture({
-      "novel.yaml": `${NOVEL}cover: images/cover.jpg\n`,
+      "book.yaml": `${NOVEL}cover: images/cover.jpg\n`,
       "bible/characters/ada.md": "---\nid: char_aaaaaa\nname: Ada\nimage: bible/images/ada.jpg\n---\n",
       "images/other.jpg": "\xff\xd8",
     });
     expect(missing.diagnostics).toMatchObject([
       { code: "W_MISSING_IMAGE", file: "bible/characters/ada.md", pointer: "/image", message: "Ada's picture, bible/images/ada.jpg, isn't in the repository" },
-      { code: "W_MISSING_IMAGE", file: "novel.yaml", pointer: "/cover", message: "The cover, images/cover.jpg, isn't in the repository" },
+      { code: "W_MISSING_IMAGE", file: "book.yaml", pointer: "/cover", message: "The cover, images/cover.jpg, isn't in the repository" },
     ]);
   });
 
@@ -89,12 +90,12 @@ describe("validate", () => {
 
   it("E_SCHEMA for a cover that isn't a repository path, or a focal point outside the picture", async () => {
     const r = await fixture({
-      "novel.yaml": `${NOVEL}cover: /home/me/cover.jpg\n`,
+      "book.yaml": `${NOVEL}cover: /home/me/cover.jpg\n`,
       "bible/characters/ada.md": "---\nid: char_aaaaaa\nname: Ada\nimage_focus: [0.5, 1.2]\n---\n",
     });
     expect(r.diagnostics.map((d) => [d.code, d.file])).toEqual([
       ["E_SCHEMA", "bible/characters/ada.md"],
-      ["E_SCHEMA", "novel.yaml"],
+      ["E_SCHEMA", "book.yaml"],
     ]);
     expect(r.novel.entities.find((e) => e.id === "char_aaaaaa")?.imageFocus).toBeUndefined();
   });
@@ -122,10 +123,10 @@ describe("validate", () => {
     const r = await fixture({
       "manuscript/01-one/02-b.md": scene("sc_bbbbbb", "B", "characters: [char_zzzzzz]\n", "Fine.\n\nThen [Zed](#char_zzzzzz) arrived.\n"),
       "bible/relationships.yaml": rels("{id: rel_aaaaaa, from: char_aaaaaa, to: char_yyyyyy, type: sibling, since: sc_xxxxxx}"),
-      "bible/events.yaml": "events:\n  - {id: evt_aaaaaa, title: Flood, locations: [loc_zzzzzz]}\n",
+      "bible/events/flood.md": "---\nid: evt_aaaaaa\ntitle: Flood\nlocations: [loc_zzzzzz]\n---\n",
     });
     expect(r.diagnostics.map((d) => [d.code, d.file, d.pointer ?? d.line])).toEqual([
-      ["E_DANGLING_REF", "bible/events.yaml", "/events/0/locations/0"],
+      ["E_DANGLING_REF", "bible/events/flood.md", "/locations/0"],
       ["E_DANGLING_REF", "bible/relationships.yaml", "/relationships/0/since"],
       ["E_DANGLING_REF", "bible/relationships.yaml", "/relationships/0/to"],
       ["E_DANGLING_REF", "manuscript/01-one/02-b.md", "/characters/0"],
@@ -145,14 +146,14 @@ describe("validate", () => {
   it("a scene's entities are entries of custom types", async () => {
     const custom = `${NOVEL}entity_types:\n  - {key: artifact, prefix: art, folder: artifacts, label: Artifact}\n`;
     const ok = await fixture({
-      "novel.yaml": custom,
+      "book.yaml": custom,
       "bible/artifacts/plans.md": "---\nid: art_aaaaaa\nname: Plans\n---\n",
       "manuscript/01-one/02-b.md": scene("sc_bbbbbb", "B", "entities: [art_aaaaaa]\n"),
     });
     expect(ok.diagnostics).toEqual([]);
     expect(ok.novel.pieces.find((s) => s.id === "sc_bbbbbb")!.entities).toEqual(["art_aaaaaa"]);
 
-    const wrong = await fixture({ "novel.yaml": custom, "manuscript/01-one/02-b.md": scene("sc_bbbbbb", "B", "entities: [char_aaaaaa, art_zzzzzz]\n") });
+    const wrong = await fixture({ "book.yaml": custom, "manuscript/01-one/02-b.md": scene("sc_bbbbbb", "B", "entities: [char_aaaaaa, art_zzzzzz]\n") });
     expect(wrong.diagnostics.map((d) => [d.code, d.pointer])).toEqual([
       ["E_REF_TYPE", "/entities/0"],
       ["E_DANGLING_REF", "/entities/1"],
@@ -170,7 +171,7 @@ describe("validate", () => {
   });
 
   it("E_ENTITY_TYPE and E_SCHEMA for bad relationship type definitions", async () => {
-    const r = await fixture({ "novel.yaml": `${NOVEL}  - key: sibling\n  - key: owns\n    to_types: [artifact]\n` });
+    const r = await fixture({ "book.yaml": `${NOVEL}  - key: sibling\n  - key: owns\n    to_types: [artifact]\n` });
     expect(only(r.diagnostics)).toEqual(["E_SCHEMA", "E_ENTITY_TYPE"]);
   });
 
@@ -204,22 +205,22 @@ describe("validate", () => {
     const r = await fixture({ "diagrams/layouts.yaml": "layouts:\n  relationship-graph:\n    nodes:\n      char_aaaaaa: { x: 0, y: 0 }\n      char_zzzzzz: { x: 1, y: 1 }\n" });
     expect(only(r.diagnostics)).toEqual(["W_LAYOUT_UNKNOWN"]);
     expect(r.diagnostics[0]!.pointer).toBe("/layouts/relationship-graph/nodes/char_zzzzzz");
-    const styled = await fixture({ "novel.yaml": NOVEL.replace("    symmetric: true\n", "    symmetric: true\n    style: { color: danger, line: dashed }\n") });
+    const styled = await fixture({ "book.yaml": NOVEL.replace("    symmetric: true\n", "    symmetric: true\n    style: { color: danger, line: dashed }\n") });
     expect(styled.diagnostics).toEqual([]);
     // A palette slot, as the app writes it.
-    const slotted = await fixture({ "novel.yaml": NOVEL.replace("    symmetric: true\n", "    symmetric: true\n    style: { color: series-7, line: dotted }\n") });
+    const slotted = await fixture({ "book.yaml": NOVEL.replace("    symmetric: true\n", "    symmetric: true\n    style: { color: series-7, line: dotted }\n") });
     expect(slotted.diagnostics).toEqual([]);
-    const nine = await fixture({ "novel.yaml": NOVEL.replace("    symmetric: true\n", "    symmetric: true\n    style: { color: series-9 }\n") });
+    const nine = await fixture({ "book.yaml": NOVEL.replace("    symmetric: true\n", "    symmetric: true\n    style: { color: series-9 }\n") });
     expect(nine.diagnostics.length).toBeGreaterThan(0);
-    const bad = await fixture({ "novel.yaml": NOVEL.replace("    symmetric: true\n", "    symmetric: true\n    style: { color: \"#ff0000\" }\n") });
+    const bad = await fixture({ "book.yaml": NOVEL.replace("    symmetric: true\n", "    symmetric: true\n    style: { color: \"#ff0000\" }\n") });
     expect(only(bad.diagnostics)).toEqual(["E_SCHEMA"]);
   });
 
   it("accepts a plotline gap in scenes or in words, and refuses anything else", async () => {
-    expect((await fixture({ "novel.yaml": `${NOVEL}plotline_gap: { scenes: 2 }\n` })).diagnostics).toEqual([]);
-    expect((await fixture({ "novel.yaml": `${NOVEL}plotline_gap: { words: 4000 }\n` })).diagnostics).toEqual([]);
-    expect(only((await fixture({ "novel.yaml": `${NOVEL}plotline_gap: { scenes: 2, words: 10 }\n` })).diagnostics)).toContain("E_SCHEMA");
-    expect(only((await fixture({ "novel.yaml": `${NOVEL}plotline_gap: { pages: 3 }\n` })).diagnostics)).toContain("E_SCHEMA");
+    expect((await fixture({ "book.yaml": `${NOVEL}plotline_gap: { scenes: 2 }\n` })).diagnostics).toEqual([]);
+    expect((await fixture({ "book.yaml": `${NOVEL}plotline_gap: { words: 4000 }\n` })).diagnostics).toEqual([]);
+    expect(only((await fixture({ "book.yaml": `${NOVEL}plotline_gap: { scenes: 2, words: 10 }\n` })).diagnostics)).toContain("E_SCHEMA");
+    expect(only((await fixture({ "book.yaml": `${NOVEL}plotline_gap: { pages: 3 }\n` })).diagnostics)).toContain("E_SCHEMA");
   });
 
   describe("notes (D12)", () => {
@@ -272,14 +273,14 @@ describe("validate", () => {
       const r = await fixture({
         "notes/an-idea.md": note("note_aaaaaa"),
         "manuscript/01-one/02-b.md": scene("sc_bbbbbb", "B", "", "See [the idea](#note_aaaaaa).\n"),
-        "novel.yaml": `${NOVEL}entity_types:\n  - {key: memo, prefix: note, folder: memos, label: Memo}\n`,
+        "book.yaml": `${NOVEL}entity_types:\n  - {key: memo, prefix: note, folder: memos, label: Memo}\n`,
       });
-      expect(only(r.diagnostics)).toEqual(["E_REF_TYPE", "E_ENTITY_TYPE"]);
+      expect(only(r.diagnostics)).toEqual(["E_ENTITY_TYPE", "E_REF_TYPE"]);
     });
   });
 
   it("skips cross-reference checks for a newer schema version", async () => {
-    const r = await fixture({ "novel.yaml": "schema_version: 9\nid: nv_4k8h2c\ntitle: Future\n", "manuscript/01-one/02-b.md": scene("sc_bbbbbb", "B", "pov: char_zzzzzz\n") });
+    const r = await fixture({ "book.yaml": "schema_version: 9\nkind: novel\nid: nv_4k8h2c\ntitle: Future\n", "manuscript/01-one/02-b.md": scene("sc_bbbbbb", "B", "pov: char_zzzzzz\n") });
     expect(only(r.diagnostics)).toEqual(["E_SCHEMA_VERSION"]);
   });
 });

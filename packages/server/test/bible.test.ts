@@ -5,7 +5,7 @@ import { loadBook, relationshipsAt, relationshipStyle, validateBook } from "@wri
 import { nodeSource } from "@writer/core/node";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { BibleOperations, createServer, hashText, Library, ManuscriptOperations, sessionCookie, transaction } from "../src/index.ts";
-import { asFormat2, asFormatV1, bookRepo, gitIn, novelRepo, scratch } from "./fixtures.ts";
+import { bookRepo, gitIn, novelRepo, scratch } from "./fixtures.ts";
 import { send } from "./http.ts";
 
 const ADA = "char_7f3k2q";
@@ -101,21 +101,14 @@ describe("entities", () => {
     expect(read(ADA_FILE)).toContain("fields:\n  # at the start of the book\n  age: 31\n  eyes: grey\n  home: loc_h0me5t\n");
   });
 
-  it("never writes a list of entries into a novel in format 2, which gh-writer reads (D18)", async () => {
-    asFormat2(dir, true);
-    await expect(bible.updateEntity(ADA, hash(ADA_FILE), { fields: { friends: [BEN] } })).rejects.toMatchObject({ code: "NEEDS_MIGRATION" });
-    clean();
-    await bible.migrate(3);
+  it("writes a list of entries into an entry's fields (D18)", async () => {
     await bible.updateEntity(ADA, hash(ADA_FILE), { fields: { age: 31, occupation: "Structural engineer", eyes: "grey", friends: [BEN] } });
     expect(read(ADA_FILE)).toContain(`  eyes: grey\n  friends:\n    - ${BEN}\n`);
     expect((await valid()).entities.find((e) => e.id === ADA)!.fields["friends"]).toEqual([BEN]);
   });
 
-  it("writes a value that changes at a piece into the entry's file alone, in a book in format 3 (#165)", async () => {
-    asFormat2(dir, true);
+  it("writes a value that changes at a piece into the entry's file alone (#165)", async () => {
     const change = { field: "occupation", value: "Bridge keeper", since: "sc_5tat1n" };
-    await expect(bible.updateEntity(ADA, hash(ADA_FILE), { changes: [change] })).rejects.toMatchObject({ code: "NEEDS_MIGRATION" });
-    await bible.migrate(3);
     await expect(bible.updateEntity(ADA, hash(ADA_FILE), { changes: [{ ...change, since: "sc_n0n3xx" }] })).rejects.toMatchObject({ code: "BAD_REQUEST" });
     const before = read(ADA_FILE);
     await bible.updateEntity(ADA, hash(ADA_FILE), { changes: [change] });
@@ -424,9 +417,6 @@ describe("relationships", () => {
 
 describe("types", () => {
   it("sets a type's fields in book.yaml, renaming a field's values in its entries in the same commit (#164)", async () => {
-    asFormat2(dir, true);
-    await expect(bible.setTypeFields("character", [{ key: "age", holds: "number" }])).rejects.toMatchObject({ code: "NEEDS_MIGRATION" });
-    await bible.migrate(3);
     const before = read("book.yaml");
     await bible.setTypeFields(
       "character",
@@ -459,7 +449,6 @@ describe("types", () => {
   });
 
   it("keeps a field's heading (D22), trimmed, and leaves an empty one out", async () => {
-    await bible.migrate(3);
     await bible.setTypeFields("character", [
       { key: "age", holds: "number", heading: " Vitals " },
       { key: "home", holds: "text", heading: "  " },
@@ -585,36 +574,17 @@ describe("through the server", () => {
   });
 });
 
-describe("a novel in format v1", () => {
-  beforeEach(() => {
-    asFormatV1(dir);
-    gitIn(dir, "add", "-A");
-    gitIn(dir, "commit", "-qm", "Format v1");
-  });
-
-  it("migrates on its own, from POST /migrate: as far as it's asked, else to the newest", async () => {
-    expect(await bible.migrate(2)).toMatchObject({ migrated: true });
-    expect(lastCommit()).toBe("Format v2: off-page events as files");
-    expect(await bible.migrate(2)).toEqual({ commit: null, files: [], migrated: false });
-    expect(await bible.migrate()).toMatchObject({ migrated: true });
-    expect(lastCommit()).toBe("Format v3: the book's settings in book.yaml, naming its kind");
-    expect(await bible.migrate()).toEqual({ commit: null, files: [], migrated: false });
-    clean();
-  });
-});
-
 describe("entries' notes moved into the book's notes (D20, #181)", () => {
   it("moves them only when asked, in one commit: each entry's file down to its front matter, its words in a note about it", async () => {
-    await bible.migrate(3);
     // Notes of its own, from before D20.
     writeFileSync(join(dir, ADA_FILE), `${read(ADA_FILE)}Left Varn at nineteen for the polytechnic.\n`);
     gitIn(dir, "commit", "-qam", "Ada's notes");
     const before = read(ADA_FILE);
-    // Asked only for the format (a field's change needs no more): the notes stay.
+    // Not asked for: the notes stay.
     expect(await bible.migrate()).toMatchObject({ migrated: false });
     expect(read(ADA_FILE)).toBe(before);
 
-    expect(await bible.migrate(undefined, { entryNotes: true })).toMatchObject({ migrated: true });
+    expect(await bible.migrate({ entryNotes: true })).toMatchObject({ migrated: true });
     expect(lastCommit()).toBe("An entry's notes moved into the book's notes, each in a note that mentions it");
     clean();
     expect(read(ADA_FILE)).toBe(before.slice(0, before.indexOf("Left Varn")));
@@ -622,7 +592,7 @@ describe("entries' notes moved into the book's notes (D20, #181)", () => {
     const note = book.notes.find((n) => n.title === "Ada Varn" && n.file !== "notes/ada-varn.md")!;
     expect(note.body).toMatch(/^\n\[Ada Varn\]\(#char_7f3k2q\)\n\nLeft Varn at nineteen/);
     expect(book.entities.every((e) => !e.body.trim())).toBe(true);
-    expect(await bible.migrate(undefined, { entryNotes: true })).toEqual({ commit: null, files: [], migrated: false });
+    expect(await bible.migrate({ entryNotes: true })).toEqual({ commit: null, files: [], migrated: false });
   });
 });
 
@@ -688,11 +658,9 @@ describe("notes (D12)", () => {
   });
 
   it("makes an untitled note, as Keep does, titled by its first words; left, its file is named from them once, or, empty, it's removed", async () => {
-    asFormat2(dir, true);
-    // A gh-writer novel: its tools need a title, "Untitled note" in a file named by its ID until it settles.
     const empty = await bible.createNote({});
     expect(empty.file).toBe(`notes/${empty.id}.md`);
-    expect(read(empty.file)).toMatch(new RegExp(`^---\nid: ${empty.id}\ntitle: Untitled note\ncreated: [^\n]+\n---\n$`));
+    expect(read(empty.file)).toMatch(new RegExp(`^---\nid: ${empty.id}\ncreated: [^\n]+\n---\n$`));
     expect(lastCommit()).toBe("Notes: add “Untitled note”");
     expect((await valid()).notes.find((n) => n.id === empty.id)).toMatchObject({ title: "Untitled note", untitled: true });
     expect(await bible.settleNote(empty.id, { base: hash(empty.file) })).toMatchObject({ file: null });
@@ -705,11 +673,11 @@ describe("notes (D12)", () => {
     const settled = await bible.settleNote(id);
     expect(settled.file).toBe("notes/count-the-flags-on-the-bridge.md");
     expect(existsSync(join(dir, file))).toBe(false);
-    expect(read(settled.file!)).toMatch(/\ntitle: Count the flags on the bridge…\n[^]*\nCount the flags on the bridge, all nine of them\.\n$/);
+    expect(read(settled.file!)).toMatch(new RegExp(`^---\nid: ${id}\ncreated: [^\n]+\n---\n\nCount the flags on the bridge, all nine of them\\.\n$`));
     expect(lastCommit()).toBe("Notes: name “Count the flags on the bridge…”");
     clean();
-    // Named once: it's the writer's title now, and leaving it again moves nothing.
-    expect((await valid()).notes.find((n) => n.id === id)).not.toHaveProperty("untitled");
+    // Named once: still untitled, its first words its title, and leaving it again moves nothing.
+    expect((await valid()).notes.find((n) => n.id === id)).toMatchObject({ title: "Count the flags on the bridge…", untitled: true });
     expect(await bible.settleNote(id)).toEqual({ commit: null, files: [], file: settled.file });
     // An untitled note with tags isn't empty: it stays, still named by its ID.
     const tagged = await bible.createNote({ tags: ["flags"] });
@@ -725,7 +693,7 @@ describe("notes (D12)", () => {
     await expect(bible.settleNote("note_w1fben", { base: "stale" })).rejects.toMatchObject({ code: "STALE" });
   });
 
-  it("in a format 3 book, an untitled note has no title in its file, and the book's validator reads it", async () => {
+  it("in a journal too, an untitled note has no title in its file, and the book's validator reads it", async () => {
     const journal = bookRepo(fresh("journal"), JOURNAL);
     const ops = new BibleOperations(journal, (fn) => fn());
     const { id, file } = await ops.createNote({ note: "A heron on the weir again." });

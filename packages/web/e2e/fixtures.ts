@@ -160,10 +160,10 @@ export const calls = (page: Page, command: string) =>
 export const git = (dir: string, ...args: string[]) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
 /**
- * A copy of the sample novel in `dir` turned back into format 2, as gh-writer kept it: its settings in
- * novel.yaml, with no kind. Committed. For the tests of what's left of format 2, which D27 removes.
+ * A copy of the sample novel in `dir` turned back into gh-writer's format 2, its settings in novel.yaml
+ * with no kind, which Writer refuses (#334). Committed.
  */
-export function asFormat2(dir: string): string {
+export function asOlderFormat(dir: string): string {
   const manifest = readFileSync(join(dir, "book.yaml"), "utf8");
   rmSync(join(dir, "book.yaml"));
   writeFileSync(join(dir, "novel.yaml"), manifest.replace(/^schema_version: 3\nkind: novel\n/, "schema_version: 2\n"));

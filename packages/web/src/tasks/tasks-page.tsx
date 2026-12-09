@@ -14,7 +14,7 @@ import { BringIssuesIn, BringIssuesInCommand } from "./bring-in.tsx";
 import { dayHeading, listsOf, rowDetails, taskTitle, type Row } from "./lists.ts";
 import { PassageLine, taskPassage } from "./passage.tsx";
 import { TickBox } from "./tick.tsx";
-import { deviceZone, keepsTasks, useTaskChanges, useTaskList, useToday } from "./use-tasks.ts";
+import { deviceZone, useTaskChanges, useTaskList, useToday } from "./use-tasks.ts";
 
 /**
  * The Tasks page (D26, #307), in the kind's words ("To do" in a journal): what's due now, with what's
@@ -160,29 +160,25 @@ function NewTask({ novelId, novel }: { novelId: string; novel: Book }) {
   );
 }
 
-/** The book's task commands and the new task dialog, while a book that keeps tasks is open. */
+/** The book's task commands and the new task dialog, while a book is open. */
 export function TaskCommands({ novelId, novel }: { novelId: string; novel: Book }) {
   const navigate = useNavigate();
   const opened = useNewTask((s) => s.opened);
-  const keeps = keepsTasks(novel);
   const w = vocabulary(novel.kind);
   useCommands(
-    () =>
-      keeps
-        ? [
-            { id: "tasks.go", title: w.task.Many, group: "Go to", keywords: ["tasks", "to do", "due", "today", "habits"], run: () => void navigate(`/novels/${novelId}/tasks`) },
-            { id: "tasks.new", title: `Add ${w.task.a}…`, group: w.task.Many, keywords: ["new", "task", "to do", "due", "remind"], run: () => useNewTask.getState().open() },
-            ...novel.tasks
-              .filter((t) => t.status === "open")
-              .map((t) => ({ id: `tasks.open.${t.id}`, title: `${w.task.One}: ${taskTitle(t)}`, group: "Go to", run: () => void navigate(`/novels/${novelId}/tasks/${t.id}`) })),
-          ]
-        : [],
-    [keeps, novelId, novel.tasks, w],
+    () => [
+      { id: "tasks.go", title: w.task.Many, group: "Go to", keywords: ["tasks", "to do", "due", "today", "habits"], run: () => void navigate(`/novels/${novelId}/tasks`) },
+      { id: "tasks.new", title: `Add ${w.task.a}…`, group: w.task.Many, keywords: ["new", "task", "to do", "due", "remind"], run: () => useNewTask.getState().open() },
+      ...novel.tasks
+        .filter((t) => t.status === "open")
+        .map((t) => ({ id: `tasks.open.${t.id}`, title: `${w.task.One}: ${taskTitle(t)}`, group: "Go to", run: () => void navigate(`/novels/${novelId}/tasks/${t.id}`) })),
+    ],
+    [novelId, novel.tasks, w],
   );
-  return keeps ? (
+  return (
     <>
       <BringIssuesInCommand novelId={novelId} novel={novel} />
       {opened && <NewTask novelId={novelId} novel={novel} />}
     </>
-  ) : null;
+  );
 }

@@ -92,8 +92,8 @@ function moveField(rows: Row[], id: number, by: -1 | 1): { rows: Row[]; said: st
   return { rows: order.flatMap((x) => x.fields), said: `${g.heading} moved ${by < 0 ? "before" : "after"} ${other.heading}.` };
 }
 
-/** The dialog for whichever type useFieldsDialog names; `onNewFormat` asks to move a book in gh-writer's format first. */
-export function FieldsDialog({ novelId, novel, onNewFormat }: { novelId: string; novel: Book; onNewFormat: (() => void) | undefined }) {
+/** The dialog for whichever type useFieldsDialog names. */
+export function FieldsDialog({ novelId, novel }: { novelId: string; novel: Book }) {
   const { type: key, close } = useFieldsDialog();
   useEffect(() => () => close(), [novelId, close]);
   const type = novel.entityTypes.find((t) => t.key === key);
@@ -101,25 +101,7 @@ export function FieldsDialog({ novelId, novel, onNewFormat }: { novelId: string;
   const title = fieldsTitle(type);
   return (
     <Modal title={title} onClose={close} className="w-[min(44rem,calc(100vw-2rem))]">
-      {onNewFormat ? (
-        <>
-          <p className="text-sm text-muted">A type's fields are kept in the book's settings, which this book has in gh-writer's format. Move it to the new format first.</p>
-          <div className="flex justify-end gap-2">
-            <Button onClick={close}>Cancel</Button>
-            <Button
-              variant="primary"
-              onClick={() => {
-                close();
-                onNewFormat();
-              }}
-            >
-              Move to the new format…
-            </Button>
-          </div>
-        </>
-      ) : (
-        <Editing key={type.key} novelId={novelId} novel={novel} type={type} close={close} />
-      )}
+      <Editing key={type.key} novelId={novelId} novel={novel} type={type} close={close} />
     </Modal>
   );
 }

@@ -1,12 +1,16 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/heffrey78/gh-writer/schemas/v1/novel.schema.json",
-  "title": "novel.yaml",
+  "$id": "https://github.com/heffrey78/gh-writer/schemas/v1/book.schema.json",
+  "title": "book.yaml",
   "type": "object",
   "properties": {
     "schema_version": {
       "type": "integer",
-      "minimum": 1
+      "minimum": 3
+    },
+    "kind": {
+      "$ref": "common.schema.json#/$defs/nonEmptyText",
+      "description": "The kind of book, by its key: novel, journal, campaign or nonfiction."
     },
     "id": {
       "$ref": "common.schema.json#/$defs/id"
@@ -67,6 +71,9 @@
           "color": {
             "type": "string",
             "pattern": "^[0-9a-fA-F]{6}$"
+          },
+          "fields": {
+            "$ref": "#/$defs/fieldList"
           }
         },
         "required": [
@@ -75,6 +82,16 @@
           "folder"
         ],
         "additionalProperties": false
+      }
+    },
+    "entity_fields": {
+      "description": "Fields declared for the kind's own entry types, by type key.",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/fieldList"
       }
     },
     "relationship_types": {
@@ -187,12 +204,156 @@
           "additionalProperties": false
         }
       ]
+    },
+    "sidebar": {
+      "description": "The writer's arrangement of the sidebar: pages in groups, the pages hidden, and those on a phone's bottom bar.",
+      "type": "object",
+      "properties": {
+        "groups": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]*$"
+            },
+            "uniqueItems": true
+          }
+        },
+        "hidden": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "uniqueItems": true
+        },
+        "bar": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "tasks": {
+      "description": "Whether the book's tasks are mirrored to its GitHub issues: the same on every device.",
+      "type": "object",
+      "properties": {
+        "github": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
     }
   },
   "required": [
     "schema_version",
+    "kind",
     "id",
     "title"
   ],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "$defs": {
+    "fieldList": {
+      "description": "A type's field declarations (D18), in order: a key, what it holds (a choice with its options), an entry type for an entry field to name, whether it shows on cards, whether it changes at a piece and the heading it's shown under (D22).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "label": {
+            "$ref": "common.schema.json#/$defs/nonEmptyText"
+          },
+          "holds": {
+            "enum": [
+              "text",
+              "long-text",
+              "number",
+              "yes-no",
+              "choice",
+              "entry",
+              "entries",
+              "time"
+            ]
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "common.schema.json#/$defs/nonEmptyText"
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "type": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "card": {
+            "type": "boolean"
+          },
+          "changes": {
+            "type": "boolean"
+          },
+          "heading": {
+            "$ref": "common.schema.json#/$defs/nonEmptyText"
+          }
+        },
+        "required": [
+          "key",
+          "holds"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "holds": {
+                  "const": "choice"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "options"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "options"
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "holds": {
+                  "enum": [
+                    "entry",
+                    "entries"
+                  ]
+                }
+              }
+            },
+            "then": {},
+            "else": {
+              "not": {
+                "required": [
+                  "type"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
 }

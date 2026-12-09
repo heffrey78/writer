@@ -16,7 +16,7 @@ beforeAll(async () => {
   registerWebModule(moodBoardWeb);
   book = await loadBook(
     memorySource({
-      "novel.yaml": "schema_version: 1\nid: nv_4k8h2c\ntitle: Fixture\n",
+      "book.yaml": "schema_version: 3\nkind: novel\nid: nv_4k8h2c\ntitle: Fixture\n",
       "manuscript/_order.yaml": "chapters: []\n",
       "bible/characters/marta.md": "---\nid: char_aaaaaa\nname: Marta\naliases: [the choirmaster]\nimage: images/marta.jpg\n---\n",
       "notes/the-belfry.md": NOTE,

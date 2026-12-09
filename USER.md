@@ -13,7 +13,7 @@ Your library is your shelf: the books on this computer or phone, most recently o
 - **New book** asks what kind of book it is (a novel, a journal, a campaign or a non-fiction book), then starts one from that kind's template, in `~/writer/<title>` unless you choose another folder. The first time, Writer may ask who's writing: the name and email that sign your saved work.
 - **Open a folder** adds a book already on this computer. (A phone doesn't have this: see below.)
 - **Clone from GitHub** copies a book from GitHub, after you've connected (see [GitHub](#github)), listing your repositories to choose from.
-- **Books in gh-writer.** If you've used gh-writer on this computer, the shelf offers to bring its books in. They open as they are, in the same folders, not copies.
+- **Books from gh-writer.** Writer opens books in its own format, with a `book.yaml`. A novel gh-writer kept (with a `novel.yaml`) is in an older format, which Writer no longer opens: it says so and changes nothing. Open it in gh-writer or an earlier copy of Writer, choose *Move this book to the new format…* there, sync, and open it here again.
 
 Each book stands on the shelf in a cover of its own design, or with your cover: its **⋯** menu has *Set a cover…* (and *Change the cover…*, *Remove the cover…*), as does the Compile dialog. A cover is framed like a [picture](#the-story-bible), at 5:8, and saved as `images/cover.jpg`, 1600 × 2560 px.
 
@@ -54,7 +54,7 @@ A book's kind gives it its structure, its words and some features of its own. Th
 | **Time, on its timeline** | Story time | Dates | Campaign time | |
 | **Only this kind** | Point of view, off-page events, the drafting board, standard manuscript format | The Journal page, Today's entry, the calendar | A session's prep sheet, *Note from the table* | Citations and a bibliography |
 
-Any kind can add entry types of its own, and every kind has notes, relationships, progress, drafts, compare, issues and compile. A page a kind's sidebar leaves out, such as a journal's Outline and Compare, is still in the command palette under *Go to*.
+Any kind can add entry types of its own, and every kind has notes, relationships, progress, drafts, compare, tasks and compile. A page a kind's sidebar leaves out, such as a journal's Outline and Compare, is still in the command palette under *Go to*.
 
 ### A journal
 
@@ -93,11 +93,11 @@ A section's title is its heading in the compiled book. Keep your research in not
 
 - **Write**: the manuscript, as a tree of parts, chapters and scenes.
 - **Plan**: the **Outline**, as a table, as cards or as a drafting board; the **Story map** (plotlines, presence and the timeline); the **Relationships** between entries; your **Notes**; your **Progress**; and the **Story bible**, with its entries and off-page events.
-- **Revise**: **Compare** two drafts, and **Issues** for a novel on GitHub.
+- **Revise**: **Compare** two drafts, and your **Tasks**.
 
 Collapse it to a strip of icons with the button at its top, or Ctrl+\\ (⌘\\ on a Mac); it stays that way until you open it again. **Focus mode** hides it, and the top bar, altogether.
 
-**Arrange the sidebar…**, at its foot and in the palette, moves pages up, down and between groups, or hides them. It's kept in the book's `book.yaml`, so it's the same on every device the book syncs to, and a page you hide stays in the palette. *Back to the journal's* (in your kind's word) undoes it. A novel still in the older format is asked to move to the new one first.
+**Arrange the sidebar…**, at its foot and in the palette, moves pages up, down and between groups, or hides them. It's kept in the book's `book.yaml`, so it's the same on every device the book syncs to, and a page you hide stays in the palette. *Back to the journal's* (in your kind's word) undoes it.
 
 ## Writing
 
@@ -197,7 +197,7 @@ Off-page events are what happens in the story's world but isn't shown: backstory
 
 Events show wherever the story's facts do. Type @ in prose to mention one (they're listed under *Off the page*, after the bible's entries); its card shows when it happens, who and where, and opens it beside the text. A scene's card says when an event comes right before or after it in story time ("6 days after the off-page event “The plans are stolen”"), and an entry's profile links to the events it's part of.
 
-Each event is a file of its own, `bible/events/<title>.md`. A novel made before that kept them all in `bible/events.yaml`: the first time you change an event, Writer asks to move the novel to the new format, in one commit. Copies of Writer from before then won't open it afterwards.
+Each event is a file of its own, `bible/events/<title>.md`.
 
 ### Notes
 
@@ -219,7 +219,7 @@ Each has an **Export** button for SVG; the relationships and the timeline also e
 - **Length of the book** over time, toward the target.
 - **Chapters and their scenes**: each chapter's length divided into its scenes, with the ones unusually long or short named (over half again the median, or under half of it), to spot an unbalanced stretch.
 
-Set the **target length**, the **date** to reach it by and your **words a day** at the bottom of the page; they're kept with the book in its settings file (`novel.yaml`, or `book.yaml` once it's in the new format). Each chart has *As a table* for the same numbers, and the arrow keys read it day by day (or scene by scene).
+Set the **target length**, the **date** to reach it by and your **words a day** at the bottom of the page; they're kept with the book in its settings file, `book.yaml`. Each chart has *As a table* for the same numbers, and the arrow keys read it day by day (or scene by scene).
 
 ![Progress: the book against its target, today's words and streak, and the words per day](docs/screenshots/progress.png)
 
@@ -300,16 +300,6 @@ A book that was on GitHub before it had tasks still has its issues there. Nothin
 
 Closed issues stay on GitHub, and the Tasks page links to them there. Bringing them in again, or on another computer, makes no task twice. On the command line, `npx writer tasks import [dir]` does the same.
 
-### Issues, in a gh-writer novel
-
-A novel still in gh-writer's format (it has `novel.yaml`) keeps its Issues page as it was, and no `tasks/` folder is written into it. Its tasks come when you move it to the new format (*Move this book to the new format…*).
-
-- **Issues** in the views lists them, with search and filters for state, kind, label and milestone. **New issue** creates one; **Milestones** organises them (e.g. "Second draft").
-- **Kinds** (plot hole, continuity, research, idea, revision) are labels with colours.
-- **Labels for the story**: every character, plotline and theme has a label (`character/ada-varn`), so you can filter for everything about Ada.
-- **About a passage**: select some text and right-click, or use *Raise an issue about the selection…*. The issue quotes the passage and gets labels for the people and places in the scene. A marker in the margin shows which paragraphs have issues; choose it to read and comment beside the text.
-- **Offline**, changes wait and are sent when GitHub can be reached again.
-
 ## Compiling
 
 **Compile…** in the ⋯ menu (or *Compile the manuscript…* in the command palette) makes the book into files to share:
@@ -339,7 +329,7 @@ Everything is reachable from the keyboard. **Ctrl+K** opens the command palette,
 A book is a folder of plain files you can read and edit anywhere: on github.com, in a text editor, or by hand. A novel's look like this:
 
 ```
-novel.yaml           title, author, word target, kinds of relationship (book.yaml in format 3)
+book.yaml            kind, title, author, word target, kinds of relationship
 compile.yaml         compile presets (optional)
 dictionary.txt       words the spell checker accepts
 manuscript/          parts, chapters (folders) and scenes (Markdown files)
@@ -354,7 +344,7 @@ Other kinds have the same shape under their own folder names: a journal has `ent
 
 Write each paragraph on one line, and don't change the IDs (`char_7f3k2q`). The book's own README explains more, and the [format spec](docs/format/v3.md) says everything.
 
-The format has a version, `schema_version` in `novel.yaml` (or, from format 3, `book.yaml`, which also says what kind of book this is). Writer moves a novel to a newer format only once you agree: from format 1 the first time you change an off-page event, and to format 3 when you choose *Move this book to the new format…* in the command palette. An older copy, on another computer say, or gh-writer, then won't open the book: it says to update Writer rather than show it wrongly or save over it. Syncing still works.
+The format has a version, `schema_version` in `book.yaml`, which also says what kind of book this is. A book in a newer format than your copy of Writer reads, saved by a newer copy on another computer say, isn't shown wrongly or saved over: Writer says to update it. Syncing still works. gh-writer's formats, with a `novel.yaml`, aren't read at all (see [Your library](#your-library) for how to bring such a novel in).
 
 ## The command line
 
@@ -366,7 +356,7 @@ From the Writer folder:
 | `npx writer validate [dir]` | Check a book's files for broken references and other problems |
 | `npx writer snapshots [dir]` | Redraw the diagram snapshots in `diagrams/` |
 | `npx writer compile [dir]` | Compile to `compiled/` in the book. `--format docx,epub,pdf`, `--preset`, `--from`/`--to` (chapter IDs), `--out` |
-| `npx writer migrate [dir]` | Move a book to the newest format as one commit, and update its tools in `.github/gh-writer/` ([format spec](docs/format/v3.md#versioning)) |
+| `npx writer migrate [dir]` | Move a book on as one commit (a kind's newest shape, entries' notes into your notes), and update its tools in `.github/gh-writer/` ([format spec](docs/format/v3.md#versioning)) |
 | `npx writer tasks import [dir]` | Bring a book's open GitHub issues in as tasks, as one commit, and turn on the mirror to GitHub (see [Your issues on GitHub](#your-issues-on-github)) |
 | `npx writer convert [dir] --to journal` | Make a journal kept as a novel a Journal, as one commit (see [A journal](#a-journal)) |
 | `npx writer new-id <prefix>` | A new ID, for editing files by hand |

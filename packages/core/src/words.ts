@@ -76,13 +76,9 @@ export function markdownWords(markdown: string): string[] {
 /** A note's title while it has neither a title nor words. */
 export const UNTITLED_NOTE = "Untitled note";
 
-/**
- * Whether a note has no title of the writer's: none in its file, or, in a gh-writer novel (whose tools
- * need one), "Untitled note" in a file still named by its ID, as the app makes one there.
- */
-export function untitledNote(title: unknown, file: string, id: string): boolean {
-  if (typeof title !== "string" || !title.trim()) return true;
-  return title === UNTITLED_NOTE && file.slice(file.lastIndexOf("/") + 1) === `${id}.md`;
+/** Whether a note has no title of the writer's: none in its file, or only spaces. */
+export function untitledNote(title: unknown): boolean {
+  return typeof title !== "string" || !title.trim();
 }
 
 /**

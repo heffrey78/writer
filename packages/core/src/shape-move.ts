@@ -111,7 +111,7 @@ async function moveTo(book: Book, kind: BookKind, source: FileSource): Promise<S
   for (const r of book.moduleRecords) {
     const links = recordTypesOf(book.kind).find((t) => t.key === r.type)?.pieceLinks ?? [];
     const edits = links.flatMap((k) => (typeof r.fields[k] === "string" && to(r.fields[k] as string) ? [{ path: [k], value: to(r.fields[k] as string)! }] : []));
-    if (edits.length && !r.pointer) writes.set(r.file, editFrontMatter((await source.read(r.file))!, edits));
+    if (edits.length) writes.set(r.file, editFrontMatter((await source.read(r.file))!, edits));
   }
 
   // Diagrams' positions, kept by record ID: a piece's now its first piece's.

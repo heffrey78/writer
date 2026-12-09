@@ -41,7 +41,7 @@ describe("the cards' filters, from the kind's fields (#25)", () => {
   const book = (kind: BookKind, scenes: string[]) =>
     loadBook(
       memorySource({
-        "novel.yaml": lines("schema_version: 2", "id: nv_000001", "title: Test"),
+        "book.yaml": lines("schema_version: 3", "kind: novel", "id: nv_000001", "title: Test"),
         [`${kind.folders.content}/_order.yaml`]: lines("chapters: [ch_000001]"),
         [`${kind.folders.content}/01-one/_chapter.yaml`]: lines("id: ch_000001", `scenes: [${scenes.map((_, i) => `sc_00000${i + 1}`).join(", ")}]`),
         ...Object.fromEntries(scenes.map((s, i) => [`${kind.folders.content}/01-one/0${i + 1}.md`, s])),

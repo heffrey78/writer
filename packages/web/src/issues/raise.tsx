@@ -1,19 +1,7 @@
-import { ApiError } from "@writer/client";
-import { entityLabel, entriesOf, type Book } from "@writer/core";
+import type { Book } from "@writer/core";
 import { caretScene } from "@writer/editor";
-import { useQueryClient } from "@tanstack/react-query";
 import type { Editor } from "@tiptap/core";
-import { X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
-import { useNavigate } from "react-router";
 import { create } from "zustand";
-import { api, keys } from "../api.ts";
-import { githubKey, useConnect } from "../github/connect.tsx";
-import { useNotice } from "../novel/notice.tsx";
-import { Button } from "../ui/button.tsx";
-import { Field } from "../ui/field.tsx";
-import { labelChoices, LabelsField } from "./parts.tsx";
-import { useIssueMeta } from "./use-issues.ts";
 
 export interface Passage {
   /** The scene file, its ID and title. */
@@ -51,7 +39,7 @@ export function selectedPassage(editor: Editor, novel: Book): Passage | undefine
   return { path: scene.file, scene: scene.id, sceneTitle: scene.title, quote, mentions: [...mentions] };
 }
 
-/** The passage an issue is being raised about, and the editor to go back to. */
+/** The passage a task is being added about, and the editor to go back to. */
 export const useRaise = create<{ passage: Passage | undefined; editor: Editor | undefined; open: (passage: Passage, editor: Editor) => void; close: () => void }>((set, get) => ({
   passage: undefined,
   editor: undefined,
@@ -62,116 +50,3 @@ export const useRaise = create<{ passage: Passage | undefined; editor: Editor | 
     if (editor && !editor.isDestroyed) editor.commands.focus(null, { scrollIntoView: false });
   },
 }));
-
-/** Raise an issue about the selected passage, beside the text: its kind, a title, a note and labels. */
-export function RaisePanel({ novelId, novel }: { novelId: string; novel: Book }) {
-  const { passage, close } = useRaise();
-  if (!passage) return null;
-  return <Raise key={`${passage.scene}:${passage.quote}`} novelId={novelId} novel={novel} passage={passage} close={close} />;
-}
-
-function Raise({ novelId, novel, passage, close }: { novelId: string; novel: Book; passage: Passage; close: () => void }) {
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
-  const show = useNotice((n) => n.show);
-  const meta = useIssueMeta(novelId);
-  const [kind, setKind] = useState<string>(novel.kind.issueKinds[0]!.key);
-  const [title, setTitle] = useState("");
-  const [details, setDetails] = useState("");
-  // Who and what the passage is about, to start with: the scene's people, places and threads, and anything it mentions.
-  const [labels, setLabels] = useState<string[]>(() => {
-    const scene = novel.allPieces.find((s) => s.id === passage.scene);
-    const ids = [...(scene ? entriesOf(novel, scene) : []), ...passage.mentions];
-    return [...new Set(ids)].flatMap((id) => {
-      const entity = novel.entities.find((e) => e.id === id);
-      return entity ? [entityLabel(novel, entity).name] : [];
-    });
-  });
-  const [busy, setBusy] = useState(false);
-  const ids = { heading: useId(), details: useId() };
-  const panel = useRef<HTMLElement>(null);
-  useEffect(() => panel.current?.querySelector<HTMLInputElement>("input[type=text], input:not([type])")?.focus(), []);
-
-  const raise = async () => {
-    if (!title.trim() || busy) return;
-    const k = novel.kind.issueKinds.find((x) => x.key === kind)!;
-    setBusy(true);
-    try {
-      const issue = await api.issues.raise(novelId, { ...passage, title, details, kind: { name: `kind/${k.key}`, color: k.color, description: k.description }, labels });
-      void queryClient.invalidateQueries({ queryKey: keys.issues(novelId) });
-      close();
-      show({
-        message: issue.pending ? `Kept “${issue.title}”: it goes to GitHub once it can be reached.` : `Raised #${issue.number} “${issue.title}”.`,
-        action: { label: "Open it", run: () => void navigate(`/novels/${novelId}/issues/${issue.number}`) },
-      });
-    } catch (e) {
-      if (e instanceof ApiError && e.code === "NO_SIGN_IN") {
-        void queryClient.invalidateQueries({ queryKey: githubKey });
-        show({ message: e.message, action: { label: "Reconnect GitHub", run: () => useConnect.getState().show(() => void raise()) } });
-      } else show({ message: `Couldn't raise the issue: ${e instanceof Error ? e.message : String(e)}` });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <aside
-      ref={panel}
-      aria-labelledby={ids.heading}
-      onKeyDown={(e) => {
-        if (e.key === "Escape" && !e.defaultPrevented) {
-          e.preventDefault();
-          close();
-        }
-      }}
-      className="grid content-start gap-3 border-rule bg-panel p-4 text-sm lg:overflow-y-auto lg:border-l"
-    >
-      <div className="flex items-start justify-between gap-2">
-        <h2 id={ids.heading} className="font-semibold">
-          Raise an issue
-        </h2>
-        <button type="button" onClick={close} aria-label="Back to the text" className="rounded p-1 text-muted hover:bg-paper">
-          <X className="size-4" aria-hidden />
-        </button>
-      </div>
-      <blockquote className="border-l-2 border-rule pl-3 text-muted italic">
-        <span className="line-clamp-4 whitespace-pre-line">{passage.quote}</span>
-        <span className="mt-1 block text-xs not-italic">in “{passage.sceneTitle}”</span>
-      </blockquote>
-      <form
-        className="grid gap-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void raise();
-        }}
-      >
-        <fieldset className="grid gap-1.5">
-          <legend className="mb-1.5 font-medium">Kind</legend>
-          <div className="flex flex-wrap gap-1.5">
-            {novel.kind.issueKinds.map((k) => (
-              <label key={k.key} className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-rule bg-raised px-2.5 py-1 has-[:checked]:border-accent has-[:checked]:bg-accent-soft">
-                <input type="radio" name="kind" value={k.key} checked={kind === k.key} onChange={() => setKind(k.key)} className="sr-only" />
-                <span className="inline-block size-2 rounded-full" style={{ background: `#${k.color}` }} aria-hidden />
-                {k.label}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <Field label="Title" value={title} onChange={(e) => setTitle(e.target.value)} required />
-        <div className="grid gap-1.5">
-          <label htmlFor={ids.details} className="font-medium">
-            Note
-          </label>
-          <textarea id={ids.details} value={details} onChange={(e) => setDetails(e.target.value)} rows={4} className="rounded-md border border-rule bg-raised px-3 py-2" placeholder="Optional; Markdown, as on GitHub" />
-        </div>
-        <LabelsField label="Labels" chosen={labels} labels={labelChoices(meta, novel)} onChange={setLabels} />
-        <div className="flex justify-end gap-2">
-          <Button onClick={close}>Cancel</Button>
-          <Button type="submit" variant="primary" disabled={!title.trim() || busy}>
-            Raise issue
-          </Button>
-        </div>
-      </form>
-    </aside>
-  );
-}

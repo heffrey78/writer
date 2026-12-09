@@ -9,7 +9,6 @@ import { ErrorAlert } from "@writer/web/ui/alert.tsx";
 import { Button } from "@writer/web/ui/button.tsx";
 import type { StoryEvent } from "../core/index.ts";
 import { events } from "./client.ts";
-import { FORMAT_MOVE, needsFormatMove } from "./format-move.tsx";
 
 /**
  * Write an off-page event as a scene (heffrey78/gh-writer#165): which chapter it ends, and whether the event is kept
@@ -22,9 +21,8 @@ export function WriteAsSceneDialog({ novelId, novel, event, open, onOpenChange }
   const [chapter, setChapter] = useState(pieceSections(novel).at(-1)?.id ?? "");
   const mentioned = [...novel.allPieces, ...novel.entities, ...novel.moduleRecords].some((r) => mentions(r.body).some((m) => m.id === event.id));
   const [keep, setKeep] = useState(true);
-  const moving = needsFormatMove(novel);
   const write = useMutation({
-    mutationFn: () => events.writeAsScene(novelId, event.id, { chapter, keep: keep || mentioned, migrate: moving }),
+    mutationFn: () => events.writeAsScene(novelId, event.id, { chapter, keep: keep || mentioned }),
     onSuccess: async ({ scene }) => {
       await queryClient.invalidateQueries({ queryKey: keys.novel(novelId) });
       onOpenChange(false);
@@ -74,7 +72,6 @@ export function WriteAsSceneDialog({ novelId, novel, event, open, onOpenChange }
                 </p>
               )}
             </fieldset>
-            {moving && <p className="text-muted">{FORMAT_MOVE}</p>}
             {write.isError && <ErrorAlert title="Couldn't write it as a scene">{write.error.message}</ErrorAlert>}
             <div className="flex justify-end gap-2">
               <Dialog.Close asChild>

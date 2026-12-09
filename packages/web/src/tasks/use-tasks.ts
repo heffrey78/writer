@@ -1,13 +1,10 @@
 import type { TaskFields } from "@writer/client";
-import { MANIFEST, todayOf, type Book, type Day } from "@writer/core";
+import { todayOf, type Day } from "@writer/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { create } from "zustand";
 import { api, keys } from "../api.ts";
 import { useNotice } from "../novel/notice.tsx";
-
-/** Whether a book keeps tasks (D26): format 3's. A gh-writer novel (formats 1 and 2) keeps its Issues. */
-export const keepsTasks = (book: Pick<Book, "manifest">) => book.manifest === MANIFEST;
 
 /** The device's own IANA zone: a task without one is read on its clock. */
 export const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;

@@ -6,7 +6,7 @@ import type { FileSource } from "./source.ts";
 /*
  * Kinds of book (D14, D15): what makes a novel a novel, as data the base reads rather than code it
  * holds. The app's entry points register the kinds they ship (registerKind); the base never imports
- * one. A book in format v2 has no `kind`: every one is a novel (V2_KIND).
+ * one.
  */
 
 /**
@@ -297,8 +297,8 @@ export interface BookKind extends Noun {
   moveOn?: { label: string; says: string; adding: string };
 }
 
-/** The kind of every book in format v2, which has no `kind`. */
-export const V2_KIND = "novel";
+/** The novel kind's key: what the base falls back on where a book can't say its kind (a folder with no book.yaml). */
+export const NOVEL_KIND = "novel";
 
 const registry = new Map<string, BookKind>();
 

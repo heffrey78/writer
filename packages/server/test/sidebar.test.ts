@@ -3,9 +3,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BibleOperations, OperationError } from "../src/index.ts";
-import { asFormat2, bookRepo, gitIn, novelRepo, scratch } from "./fixtures.ts";
+import { bookRepo, gitIn, novelRepo, scratch } from "./fixtures.ts";
 
-/** The writer's arrangement of the sidebar in book.yaml (#63): one commit, the author's comments kept, never in a format 2 novel.yaml. */
+/** The writer's arrangement of the sidebar in book.yaml (#63): one commit, the author's comments kept. */
 
 const SAMPLE_JOURNAL = fileURLToPath(new URL("../../../examples/sample-journal", import.meta.url));
 
@@ -38,15 +38,6 @@ describe("arranging the sidebar", () => {
     await bible.updateSidebar(null);
     expect(readFileSync(manifest, "utf8")).toBe(before);
     expect(lastCommit(dir)).toBe("The sidebar as the book's kind has it");
-  });
-
-  it("refuses a novel still in novel.yaml, which gh-writer reads: it moves to the new format first", async () => {
-    const dir = asFormat2(novelRepo(fresh("novel")), true);
-    const before = readFileSync(join(dir, "novel.yaml"), "utf8");
-    const refusal = await new BibleOperations(dir, (fn) => fn()).updateSidebar({ hidden: ["outline"] }).catch((e: unknown) => e);
-    expect(refusal).toBeInstanceOf(OperationError);
-    expect((refusal as OperationError).code).toBe("NEEDS_MIGRATION");
-    expect(readFileSync(join(dir, "novel.yaml"), "utf8")).toBe(before);
   });
 
   it("refuses what isn't its groups' pages and the pages hidden, by key", async () => {

@@ -55,7 +55,7 @@ export function novelRoutes(library: Library, workspaces: Workspaces, github?: G
     const ws = await workspaces.get(c.req.param("id")!);
     if (!ws) return c.json({ code: "UNKNOWN_NOVEL", error: "No such book in the library." }, 404);
     c.set("ws", ws);
-    // A novel in a newer format is read only: written by this server, it would be written wrong. Syncing may still bring it.
+    // A book in an older or newer format is read only: written by this server, it would be written wrong. Syncing may still bring it.
     if (c.req.method !== "GET" && c.req.method !== "HEAD" && !c.req.path.endsWith("/sync")) {
       const reason = await ws.tooNew();
       if (reason !== undefined) return c.json({ code: "TOO_NEW", error: reason }, 409);

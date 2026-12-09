@@ -4,7 +4,6 @@ import { asEvent, EVENT, eventsOf } from "../core/index.ts";
 import { EventCard } from "./card.tsx";
 import { events } from "./client.ts";
 import { EventPage } from "./event-page.tsx";
-import { FORMAT_MOVE, needsFormatMove } from "./format-move.tsx";
 import { EventCards } from "./gallery.tsx";
 
 /**
@@ -24,15 +23,12 @@ export const offPageEventsWeb: WebModule = {
       card: ({ novel, record, open }) => <EventCard novel={novel} record={record} open={open} />,
       create: {
         placeholder: "The flood of '09",
-        // Made in a novel in format v1, it moves the novel to v2 (D11).
-        hint: ({ novel }) => needsFormatMove(novel) && <p className="text-sm text-muted">{FORMAT_MOVE}</p>,
-        make: async ({ novelId, novel }, title) => (await events.create(novelId, { title }, { migrate: needsFormatMove(novel) })).id,
+        make: async ({ novelId }, title) => (await events.create(novelId, { title })).id,
       },
       fromNote: {
         label: "An off-page event, the note as its note",
         action: "Make the event",
-        hint: ({ novel }) => needsFormatMove(novel) && <p className="text-muted">{FORMAT_MOVE}</p>,
-        make: async ({ novelId, novel }, note, keep) => (await events.fromNote(novelId, note.id, { keep, migrate: needsFormatMove(novel) })).id,
+        make: async ({ novelId }, note, keep) => (await events.fromNote(novelId, note.id, { keep })).id,
       },
     },
   ],

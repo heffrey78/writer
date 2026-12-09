@@ -17,7 +17,7 @@ Each book stands on your shelf: a novel is one book, and so is a journal or a ca
 
 Writer doesn't try to be everything to everyone. A feature that only some kinds want is a module those kinds use, not a part of every book ([D14](https://github.com/heffrey78/writer/issues/10)). A journal keeper never sees the word "scene".
 
-Writer grew out of [gh-writer](https://github.com/heffrey78/gh-writer), a novel-writing app. Books from gh-writer open in Writer unchanged ([#2](https://github.com/heffrey78/writer/issues/2)), and the shelf offers to bring them in.
+Writer grew out of [gh-writer](https://github.com/heffrey78/gh-writer), a novel-writing app. A novel from gh-writer opens in Writer once it's moved to the new format, in gh-writer or an earlier Writer ([#334](https://github.com/heffrey78/writer/issues/334)).
 
 ### Journal
 
@@ -115,10 +115,8 @@ Examples here are from the sample novel, *The Bridge at Varn*. Unless it says ot
 
 - **Sync** with a GitHub repository in the background: the book, its checkpoints and its versions, so every computer and phone you write on has them.
 - **Sign in once in the app**; the token stays in your system's keychain. Start a new book, clone one, or put a local book on GitHub, all from the app.
-- **Issues for the work around the book**, with kinds that suit the book (a novel's plot holes, a campaign's loose ends, a non-fiction book's fact checks), labels for the entries involved, and milestones. Select a passage to raise an issue about it; a marker in the margin leads back to it. Changes made offline go to GitHub when it can be reached.
+- **Tasks for the work around the book**, kept in its files, with kinds that suit the book (a novel's plot holes, a campaign's loose ends, a non-fiction book's fact checks) and the entries involved. Select a passage to add a task about it; a marker in the margin leads back to it. Mirror them to GitHub issues if you want, and bring a book's existing issues in as tasks.
 - **Diagram snapshots on github.com**: a workflow redraws the diagrams into the repository on every push, so they show up when you browse it.
-
-![Issues in the app: kinds, labels for characters and plotlines, milestones](docs/screenshots/issues.png)
 
 ### Compile
 

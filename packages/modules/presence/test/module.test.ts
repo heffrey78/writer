@@ -40,7 +40,7 @@ const DAY = (id: string, title: string, ...front: string[]) => lines("---", `id:
 const logbookBook = () =>
   loadBook(
     memorySource({
-      "novel.yaml": lines("schema_version: 2", "id: lg_000001", "title: Log"),
+      "book.yaml": lines("schema_version: 3", "kind: novel", "id: lg_000001", "title: Log"),
       "pages/_order.yaml": lines("months: [mon_000001]"),
       "pages/01-march/_month.yaml": lines("id: mon_000001", "days: [day_000001, day_000002]"),
       "pages/01-march/01-monday.md": DAY("day_000001", "Monday", "witnesses:", "  - id: wit_000001", "    sure: 2"),
@@ -77,7 +77,7 @@ describe("presence", () => {
   });
 
   it("says what it needs before there's anything to draw", async () => {
-    const book = await loadBook(memorySource({ "novel.yaml": lines("schema_version: 2", "id: lg_000001", "title: Log"), "pages/_order.yaml": lines("months: []") }), logbook);
+    const book = await loadBook(memorySource({ "book.yaml": lines("schema_version: 3", "kind: novel", "id: lg_000001", "title: Log"), "pages/_order.yaml": lines("months: []") }), logbook);
     expect(snapshots(book).get("diagrams/README.md")).toContain("## Presence\n\nNothing to show yet: it needs witnesses, and days.\n");
   });
 

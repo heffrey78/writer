@@ -25,7 +25,7 @@ export { git2GitPort, type Git2Call } from "./git-port/git2.ts";
 export { cloneUrl, GitFailure, gitFailure, type GitErrorCode, type GitPort } from "./git-port/port.ts";
 export { bookSource, filesPort, gitPort, host, setPorts, type Host, type Ports } from "./ports.ts";
 export { templateOf, writeNewBook, type NewNovel } from "./new-book.ts";
-export { migrateNovel, migrationWrites } from "./migrate.ts";
+export { migrateBook, migrationWrites } from "./migrate.ts";
 export { conversionsFor, convertBook } from "./convert.ts";
 export { GitHub, GITHUB_CLIENT_ID, GitHubError, githubRepoOf, memoryStore, SCOPES, unreachable, type AccountStatus, type DeviceCode, type GitHubAccount, type GitHubErrorCode, type GitHubOptions, type GitHubRepo, type PollResult, type RepoSummary, type TokenStore } from "./github.ts";
 export { dictationRoutes, dictationFile, readDictationFile } from "./dictation-routes.ts";

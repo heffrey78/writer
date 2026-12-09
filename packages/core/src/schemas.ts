@@ -1,7 +1,7 @@
 import Ajv2020 from "ajv/dist/2020.js";
 import type { ErrorObject, ValidateFunction } from "ajv";
 import common from "../schemas/common.schema.json" with { type: "json" };
-import novel from "../schemas/novel.schema.json" with { type: "json" };
+import book from "../schemas/book.schema.json" with { type: "json" };
 import manuscriptOrder from "../schemas/manuscript-order.schema.json" with { type: "json" };
 import part from "../schemas/part.schema.json" with { type: "json" };
 import chapter from "../schemas/chapter.schema.json" with { type: "json" };
@@ -12,12 +12,12 @@ import note from "../schemas/note.schema.json" with { type: "json" };
 import task from "../schemas/task.schema.json" with { type: "json" };
 import layouts from "../schemas/layouts.schema.json" with { type: "json" };
 import compile from "../schemas/compile.schema.json" with { type: "json" };
-import { kindByKey, schemaKey, startLevels, V2_KIND, type BookKind, type FieldDef, type LevelDef } from "./kinds.ts";
+import { kindByKey, schemaKey, startLevels, NOVEL_KIND, type BookKind, type FieldDef, type LevelDef } from "./kinds.ts";
 import { fileTypesOf, recordTypesOf } from "./modules.ts";
 import type { Diagnostic } from "./types.ts";
 
 export const SCHEMAS = {
-  novel,
+  book,
   "manuscript-order": manuscriptOrder,
   part,
   chapter,
@@ -34,20 +34,17 @@ export type SchemaKind = keyof typeof SCHEMAS;
 
 /**
  * A schema as books of `bookKind` have it. The committed schemas are a novel's; a scene's statuses
- * are its kind's. A module's record type has its own (`<key>`, and `<key>-list` for a v1 list of them),
- * and so does a module's file type (`<key>`).
+ * are its kind's. A module's record type has its own (`<key>`), and so does a module's file type.
  */
 export function schemaFor(name: SchemaKind | string, bookKind: BookKind): object {
   const level = bookKind.levels.find((l) => l.key === name);
   if (level) return sectionSchema(bookKind, level);
   for (const t of recordTypesOf(bookKind)) {
     if (name === t.key) return t.schema;
-    if (t.list && name === `${t.key}-list`) return t.list.schema;
   }
   const file = fileTypesOf(bookKind).find((t) => t.key === name);
   if (file) return file.schema;
   if (name === "manuscript-order") return orderSchema(bookKind);
-  if (name === "book") return bookSchema();
   if (name === "scene") return pieceSchema(bookKind);
   return SCHEMAS[name as SchemaKind];
 }
@@ -116,65 +113,6 @@ function fieldProperties(fields: readonly FieldDef[]): Record<string, object> {
   return properties;
 }
 
-/**
- * A type's field declarations (D18), in order: a key, what it holds (a choice with its options), an
- * entry type for an entry field to name, whether it shows on cards, whether it changes at a piece and
- * the heading it's shown under (D22).
- */
-const FIELD_LIST = {
-  type: "array",
-  items: {
-    type: "object",
-    properties: {
-      key: { type: "string", pattern: "^[a-z][a-z0-9_]*$" },
-      label: ref("nonEmptyText"),
-      holds: { enum: ["text", "long-text", "number", "yes-no", "choice", "entry", "entries", "time"] },
-      options: { type: "array", items: ref("nonEmptyText"), minItems: 1, uniqueItems: true },
-      type: { type: "string", pattern: "^[a-z][a-z0-9_]*$" },
-      card: { type: "boolean" },
-      changes: { type: "boolean" },
-      heading: ref("nonEmptyText"),
-    },
-    required: ["key", "holds"],
-    additionalProperties: false,
-    allOf: [
-      { if: { properties: { holds: { const: "choice" } } }, then: { required: ["options"] }, else: { not: { required: ["options"] } } },
-      { if: { properties: { holds: { enum: ["entry", "entries"] } } }, then: {}, else: { not: { required: ["type"] } } },
-    ],
-  },
-};
-
-/** A page's or a group's key in the sidebar's arrangement. */
-const SIDEBAR_KEY = { type: "string", pattern: "^[a-z][a-z0-9-]*$" };
-
-/**
- * book.yaml (format 3): novel.yaml's settings, the kind of book it is, and the writer's arrangement of
- * the sidebar (#63), which only format 3 has: gh-writer reads a format 2 novel.yaml.
- */
-function bookSchema(): object {
-  const keys = { type: "array", items: SIDEBAR_KEY, uniqueItems: true };
-  const sidebar = { type: "object", properties: { groups: { type: "object", additionalProperties: keys }, hidden: keys, bar: keys }, additionalProperties: false };
-  // A type's fields (D18): on the book's own types, and, by type key, for its kind's.
-  const entityTypes = novel.properties.entity_types;
-  const ownType = { ...entityTypes.items, properties: { ...entityTypes.items.properties, fields: FIELD_LIST } };
-  return {
-    ...novel,
-    $id: `${BASE}book.schema.json`,
-    title: "book.yaml",
-    properties: {
-      ...novel.properties,
-      schema_version: { type: "integer", minimum: 3 },
-      kind: ref("nonEmptyText"),
-      sidebar,
-      // Whether the book's tasks are mirrored to its GitHub issues (D26, #309): the same on every device.
-      tasks: { type: "object", properties: { github: { type: "boolean" } }, additionalProperties: false },
-      entity_types: { ...entityTypes, items: ownType },
-      entity_fields: { type: "object", propertyNames: { pattern: "^[a-z][a-z0-9_]*$" }, additionalProperties: FIELD_LIST },
-    },
-    required: [...novel.required, "kind"],
-  };
-}
-
 /** _order.yaml: exactly one list, of the level the book starts at. */
 function orderSchema(kind: BookKind): object {
   const lists = startLevels(kind).map((l) => l.list);
@@ -194,9 +132,8 @@ function orderSchema(kind: BookKind): object {
 /** The schemas a book of `bookKind` has: one for each of its kind's levels in place of a novel's part and chapter, and its modules' records' and files'. */
 const schemaNames = (bookKind: BookKind) => [
   ...(Object.keys(SCHEMAS) as string[]).filter((n) => n !== "part" && n !== "chapter"),
-  "book",
   ...bookKind.levels.map((l) => l.key),
-  ...recordTypesOf(bookKind).flatMap((t) => (t.list ? [t.key, `${t.key}-list`] : [t.key])),
+  ...recordTypesOf(bookKind).map((t) => t.key),
   ...fileTypesOf(bookKind).map((t) => t.key),
 ];
 
@@ -247,11 +184,11 @@ function validators(bookKind: BookKind): Map<string, ValidateFunction> {
 }
 
 /**
- * Check parsed file data against its schema, as a book of `bookKind` has it (by default format v2's,
- * a novel). Unknown fields are reported as W_UNKNOWN_KEY warnings; every other violation is an
+ * Check parsed file data against its schema, as a book of `bookKind` has it (by default a novel's).
+ * Unknown fields are reported as W_UNKNOWN_KEY warnings; every other violation is an
  * E_SCHEMA error.
  */
-export function checkSchema(kind: SchemaKind | string, data: unknown, file?: string, bookKind: BookKind = kindByKey(V2_KIND)): Diagnostic[] {
+export function checkSchema(kind: SchemaKind | string, data: unknown, file?: string, bookKind: BookKind = kindByKey(NOVEL_KIND)): Diagnostic[] {
   const validate = validators(bookKind).get(kind);
   if (!validate) throw new Error(`A ${bookKind.label.toLowerCase()} has no schema “${kind}”`);
   if (validate(data)) return [];

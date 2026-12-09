@@ -43,7 +43,7 @@ describe("entryPresence", () => {
   });
 
   it("knows an entry no scene uses yet, and nothing of an ID the novel doesn't have", async () => {
-    const book = await loadBook(memorySource({ "novel.yaml": "schema_version: 1\nid: nv_aaaaaa\ntitle: T\n", "bible/characters/x.md": "---\nid: char_xxxxxx\nname: X\n---\n" }));
+    const book = await loadBook(memorySource({ "book.yaml": "schema_version: 3\nkind: novel\nid: nv_aaaaaa\ntitle: T\n", "bible/characters/x.md": "---\nid: char_xxxxxx\nname: X\n---\n" }));
     expect(entryPresence(book, "char_xxxxxx")).toMatchObject({ scenes: [], count: 0, carries: 0 });
     expect(entryPresence(book, "char_xxxxxx")!.first).toBeUndefined();
     expect(entryPresence(novel, "char_nope00")).toBeUndefined();

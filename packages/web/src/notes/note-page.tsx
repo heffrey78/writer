@@ -71,7 +71,7 @@ export function NotePage({
   const proseId = useId();
   const place = useInPlace();
   // Its title as its file has it now, if it has one: the Subject field's. Without one, its first words stand for it.
-  const fileTitle = file ? (untitledNote(fm.title, note.file, note.id) ? undefined : String(fm.title)) : note.untitled ? undefined : note.title;
+  const fileTitle = file ? (untitledNote(fm.title) ? undefined : String(fm.title)) : note.untitled ? undefined : note.title;
   const shownTitle = fileTitle ?? (firstWords(file?.body ?? note.body) || UNTITLED_NOTE);
   // A new title, while it's open: the file follows it once the note is left.
   const named = useRef(false);
