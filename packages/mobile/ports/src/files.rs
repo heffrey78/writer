@@ -429,6 +429,19 @@ mod tests {
     }
 
     #[test]
+    fn renames_a_folder_with_everything_in_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_string_lossy().to_string();
+        let (from, to) = (format!("{root}/.git/gh-writer"), format!("{root}/.git/writer"));
+        write(&format!("{from}/issues.json"), b"{}").unwrap();
+        write(&format!("{from}/deep/board.json"), b"[]").unwrap();
+        call("rename", &[json!(from), json!(to)]).unwrap();
+        assert_eq!(stat(&from).unwrap(), None);
+        assert_eq!(text(read(&format!("{to}/deep/board.json")).unwrap()).as_deref(), Some("[]"));
+        assert_eq!(text(read(&format!("{to}/issues.json")).unwrap()).as_deref(), Some("{}"));
+    }
+
+    #[test]
     fn carries_bytes_as_base64_by_name_and_says_what_failed_with_nodes_code() {
         let dir = tempfile::tempdir().unwrap();
         let path = format!("{}/a.md", dir.path().to_string_lossy());

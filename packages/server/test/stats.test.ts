@@ -82,14 +82,14 @@ describe("writingHistory", { timeout: 30_000 }, () => {
     expect(writingDays(await writingHistory(clone, "manuscript"), await wordsNow(clone))).toEqual(days);
 
     // Kept in the clone's .git: a new commit is the only one worked out again.
-    const cache = join(dir, ".git/gh-writer/stats.json");
-    expect(Object.keys((JSON.parse(read(dir, ".git/gh-writer/stats.json")) as { commits: object }).commits)).toHaveLength(7);
+    const cache = join(dir, ".git/writer/stats.json");
+    expect(Object.keys((JSON.parse(read(dir, ".git/writer/stats.json")) as { commits: object }).commits)).toHaveLength(7);
     edit(dir, RIVET, "Side words.", "Side words. More.");
     commitAt(dir, "more", "2026-11-04T08:00:00+01:00");
     expect(existsSync(cache)).toBe(true);
     const again = await writingHistory(dir, "manuscript");
     expect(again.at(-1)).toMatchObject({ added: 1, removed: 0 });
-    expect(Object.keys((JSON.parse(read(dir, ".git/gh-writer/stats.json")) as { commits: object }).commits)).toHaveLength(8);
+    expect(Object.keys((JSON.parse(read(dir, ".git/writer/stats.json")) as { commits: object }).commits)).toHaveLength(8);
   });
 
   it("counts saved work not yet committed: edits and new scenes, against the last commit", async () => {

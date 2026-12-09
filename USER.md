@@ -356,9 +356,9 @@ From the Writer folder:
 | `npx writer validate [dir]` | Check a book's files for broken references and other problems |
 | `npx writer snapshots [dir]` | Redraw the diagram snapshots in `diagrams/` |
 | `npx writer compile [dir]` | Compile to `compiled/` in the book. `--format docx,epub,pdf`, `--preset`, `--from`/`--to` (chapter IDs), `--out` |
-| `npx writer migrate [dir]` | Move a book on as one commit (a kind's newest shape, entries' notes into your notes), and update its tools in `.github/gh-writer/` ([format spec](docs/format/v3.md#versioning)) |
+| `npx writer migrate [dir]` | Move a book on as one commit (a kind's newest shape, entries' notes into your notes), and update its tools in `.github/writer/` ([format spec](docs/format/v3.md#versioning)) |
 | `npx writer tasks import [dir]` | Bring a book's open GitHub issues in as tasks, as one commit, and turn on the mirror to GitHub (see [Your issues on GitHub](#your-issues-on-github)) |
 | `npx writer convert [dir] --to journal` | Make a journal kept as a novel a Journal, as one commit (see [A journal](#a-journal)) |
 | `npx writer new-id <prefix>` | A new ID, for editing files by hand |
 
-In a book's own folder, without Writer installed, the same tools run as `node .github/gh-writer/validate.mjs`, `snapshots.mjs` and `compile.mjs`.
+In a book's own folder, without Writer installed, the same tools run as `node .github/writer/validate.mjs`, `snapshots.mjs` and `compile.mjs`.

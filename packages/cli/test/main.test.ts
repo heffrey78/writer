@@ -302,8 +302,8 @@ describe("writer migrate", () => {
     cpSync(sample, novel, { recursive: true });
     // An entry with notes of its own, from before D20: moved into a note about it.
     appendFileSync(join(novel, "bible/characters/ada.md"), "Counts things when she is frightened.\n");
-    mkdirSync(join(novel, ".github/gh-writer"), { recursive: true });
-    writeFileSync(join(novel, ".github/gh-writer/validate.mjs"), "// an older validator\n");
+    mkdirSync(join(novel, ".github/writer"), { recursive: true });
+    writeFileSync(join(novel, ".github/writer/validate.mjs"), "// an older validator\n");
     // One date for both commits, so the compiles can be compared byte for byte.
     const date = { GIT_AUTHOR_DATE: "2026-10-01T12:00:00Z", GIT_COMMITTER_DATE: "2026-10-01T12:00:00Z" };
     const git = (...args: string[]) => spawnSync("git", ["-C", novel, ...args], { encoding: "utf8", env: { ...process.env, ...date } }).stdout;
@@ -320,17 +320,17 @@ describe("writer migrate", () => {
     expect(git("log", "-1", "--format=%s")).toBe("An entry's notes moved into the book's notes, each in a note that mentions it\n");
     expect(git("status", "--porcelain")).toBe("");
     expect(git("show", "--name-status", "--format=", "HEAD").split("\n").filter(Boolean).sort()).toEqual([
-      "A\t.github/gh-writer/compile.mjs",
-      ...["LICENSE-LiberationSerif.txt", "LiberationSerif-Bold.ttf", "LiberationSerif-BoldItalic.ttf", "LiberationSerif-Italic.ttf", "LiberationSerif-Regular.ttf"].map((f) => `A\t.github/gh-writer/fonts/${f}`),
-      "A\t.github/gh-writer/init.mjs",
-      "A\t.github/gh-writer/snapshots.mjs",
-      "M\t.github/gh-writer/validate.mjs",
+      "A\t.github/writer/compile.mjs",
+      ...["LICENSE-LiberationSerif.txt", "LiberationSerif-Bold.ttf", "LiberationSerif-BoldItalic.ttf", "LiberationSerif-Italic.ttf", "LiberationSerif-Regular.ttf"].map((f) => `A\t.github/writer/fonts/${f}`),
+      "A\t.github/writer/init.mjs",
+      "A\t.github/writer/snapshots.mjs",
+      "M\t.github/writer/validate.mjs",
       // Each entry's notes, in a note that mentions it (D20).
       "M\tbible/characters/ada.md",
       "A\tnotes/ada-varn-2.md",
     ].sort());
-    expect(readFileSync(join(novel, ".github/gh-writer/validate.mjs")).equals(readFileSync(join(repo, "templates/novel/.github/gh-writer/validate.mjs")))).toBe(true);
-    expect(run(join(novel, ".github/gh-writer/validate.mjs"), novel)).toMatchObject({ code: 0, out: expect.stringContaining("0 errors, 0 warnings") });
+    expect(readFileSync(join(novel, ".github/writer/validate.mjs")).equals(readFileSync(join(repo, "templates/novel/.github/writer/validate.mjs")))).toBe(true);
+    expect(run(join(novel, ".github/writer/validate.mjs"), novel)).toMatchObject({ code: 0, out: expect.stringContaining("0 errors, 0 warnings") });
     expect(compiled().equals(before)).toBe(true);
 
     expect(run(main, "migrate", novel)).toMatchObject({ code: 0, out: "Already in the newest format: nothing to do.\n" });
@@ -341,13 +341,13 @@ describe("writer migrate", () => {
     cpSync(fileURLToPath(new URL("../../kinds/test/fixtures/campaign-before-scenes", import.meta.url)), book, { recursive: true });
     // Its tools from before: a validator that's brought up to date in the move.
     cpSync(join(repo, "templates/campaign/.github"), join(book, ".github"), { recursive: true });
-    writeFileSync(join(book, ".github/gh-writer/validate.mjs"), "// an older validator\n");
+    writeFileSync(join(book, ".github/writer/validate.mjs"), "// an older validator\n");
     const git = (...args: string[]) => spawnSync("git", ["-C", book, ...args], { encoding: "utf8" }).stdout;
     for (const args of [["init", "-q"], ["config", "user.name", "t"], ["config", "user.email", "t@t"], ["add", "-A"], ["commit", "-qm", "Draft"]]) git(...args);
     expect(run(main, "validate", book)).toMatchObject({ code: 0, out: expect.stringContaining("0 errors, 0 warnings") });
 
     const r = run(main, "migrate", book);
-    expect(git("show", "--name-status", "--format=", "HEAD")).toContain("M\t.github/gh-writer/validate.mjs");
+    expect(git("show", "--name-status", "--format=", "HEAD")).toContain("M\t.github/writer/validate.mjs");
     expect(r.code, r.out + r.err).toBe(0);
     expect(r.out).toMatch(/^Moved, in commit [0-9a-f]{7}: “Campaign: sessions with scenes, each session's words in its first scene, Prep”\.\n/);
     expect(git("status", "--porcelain")).toBe("");
@@ -355,7 +355,7 @@ describe("writer migrate", () => {
     expect(changed.map((l) => l.split("\t")[0]![0]).sort().join("")).toBe("AAMMRR"); // Each session's file renamed to its Prep, so its history follows.
     expect(changed).toEqual(expect.arrayContaining(["M\tcodex/relationships.yaml", "M\tnotes/at-the-table.md", "A\tsessions/01-the-drowned-bell/01-session-1/_session.yaml"]));
     expect(run(main, "validate", book)).toMatchObject({ code: 0, out: expect.stringContaining("0 errors, 0 warnings") });
-    expect(run(join(book, ".github/gh-writer/validate.mjs"), book)).toMatchObject({ code: 0, out: expect.stringContaining("0 errors, 0 warnings") });
+    expect(run(join(book, ".github/writer/validate.mjs"), book)).toMatchObject({ code: 0, out: expect.stringContaining("0 errors, 0 warnings") });
     expect(run(main, "migrate", book)).toMatchObject({ code: 0, out: "Already in the newest format: nothing to do.\n" });
   }, 30_000);
 

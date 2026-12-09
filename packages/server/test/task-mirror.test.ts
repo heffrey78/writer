@@ -263,7 +263,7 @@ describe("mirroring", () => {
     // A second clone: the files as git brings them, and none of this clone's record of the last sync.
     const other = fresh("other");
     cpSync(dir, other, { recursive: true });
-    rmSync(join(other, ".git", "gh-writer", "tasks.json"));
+    rmSync(join(other, ".git", "writer", "tasks.json"));
     const ws2 = await open(other);
     others.push(ws2);
     await ws2.tasks.tick(made.id, { on: "2026-12-03" });

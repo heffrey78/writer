@@ -108,6 +108,17 @@ describe.each(ADAPTERS)("the files port: %s", (_, make) => {
     expect(await files.stat(files.join(root, "made/deep"))).toMatchObject({ kind: "dir" });
   });
 
+  it("renames a folder with everything in it, in one step", async () => {
+    const { files, root } = make();
+    const [from, to] = [files.join(root, ".git/gh-writer"), files.join(root, ".git/writer")];
+    await files.write(files.join(from, "issues.json"), "{}");
+    await files.write(files.join(from, "deep/board.json"), "[]");
+    await files.rename(from, to);
+    expect(await files.stat(from)).toBeUndefined();
+    expect((await files.list(to, { recursive: true })).map((e) => `${e.kind} ${e.path}`)).toEqual(["dir deep", "file deep/board.json", "file issues.json"]);
+    expect(decode(await files.read(files.join(to, "deep/board.json")))).toBe("[]");
+  });
+
   it("joins and splits paths as the host writes them, and says what's under a root", async () => {
     const { files, root } = make();
     const path = files.join(root, "a/b.md");

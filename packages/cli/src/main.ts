@@ -45,7 +45,7 @@ Commands:
       --to <chapter>        The last, by ID (default: the last)
       --out <dir>           Where the files go (default: compiled/ in the novel)
   migrate [dir]             Move a book to the newest format, as one commit: entries' notes
-                            into its notes, and its tools in .github/gh-writer/ updated
+                            into its notes, and its tools in .github/writer/ updated
   tasks import [dir]        Bring the book's open GitHub issues in as tasks, as one commit:
                             each issue names its task, and the tasks are mirrored to GitHub
                             (a book in the new format; closed issues stay on GitHub)

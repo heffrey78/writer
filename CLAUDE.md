@@ -39,8 +39,8 @@ dictation (the speech model, heard on the device, for both shells)
 ```
 
 - `core` runs in the browser and in Node, so keep `node:` imports out of it. Its Node-only parts are behind `@…/core/node`.
-- Books vendor their tools (validate, snapshots, compile) as esbuild bundles under `.github/gh-writer/`. After changing core, export or the CLI entry points, rebuild the template (`npm run build:template`). A test fails if the bundles are stale.
-- A few names still say gh-writer (that folder, the issue anchor footer, the board markers, `.git/gh-writer/`, the EPUB `urn:gh-writer:`; DEVELOPER.md lists them). Existing books use them, so renaming one needs a migration of those books.
+- Books vendor their tools (validate, snapshots, compile) as esbuild bundles under `.github/writer/`. After changing core, export or the CLI entry points, rebuild the template (`npm run build:template`). A test fails if the bundles are stale.
+- A few names still say gh-writer (the issue anchor footer, the board markers, the EPUB `urn:gh-writer:`; DEVELOPER.md lists them). Existing books use them, so renaming one needs a migration of those books.
 
 Extensibility (D14): three layers, all shipped in the app.
 

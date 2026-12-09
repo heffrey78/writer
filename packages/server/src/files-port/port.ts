@@ -55,6 +55,7 @@ export interface FilesPort {
   removeTree(path: string): Promise<void>;
   /** An empty folder gone: false (and kept) if it isn't empty. */
   removeEmptyDir(path: string): Promise<boolean>;
+  /** A file, or a folder with everything in it (to a path where nothing is), moved in one step. */
   rename(from: string, to: string): Promise<void>;
   /** A folder, with its parents. */
   makeDir(path: string): Promise<void>;

@@ -30,7 +30,7 @@ jobs:
         with:
           node-version: 24
       - name: Draw the diagrams
-        run: node .github/gh-writer/snapshots.mjs
+        run: node .github/writer/snapshots.mjs
       - name: Commit
         run: |
           git add diagrams

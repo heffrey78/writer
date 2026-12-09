@@ -1,5 +1,5 @@
 // Entry point for the single-file snapshot writer vendored into novel repositories as
-// .github/gh-writer/snapshots.mjs. Usage: node snapshots.mjs [dir] [--check]
+// .github/writer/snapshots.mjs. Usage: node snapshots.mjs [dir] [--check]
 import { parseArgs } from "node:util";
 import { registerKinds } from "@writer/kinds";
 import { runSnapshots } from "./snapshots-command.ts";

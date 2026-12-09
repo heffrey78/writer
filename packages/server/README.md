@@ -322,7 +322,7 @@ Refusals: `400 BAD_REQUEST`, `403 NO_SIGN_IN` / `NEEDS_SCOPE` (the sign-in lacks
 - **Status flows both ways**, merged three ways against what was last synced from this clone: a change on one side is copied to the other. A change on both, to different values, is a conflict: neither side is written until the author keeps one. A fresh clone knows no last-synced status, so every difference is a conflict there. A status from the board is written with the workspace's conflict-checked write and announced on the event stream as an outside change, so an open editor takes it in; it's committed like any other save.
 - **Everything else comes from the files.** Board edits to POV, part, chapter, words, order or a card's title are put back, and `last.putBack` says which. Cards for deleted scenes are removed; cards Writer didn't make are left alone.
 - **When**: after every sync with GitHub once the board is set up, and on demand. Until then nothing is asked of GitHub in the background: the app syncs once when the board is opened, which finds a board another clone made. The board follows the main version: on another, sync waits (`NOT_MAIN`). Mutations go twenty to a GraphQL request.
-- **What's kept**: the project, the last-synced values and the conflicts, in `.git/gh-writer/board.json` (never committed). Deleting it, or the project, loses no story data; a deleted project is reported (`gone`, `GONE`) and setting up again makes a new one.
+- **What's kept**: the project, the last-synced values and the conflicts, in `.git/writer/board.json` (never committed). Deleting it, or the project, loses no story data; a deleted project is reported (`gone`, `GONE`) and setting up again makes a new one.
 
 ## Security model
 

@@ -1,5 +1,5 @@
 // Entry point for the single-file compiler vendored into novel repositories as
-// .github/gh-writer/compile.mjs, with its type in .github/gh-writer/fonts/.
+// .github/writer/compile.mjs, with its type in .github/writer/fonts/.
 // Usage: node compile.mjs [dir] [--format docx,epub,pdf] [--preset <name>] [--from <chapter>] [--to <chapter>] [--out <dir>]
 import { parseArgs } from "node:util";
 import { registerKinds } from "@writer/kinds";

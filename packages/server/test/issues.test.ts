@@ -1,9 +1,10 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { loadBook, readAnchor } from "@writer/core";
 import { nodeSource } from "@writer/core/node";
-import { createServer, GitHub, Library, memoryStore, sessionCookie, type TokenStore } from "../src/index.ts";
+import { createServer, GitHub, Library, memoryStore, sessionCookie, Workspaces, type TokenStore } from "../src/index.ts";
 import { IssueStore, type IssuesError } from "../src/issues.ts";
 import { fakeGitHub, type FakeGitHub } from "./fake-github.ts";
 import { gitIn, novelRepo, scratch } from "./fixtures.ts";
@@ -160,7 +161,7 @@ describe("issues", () => {
   it("keeps the cache in the clone's .git, not the novel, and serves it after a restart without GitHub", async () => {
     seed();
     await open().refresh();
-    expect(existsSync(join(dir, ".git", "gh-writer", "issues.json"))).toBe(true);
+    expect(existsSync(join(dir, ".git", "writer", "issues.json"))).toBe(true);
     expect(gitIn(dir, "status", "--porcelain")).toBe("");
     await store.delete();
     const again = open();
@@ -311,6 +312,83 @@ describe("offline", () => {
     expect((await again.get(5)).pending).toBeUndefined();
     expect((await again.get(1)).comments.every((x) => !x.pending && x.id > 0)).toBe(true);
     expect(issuesOf().issues.filter((i) => i.title === "Check the tide tables")).toHaveLength(1);
+  });
+
+  // A book from before #335: its tools in .github/gh-writer/, its caches in .git/gh-writer/.
+  it("moves a book's folders from gh-writer's names as it's opened, in one commit, and sends a change queued before the move", async () => {
+    seed();
+    const issues = open();
+    await issues.refresh();
+    offline = true;
+    await issues.update(1, { state: "closed" });
+    await settle();
+    expect((await issues.status()).queued).toBe(1);
+    // The clone's other caches, beside the outbox; then all of them where gh-writer kept them.
+    const caches = { "tasks.json": '{"repo":"x"}', "board.json": '{"repo":"y"}', "stats.json": '{"method":1,"commits":{}}', "discarded-versions.json": '["version/old-ending"]\n' };
+    for (const [name, text] of Object.entries(caches)) writeFileSync(join(dir, ".git/writer", name), text);
+    renameSync(join(dir, ".git/writer"), join(dir, ".git/gh-writer"));
+    const outbox = readFileSync(join(dir, ".git/gh-writer/issues.json"), "utf8");
+    // The template's tools, workflows and .gitattributes, as they named gh-writer's folder.
+    const template = fileURLToPath(new URL("../../../templates/novel", import.meta.url));
+    cpSync(join(template, ".github/workflows"), join(dir, ".github/workflows"), { recursive: true });
+    cpSync(join(template, ".github/writer"), join(dir, ".github/gh-writer"), { recursive: true });
+    writeFileSync(join(dir, ".github/gh-writer/validate.mjs"), "// an older validator\n");
+    for (const file of [...readdirSync(join(dir, ".github/workflows")).map((f) => `.github/workflows/${f}`), ".gitattributes"]) {
+      const text = readFileSync(join(file === ".gitattributes" ? template : dir, file), "utf8");
+      writeFileSync(join(dir, file), text.replaceAll(".github/writer/", ".github/gh-writer/"));
+    }
+    gitIn(dir, "add", "-A");
+    gitIn(dir, "commit", "-qm", "Tools");
+    const before = gitIn(dir, "rev-parse", "HEAD").trim();
+
+    const library = await Library.open({ configDir: fresh("config"), cloneDir: fresh("books") });
+    const entry = await library.add(dir);
+    const workspaces = new Workspaces(library, { commit: false, sync: false, github });
+    try {
+      const ws = (await workspaces.get(entry.id))!;
+      // The caches, all of them, at the new name, the old gone.
+      expect(existsSync(join(dir, ".git/gh-writer"))).toBe(false);
+      expect(readFileSync(join(dir, ".git/writer/issues.json"), "utf8")).toBe(outbox);
+      for (const [name, text] of Object.entries(caches)) expect(readFileSync(join(dir, ".git/writer", name), "utf8")).toBe(text);
+      // The tools in one commit: the template's at the new path, the old folder gone, the workflows and .gitattributes naming the new.
+      expect(gitIn(dir, "rev-list", `${before}..HEAD`).trim().split("\n")).toHaveLength(1);
+      expect(gitIn(dir, "status", "--porcelain")).toBe("");
+      const changed = gitIn(dir, "show", "--name-status", "--format=", "HEAD");
+      expect(changed).toContain("D\t.github/gh-writer/validate.mjs");
+      expect(changed).toContain("A\t.github/writer/validate.mjs");
+      expect(changed).toContain("M\t.github/workflows/validate.yml");
+      expect(changed).toContain("M\t.gitattributes");
+      expect(existsSync(join(dir, ".github/gh-writer"))).toBe(false);
+      expect(readFileSync(join(dir, ".github/writer/validate.mjs")).equals(readFileSync(join(template, ".github/writer/validate.mjs")))).toBe(true);
+      for (const file of [...readdirSync(join(dir, ".github/workflows")).map((f) => `.github/workflows/${f}`), ".gitattributes"]) {
+        expect(readFileSync(join(dir, file), "utf8")).toBe(readFileSync(join(template, file), "utf8"));
+      }
+
+      // The change queued before the move is sent after it.
+      offline = false;
+      expect(await ws.issues!.refresh()).toBe(true);
+      expect(await ws.issues!.status()).toMatchObject({ queued: 0, failed: [] });
+      expect(issuesOf().issues.find((i) => i.number === 1)).toMatchObject({ state: "closed" });
+
+      // Opened again: nothing more to move.
+      await workspaces.close();
+      await new Workspaces(library, { commit: false, sync: false }).get(entry.id);
+      expect(gitIn(dir, "rev-list", `${before}..HEAD`).trim().split("\n")).toHaveLength(1);
+    } finally {
+      await workspaces.close();
+    }
+  });
+
+  it("keeps the clone's new caches when it has gh-writer's too, and leaves those as they are", async () => {
+    seed();
+    const issues = open();
+    await issues.refresh();
+    const kept = readFileSync(join(dir, ".git/writer/issues.json"), "utf8");
+    mkdirSync(join(dir, ".git/gh-writer"));
+    writeFileSync(join(dir, ".git/gh-writer/issues.json"), "{}");
+    expect((await open().list()).issues).toHaveLength(2);
+    expect(readFileSync(join(dir, ".git/writer/issues.json"), "utf8")).toBe(kept);
+    expect(readFileSync(join(dir, ".git/gh-writer/issues.json"), "utf8")).toBe("{}");
   });
 
   it("never makes an issue twice when GitHub's answer to making it was lost", async () => {

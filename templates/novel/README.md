@@ -31,15 +31,15 @@ GitHub **Issues** are for the work around the book: plot holes, continuity error
 Every push runs the **Validate novel** workflow, which reports broken references, files missing from the reading order, and similar problems. To run it locally:
 
 ```sh
-node .github/gh-writer/validate.mjs
+node .github/writer/validate.mjs
 ```
 
-When you create a repository from this template, the **Set up novel** workflow replaces the template's placeholder IDs with fresh ones and sets the title from the repository name. If it didn't run, start it from the Actions tab, or run `node .github/gh-writer/init.mjs "Your Title"` and commit.
+When you create a repository from this template, the **Set up novel** workflow replaces the template's placeholder IDs with fresh ones and sets the title from the repository name. If it didn't run, start it from the Actions tab, or run `node .github/writer/init.mjs "Your Title"` and commit.
 
-Every push that changes the story also runs the **Diagrams** workflow, which redraws the snapshots in `diagrams/` and commits them, so they stay current on github.com. To draw them locally: `node .github/gh-writer/snapshots.mjs`.
+Every push that changes the story also runs the **Diagrams** workflow, which redraws the snapshots in `diagrams/` and commits them, so they stay current on github.com. To draw them locally: `node .github/writer/snapshots.mjs`.
 
 ## Compiling the book
 
-The **Compile** workflow makes the manuscript into a Word file in standard manuscript format, an EPUB e-book and a PDF. It runs for every named checkpoint you make in the Writer app, attaching the files to a Release named after it (under Releases on the repository page), and on demand from the Actions tab (choose a preset and a range of chapters; the files are kept with the run). Presets live in `compile.yaml`. To compile locally: `node .github/gh-writer/compile.mjs` (files go to `compiled/`).
+The **Compile** workflow makes the manuscript into a Word file in standard manuscript format, an EPUB e-book and a PDF. It runs for every named checkpoint you make in the Writer app, attaching the files to a Release named after it (under Releases on the repository page), and on demand from the Actions tab (choose a preset and a range of chapters; the files are kept with the run). Presets live in `compile.yaml`. To compile locally: `node .github/writer/compile.mjs` (files go to `compiled/`).
 
 The full format is specified in [docs/format/v3.md](https://github.com/heffrey78/writer/blob/main/docs/format/v3.md).

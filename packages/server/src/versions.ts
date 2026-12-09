@@ -5,6 +5,7 @@ import { commitMerge, ConflictError, openConflicts, prepareMerge, type Conflicts
 import { atomicWrite, writablePath } from "./files.ts";
 import { commitSource } from "./git-source.ts";
 import { bookSource, filesPort, gitPort } from "./ports.ts";
+import { cacheFile } from "./writer-folders.ts";
 
 /*
  * Alternate versions of a novel (heffrey78/gh-writer#17, D7): a different ending, a cut subplot, written alongside the
@@ -77,7 +78,7 @@ export interface VersionsDeps {
 }
 
 /** Versions discarded here whose copy on the remote the next sync deletes, kept in the clone's .git. */
-const DISCARDED = "gh-writer/discarded-versions.json";
+const DISCARDED = "discarded-versions.json";
 
 export class Versions {
   readonly root: string;
@@ -443,17 +444,9 @@ interface RepoState {
   descriptions: Map<string, string>;
 }
 
-const gitDirs = new Map<string, string>();
-
-async function gitDir(root: string): Promise<string> {
-  let dir = gitDirs.get(root);
-  if (!dir) gitDirs.set(root, (dir = await gitPort().gitDir(root)));
-  return dir;
-}
-
 /** Branches of versions discarded here, still to be deleted on the remote. */
 export async function discardedVersions(root: string): Promise<string[]> {
-  const bytes = await filesPort().read(filesPort().join(await gitDir(root), DISCARDED));
+  const bytes = await filesPort().read(await cacheFile(root, DISCARDED));
   const text = bytes === undefined ? "[]" : new TextDecoder().decode(bytes);
   try {
     const list = JSON.parse(text) as unknown;
@@ -464,5 +457,5 @@ export async function discardedVersions(root: string): Promise<string[]> {
 }
 
 export async function setDiscardedVersions(root: string, branches: string[]): Promise<void> {
-  await filesPort().write(filesPort().join(await gitDir(root), DISCARDED), `${JSON.stringify(branches)}\n`);
+  await filesPort().write(await cacheFile(root, DISCARDED), `${JSON.stringify(branches)}\n`);
 }

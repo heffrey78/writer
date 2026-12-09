@@ -58,7 +58,7 @@ jobs:
           FROM: ${{ inputs.from }}
           TO: ${{ inputs.to }}
           FORMAT: ${{ inputs.format || 'docx,epub,pdf' }}
-        run: node .github/gh-writer/compile.mjs . --out compiled --format "$FORMAT" ${PRESET:+--preset "$PRESET"} ${FROM:+--from "$FROM"} ${TO:+--to "$TO"}
+        run: node .github/writer/compile.mjs . --out compiled --format "$FORMAT" ${PRESET:+--preset "$PRESET"} ${FROM:+--from "$FROM"} ${TO:+--to "$TO"}
       - name: Keep the files with the run
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4

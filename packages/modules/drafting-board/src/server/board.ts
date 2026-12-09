@@ -1,5 +1,5 @@
 import { carrierOf, carryingField, countWords, editFrontMatter, levelLabel, outerSections, pieceSections, vocabulary, type Book, type PieceStatus, type StatusDef } from "@writer/core";
-import { filesPort, gitPort, GitHubError, type GitHub, type GitHubRepo, type ModuleService, type TextFile, type WriteResult } from "@writer/server/engine";
+import { cacheFile, filesPort, GitHubError, type GitHub, type GitHubRepo, type ModuleService, type TextFile, type WriteResult } from "@writer/server/engine";
 
 /*
  * The drafting board (heffrey78/gh-writer#11, D8): the main version's scenes mirrored to a GitHub Project, one draft
@@ -7,7 +7,7 @@ import { filesPort, gitPort, GitHubError, type GitHub, type GitHubRepo, type Mod
  * stay authoritative (D1). Only Status flows back from the board, merged three ways against the
  * status last synced from this clone; a status changed on both sides to different values is a
  * conflict that waits for the author. Every other field is put back from the files. What this
- * clone knows (the project, the last-synced values) is kept in .git/gh-writer/board.json, never
+ * clone knows (the project, the last-synced values) is kept in .git/writer/board.json, never
  * committed: deleting it, or the project, loses no story data.
  */
 
@@ -662,7 +662,7 @@ export class BoardStore implements ModuleService {
     const repo = await this.#repo();
     const key = repo ? `${repo.owner}/${repo.name}` : "";
     if (this.#state && this.#state.repo === key) return { state: this.#state, repo };
-    this.#file ??= filesPort().join(await gitPort().gitDir(this.root), "gh-writer", "board.json");
+    this.#file ??= await cacheFile(this.root, "board.json");
     const saved = (await filesPort().read(this.#file).then((b) => (b === undefined ? undefined : (JSON.parse(new TextDecoder().decode(b)) as State))).catch(() => undefined));
     const fresh: State = { repo: key, project: null, gone: false, base: {}, conflicts: [], syncedAt: null, last: null };
     this.#state = saved && saved.repo === key ? { ...fresh, ...saved } : fresh;

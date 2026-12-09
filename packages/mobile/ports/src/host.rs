@@ -77,7 +77,7 @@ mod tests {
         let to = dir.path().join("templates");
         put_templates(&to).unwrap();
         // Hidden folders too: the books' vendored tools.
-        assert!(to.join("novel/.github/gh-writer/validate.mjs").is_file());
+        assert!(to.join("novel/.github/writer/validate.mjs").is_file());
         assert!(to.join("journal/book.yaml").is_file());
         // Left alone while the same; put back once the marker says otherwise.
         std::fs::write(to.join("novel/extra.md"), "mine").unwrap();
@@ -86,7 +86,7 @@ mod tests {
         std::fs::write(to.join(".fingerprint"), "old").unwrap();
         put_templates(&to).unwrap();
         assert!(!to.join("novel/extra.md").exists());
-        assert!(to.join("novel/.github/gh-writer/validate.mjs").is_file());
+        assert!(to.join("novel/.github/writer/validate.mjs").is_file());
     }
 
     #[test]
