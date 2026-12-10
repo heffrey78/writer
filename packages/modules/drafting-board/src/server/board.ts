@@ -26,7 +26,8 @@ const FIELD_NAMES: Record<Mirrored, string> = { title: "Title", pov: FIELD.pov, 
 
 /** How many mutations go to GitHub in one request. */
 const BATCH = 20;
-const MARKER = /<!--\s*gh-writer-board:\s*(\S+)\s*-->/;
+// gh-writer-board is its name before #336, still on boards made by older copies.
+const MARKER = /<!--\s*(?:gh-)?writer-board:\s*(\S+)\s*-->/;
 
 export type BoardErrorCode = "BAD_REQUEST" | "NOT_ON_GITHUB" | "NOT_SET_UP" | "NOT_MAIN" | "GONE" | "NO_SIGN_IN" | "NEEDS_SCOPE" | "OFFLINE" | "RATE_LIMITED" | "NOT_FOUND" | "GITHUB";
 
@@ -647,7 +648,7 @@ export class BoardStore implements ModuleService {
       "",
       "Move a card to another status here and the scene's file follows at Writer's next sync. POV, part, chapter, words and order come from the files: change them in the novel, not here.",
       "",
-      `<!-- gh-writer-board: ${novel.config?.id ?? ""} -->`,
+      `<!-- writer-board: ${novel.config?.id ?? ""} -->`,
     ].join("\n");
     await this.#mutate([`updateProjectV2(input: ${literal({ projectId: project.id, readme, shortDescription: `Scenes of ${title}, by drafting status` })}) { projectV2 { id } }`]);
     return project;

@@ -160,7 +160,7 @@ describe("mirroring", () => {
     expect(issuesOf()).toHaveLength(2);
     const issue = issueFor(tide.id)!;
     expect(issue.title).toBe("Check the tide tables");
-    expect(issue.body).toMatch(/^The almanac in the library\.\n\nDue Friday 4 December at 09:00\n\n<!-- gh-writer \{.*\} -->/);
+    expect(issue.body).toMatch(/^The almanac in the library\.\n\nDue Friday 4 December at 09:00\n\n<!-- writer \{.*\} -->/);
     expect(readTaskFooter(issue.body)).toEqual({ task: tide.id, due: "2026-12-04", at: "09:00" });
     expect(issue.labels.sort()).toEqual(["kind/fact", "per/mira-hale"].sort());
     // Reminders aren't GitHub's: they reach the writer's devices through the book.

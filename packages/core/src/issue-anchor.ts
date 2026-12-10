@@ -1,7 +1,8 @@
 /*
  * Issues about a passage of the prose (heffrey78/gh-writer#9, D1): the issue's body reads well on github.com (the note,
  * the passage quoted, where it is), and ends with a hidden footer that tells Writer which scene and
- * words it's about: <!-- gh-writer {"scene":"sc_…","quote":"…","commit":"…"} -->.
+ * words it's about: <!-- writer {"scene":"sc_…","quote":"…","commit":"…"} -->. Issues raised before
+ * Writer had its own name (#336) say <!-- gh-writer {…} -->, which is still read.
  */
 
 /** What an issue is about: a passage of a scene, as it read when the issue was raised. */
@@ -14,7 +15,7 @@ export interface IssueAnchor {
   commit?: string;
 }
 
-const FOOTER = /<!-- gh-writer (\{[\s\S]*?\}) -->/g;
+const FOOTER = /<!-- (?:gh-)?writer (\{[\s\S]*?\}) -->/g;
 
 /**
  * The hidden footer for `anchor`: JSON in an HTML comment, with "--", "<" and ">" written as \u
@@ -28,7 +29,7 @@ export function writeAnchor(anchor: IssueAnchor): string {
  * A mirrored task's footer (D26, #309): the same hidden comment, with the task's ID and its schedule
  * as the file writes them (`at` with its zone, if it names one; `repeat` in words), beside the
  * passage's `scene` and `quote` when it's about one. readAnchor ignores the keys it doesn't know, so
- * gh-writer and older copies of Writer still find the passage.
+ * older copies of Writer still find the passage.
  */
 export interface TaskFooter {
   task: string;
@@ -77,7 +78,7 @@ function footer(data: Record<string, string>): string {
     .replace(/-(?=-)/g, "\\u002d")
     .replace(/</g, "\\u003c")
     .replace(/>/g, "\\u003e");
-  return `<!-- gh-writer ${json} -->`;
+  return `<!-- writer ${json} -->`;
 }
 
 /** The anchor in an issue's body (the last footer, if edited in twice), or undefined. */
