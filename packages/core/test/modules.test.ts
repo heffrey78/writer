@@ -91,7 +91,7 @@ const clues = defineModule({
       mentionable: true,
       schema: {
         $schema: "https://json-schema.org/draft/2020-12/schema",
-        $id: "https://github.com/heffrey78/gh-writer/schemas/v1/clue.schema.json",
+        $id: "https://github.com/heffrey78/writer/schemas/v1/clue.schema.json",
         type: "object",
         properties: { id: { $ref: "common.schema.json#/$defs/id" }, title: { $ref: "common.schema.json#/$defs/nonEmptyText" }, points: { $ref: "common.schema.json#/$defs/idList" }, found: { $ref: "common.schema.json#/$defs/id" } },
         required: ["id", "title"],

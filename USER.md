@@ -67,7 +67,7 @@ A journal opens on its **Journal** page: today at the top, then every earlier en
 
 An entry's date is its *when*, so the Timeline shows your days and who was where. A person or place you mention is added to the entry's details.
 
-**A journal kept as a novel.** If you kept your journal in gh-writer (a chapter a month, a scene a day), *Make this book a journal…* in the palette makes it a Journal in one commit, or `writer convert` from the [command line](#the-command-line). Every ID, mention, relationship and note is kept, and an entry with no date is dated from its title ("Tuesday, 10/20/2026"). It refuses a book that uses what a journal has no place for (a point of view, plotlines, off-page events, untitled chapters) and says why, rather than drop anything.
+**A journal kept as a novel.** If you kept your journal as a novel (a chapter a month, a scene a day), *Make this book a journal…* in the palette makes it a Journal in one commit, or `writer convert` from the [command line](#the-command-line). Every ID, mention, relationship and note is kept, and an entry with no date is dated from its title ("Tuesday, 10/20/2026"). It refuses a book that uses what a journal has no place for (a point of view, plotlines, off-page events, untitled chapters) and says why, rather than drop anything.
 
 ### A campaign
 

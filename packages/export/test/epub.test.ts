@@ -44,7 +44,7 @@ describe("EPUB 3", () => {
 
   it("describes the book: identifier from the novel's ID, title, author, language, modified date", () => {
     const opf = epub["OEBPS/content.opf"]!;
-    expect(opf).toContain('<dc:identifier id="book-id">urn:gh-writer:nv_4k8h2c</dc:identifier><dc:title>The Bridge at Varn</dc:title><dc:creator>Ada Writer</dc:creator><dc:language>en</dc:language><meta property="dcterms:modified">2026-10-09T12:00:00Z</meta>');
+    expect(opf).toContain('<dc:identifier id="book-id">urn:writer:nv_4k8h2c</dc:identifier><dc:title>The Bridge at Varn</dc:title><dc:creator>Ada Writer</dc:creator><dc:language>en</dc:language><meta property="dcterms:modified">2026-10-09T12:00:00Z</meta>');
     const spine = [...opf.matchAll(/<itemref idref="([^"]+)"\/>/g)].map((m) => m[1]);
     expect(spine).toEqual(["title", "part-1", "chapter-001", "chapter-002", "part-2", "chapter-003", "chapter-004", "back-1"]);
     for (const id of spine) expect(epub[`OEBPS/${id}.xhtml`], id).toBeDefined();

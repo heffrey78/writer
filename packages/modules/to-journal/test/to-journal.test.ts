@@ -21,7 +21,7 @@ const git = (dir: string, ...args: string[]) => execFileSync("git", ["-C", dir, 
 const body = (text: string) => text.replace(/^---\n[\s\S]*?\n---\n/, "");
 
 describe("dates in titles", () => {
-  it("read a gh-writer journal's titles, and others a writer might use", () => {
+  it("read the titles of a journal kept as a novel, and others a writer might use", () => {
     expect(["Tuesday, 10/20/2026", "Thursday, 10/08/2026", "2026-10-20", "Tuesday 20 October 2026", "October 20, 2026", "Monday, 2/30/2026", "A good day"].map(titleDate)).toEqual([
       "2026-10-20",
       "2026-10-08",

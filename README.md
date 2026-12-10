@@ -21,7 +21,7 @@ Writer grew out of [gh-writer](https://github.com/heffrey78/gh-writer), a novel-
 
 ### Journal
 
-A journal opens on its **Journal** page: today at the top, ready to type in, and every earlier entry below it, newest first, each editable where it is. Today's entry is made in its month with your first words. Nothing is made if you don't type. A journal kept as a novel in gh-writer becomes a Journal in one step, with every ID and mention kept.
+A journal opens on its **Journal** page: today at the top, ready to type in, and every earlier entry below it, newest first, each editable where it is. Today's entry is made in its month with your first words. Nothing is made if you don't type. A journal kept as a novel becomes a Journal in one step, with every ID and mention kept.
 
 ![A journal's Journal page, with today's place at the top](docs/screenshots/journal.png)
 
@@ -39,7 +39,7 @@ Sections go from outline to draft, revised and checked. A footnote cites a sourc
 
 ### Novel
 
-Everything gh-writer does, as the first kind.
+The kind Writer began with: everything the novel-writing app it grew from does.
 
 ![Writing a chapter, the book's tree on the left and the scene's details on the right](docs/screenshots/writing.png)
 

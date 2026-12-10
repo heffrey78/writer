@@ -30,7 +30,7 @@ test("a novel in a newer format says to update Writer, and nothing in it can be 
   expect(app.git(dir, "status", "--porcelain")).toBe("");
 });
 
-test("a folder in gh-writer's format isn't put on the shelf: Writer says what to do, and changes nothing", async ({ page, app }) => {
+test("a folder in the older format isn't put on the shelf: Writer says what to do, and changes nothing", async ({ page, app }) => {
   const dir = asOlderFormat(app.novelRepo("varn"));
   const head = app.git(dir, "rev-parse", "HEAD");
   await launch(page, app);
@@ -48,7 +48,7 @@ test("a folder in gh-writer's format isn't put on the shelf: Writer says what to
   expect([app.git(dir, "rev-parse", "HEAD"), app.git(dir, "status", "--porcelain")]).toEqual([head, ""]);
 });
 
-test("a book on the shelf that went back to gh-writer's format says what to do, and nothing in it can be changed", async ({ page, app }) => {
+test("a book on the shelf that went back to the older format says what to do, and nothing in it can be changed", async ({ page, app }) => {
   const dir = asOlderFormat(app.novelRepo("varn"));
   mkdirSync(join(app.home, "config"), { recursive: true });
   writeFileSync(join(app.home, "config", "library.json"), JSON.stringify({ version: 1, novels: [{ id: "lib_01dfmt", path: dir, title: "The Bridge at Varn", lastOpened: new Date().toISOString() }] }));

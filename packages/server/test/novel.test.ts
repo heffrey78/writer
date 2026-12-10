@@ -133,7 +133,7 @@ describe("a novel in a newer format (D11)", () => {
     expect([r.status, json(r)]).toEqual([409, { code: "TOO_NEW", error: "This is a book of a kind this copy of Writer doesn't know (“almanac”). Update Writer to change it." }]);
   });
 
-  it("reads a book on the shelf that went back to gh-writer's format (novel.yaml) as that alone, and changes nothing in it (#334)", async () => {
+  it("reads a book on the shelf that went back to the older format (novel.yaml) as that alone, and changes nothing in it (#334)", async () => {
     asOlderFormat(root);
     const model = json<{ novel: { diagnostics: { code: string; message: string }[]; config?: unknown } }>(await api("GET", ""));
     expect(model.novel.diagnostics).toEqual([expect.objectContaining({ code: "E_OLDER_FORMAT", message: OLDER_FORMAT })]);
