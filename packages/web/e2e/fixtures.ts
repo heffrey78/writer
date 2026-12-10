@@ -160,7 +160,7 @@ export const calls = (page: Page, command: string) =>
 export const git = (dir: string, ...args: string[]) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
 /**
- * A copy of the sample novel in `dir` turned back into gh-writer's format 2, its settings in novel.yaml
+ * A copy of the sample novel in `dir` turned back into format 2, its settings in novel.yaml
  * with no kind, which Writer refuses (#334). Committed.
  */
 export function asOlderFormat(dir: string): string {

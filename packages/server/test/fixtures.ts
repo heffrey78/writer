@@ -94,7 +94,7 @@ export function diaryRepo(dir: string): string {
 }
 
 /**
- * Turn a copy of the sample novel in `dir` back into gh-writer's format 2, its settings in novel.yaml
+ * Turn a copy of the sample novel in `dir` back into format 2, its settings in novel.yaml
  * with no kind, which Writer refuses (#334). Committed if `commit` says so.
  */
 export function asOlderFormat(dir: string, commit = false): string {

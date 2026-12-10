@@ -1,11 +1,12 @@
 import { entityLabel, entityOfLabel, issueKindOf, kindByKey, passageIssueBody, NOVEL_KIND, vocabulary, type BookKind, type Book } from "@writer/core";
 import { text as decode } from "./git-port/port.ts";
 import { filesPort, gitPort } from "./ports.ts";
+import { cacheFile } from "./writer-folders.ts";
 import { GitHubError, unreachable, type GitHub, type GitHubRepo } from "./github.ts";
 
 /*
  * A novel's GitHub issues (heffrey78/gh-writer#8), as Writer keeps them: fetched from the novel's repository and
- * cached per clone in .git/gh-writer/issues.json (never committed: issues are work, not story facts,
+ * cached per clone in .git/writer/issues.json (never committed: issues are work, not story facts,
  * D1), so they're there offline and cost few API calls. Changes go to GitHub, and its answer goes
  * into the cache. Changes made while GitHub can't be reached are made in the cache at once, queued
  * there, and sent in order once it can (heffrey78/gh-writer#112).
@@ -744,7 +745,7 @@ export class IssueStore {
     const key = repo ? `${repo.owner}/${repo.name}` : "";
     this.#status = { ...this.#status, repo };
     if (this.#cache && this.#cache.repo === key) return this.#cache;
-    this.#file ??= filesPort().join(await gitDir(this.root), "gh-writer", "issues.json");
+    this.#file ??= await cacheFile(this.root, "issues.json");
     const saved = (await filesPort().read(this.#file).then((b) => (b === undefined ? undefined : (JSON.parse(new TextDecoder().decode(b)) as Cache))).catch(() => undefined));
     const fresh: Cache = { repo: key, refreshedAt: null, since: null, etags: {}, issues: [], labels: [], milestones: [], outbox: [], renumbered: {}, nextKey: -1 };
     this.#cache = saved && saved.repo === key ? { ...fresh, ...saved } : fresh;
@@ -762,10 +763,6 @@ export class IssueStore {
     });
     return this.#saving;
   }
-}
-
-function gitDir(root: string): Promise<string> {
-  return gitPort().gitDir(root);
 }
 
 const apiPath = (repo: GitHubRepo) => `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}`;

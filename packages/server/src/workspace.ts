@@ -13,6 +13,8 @@ import { Syncer, type SyncerOptions, type SyncStatus } from "./sync.ts";
 import { TaskMirror } from "./task-mirror.ts";
 import { TaskStore } from "./tasks.ts";
 import { Versions } from "./versions.ts";
+import { moveTools } from "./migrate.ts";
+import { cacheDir } from "./writer-folders.ts";
 
 /** A file that changed on disk. `hash` is null once the file is gone. */
 export interface FileEvent {
@@ -220,13 +222,8 @@ export class NovelWorkspace {
    * reads, or a kind of book it doesn't ship. Written by it, the book would be written wrong (D11, D15).
    * Undefined otherwise.
    */
-  async tooNew(): Promise<string | undefined> {
-    const source = bookSource(this.root);
-    const manifest = await readManifest(source);
-    if (!manifest) return (await inOlderFormat(source)) ? OLDER_FORMAT : undefined;
-    if (manifest.version > SCHEMA_VERSION) return `This book is in format v${manifest.version}, newer than this copy of Writer reads (v${SCHEMA_VERSION}). Update Writer to change it.`;
-    if (manifest.kind === undefined || !knownKind(manifest.kind)) return `This is a book of a kind this copy of Writer doesn't know (“${manifest.kind ?? "none named"}”). Update Writer to change it.`;
-    return undefined;
+  tooNew(): Promise<string | undefined> {
+    return tooNew(this.root);
   }
 
   /**
@@ -442,6 +439,8 @@ export class Workspaces {
   #library: Library;
   #options: WorkspaceOptions;
   #open = new Map<string, NovelWorkspace>();
+  /** Each book's first opening by this server, by folder: its folders moved from gh-writer's names (#335). */
+  #opened = new Map<string, Promise<void>>();
 
   constructor(library: Library, options: WorkspaceOptions = {}) {
     this.#library = library;
@@ -452,6 +451,9 @@ export class Workspaces {
   async get(id: string): Promise<NovelWorkspace | undefined> {
     const entry = this.#library.get(id);
     if (!entry) return undefined;
+    let opened = this.#opened.get(entry.path);
+    if (!opened) this.#opened.set(entry.path, (opened = moveFolders(entry.path)));
+    await opened;
     const kind = await readKind(entry.path);
     // Looked up after the read, and made with nothing awaited, so two requests at once share one.
     let ws = this.#open.get(id);
@@ -468,6 +470,8 @@ export class Workspaces {
   async closeBook(id: string): Promise<void> {
     const ws = this.#open.get(id);
     this.#open.delete(id);
+    // A book cloned into its folder later is moved as it's opened, like any other.
+    if (ws) this.#opened.delete(ws.root);
     await ws?.close();
   }
 
@@ -492,6 +496,31 @@ export class Workspaces {
 }
 
 const decoder = new TextDecoder();
+
+/**
+ * Why a server mustn't write to the book at `root`, if it mustn't: a format older (1 or 2) or newer than
+ * it reads, or a kind of book it doesn't ship. Undefined otherwise.
+ */
+async function tooNew(root: string): Promise<string | undefined> {
+  const source = bookSource(root);
+  const manifest = await readManifest(source);
+  if (!manifest) return (await inOlderFormat(source)) ? OLDER_FORMAT : undefined;
+  if (manifest.version > SCHEMA_VERSION) return `This book is in format v${manifest.version}, newer than this copy of Writer reads (v${SCHEMA_VERSION}). Update Writer to change it.`;
+  if (manifest.kind === undefined || !knownKind(manifest.kind)) return `This is a book of a kind this copy of Writer doesn't know (“${manifest.kind ?? "none named"}”). Update Writer to change it.`;
+  return undefined;
+}
+
+/**
+ * A book's folders that kept gh-writer's names, moved as it's opened (#335): its caches to .git/writer/
+ * first, before its issues, tasks or board read them, then its tools to .github/writer/ in one commit,
+ * unless it's a book this Writer doesn't write to. Neither failing keeps the book from opening: the
+ * caches are moved again when they're next read, and the tools the next time Writer opens the book.
+ */
+async function moveFolders(root: string): Promise<void> {
+  await cacheDir(root).catch(() => {});
+  if (await tooNew(root).catch(() => "unreadable")) return;
+  await moveTools(root).catch(() => {});
+}
 
 /**
  * A book's kind, from its manifest alone, without reading the rest: book.yaml's `kind`. A kind this

@@ -1,6 +1,6 @@
 {
   "novel": {
-    "fingerprint": "1383f9e92c3b8706",
+    "fingerprint": "19dcd33f4dd0d9be",
     "exports": {
       "book": "v0",
       "manuscript-order": "v1",
@@ -18,7 +18,7 @@
     }
   },
   "journal": {
-    "fingerprint": "9c6fdcc83492ea56",
+    "fingerprint": "c295c0347a20e09c",
     "exports": {
       "book": "v0",
       "manuscript-order": "v1",
@@ -35,7 +35,7 @@
     }
   },
   "campaign": {
-    "fingerprint": "39eb57c67826fc8e",
+    "fingerprint": "a64eda7d75170cde",
     "exports": {
       "book": "v0",
       "manuscript-order": "v1",
@@ -52,7 +52,7 @@
     }
   },
   "campaign@sessions": {
-    "fingerprint": "d63bac53f6001616",
+    "fingerprint": "fdfba0b58e5bd428",
     "exports": {
       "book": "v0",
       "manuscript-order": "v1",
@@ -68,7 +68,7 @@
     }
   },
   "nonfiction": {
-    "fingerprint": "911ab35ae1a410b9",
+    "fingerprint": "fa6bc4db05b55a65",
     "exports": {
       "book": "v0",
       "manuscript-order": "v1",

@@ -23,6 +23,6 @@ SOFTWARE.
 ---
 
 The Liberation Serif fonts in `packages/export/fonts/` (and vendored into the
-novel template at `templates/novel/.github/gh-writer/fonts/`) are not covered by
+novel template at `templates/novel/.github/writer/fonts/`) are not covered by
 this license. They are distributed under the SIL Open Font License 1.1; see
 `LICENSE-LiberationSerif.txt` beside them.

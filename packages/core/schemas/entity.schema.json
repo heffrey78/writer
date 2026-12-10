@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/heffrey78/gh-writer/schemas/v1/entity.schema.json",
+  "$id": "https://github.com/heffrey78/writer/schemas/v1/entity.schema.json",
   "title": "Bible entry front matter",
   "type": "object",
   "properties": {

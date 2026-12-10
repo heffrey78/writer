@@ -3,7 +3,7 @@
 // template's placeholder IDs with fresh random ones (so books never share IDs,
 // even in a series) and sets the title.
 //
-// Usage: node .github/gh-writer/init.mjs ["Title or repo-name"]
+// Usage: node .github/writer/init.mjs ["Title or repo-name"]
 // Run from the repository root. Does nothing if the novel is already set up.
 import { randomBytes } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";

@@ -90,9 +90,24 @@ export function memoryFilesPort(seed: Record<string, string | Uint8Array> = {}):
     rename: async (from, to) => {
       const [f, t] = [norm(from), norm(to)];
       const data = files.get(f);
-      if (data === undefined) throw Object.assign(new Error(`ENOENT: no such file, rename '${from}'`), { code: "ENOENT" });
-      drop(f);
-      put(t, data);
+      if (data !== undefined) {
+        drop(f);
+        put(t, data);
+        return;
+      }
+      if (!dirs.has(f)) throw Object.assign(new Error(`ENOENT: no such file, rename '${from}'`), { code: "ENOENT" });
+      // A folder, with everything in it.
+      if (dirs.has(t) || files.has(t)) throw Object.assign(new Error(`EEXIST: already there, rename '${to}'`), { code: "EEXIST" });
+      const moved = (p: string) => t + p.slice(f.length);
+      for (const d of [...dirs]) if (d === f || under(f, d)) {
+        dirs.delete(d);
+        dirs.add(moved(d));
+      }
+      makeDirs(parent(t));
+      for (const [p, bytes] of [...files]) if (under(f, p)) {
+        drop(p);
+        put(moved(p), bytes);
+      }
     },
     makeDir: async (path) => makeDirs(path),
     copy: async (from, to) => {

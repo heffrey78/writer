@@ -3,11 +3,12 @@ import { filesUnder, readToolBytes, sameBytes, TOOLS_DIR } from "./files.ts";
 import { templateOf } from "./new-book.ts";
 import { transaction, type FileWrite, type OperationResult } from "./operations.ts";
 import { bookSource, filesPort } from "./ports.ts";
+import { hasOldTools, oldToolWrites } from "./writer-folders.ts";
 
 /*
  * Moving a book on (writer migrate, the app's command) as one commit: core's migration of its files (a
  * kind's earlier shape, D23; entries' notes into the book's notes, D20), and the novel template's
- * vendored tools (.github/gh-writer/), so the book's own workflows read what was moved.
+ * vendored tools (.github/writer/), so the book's own workflows read what was moved.
  */
 
 /** What migrating the book at `root` would write, with the tools from `templateDir` where the book has them. */
@@ -58,11 +59,13 @@ export function overlay(base: FileSource, writes: FileWrite[]): FileSource {
 /**
  * The template's tools that differ from the novel's, for a novel that carries tools at all: written by a
  * migration, and before a book's first field declaration or list of entries (D18), so its Action reads them.
+ * A book with its tools still in gh-writer's folder has them moved too (#335).
  */
 export async function toolWrites(root: string, templateDir = templateOf("novel")): Promise<FileWrite[]> {
   const files = filesPort();
   const theirs = await filesUnder(files.join(root, TOOLS_DIR));
-  if (!theirs.length) return [];
+  const moving = await oldToolWrites(root);
+  if (!theirs.length && !moving.length) return [];
   const writes: FileWrite[] = [];
   for (const name of await filesUnder(files.join(templateDir, TOOLS_DIR))) {
     const path = `${TOOLS_DIR}/${name}`;
@@ -70,6 +73,17 @@ export async function toolWrites(root: string, templateDir = templateOf("novel")
     const current = await readToolBytes(root, path);
     if (!current || !sameBytes(current.bytes, bytes)) writes.push({ path, content: new Uint8Array(bytes), tool: true });
   }
-  return writes;
+  return [...writes, ...moving];
+}
+
+/**
+ * Move the book's tools out of gh-writer's folder (.github/gh-writer/) into .github/writer/, in one
+ * commit: the template's tools written at the new path, the old folder removed, and the workflows and
+ * .gitattributes that name it made to name the new. Done when a book is opened; nothing for a book
+ * already moved.
+ */
+export async function moveTools(root: string, templateDir = templateOf("novel")): Promise<OperationResult | undefined> {
+  if (!(await hasOldTools(root))) return undefined;
+  return transaction(root, await toolWrites(root, templateDir), "Move Writer's tools to .github/writer/");
 }
 

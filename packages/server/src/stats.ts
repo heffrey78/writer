@@ -3,6 +3,7 @@ import type { Hono } from "hono";
 import { body, operation, type Env } from "./bible-routes.ts";
 import { NO_OBJECT, text, type Change as GitChange } from "./git-port/port.ts";
 import { filesPort, gitPort } from "./ports.ts";
+import { cacheFile } from "./writer-folders.ts";
 
 /*
  * The novel's writing history (heffrey78/gh-writer#20, D8): for every commit reachable from HEAD that changed scenes,
@@ -13,7 +14,7 @@ import { filesPort, gitPort } from "./ports.ts";
 
 /** Bumped when the counting changes, so cached results from an older method are worked out again. */
 const METHOD = 1;
-const CACHE = "gh-writer/stats.json";
+const CACHE = "stats.json";
 
 interface Cache {
   method: number;
@@ -36,8 +37,8 @@ export async function writingHistory(root: string, content: string): Promise<Com
   // No commits yet: no history.
   const log = await git.history(root, content).catch(() => []);
   const commits = log.map((c) => ({ commit: c.oid, date: c.authored, changes: pieceChanges(c.files, content) }));
-  const cacheFile = filesPort().join(await git.gitDir(root), CACHE);
-  const cache = await readCache(cacheFile);
+  const cachePath = await cacheFile(root, CACHE);
+  const cache = await readCache(cachePath);
 
   const todo = commits.filter((c) => !cache.commits[c.commit]);
   if (todo.length) {
@@ -58,7 +59,7 @@ export async function writingHistory(root: string, content: string): Promise<Com
       }
       cache.commits[c.commit] = { date: c.date, added, removed };
     }
-    await writeCache(cacheFile, cache);
+    await writeCache(cachePath, cache);
   }
   return commits.map((c) => ({ commit: c.commit, ...cache.commits[c.commit]! }));
 }

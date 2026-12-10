@@ -87,8 +87,11 @@ async function resolveInside(root: string, path: string): Promise<string> {
   return resolveChecked(root, checkPath(path));
 }
 
-/** The novel's vendored tools (the novel template's .github/gh-writer/), which a format migration refreshes (D11). */
-export const TOOLS_DIR = ".github/gh-writer";
+/** The novel's vendored tools (the novel template's .github/writer/), which a format migration refreshes (D11). */
+export const TOOLS_DIR = ".github/writer";
+
+/** Where the tools were until #335, gh-writer's name: removed when the book is opened (writer-folders.ts). */
+export const OLD_TOOLS_DIR = ".github/gh-writer";
 
 /** Where a book's GitHub workflows are: its kind's template's, which a conversion to another kind replaces. */
 export const WORKFLOWS_DIR = ".github/workflows";
@@ -103,7 +106,7 @@ export const GITATTRIBUTES = ".gitattributes";
  */
 export async function writableToolPath(root: string, path: string): Promise<string> {
   if (path === GITATTRIBUTES) return resolveChecked(root, path);
-  const dir = [TOOLS_DIR, WORKFLOWS_DIR].find((d) => path.startsWith(`${d}/`)) ?? (/^diagrams\/[^/]+\.svg$/.test(path) ? "diagrams" : undefined);
+  const dir = [TOOLS_DIR, OLD_TOOLS_DIR, WORKFLOWS_DIR].find((d) => path.startsWith(`${d}/`)) ?? (/^diagrams\/[^/]+\.svg$/.test(path) ? "diagrams" : undefined);
   if (!dir) throw new FileError("NOT_WRITABLE", `Not one of the book's tools: "${path}"`);
   checkPath(path.slice(dir.length + 1));
   return resolveChecked(root, path);

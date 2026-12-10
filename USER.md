@@ -67,7 +67,7 @@ A journal opens on its **Journal** page: today at the top, then every earlier en
 
 An entry's date is its *when*, so the Timeline shows your days and who was where. A person or place you mention is added to the entry's details.
 
-**A journal kept as a novel.** If you kept your journal in gh-writer (a chapter a month, a scene a day), *Make this book a journal…* in the palette makes it a Journal in one commit, or `writer convert` from the [command line](#the-command-line). Every ID, mention, relationship and note is kept, and an entry with no date is dated from its title ("Tuesday, 10/20/2026"). It refuses a book that uses what a journal has no place for (a point of view, plotlines, off-page events, untitled chapters) and says why, rather than drop anything.
+**A journal kept as a novel.** If you kept your journal as a novel (a chapter a month, a scene a day), *Make this book a journal…* in the palette makes it a Journal in one commit, or `writer convert` from the [command line](#the-command-line). Every ID, mention, relationship and note is kept, and an entry with no date is dated from its title ("Tuesday, 10/20/2026"). It refuses a book that uses what a journal has no place for (a point of view, plotlines, off-page events, untitled chapters) and says why, rather than drop anything.
 
 ### A campaign
 
@@ -356,9 +356,9 @@ From the Writer folder:
 | `npx writer validate [dir]` | Check a book's files for broken references and other problems |
 | `npx writer snapshots [dir]` | Redraw the diagram snapshots in `diagrams/` |
 | `npx writer compile [dir]` | Compile to `compiled/` in the book. `--format docx,epub,pdf`, `--preset`, `--from`/`--to` (chapter IDs), `--out` |
-| `npx writer migrate [dir]` | Move a book on as one commit (a kind's newest shape, entries' notes into your notes), and update its tools in `.github/gh-writer/` ([format spec](docs/format/v3.md#versioning)) |
+| `npx writer migrate [dir]` | Move a book on as one commit (a kind's newest shape, entries' notes into your notes), and update its tools in `.github/writer/` ([format spec](docs/format/v3.md#versioning)) |
 | `npx writer tasks import [dir]` | Bring a book's open GitHub issues in as tasks, as one commit, and turn on the mirror to GitHub (see [Your issues on GitHub](#your-issues-on-github)) |
 | `npx writer convert [dir] --to journal` | Make a journal kept as a novel a Journal, as one commit (see [A journal](#a-journal)) |
 | `npx writer new-id <prefix>` | A new ID, for editing files by hand |
 
-In a book's own folder, without Writer installed, the same tools run as `node .github/gh-writer/validate.mjs`, `snapshots.mjs` and `compile.mjs`.
+In a book's own folder, without Writer installed, the same tools run as `node .github/writer/validate.mjs`, `snapshots.mjs` and `compile.mjs`.

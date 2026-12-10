@@ -13,4 +13,4 @@ jobs:
         with:
           node-version: 24
       - name: Check structure and references
-        run: node .github/gh-writer/validate.mjs
+        run: node .github/writer/validate.mjs

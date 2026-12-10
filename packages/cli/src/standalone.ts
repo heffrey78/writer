@@ -1,5 +1,5 @@
 // Entry point for the single-file validator vendored into novel repositories
-// as .github/gh-writer/validate.mjs. Usage: node validate.mjs [dir] [--json]
+// as .github/writer/validate.mjs. Usage: node validate.mjs [dir] [--json]
 import { parseArgs } from "node:util";
 import { registerKinds } from "@writer/kinds";
 import { runValidate } from "./validate-command.ts";

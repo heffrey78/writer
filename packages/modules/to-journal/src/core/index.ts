@@ -1,7 +1,7 @@
 import { defineModule, editFrontMatter, editYaml, MANIFEST, parseYaml, readFrontMatter, storyTimeValue, type Book, type BookModule, type Conversion, type FileSource, type YamlEdit } from "@writer/core";
 
 /*
- * A novel kept as a journal, made a Journal (#39): what gh-writer's journal keepers have, a chapter for
+ * A novel kept as a journal, made a Journal (#39): how journals were kept before the Journal, a chapter for
  * each month and a scene for each day. Every ID stays (the Journal's former prefixes are the Novel's),
  * so mentions, relationships and notes still point where they did. The folders take the Journal's
  * names, the scenes' lists their fields', and each entry is dated: from its `when` where it has one,

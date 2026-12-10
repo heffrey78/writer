@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/heffrey78/gh-writer/schemas/v1/task.schema.json",
+  "$id": "https://github.com/heffrey78/writer/schemas/v1/task.schema.json",
   "title": "Task front matter (tasks/<slug>.md, format 3)",
   "description": "A task's repeat rule, time and reminders are words: the validator reads them and reports one it can't read as E_SCHEMA, as it does a day that isn't on the calendar, a repeat or a time without a due day, and a \"before\" reminder without a time.",
   "type": "object",

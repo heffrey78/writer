@@ -21,7 +21,7 @@ const git = (dir: string, ...args: string[]) => execFileSync("git", ["-C", dir, 
 const body = (text: string) => text.replace(/^---\n[\s\S]*?\n---\n/, "");
 
 describe("dates in titles", () => {
-  it("read a gh-writer journal's titles, and others a writer might use", () => {
+  it("read the titles of a journal kept as a novel, and others a writer might use", () => {
     expect(["Tuesday, 10/20/2026", "Thursday, 10/08/2026", "2026-10-20", "Tuesday 20 October 2026", "October 20, 2026", "Monday, 2/30/2026", "A good day"].map(titleDate)).toEqual([
       "2026-10-20",
       "2026-10-08",
@@ -76,7 +76,7 @@ describe("making a journal of a journal kept as a novel", () => {
     expect(manifest).toContain("from_types: [person]");
     expect(manifest).not.toContain("explores");
     // Nothing left of the novel's folders, and the journal's tools in the novel's.
-    for (const gone of ["manuscript", "bible", ".github/gh-writer/init.mjs"]) expect(existsSync(join(dir, gone)), gone).toBe(false);
+    for (const gone of ["manuscript", "bible", ".github/writer/init.mjs"]) expect(existsSync(join(dir, gone)), gone).toBe(false);
     expect(readFileSync(join(dir, "diagrams/README.md"), "utf8")).toContain("presence-people.svg");
     expect(body(readFileSync(join(dir, "entries/01-october-2026/02-tuesday-10-20-2026.md"), "utf8"))).toBe(body(JOURNAL_AS_NOVEL["manuscript/01-october-2026/02-tuesday-10-20-2026.md"]!));
   });

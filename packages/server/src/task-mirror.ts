@@ -35,6 +35,7 @@ import type { FileWrite } from "./operations.ts";
 import { IssuesError, type Issue, type IssueComment, type IssueInput, type IssuesErrorCode, type IssueStore, type Label } from "./issues.ts";
 import { OperationError } from "./operations.ts";
 import { bookSource, filesPort, gitPort } from "./ports.ts";
+import { cacheFile } from "./writer-folders.ts";
 import { taskTitle, type TaskFields, type TaskStore } from "./tasks.ts";
 
 /*
@@ -43,7 +44,7 @@ import { taskTitle, type TaskFields, type TaskStore } from "./tasks.ts";
  * The files are the record: each task is one issue, linked by the task's ID in the issue's hidden
  * footer (<!-- writer {"task":…} -->), which is the link's only home.
  * Each sync compares every field three ways, against what this clone last synced (kept in
- * .git/gh-writer/tasks.json, never committed): a field changed on one side goes to the other; the
+ * .git/writer/tasks.json, never committed): a field changed on one side goes to the other; the
  * same value on both sides is no conflict; different values are held, the file keeping its own and
  * nothing being sent for that field, until the writer chooses. Prose merges by paragraph (core's
  * merge3) before it's held.
@@ -609,7 +610,7 @@ export class TaskMirror {
     const repo = await this.#deps.repo();
     const key = repo ? `${repo.owner}/${repo.name}` : "";
     if (this.#state && this.#state.repo === key) return this.#state;
-    this.#file ??= filesPort().join(await gitPort().gitDir(this.root), "gh-writer", "tasks.json");
+    this.#file ??= await cacheFile(this.root, "tasks.json");
     const bytes = await filesPort().read(this.#file).catch(() => undefined);
     let saved: Partial<State> | undefined;
     try {

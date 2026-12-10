@@ -4,6 +4,7 @@ import { filesUnder, readToolBytes, sameBytes, TOOLS_DIR, WORKFLOWS_DIR } from "
 import { bookSource, filesPort, gitPort, host } from "./ports.ts";
 import { overlay } from "./migrate.ts";
 import { templateOf } from "./new-book.ts";
+import { oldToolWrites } from "./writer-folders.ts";
 import { OperationError, transaction, type FileWrite, type OperationResult } from "./operations.ts";
 
 /*
@@ -40,6 +41,9 @@ export async function convertBook(root: string, to: string, templates = host().t
   }
   // The new kind's tools and workflows, and none left of the old kind's that it hasn't.
   writes.push(...(await kindFiles(root, templateOf(book.kind.key, templates), templateOf(to, templates))));
+  // Tools still in gh-writer's folder (a book converted before it was opened) go with it; the
+  // workflows are the new kind's already.
+  writes.push(...(await oldToolWrites(root)).filter((w) => !w.path.startsWith(`${WORKFLOWS_DIR}/`)));
   const result = await transaction(root, writes, conversion.label.replace(/…$/, ""));
   // What kept the old kind's empty folders in git (.gitkeep, which a book's files don't include), gone
   // with them, in the same commit.

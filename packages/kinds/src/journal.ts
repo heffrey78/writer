@@ -3,7 +3,7 @@ import type { BookKind } from "@writer/core";
 /**
  * A journal (#5): years (if it has them), months and entries, a day's writing each, with an index of
  * the people, places, events and values in it. Entries are dated (story time's `when`), and presence
- * shows who and what runs through them. A journal kept as a novel in gh-writer keeps its IDs when it's
+ * shows who and what runs through them. A journal kept as a novel keeps its IDs when it's
  * converted: the Novel's prefixes are its former ones.
  */
 export const journal: BookKind = {

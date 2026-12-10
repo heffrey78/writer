@@ -24,4 +24,4 @@ This book uses the [Writer](https://github.com/heffrey78/writer) format: plain M
 
 ## Checking your work
 
-Every push runs the validator in GitHub Actions (`.github/workflows/validate.yml`). To run it yourself, with Node 22.18 or later: `node .github/gh-writer/validate.mjs`.
+Every push runs the validator in GitHub Actions (`.github/workflows/validate.yml`). To run it yourself, with Node 22.18 or later: `node .github/writer/validate.mjs`.

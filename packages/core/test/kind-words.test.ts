@@ -7,7 +7,7 @@ import { snapshots } from "../src/snapshots.ts";
 
 /**
  * What's generated for a book says its kind's words (#125): a journal's diagrams never say "story" or
- * "scene". A novel's words are what they were, down to the byte, so gh-writer's novels keep their files.
+ * "scene". A novel's words are what they were, down to the byte, so existing novels keep their files.
  */
 
 const sample = (name: string) => fileURLToPath(new URL(`../../../examples/sample-${name}`, import.meta.url));

@@ -18,7 +18,7 @@ const node = (args: string[], cwd = repo, env: Record<string, string> = {}) => s
 
 describe("novel template", () => {
   it("validates cleanly with its own vendored validator", () => {
-    const r = node([join(template, ".github/gh-writer/validate.mjs"), template]);
+    const r = node([join(template, ".github/writer/validate.mjs"), template]);
     expect(r.status, r.stdout).toBe(0);
     expect(r.stdout).toContain("0 errors, 0 warnings");
   });
@@ -26,17 +26,17 @@ describe("novel template", () => {
   it("vendors a validator that matches the current source", () => {
     const fresh = join(tmp, "validate.mjs");
     expect(node([join(repo, "scripts/build-validator.ts"), fresh]).status).toBe(0);
-    const vendored = readFileSync(join(template, ".github/gh-writer/validate.mjs"), "utf8");
+    const vendored = readFileSync(join(template, ".github/writer/validate.mjs"), "utf8");
     expect(vendored === readFileSync(fresh, "utf8"), "run `npm run build:template`").toBe(true);
   }, 30_000);
 
   it("vendors a snapshot writer that matches the current source, and its own snapshots are current", () => {
     const fresh = join(tmp, "snapshots.mjs");
     expect(node([join(repo, "scripts/build-validator.ts"), "--snapshots", fresh]).status).toBe(0);
-    const vendored = readFileSync(join(template, ".github/gh-writer/snapshots.mjs"), "utf8");
+    const vendored = readFileSync(join(template, ".github/writer/snapshots.mjs"), "utf8");
     expect(vendored === readFileSync(fresh, "utf8"), "run `npm run build:template`").toBe(true);
     for (const dir of [template, join(repo, "examples/sample-novel")]) {
-      const check = node([join(template, ".github/gh-writer/snapshots.mjs"), dir, "--check"]);
+      const check = node([join(template, ".github/writer/snapshots.mjs"), dir, "--check"]);
       expect(check.status, `${dir}: ${check.stdout} (run \`npm run build:template\`)`).toBe(0);
     }
   }, 30_000);
@@ -44,7 +44,7 @@ describe("novel template", () => {
   it("vendors a compiler that matches the current source, with Writer's type alongside", () => {
     const fresh = join(tmp, "compile", "compile.mjs");
     expect(node([join(repo, "scripts/build-validator.ts"), "--compile", fresh]).status).toBe(0);
-    const vendored = join(template, ".github/gh-writer");
+    const vendored = join(template, ".github/writer");
     expect(readFileSync(join(vendored, "compile.mjs"), "utf8") === readFileSync(fresh, "utf8"), "run `npm run build:template`").toBe(true);
     const fonts = join(repo, "packages/export/fonts");
     expect(readdirSync(join(vendored, "fonts")).sort()).toEqual(readdirSync(fonts).sort());
@@ -63,7 +63,7 @@ describe("novel template", () => {
     appendFileSync(join(novel, "manuscript/01-return/01-arrival/01-the-station.md"), "\n## A letter\n\n1. Sell.\n2. Pay.\n\n| Day | Miles |\n|:--|--:|\n| Monday | 12 |\n\n![A map](/images/map.jpg \"The valley\")\n");
     for (const args of [["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "Draft"]]) spawnSync("git", ["-C", novel, ...args]);
     // In another clock zone than this process's, as GitHub's (UTC) and the author's machine may be.
-    const bundled = node([join(template, ".github/gh-writer/compile.mjs"), novel, "--out", join(tmp, "by-bundle")], repo, { TZ: "Pacific/Kiritimati" });
+    const bundled = node([join(template, ".github/writer/compile.mjs"), novel, "--out", join(tmp, "by-bundle")], repo, { TZ: "Pacific/Kiritimati" });
     expect(bundled.status, bundled.stdout + bundled.stderr).toBe(0);
     expect(await runCompile(novel, { out: join(tmp, "by-app") }, () => {})).toBe(0);
     const files = readdirSync(join(tmp, "by-app")).sort();
@@ -89,7 +89,7 @@ describe("novel template", () => {
     const runs = steps.map((s) => s.run ?? "").join("\n");
     // Checkpoints Writer takes by itself carry this trailer (packages/server/src/checkpoints.ts).
     expect(runs).toContain("grep -q '^Checkpoint: *auto$'");
-    expect(runs).toContain("node .github/gh-writer/compile.mjs . --out compiled");
+    expect(runs).toContain("node .github/writer/compile.mjs . --out compiled");
     expect(runs).toContain('gh release create "$TAG" compiled/* --verify-tag --title "$NAME"');
     expect(steps.find((s) => s.uses?.startsWith("actions/upload-artifact"))?.if).toBe("github.event_name == 'workflow_dispatch'");
   });
@@ -99,7 +99,7 @@ describe("novel template", () => {
     cpSync(join(repo, "examples/sample-novel"), novel, { recursive: true });
     // The sample carries its snapshots: start from none.
     for (const f of ["README.md", "relationships.svg", "plotlines.svg", "presence-characters.svg", "presence-themes.svg", "timeline.svg"]) rmSync(join(novel, "diagrams", f), { force: true });
-    const writer = join(template, ".github/gh-writer/snapshots.mjs");
+    const writer = join(template, ".github/writer/snapshots.mjs");
     expect(node([writer, novel]).stdout).toContain("Wrote diagrams/relationships.svg");
     const before = readFileSync(join(novel, "diagrams/relationships.svg"), "utf8");
     const rels = join(novel, "bible/relationships.yaml");
@@ -122,16 +122,16 @@ describe("novel template", () => {
     expect(wf.permissions.contents).toBe("write");
     expect(wf.jobs.snapshots.if).toContain("is_template");
     const runs = wf.jobs.snapshots.steps.map((s) => s.run ?? "");
-    expect(runs).toContain("node .github/gh-writer/snapshots.mjs");
+    expect(runs).toContain("node .github/writer/snapshots.mjs");
     expect(runs.find((r) => r.includes("git commit"))).toMatch(/git add diagrams\n/);
     const setup = readFileSync(join(template, ".github/workflows/setup.yml"), "utf8");
-    expect(setup).toContain("run: node .github/gh-writer/snapshots.mjs");
+    expect(setup).toContain("run: node .github/writer/snapshots.mjs");
   });
 
   it("init.mjs gives a copy fresh IDs and a title, stays valid, and is idempotent", () => {
     const copy = join(tmp, "my-great-novel");
     cpSync(template, copy, { recursive: true });
-    const init = join(copy, ".github/gh-writer/init.mjs");
+    const init = join(copy, ".github/writer/init.mjs");
 
     expect(node([init, "my-great-novel"], copy).status).toBe(0);
     const novel = parse(readFileSync(join(copy, "book.yaml"), "utf8")) as { id: string; title: string };
@@ -141,7 +141,7 @@ describe("novel template", () => {
     const scene = readFileSync(join(copy, "manuscript/01-chapter-one/01-opening.md"), "utf8");
     expect(scene).not.toContain("temp1a");
 
-    expect(node([join(copy, ".github/gh-writer/validate.mjs"), copy]).status).toBe(0);
+    expect(node([join(copy, ".github/writer/validate.mjs"), copy]).status).toBe(0);
 
     const again = node([init, "Something Else"], copy);
     expect(again.stdout).toContain("already set up");
@@ -158,8 +158,8 @@ describe.each([
   const dir = join(repo, "templates", kind);
 
   it("vendors the novel template's tools, byte for byte, which validate it cleanly", () => {
-    const novelTools = join(template, ".github/gh-writer");
-    const tools = join(dir, ".github/gh-writer");
+    const novelTools = join(template, ".github/writer");
+    const tools = join(dir, ".github/writer");
     for (const f of ["validate.mjs", "snapshots.mjs", "compile.mjs"]) expect(readFileSync(join(tools, f)).equals(readFileSync(join(novelTools, f))), `${f}: run \`npm run build:template\``).toBe(true);
     expect(readdirSync(join(tools, "fonts")).sort()).toEqual(readdirSync(join(novelTools, "fonts")).sort());
     const r = node([join(tools, "validate.mjs"), dir]);
@@ -174,7 +174,7 @@ describe.each([
     const voss = join(copy, "codex/npcs/voss.md");
     writeFileSync(voss, readFileSync(voss, "utf8").replace("summary: Choirmaster of the Tide Choir.\n", "summary: Choirmaster of the Tide Choir.\nfields:\n  status: drowned\n  faction: npc_ma7ra1\n  allies: [fac_watch0]\nchanges:\n  - field: voice\n    value: hoarse\n    since: scn_tw0002\n"));
     appendFileSync(join(copy, "book.yaml"), "entity_fields:\n  faction:\n    - key: motto\n      holds: text\n");
-    const r = node([join(dir, ".github/gh-writer/validate.mjs"), copy, "--json"]);
+    const r = node([join(dir, ".github/writer/validate.mjs"), copy, "--json"]);
     const app = await validate(nodeSource(copy));
     expect(app.diagnostics.map((d) => [d.code, d.pointer])).toEqual([
       ["E_REF_TYPE", "/fields/faction"],
@@ -189,7 +189,7 @@ describe.each([
     cpSync(join(repo, sample), copy, { recursive: true });
     mkdirSync(join(copy, "boards"));
     writeFileSync(join(copy, "boards/the-belfry.yaml"), "id: board_be1fry\ntitle: The Belfry\ncards:\n  - { note: note_zzzzzz, at: [ 0, 0 ], size: [ 200, 150 ] }\n  - { picture: images/gone.jpg, at: [ 240, 0 ], size: [ 200, 150 ] }\n  - { picture: none, at: [ 480, 0 ], size: [ 200, 150 ] }\n");
-    const r = node([join(dir, ".github/gh-writer/validate.mjs"), copy, "--json"]);
+    const r = node([join(dir, ".github/writer/validate.mjs"), copy, "--json"]);
     const app = await validate(nodeSource(copy));
     expect(app.diagnostics.map((d) => [d.code, d.pointer])).toEqual(
       kind === "campaign" || kind === "journal" ? [["E_SCHEMA", "/cards/2"], ["W_MISSING_IMAGE", undefined], ["W_BOARD_UNKNOWN", "/cards/0/note"]] : [],
@@ -203,7 +203,7 @@ describe.each([
     mkdirSync(join(copy, "tasks"));
     writeFileSync(join(copy, "tasks/morning-pages.md"), '---\nid: task_m0rn1n\ndue: 2026-12-01\nrepeat: on mon, thu\nat: "07:30 US/Eastern"\nremind: [30 min before, soon]\nentries: [task_m0rn1n]\n---\n');
     writeFileSync(join(copy, "tasks/_done.yaml"), "- { task: task_m0rn1n, on: 2026-12-03 }\n- { task: task_m0rn1n, on: 2026-12-02 }\n");
-    const r = node([join(dir, ".github/gh-writer/validate.mjs"), copy, "--json"]);
+    const r = node([join(dir, ".github/writer/validate.mjs"), copy, "--json"]);
     const app = await validate(nodeSource(copy));
     expect(app.diagnostics.map((d) => [d.code, d.pointer ?? d.line])).toEqual([["W_TASK_TICK", 2], ["E_REF_TYPE", "/entries/0"], ["E_SCHEMA", "/remind/1"]]);
     expect(JSON.parse(r.stdout).diagnostics).toEqual(app.diagnostics);
@@ -211,7 +211,7 @@ describe.each([
 
   it("and its sample book's snapshots are current", () => {
     for (const book of [dir, join(repo, sample)]) {
-      const check = node([join(dir, ".github/gh-writer/snapshots.mjs"), book, "--check"]);
+      const check = node([join(dir, ".github/writer/snapshots.mjs"), book, "--check"]);
       expect(check.status, `${book}: ${check.stdout} (run \`npm run build:template\`)`).toBe(0);
     }
   });
@@ -233,7 +233,7 @@ describe("a campaign with the D&D 5.5e set", () => {
     writeFileSync(aya, readFileSync(aya, "utf8").replace("(played by Jo).\n", "(played by Jo).\nfields:\n  species: Kobold\n  strength: 10\n"));
     const app = (await validate(nodeSource(copy))).diagnostics.map((d) => `${d.code} ${d.file}`);
     expect(app).toEqual(["W_FIELD_VALUE codex/player-characters/aya.md"]);
-    const vendored = node([join(copy, ".github/gh-writer/validate.mjs"), copy]);
+    const vendored = node([join(copy, ".github/writer/validate.mjs"), copy]);
     const cli = node([join(repo, "packages/cli/src/main.ts"), "validate", copy]);
     for (const r of [vendored, cli]) {
       expect(r.stdout).toContain("codex/player-characters/aya.md");

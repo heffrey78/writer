@@ -158,7 +158,7 @@ describe("bringing issues in", () => {
     const copy = (label: string) => {
       const root = fresh(label);
       cpSync(dir, root, { recursive: true });
-      rmSync(join(root, ".git", "gh-writer"), { recursive: true, force: true });
+      rmSync(join(root, ".git", "writer"), { recursive: true, force: true });
       return root;
     };
     const other = copy("other");

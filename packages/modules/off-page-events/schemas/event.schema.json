@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/heffrey78/gh-writer/schemas/v1/event.schema.json",
+  "$id": "https://github.com/heffrey78/writer/schemas/v1/event.schema.json",
   "title": "Off-page event front matter (bible/events/<slug>.md)",
   "type": "object",
   "properties": {

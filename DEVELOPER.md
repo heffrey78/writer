@@ -167,7 +167,7 @@ The server reaches the disk through its files port in the same way (`files-port/
 
 Each kind of book has a template, `templates/<kind>/`: what a new book of it starts as, from the shelf's New (which asks for the kind and lists those the server has templates for) or the CLI. A new book gets fresh IDs for the template's placeholders (`<prefix>_temp…`, of any prefix), its title and author, its diagrams drawn, and a first commit. The server bundle carries `templates/` beside it (`WRITER_TEMPLATES`).
 
-Books can't install Writer, so each template carries its tools as single-file esbuild bundles in `.github/gh-writer/`: `validate.mjs`, `snapshots.mjs`, and `compile.mjs` with its fonts. They know every kind the app ships, so every template has the same bytes: they're built into `templates/novel/` and copied into the others (`scripts/vendor-tools.ts`). **After changing `core`, `export`, a kind, a module's core half or the CLI entry points, run `npm run build:template`**, which rebuilds them and redraws the templates' and the samples' diagram snapshots. A test fails if the vendored bundles don't match the source.
+Books can't install Writer, so each template carries its tools as single-file esbuild bundles in `.github/writer/`: `validate.mjs`, `snapshots.mjs`, and `compile.mjs` with its fonts. They know every kind the app ships, so every template has the same bytes: they're built into `templates/novel/` and copied into the others (`scripts/vendor-tools.ts`). **After changing `core`, `export`, a kind, a module's core half or the CLI entry points, run `npm run build:template`**, which rebuilds them and redraws the templates' and the samples' diagram snapshots. A test fails if the vendored bundles don't match the source.
 
 The compiled files must be the same bytes in the app, on the command line and in a novel's GitHub Action. A test compiles a committed copy of the sample both ways, in different time zones, and compares them. Keep anything time-, zone- or platform-dependent out of the output: dates come from the commit, IDs from the novel, zip timestamps are written in UTC, and PDFs are compressed with fflate rather than Node's zlib.
 
@@ -271,18 +271,15 @@ CI builds the same APK on every push (#105), on the runner's SDK and NDK 27.2 (`
 - **Code style.** Match the surrounding code: its comment density, naming and idiom. Comments explain why. Prefer plain, specific names.
 - **Tests with the change.** A bug fix comes with the test that would have caught it.
 
-## Names that still say gh-writer
+## gh-writer's names in older books
 
-A few names from gh-writer (*Project tracking*) are in books and on GitHub ([#14](https://github.com/heffrey78/writer/issues/14)). Existing books, their issues and their boards use them, so renaming one needs a migration of those books:
-
-- `.github/gh-writer/`: a book's vendored tools (`TOOLS_DIR`), and the templates'.
-- `.git/gh-writer/`: the caches each clone keeps (issues, board, stats, discarded versions).
-- `urn:gh-writer:<id>`: an EPUB's identifier. A reader would take a recompiled book with a new one for a different book.
-- The JSON Schemas' `$id` URLs.
+Writer writes none of gh-writer's names (*Project tracking*, [#14](https://github.com/heffrey78/writer/issues/14)) any more, but books, issues and boards made by older copies carry them, so Writer still reads or moves them.
 
 The hidden markers on GitHub are Writer's own since #336: an issue's footer `<!-- writer {…} -->`, `<!-- writer-create: … -->` on an issue made offline, and `<!-- writer-board: … -->` in a drafting board's readme. Writer still reads the old `gh-writer`, `gh-writer-create` and `gh-writer-board` ones, which issues and boards made by older copies carry.
 
-Everything else is Writer's own: its packages (`@writer/*`), the `writer` command, `WRITER_*` variables, and the desktop app's identifier (`io.github.heffrey78.writer`), folders and keychain entry. Writer has its own GitHub OAuth App (`GITHUB_CLIENT_ID` in `packages/server/src/github.ts`), with Device Flow enabled and tokens that don't expire, since the app keeps one token and never refreshes it.
+A book's tools were in `.github/gh-writer/` and its clone's caches in `.git/gh-writer/` until #335. Opening a book moves both (`writer-folders.ts`): its caches to `.git/writer/` before anything reads them, and its tools to `.github/writer/` in one commit that also points its workflows and `.gitattributes` at them. A clone that has both cache folders keeps `.git/writer/` and leaves the old one as it is.
+
+Everything else is Writer's own: its packages (`@writer/*`), the `writer` command, `WRITER_*` variables, an EPUB's identifier (`urn:writer:<id>`), the JSON Schemas' `$id`s (`https://github.com/heffrey78/writer/schemas/v1/…`), and the desktop app's identifier (`io.github.heffrey78.writer`), folders and keychain entry. Writer has its own GitHub OAuth App (`GITHUB_CLIENT_ID` in `packages/server/src/github.ts`), with Device Flow enabled and tokens that don't expire, since the app keeps one token and never refreshes it.
 
 ## Project tracking
 
