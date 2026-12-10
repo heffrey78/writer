@@ -156,7 +156,8 @@ interface Cache {
 }
 
 const PER_PAGE = 100;
-const MARKER = /\n*<!-- gh-writer-create: ([\w-]+) -->\s*$/;
+// gh-writer-create is its name before #336, still on issues queued by older copies.
+const MARKER = /\n*<!-- (?:gh-)?writer-create: ([\w-]+) -->\s*$/;
 
 export class IssueStore {
   readonly root: string;
@@ -785,7 +786,7 @@ function queueable(e: unknown): boolean {
 }
 
 /** A new issue's body with Writer's marker after it (an HTML comment: invisible on github.com). */
-const withMarker = (body: string | undefined, marker: string) => `${body ?? ""}\n\n<!-- gh-writer-create: ${marker} -->`;
+const withMarker = (body: string | undefined, marker: string) => `${body ?? ""}\n\n<!-- writer-create: ${marker} -->`;
 
 const label = (n: number) => (n > 0 ? `#${n}` : "a new issue");
 

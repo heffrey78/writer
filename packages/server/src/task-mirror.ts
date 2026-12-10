@@ -42,7 +42,7 @@ import { taskTitle, type TaskFields, type TaskStore } from "./tasks.ts";
  * The book's tasks mirrored to its GitHub issues (D26, #309), when book.yaml says `tasks: { github: true }`.
  *
  * The files are the record: each task is one issue, linked by the task's ID in the issue's hidden
- * footer (<!-- gh-writer {"task":…} -->, a name kept from gh-writer), which is the link's only home.
+ * footer (<!-- writer {"task":…} -->), which is the link's only home.
  * Each sync compares every field three ways, against what this clone last synced (kept in
  * .git/writer/tasks.json, never committed): a field changed on one side goes to the other; the
  * same value on both sides is no conflict; different values are held, the file keeping its own and
