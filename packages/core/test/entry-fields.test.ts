@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { backlinks, cardFields, editFrontMatter, editYaml, fieldGroups, entriesNamedBy, fieldLabel, fieldsAt, fieldsOfType, merge3, fieldText, holdsValue, kindByKey, knownKinds, loadBook, memorySource, sharedFields, validate } from "../src/index.ts";
+import { backlinks, cardFields, changesOverBook, fieldsDifferingAt, editFrontMatter, editYaml, fieldGroups, entriesNamedBy, fieldLabel, fieldsAt, fieldsOfType, merge3, fieldText, holdsValue, kindByKey, knownKinds, loadBook, memorySource, sharedFields, validate } from "../src/index.ts";
 
 /** A type's fields (D18, #138): declared by the kind and the book, values in an entry's fields, checked alike everywhere. */
 
@@ -227,6 +227,23 @@ describe("a value that changes at a piece (#140, #165)", () => {
     expect(fieldsAt(book, entry).fields).toEqual({ status: "dead" });
     // The belfry is still named by Voss (at the start), and lists him.
     expect(backlinks(book, "loc_be1fry").entries.map(({ entry }) => entry.name)).toEqual(["Voss"]);
+  });
+
+  it("says which fields read differently at a piece from the latest, and whether anything of the entry changes (#286)", async () => {
+    const source = changing("  status: alive\n  location: loc_be1fry\n", `  - field: status\n    value: dead\n    since: ${TWO}\n  - field: location\n    value: null\n    since: ${ONE}\n`);
+    const book = await loadBook(source);
+    const entry = book.entities.find((e) => e.id === "npc_v0ss01")!;
+    // At the first piece the location's already gone, as at the end; the status is still alive.
+    expect(fieldsDifferingAt(book, entry, ONE)).toEqual([{ key: "status", latest: "dead" }]);
+    expect(fieldsDifferingAt(book, entry, TWO)).toEqual([]);
+    expect(changesOverBook(book, entry)).toBe(true);
+    // An entry with no changes and no relationship bounded by a piece: nothing of it changes.
+    const plain = { ...entry, id: "npc_p1a1n0", changes: undefined };
+    expect(fieldsDifferingAt(book, plain, ONE)).toEqual([]);
+    expect(changesOverBook({ relationships: [] }, plain)).toBe(false);
+    const rel = { id: "rel_x", from: "npc_p1a1n0", to: "npc_ma7ra1", type: "ally", file: "r.yaml", index: 0 };
+    expect(changesOverBook({ relationships: [rel] }, plain)).toBe(false);
+    expect(changesOverBook({ relationships: [{ ...rel, until: TWO }] }, plain)).toBe(true);
   });
 
   it("reads as a brute-force reading does, over any changes", () => {

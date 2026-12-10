@@ -203,6 +203,46 @@ test("the Fields dialog: a field added and moved by keyboard, one renamed with i
   await expect(profile.getByRole("definition").filter({ hasText: "low and slow" })).toBeVisible();
 });
 
+test("Read at says what it does: nothing of an entry changes yet and how to set a change, then as of a scene, what differs there marked (#286)", async ({ page, app }) => {
+  await open(page, app);
+  await palette(page, "npc: voss");
+  const profile = page.getByRole("region", { name: "Voss" });
+  const said = profile.getByRole("status").filter({ has: page.locator("p") });
+  const readAt = profile.getByRole("combobox", { name: "Read at" });
+  const status = profile.locator('dl[aria-label="Fields"]').first().locator("div").filter({ has: page.getByText("Status", { exact: true }) }).first();
+
+  // Nothing of Voss changes over the campaign: the profile says so, and how to set a change.
+  await expect(said).toHaveText("Nothing of Voss changes over the campaign yet. To set a change, read it at a scene and edit a field: its new value holds from that scene on.");
+  await readAt.selectOption({ label: "Prep, in Session 1" });
+  await expect(said).toContainText("As of “Prep, in Session 1”: nothing here differs from the latest.");
+  await expect(profile.locator("[data-differs]")).toHaveCount(0);
+
+  // His status set from Session 2's Prep: read at Session 1's, it's marked as not the latest, in words.
+  await readAt.selectOption({ label: "Prep, in Session 2" });
+  await expect(said).toContainText("As of “Prep, in Session 2”: nothing here differs from the latest.");
+  await profile.getByRole("button", { name: "Add status" }).click();
+  await profile.getByRole("combobox", { name: "Status" }).selectOption("missing");
+  await page.keyboard.press("Enter");
+  await expect(status).toContainText("missing · from “Prep, in Session 2”");
+  // Something of it changes now: the note's gone.
+  await expect(said).toHaveText("As of “Prep, in Session 2”: nothing here differs from the latest.");
+  await readAt.selectOption({ label: "Prep, in Session 1" });
+  await expect(said).toHaveText("As of “Prep, in Session 1”: Status differs from the latest, marked below.");
+  await expect(status).toHaveAttribute("data-differs", "true");
+  await expect(status).toContainText("Differs here. Latest: missing");
+  await expect(profile.locator("[data-differs]")).toHaveCount(1);
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await axe(page);
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+
+  // Over the whole campaign, the latest: no "As of", nothing marked.
+  await readAt.selectOption({ label: "The whole campaign: the latest" });
+  await expect(said).toHaveCount(0);
+  await expect(profile.locator("[data-differs]")).toHaveCount(0);
+});
+
 test("a value that changes at a scene: set from the profile read there, read at each scene on the profile, the mention card and the Scene tab, drawn across the campaign (#140)", async ({ page, app }) => {
   const dir = app.bookRepo(sample, "campaign");
   const file = join(dir, "codex/npcs/marta.md");

@@ -1,4 +1,4 @@
-import { borrowedBy, entriesNaming, fieldGroups, lendersTo, pieceName, fieldLabel, fieldsAt, fieldsOfType, fieldText, typePlural, uniqueId, vocabulary, type Book, type Entity, type EntryFieldDef, type FieldChange, type FieldGroup, type FieldValue } from "@writer/core";
+import { borrowedBy, changesOverBook, entriesNaming, fieldsDifferingAt, fieldGroups, lendersTo, pieceName, fieldLabel, fieldsAt, fieldsOfType, fieldText, typePlural, uniqueId, vocabulary, type Book, type Entity, type EntryFieldDef, type FieldChange, type FieldGroup, type FieldValue } from "@writer/core";
 import { X } from "lucide-react";
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link } from "react-router";
@@ -61,6 +61,15 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
     return save({ changes: changes.map((c) => (c === last ? { ...c, value: v ?? null } : c)) });
   };
   const changing = declared.some((f) => f.changes) || changes.length > 0;
+  // What reading it at a piece does (#286): nothing, until something of it changes; at a piece, the
+  // values there that aren't the latest, marked on their rows and named in the "As of" line.
+  const changesAnything = changesOverBook(novel, entity);
+  const differing = at === undefined ? [] : fieldsDifferingAt(novel, entity, at);
+  const latestOf = new Map(differing.map((d) => [d.key, d.latest]));
+  const labelOf = (key: string) => {
+    const f = declared.find((x) => x.key === key);
+    return f ? fieldLabel(f) : key.replace(/_/g, " ");
+  };
   const own = Object.entries(entity.fields).filter(([k]) => !declared.some((f) => f.key === k));
   const keys = [...declared.map((f) => f.key), ...own.map(([k]) => k)];
   /** The fields with `key` set to `value`, or taken off (undefined); a new key goes last, as in the file. */
@@ -88,12 +97,17 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
     const part = `field:${f.key}`;
     const label = fieldLabel(f);
     const history = at === undefined ? changesOf(f.key) : [];
+    const differs = latestOf.has(f.key);
+    const latest = latestOf.get(f.key);
     const hint = !f.changes ? undefined : at !== undefined ? `From “${title(at)}” on` : history.length ? `Its latest value, from “${title(history.at(-1)!.since)}”` : `From the start of the ${w.book.one}`;
     return (
       <div
         key={f.key}
         data-tile={tile || undefined}
+        data-differs={differs || undefined}
         className={cn(
+          // Marked by a bar as well as by its words below, never by colour alone.
+          differs && cn("border-l-4 border-accent", !tile && "pl-0.5"),
           tile
             ? cn("group grid content-start justify-items-center gap-0.5 rounded-md border border-rule bg-paper px-1 py-1.5 text-center", place.editing === part && "col-span-full justify-items-stretch text-left")
             : cn("group -mx-1.5 flex items-baseline gap-2.5 rounded-md px-1.5", compact ? "py-0.5" : "py-1"),
@@ -118,6 +132,11 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
               </>
             )}
           </div>
+          {differs && place.editing !== part && (
+            <p className="text-[13px] text-muted">
+              <span className="font-medium text-ink">Differs here.</span> Latest: {latest === undefined ? "nothing" : readField(latest, novel)}
+            </p>
+          )}
           {history.length > 0 && place.editing !== part && (
             <ul aria-label={`Changes of ${label.toLowerCase()}`} className="grid gap-0.5 text-[13px] text-muted">
               {history.map((c) => (
@@ -157,6 +176,25 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
               </option>
             ))}
           </select>
+        </div>
+      )}
+      {changing && (
+        // Always in the page, so a screen reader hears the line change as another piece is picked.
+        <div role="status" aria-live="polite" data-as-of className="text-[13px] empty:hidden">
+          {at !== undefined ? (
+            <p>
+              <span className="font-medium">As of “{title(at)}”</span>
+              {": "}
+              {differing.length
+                ? `${differing.map((d) => labelOf(d.key)).join(", ")} ${differing.length === 1 ? "differs" : "differ"} from the latest, marked below.`
+                : "nothing here differs from the latest."}
+            </p>
+          ) : null}
+          {!changesAnything && (
+            <p className="text-muted">
+              Nothing of {entity.name} changes over the {w.book.one} yet. To set a change, read it at a {w.piece.one} and edit a field: its new value holds from that {w.piece.one} on.
+            </p>
+          )}
         </div>
       )}
       {groups.map((g) => {

@@ -1,5 +1,5 @@
 export * from "./ids.ts";
-export { borrowedBy, cardFields, entriesNamedBy, lendersTo, type Borrowed, entriesNaming, fieldGroups, fieldLabel, fieldsAt, fieldsOfType, fieldText, HOLDS, holdsText, holdsValue, idsIn, sharedFields, type FieldGroup, type FieldsAt } from "./entry-fields.ts";
+export { borrowedBy, cardFields, changesOverBook, fieldsDifferingAt, entriesNamedBy, lendersTo, type Borrowed, entriesNaming, fieldGroups, fieldLabel, fieldsAt, fieldsOfType, fieldText, HOLDS, holdsText, holdsValue, idsIn, sharedFields, type FieldGroup, type FieldsAt } from "./entry-fields.ts";
 export * from "./types.ts";
 export * from "./model.ts";
 export { kindOf, loadBook } from "./load.ts";
