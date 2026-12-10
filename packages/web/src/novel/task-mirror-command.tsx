@@ -1,18 +1,18 @@
-import { MANIFEST, type Book } from "@writer/core";
+import type { Book } from "@writer/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, keys } from "../api.ts";
 import type { Command } from "../commands.ts";
 import { useNotice } from "./notice.tsx";
 
 /**
- * Turning the tasks' GitHub mirror on or off (D26, #309): a palette command for a book in the new
- * format that's on GitHub. The setting is book.yaml's (`tasks: { github: true }`), the same on every
+ * Turning the tasks' GitHub mirror on or off (D26, #309): a palette command for a book that's on
+ * GitHub. The setting is book.yaml's (`tasks: { github: true }`), the same on every
  * device; the Tasks page shows what the mirror did.
  */
 export function useTaskMirrorCommands(novelId: string, book: Book | undefined, onGitHub: boolean): Command[] {
   const queryClient = useQueryClient();
   const show = useNotice((n) => n.show);
-  if (!book || book.manifest !== MANIFEST || !onGitHub) return [];
+  if (!book || !onGitHub) return [];
   const on = book.config?.tasks?.github === true;
   const turn = async () => {
     try {

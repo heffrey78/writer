@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
-import { axe, expect, palette, test, asFormat2 } from "./fixtures.ts";
+import { axe, expect, palette, test } from "./fixtures.ts";
 
 /**
  * The Tasks page (D26, #307) in each format-3 sample book, in its kind's words: a task made from the
@@ -151,14 +151,3 @@ for (const { name, words, now, piece, pieceTab, passage } of [
     await expect(page.getByRole("region", { name: words.many, exact: true }).getByRole("link", { name: "Check the count" })).toBeVisible();
   });
 }
-
-test("a gh-writer novel keeps its Issues, and has no Tasks page", async ({ page, app }) => {
-  await app.restart(asFormat2(app.novelRepo()));
-  await page.goto(app.launchUrl);
-  const views = page.getByRole("navigation", { name: "Views" });
-  await expect(views).toBeVisible();
-  await expect(views.getByRole("link", { name: "Tasks" })).toHaveCount(0);
-  const id = new URL(page.url()).pathname.split("/")[2]!;
-  await page.goto(new URL(`/novels/${id}/tasks`, app.url).href);
-  await expect(page).not.toHaveURL(/\/tasks$/);
-});

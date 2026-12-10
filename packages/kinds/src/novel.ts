@@ -1,6 +1,6 @@
 import type { BookKind } from "@writer/core";
 
-/** A novel: parts (if it has them), chapters and scenes, with a story bible (gh-writer's format v2). */
+/** A novel: parts (if it has them), chapters and scenes, with a story bible, as gh-writer kept one. */
 export const novel: BookKind = {
   key: "novel",
   label: "Novel",

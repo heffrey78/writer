@@ -24,30 +24,12 @@ export const useSetsDialog = create<{ open: boolean; show: () => void; close: ()
 /** The sets the book's kind has, with what each would do now. */
 export const useSets = (novelId: string) => useQuery({ queryKey: [...keys.novel(novelId), "sets"], queryFn: async () => (await api.bible.sets(novelId)).sets, staleTime: 60_000 });
 
-export function SetsDialog({ novelId, novel, onNewFormat }: { novelId: string; novel: Book; onNewFormat: (() => void) | undefined }) {
+export function SetsDialog({ novelId, novel }: { novelId: string; novel: Book }) {
   const { open, close } = useSetsDialog();
   if (!open) return null;
   return (
     <Modal title={`Import ${vocabulary(novel.kind).codex.one} types`} onClose={close} className="w-[min(44rem,calc(100vw-2rem))]">
-      {onNewFormat ? (
-        <>
-          <p className="text-sm text-muted">A set's fields are kept in the book's settings, which this book has in gh-writer's format. Move it to the new format first.</p>
-          <div className="flex justify-end gap-2">
-            <Button onClick={close}>Cancel</Button>
-            <Button
-              variant="primary"
-              onClick={() => {
-                close();
-                onNewFormat();
-              }}
-            >
-              Move to the new format…
-            </Button>
-          </div>
-        </>
-      ) : (
-        <Adding novelId={novelId} novel={novel} close={close} />
-      )}
+      <Adding novelId={novelId} novel={novel} close={close} />
     </Modal>
   );
 }

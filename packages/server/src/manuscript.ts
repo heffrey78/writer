@@ -1,5 +1,5 @@
 import { dirnameOf, nameOf } from "./book-paths.ts";
-import { editFrontMatter, editYaml, indexById, kindByKey, loadBook, numberedName, pieceLevel, slugify, startLevels, uniqueId, V2_KIND, vocabulary, type Book, type BookKind, type LevelDef, type Piece, type Section } from "@writer/core";
+import { editFrontMatter, editYaml, indexById, kindByKey, loadBook, numberedName, pieceLevel, slugify, startLevels, uniqueId, NOVEL_KIND, vocabulary, type Book, type BookKind, type LevelDef, type Piece, type Section } from "@writer/core";
 import { parse, stringify } from "yaml";
 import { text as decode } from "./git-port/port.ts";
 import { bookSource, filesPort, gitPort } from "./ports.ts";
@@ -90,8 +90,8 @@ export class ManuscriptOperations {
   #exclusive: <T>(fn: () => Promise<T>) => Promise<T>;
   #kindOf: () => BookKind;
 
-  /** `kind`: the book's kind (the workspace says; a novel, format v2's, by default). */
-  constructor(root: string, exclusive: <T>(fn: () => Promise<T>) => Promise<T>, kind: () => BookKind = () => kindByKey(V2_KIND)) {
+  /** `kind`: the book's kind (the workspace says; a novel by default). */
+  constructor(root: string, exclusive: <T>(fn: () => Promise<T>) => Promise<T>, kind: () => BookKind = () => kindByKey(NOVEL_KIND)) {
     this.root = root;
     this.#exclusive = exclusive;
     this.#kindOf = kind;

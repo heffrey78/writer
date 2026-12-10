@@ -25,7 +25,7 @@ const lines = (...l: string[]) => `${l.join("\n")}\n`;
 const book = (kind: BookKind) =>
   loadBook(
     memorySource({
-      "novel.yaml": lines("schema_version: 2", "id: nv_000001", "title: Test"),
+      "book.yaml": lines("schema_version: 3", "kind: novel", "id: nv_000001", "title: Test"),
       "manuscript/_order.yaml": lines("chapters: [ch_000001]"),
       "manuscript/01-one/_chapter.yaml": lines("id: ch_000001", "scenes: [sc_000001]"),
       "manuscript/01-one/01.md": lines("---", "id: sc_000001", "title: One", "when: { day: 1 }", "---", "Words."),

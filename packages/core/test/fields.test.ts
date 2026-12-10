@@ -9,7 +9,7 @@ const DAY = (front: string[]) => lines("---", "id: day_000001", "title: Monday",
 const book = (front: string[]) =>
   loadBook(
     memorySource({
-      "novel.yaml": lines("schema_version: 2", "id: dia_000001", "title: Test"),
+      "book.yaml": lines("schema_version: 3", "kind: novel", "id: dia_000001", "title: Test"),
       "pages/_order.yaml": lines("months: [mon_000001]"),
       "pages/01-march/_month.yaml": lines("id: mon_000001", "days: [day_000001]"),
       "pages/01-march/01-monday.md": DAY(front),

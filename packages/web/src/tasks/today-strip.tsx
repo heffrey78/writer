@@ -5,7 +5,7 @@ import { useCommands } from "../commands.ts";
 import { cn } from "../ui/cn.ts";
 import { itemDetails, listsOf, taskTitle } from "./lists.ts";
 import { TickBox } from "./tick.tsx";
-import { deviceZone, keepsTasks, useTaskChanges, useTaskList, useTaskSaid, useToday } from "./use-tasks.ts";
+import { deviceZone, useTaskChanges, useTaskList, useTaskSaid, useToday } from "./use-tasks.ts";
 
 /**
  * What's due now in a book, as a strip over the page it opens on (D26, #308): a journal's habits,
@@ -13,9 +13,8 @@ import { deviceZone, keepsTasks, useTaskChanges, useTaskList, useTaskSaid, useTo
  * palette, and said in the book's live region.
  */
 export function TodayStrip({ novelId, novel }: { novelId: string; novel: Book }) {
-  const keeps = keepsTasks(novel);
   const today = useToday();
-  const list = useTaskList(novelId, today, { enabled: keeps });
+  const list = useTaskList(novelId, today);
   const w = vocabulary(novel.kind);
   const changes = useTaskChanges(novelId, w.task.one);
   const say = useTaskSaid((s) => s.say);
@@ -40,7 +39,7 @@ export function TodayStrip({ novelId, novel }: { novelId: string; novel: Book })
       }),
     [now, today, w],
   );
-  if (!keeps || now.length === 0) return null;
+  if (now.length === 0) return null;
   return (
     <section aria-labelledby={id} className="grid gap-1 rounded-lg border border-rule bg-raised px-3 py-2">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">

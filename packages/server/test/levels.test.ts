@@ -17,7 +17,7 @@ afterAll(() => cleanUp());
 /** A book of `kind` in a new git repository, from its files. */
 function repo(kind: BookKind, files: Record<string, string>): { dir: string; ops: ManuscriptOperations; load: () => Promise<Book>; read: (path: string) => string; last: () => string } {
   const dir = fresh(kind.key);
-  const all = { "novel.yaml": lines("schema_version: 2", `id: ${kind.prefix}_000001`, "title: Test"), ...files };
+  const all = { "book.yaml": lines("schema_version: 3", "kind: novel", `id: ${kind.prefix}_000001`, "title: Test"), ...files };
   for (const [path, text] of Object.entries(all)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), text);

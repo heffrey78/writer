@@ -18,6 +18,7 @@ export const RULES: Readonly<Record<string, Severity>> = {
   E_SCHEMA: "error",
   E_SCHEMA_VERSION: "error",
   E_UNKNOWN_KIND: "error",
+  E_OLDER_FORMAT: "error",
   E_ENTITY_TYPE: "error",
   E_UNKNOWN_FOLDER: "error",
   E_DUPLICATE_ID: "error",
@@ -226,14 +227,12 @@ export function validateBook(novel: Book): Diagnostic[] {
     for (const p of pictures(e.body)) outsideImages(p, e.file, e.bodyLine);
   }
 
-  // The modules' records: files of their own with prose, or items of a v1 list (an event in bible/events.yaml).
+  // The modules' records: files of their own with prose.
   for (const r of novel.moduleRecords) {
     const type = recordTypes.find((t) => t.key === r.type);
     if (!type) continue;
-    const at = r.pointer ?? "";
-    fieldRefs(type.fields(kind), r.fields, r.file, at);
-    for (const key of type.pieceLinks ?? []) ref(typeof r.fields[key] === "string" ? r.fields[key] : undefined, [kind.piece.key], r.file, `${at}/${key}`, key);
-    if (r.pointer !== undefined) continue;
+    fieldRefs(type.fields(kind), r.fields, r.file, "");
+    for (const key of type.pieceLinks ?? []) ref(typeof r.fields[key] === "string" ? r.fields[key] : undefined, [kind.piece.key], r.file, `/${key}`, key);
     for (const m of mentions(r.body)) ref(m.id, MENTIONABLE, r.file, "", `Mention "${m.text}"`, r.bodyLine + m.line - 1);
     for (const pic of pictures(r.body)) outsideImages(pic, r.file, r.bodyLine);
   }
@@ -382,7 +381,7 @@ async function missingImages(novel: Book, source: FileSource): Promise<Diagnosti
     ...novel.entities.flatMap((e) => (e.image ? [{ path: e.image, file: e.file, pointer: "/image", what: `${e.name}'s picture` }] : [])),
     ...novel.allPieces.flatMap((s) => inProse(s.body, s.file, s.bodyLine)),
     ...novel.entities.flatMap((e) => inProse(e.body, e.file, e.bodyLine)),
-    ...novel.moduleRecords.flatMap((r) => (r.pointer === undefined ? inProse(r.body, r.file, r.bodyLine) : [])),
+    ...novel.moduleRecords.flatMap((r) => inProse(r.body, r.file, r.bodyLine)),
     ...novel.notes.flatMap((n) => inProse(n.body, n.file, n.bodyLine)),
     ...novel.tasks.flatMap((t) => inProse(t.body, t.file, t.bodyLine)),
     // The pictures modules' files show (a mood board's, #206).
@@ -445,7 +444,7 @@ export function sortDiagnostics(ds: Diagnostic[]): Diagnostic[] {
     (a.pointer ?? "").localeCompare(b.pointer ?? ""));
 }
 
-/** Whether a book couldn't be read at all: a format newer than this build's, or a kind it doesn't ship. */
+/** Whether a book couldn't be read at all: a format older (1 or 2) or newer than this build's, or a kind it doesn't ship. */
 export function unreadable(book: Book): boolean {
-  return book.diagnostics.some((d) => d.code === "E_SCHEMA_VERSION" || d.code === "E_UNKNOWN_KIND");
+  return book.diagnostics.some((d) => d.code === "E_OLDER_FORMAT" || d.code === "E_SCHEMA_VERSION" || d.code === "E_UNKNOWN_KIND");
 }

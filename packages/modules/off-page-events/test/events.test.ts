@@ -12,7 +12,8 @@ const sample = fileURLToPath(new URL("../../../../examples/sample-novel/", impor
 /** The Novel without off-page events. */
 const plain: BookKind = { ...novelKind, key: "plain-events", modules: ["point-of-view", "plotlines", "presence", "story-time"] };
 
-const NOVEL = `schema_version: 1
+const NOVEL = `schema_version: 3
+kind: novel
 id: nv_4k8h2c
 title: Fixture
 relationship_types:
@@ -25,7 +26,7 @@ const scene = (id: string, title: string, extra = "", body = "Prose.\n") => `---
 /** A small valid novel: one chapter, three scenes, a few bible entries. Override or delete (undefined) files per test. */
 function fixture(overrides: Record<string, string | undefined> = {}) {
   const files: Record<string, string | undefined> = {
-    "novel.yaml": NOVEL,
+    "book.yaml": NOVEL,
     "manuscript/_order.yaml": "chapters: [ch_aaaaaa]\n",
     "manuscript/01-one/_chapter.yaml": "id: ch_aaaaaa\nscenes: [sc_aaaaaa, sc_bbbbbb, sc_cccccc]\n",
     "manuscript/01-one/01-a.md": scene("sc_aaaaaa", "A", "pov: char_aaaaaa\ncharacters: [char_aaaaaa]\nlocations: [loc_aaaaaa]\nplotlines: [plot_aaaaaa]\n"),
@@ -63,12 +64,11 @@ describe("off-page events", () => {
     expect(book.pieces.flatMap((p) => sceneFacts(book, p.id)).join(" ")).not.toMatch(/off-page event/);
     // Its files aren't read: a mention of one names nothing the book has, and the folder is no entry type's.
     const small = await loadBook(memorySource({
-      "novel.yaml": "schema_version: 2\nid: nv_4k8h2c\ntitle: T\n",
+      "book.yaml": "schema_version: 3\nkind: novel\nid: nv_4k8h2c\ntitle: T\n",
       "manuscript/_order.yaml": "chapters: [ch_aaaaaa]\n",
       "manuscript/01-one/_chapter.yaml": "id: ch_aaaaaa\nscenes: [sc_aaaaaa]\n",
       "manuscript/01-one/01-a.md": scene("sc_aaaaaa", "A", "", "After [the flood](#evt_aaaaaa).\n"),
       "bible/events/flood.md": "---\nid: evt_aaaaaa\ntitle: Flood\n---\n",
-      "bible/events.yaml": "events:\n  - {id: evt_bbbbbb, title: Leaving}\n",
     }), plain);
     expect(validateBook(small).concat(small.diagnostics).map((d) => d.code).sort()).toEqual(["E_DANGLING_REF", "E_UNKNOWN_FOLDER"]);
   });
@@ -79,7 +79,7 @@ describe("off-page events", () => {
 
   it("say which event a scene dramatizes, among its facts", async () => {
     const book = await loadBook(memorySource({
-      "novel.yaml": "schema_version: 2\nid: nv_4k8h2c\ntitle: T\n",
+      "book.yaml": "schema_version: 3\nkind: novel\nid: nv_4k8h2c\ntitle: T\n",
       "manuscript/_order.yaml": "chapters: [ch_aaaaaa]\n",
       "manuscript/01-one/_chapter.yaml": "id: ch_aaaaaa\nscenes: [sc_aaaaaa]\n",
       "manuscript/01-one/01-a.md": scene("sc_aaaaaa", "A"),
@@ -88,13 +88,11 @@ describe("off-page events", () => {
     expect(sceneFacts(book, "sc_aaaaaa")).toContain("Dramatizes the off-page event “Flood”.");
   });
 
-  describe("as files (format v2, D11)", () => {
-    const V2 = NOVEL.replace("schema_version: 1", "schema_version: 2");
+  describe("as files (D11)", () => {
     const event = (id: string, front = "", body = "") => `---\nid: ${id}\ntitle: Flood\n${front}---\n${body}`;
 
     it("loads an event file, its note as prose, and validates mentions of events", async () => {
       const r = await fixture({
-        "novel.yaml": V2,
         "bible/events/flood.md": event("evt_aaaaaa", "when: {at: 2009-11-02}\ncharacters: [char_aaaaaa]\nscene: sc_bbbbbb\n", "\n[Ada](#char_aaaaaa) holds the pier.\n"),
         "manuscript/01-one/02-b.md": scene("sc_bbbbbb", "B", "", "After [the flood](#evt_aaaaaa).\n"),
         "notes/ada.md": "---\nid: note_aaaaaa\ntitle: Ada\n---\n[Ada](#char_aaaaaa)\n\nShe remembers [the flood](#evt_aaaaaa).\n",
@@ -103,12 +101,10 @@ describe("off-page events", () => {
       const [ev] = eventsOf(r.novel);
       expect(ev).toMatchObject({ id: "evt_aaaaaa", title: "Flood", when: { at: "2009-11-02" }, characters: ["char_aaaaaa"], scene: "sc_bbbbbb", file: "bible/events/flood.md", bodyLine: 8 });
       expect(ev!.body).toBe("\n[Ada](#char_aaaaaa) holds the pier.\n");
-      expect(ev!.index).toBeUndefined();
     });
 
     it("checks an event file's references, its scene and the mentions in its note, by pointer and line", async () => {
       const r = await fixture({
-        "novel.yaml": V2,
         "bible/events/flood.md": event("evt_aaaaaa", "locations: [char_aaaaaa]\nscene: char_aaaaaa\n", "\nThen [Zed](#char_zzzzzz).\n"),
       });
       expect(r.diagnostics.map((d) => [d.code, d.file, d.pointer ?? d.line])).toEqual([
@@ -118,24 +114,14 @@ describe("off-page events", () => {
       ]);
     });
 
-    it("an event's prefix must be evt_; a v1 events.yaml left in a v2 novel is W_EVENTS_YAML", async () => {
-      const r = await fixture({
-        "novel.yaml": V2,
-        "bible/events/flood.md": event("sc_dddddd"),
-        "bible/events.yaml": "events:\n  - {id: evt_bbbbbb, title: Leaving}\n",
-      });
-      expect(only(r.diagnostics)).toEqual(["W_EVENTS_YAML", "E_ID_PREFIX"]);
-      expect(eventsOf(r.novel).map((e) => e.id).sort()).toEqual(["evt_bbbbbb", "sc_dddddd"]);
-    });
-
-    it("bible/events.yaml in a v1 novel is fine, its note the event's prose", async () => {
-      const r = await fixture({ "bible/events.yaml": "events:\n  - {id: evt_bbbbbb, title: Leaving, note: By the night train.}\n" });
-      expect(r.diagnostics).toEqual([]);
-      expect(eventsOf(r.novel)[0]).toMatchObject({ body: "By the night train.", index: 0, file: "bible/events.yaml" });
+    it("an event's prefix must be evt_", async () => {
+      const r = await fixture({ "bible/events/flood.md": event("sc_dddddd") });
+      expect(only(r.diagnostics)).toEqual(["E_ID_PREFIX"]);
+      expect(eventsOf(r.novel).map((e) => e.id)).toEqual(["sc_dddddd"]);
     });
 
     it("events is no custom type's folder", async () => {
-      const r = await fixture({ "novel.yaml": `${V2}entity_types:\n  - {key: happening, prefix: hap, folder: events, label: Happening}\n` });
+      const r = await fixture({ "book.yaml": `${NOVEL}entity_types:\n  - {key: happening, prefix: hap, folder: events, label: Happening}\n` });
       expect(only(r.diagnostics)).toEqual(["E_ENTITY_TYPE"]);
     });
   });

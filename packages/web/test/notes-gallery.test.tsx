@@ -17,7 +17,7 @@ const book = (): Promise<Book> =>
   loadBook(
     memorySource(
       Object.fromEntries([
-        ["novel.yaml", lines("schema_version: 2", "id: nv_000001", "title: The Bridge")],
+        ["book.yaml", lines("schema_version: 3", "kind: novel", "id: nv_000001", "title: The Bridge")],
         ["manuscript/_order.yaml", lines("chapters: []")],
         note("plans", "id: note_000001", "title: What if Ben never sold the plans?", "created: 2026-11-03T10:00:00Z", "color: yellow", "tags: [ending, ben]")("Then Ada has no reason to come home."),
         note("wind", "id: note_000002", "title: The bridge in a west wind", "created: 2026-11-02T10:00:00Z", "color: blue", "tags: [research]")("It hums.\n\n![The span](/images/span.jpg)\n\n![The pier](/images/pier.jpg)"),

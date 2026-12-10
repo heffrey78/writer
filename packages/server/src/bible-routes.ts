@@ -6,7 +6,7 @@ import type { NovelWorkspace } from "./workspace.ts";
 
 export type Env = { Variables: { ws: NovelWorkspace } };
 
-const STATUS = { BAD_REQUEST: 400, NOT_FOUND: 404, STALE: 409, REFERENCED: 409, BLOCKED: 409, NEEDS_MIGRATION: 409, NOTES_LEFT: 409 } as const;
+const STATUS = { BAD_REQUEST: 400, NOT_FOUND: 404, STALE: 409, REFERENCED: 409, BLOCKED: 409, NOTES_LEFT: 409 } as const;
 
 /** Answer an operation's result, or its refusal with a code (and the references or path it's about). */
 export async function operation(c: Context, run: () => Promise<object>, status: 200 | 201 = 200): Promise<Response> {
@@ -47,7 +47,7 @@ export async function body(c: Context): Promise<Record<string, unknown>> {
  * POST  /:id/notes/:note/pin                   { scene, pinned }: pinned to the top of the scene's notes (its other unpinned), or not
  * POST  /:id/notes/:note/delete                { base? }
  * POST  /:id/notes/:note/promote               { chapter, keep } → 201 { id, file }: the scene it became (what a module makes of one is the module's route)
- * POST  /:id/migrate                           { to?, entryNotes? } → { migrated, commit }: the book in format `to` (the newest by default), one commit (D11, D15); entries' notes into its notes too, if asked (D20)
+ * POST  /:id/migrate                           { shape?, entryNotes? } → { migrated, commit }: the book moved on, one commit: its kind's newest shape (D23), entries' notes into its notes (D20), as asked
  * POST  /:id/convert                           { to } → { commit, files, notes }: the book made a book of the kind `to`, by its kind's modules' conversion, one commit (#39)
  * PUT   /:id/sidebar                           { sidebar: { groups?, hidden? } | null } → { commit, files }: the writer's arrangement of the sidebar in book.yaml, or the kind's again (#63)
  * POST  /:id/bible/entity-types                { key, prefix, label, folder?, color? }
@@ -55,7 +55,7 @@ export async function body(c: Context): Promise<Record<string, unknown>> {
  * PUT   /:id/bible/entity-types/:key/fields    { fields, renames? } → { commit }: a type's fields (D18), the whole list
  * POST  /:id/bible/relationship-types          { key, label, inverse_label?, symmetric?, from_types?, to_types? }
  * PATCH /:id/bible/relationship-types/:key     { …changes }
- * Refusals: 400 BAD_REQUEST, 404 NOT_FOUND, 409 STALE { path }, 409 REFERENCED { references }, 409 BLOCKED (no git identity), 409 NEEDS_MIGRATION.
+ * Refusals: 400 BAD_REQUEST, 404 NOT_FOUND, 409 STALE { path }, 409 REFERENCED { references }, 409 BLOCKED (no git identity).
  */
 export function bibleRoutes(routes: Hono<Env>): void {
   const bible = (c: Context<Env>) => c.var.ws.bible;
@@ -141,8 +141,8 @@ export function bibleRoutes(routes: Hono<Env>): void {
     return operation(c, () => bible(c).promoteNote(c.req.param("note"), String(chapter ?? ""), { keep: keep === true }, c.var.ws.manuscript), 201);
   });
   routes.post("/:id/migrate", async (c) => {
-    const { to, entryNotes, shape } = await body(c);
-    return operation(c, () => bible(c).migrate(typeof to === "number" ? to : undefined, { entryNotes: entryNotes === true, shape: shape === true }));
+    const { entryNotes, shape } = await body(c);
+    return operation(c, () => bible(c).migrate({ entryNotes: entryNotes === true, shape: shape === true }));
   });
   routes.post("/:id/convert", async (c) => {
     const { to } = await body(c);

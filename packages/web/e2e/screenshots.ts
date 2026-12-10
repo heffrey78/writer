@@ -114,26 +114,6 @@ test("the command palette and compiling", async ({ page, app }) => {
   await shoot(page, "compile");
 });
 
-test("issues on GitHub", async ({ page, app }) => {
-  const id = await open(page, app);
-  const headers = { origin: app.url };
-  await page.request.post(`${app.url}/api/github/device`, { headers });
-  app.github.approve();
-  await expect.poll(async () => ((await (await page.request.post(`${app.url}/api/github/device/poll`, { headers })).json()) as { status: string }).status).toBe("done");
-  expect((await page.request.post(`${app.url}/api/novels/${id}/publish`, { data: { name: "varn" }, headers })).ok()).toBe(true);
-  const repo = app.github.issues("ada", "varn");
-  repo.milestones.push({ number: 1, title: "Second draft", state: "open" });
-  const hole = app.github.addIssue("ada", "varn", { title: "Ada can't be on the bridge and at the station", labels: ["kind/continuity", "character/ada-varn"], milestone: 1, body: "The clock in chapter two says otherwise." });
-  app.github.comment(hole, "Move the bridge scene to the next morning?");
-  app.github.addIssue("ada", "varn", { title: "Research 1912 tide tables for the crossing", labels: ["kind/research", "plotline/the-sale"], milestone: 1 });
-  app.github.addIssue("ada", "varn", { title: "Why does Mirela trust Ada so quickly?", labels: ["kind/plot-hole", "character/mirela-kost"] });
-  app.github.addIssue("ada", "varn", { title: "Tighten the ledger scene", labels: ["kind/revision"] });
-  await page.reload();
-  await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Issues" }).click();
-  await page.waitForTimeout(1200);
-  await shoot(page, "issues");
-});
-
 test("comparing a version with the main one", async ({ page, app }) => {
   const dir = app.novelRepo("varn");
   await app.restart(dir);

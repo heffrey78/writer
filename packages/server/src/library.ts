@@ -1,4 +1,4 @@
-import { knownKind, knownKinds, knownSet, MANIFEST, newId, NOVEL_MANIFEST, parseYaml, readManifest, setsFor, slugify } from "@writer/core";
+import { inOlderFormat, knownKind, knownKinds, knownSet, MANIFEST, newId, OLDER_FORMAT, parseYaml, readManifest, setsFor, slugify } from "@writer/core";
 import { cloneUrl, gitFailure, repoName, type CloneProgress, type GitAuthSource } from "./git-port/port.ts";
 import { bookSource, filesPort, gitPort, host } from "./ports.ts";
 import { nameOf } from "./book-paths.ts";
@@ -7,12 +7,12 @@ import { NeedsIdentity, templateOf, writeNewBook, type NewNovel } from "./new-bo
 /** A novel the author has opened or cloned. */
 export interface LibraryEntry {
   id: string;
-  /** Absolute path of the folder holding novel.yaml. */
+  /** Absolute path of the folder holding book.yaml. */
   path: string;
   title: string;
-  /** The author named in novel.yaml, if any. */
+  /** The author named in book.yaml, if any. */
   author?: string;
-  /** The cover named in novel.yaml, a path in the novel (images/cover.jpg), if any. */
+  /** The cover named in book.yaml, a path in the book (images/cover.jpg), if any. */
   cover?: string;
   /** The origin remote, without any credentials embedded in it. */
   remote?: string;
@@ -26,7 +26,7 @@ export interface LibraryNotice {
   path: string;
 }
 
-export type LibraryErrorCode = "NOT_A_DIRECTORY" | "NOT_A_REPO" | "NOT_A_NOVEL" | "UNKNOWN_NOVEL" | "NOT_EMPTY" | "NEEDS_IDENTITY" | "UNKNOWN_KIND" | "UNKNOWN_SET";
+export type LibraryErrorCode = "NOT_A_DIRECTORY" | "NOT_A_REPO" | "NOT_A_NOVEL" | "OLDER_FORMAT" | "UNKNOWN_NOVEL" | "NOT_EMPTY" | "NEEDS_IDENTITY" | "UNKNOWN_KIND" | "UNKNOWN_SET";
 
 export class LibraryError extends Error {
   readonly code: LibraryErrorCode;
@@ -103,42 +103,9 @@ export class Library {
   }
 
   /**
-   * gh-writer's books that aren't in this library (#2): those in its library.json whose folder is
-   * still a book. Its library stays as it is; importing adds the folders here, not copies.
+   * Check that `dir` is a git repository holding a book (book.yaml), and add it (or refresh its entry).
+   * A book in format 1 or 2 (novel.yaml) is refused, saying how to move it.
    */
-  async ghWriterBooks(configDir = host().ghWriterConfigDir()): Promise<{ path: string; title: string }[]> {
-    if (!configDir) return [];
-    let theirs: { path?: unknown; title?: unknown }[];
-    try {
-      theirs = (JSON.parse(decoder.decode(await filesPort().read(filesPort().join(configDir, "library.json")))) as { novels?: { path?: unknown; title?: unknown }[] }).novels ?? [];
-    } catch {
-      return [];
-    }
-    const mine = new Set((await this.list()).map((n) => n.path));
-    const out: { path: string; title: string }[] = [];
-    for (const n of theirs) {
-      if (typeof n.path !== "string" || mine.has(n.path)) continue;
-      const cover = await coverOf(n.path).catch(() => undefined);
-      if (cover) out.push({ path: n.path, title: cover.title });
-    }
-    return out;
-  }
-
-  /** Add gh-writer's books to this library: those added, and those that couldn't be, with why. */
-  async importGhWriter(configDir = host().ghWriterConfigDir()): Promise<{ added: LibraryEntry[]; failed: { path: string; error: string }[] }> {
-    const added: LibraryEntry[] = [];
-    const failed: { path: string; error: string }[] = [];
-    for (const { path } of await this.ghWriterBooks(configDir)) {
-      try {
-        added.push(await this.add(path));
-      } catch (e) {
-        failed.push({ path, error: e instanceof Error ? e.message : String(e) });
-      }
-    }
-    return { added, failed };
-  }
-
-  /** Check that `dir` is a git repository holding a book (book.yaml, or novel.yaml for a novel in format 1 or 2), and add it (or refresh its entry). */
   async add(folder: string): Promise<LibraryEntry> {
     const dir = host().absolute(folder);
     const info = await filesPort().stat(dir).catch(() => undefined);
@@ -151,7 +118,10 @@ export class Library {
     if (!(await gitPort().isRepo(path))) throw new LibraryError("NOT_A_REPO", `${path} isn't a git repository. A book needs one to keep its history and sync with GitHub.`);
 
     const cover = await coverOf(path);
-    if (!cover) throw new LibraryError("NOT_A_NOVEL", `${path} has no ${MANIFEST} or ${NOVEL_MANIFEST}, so it isn't a book Writer can open.`);
+    if (!cover) {
+      if (await inOlderFormat(bookSource(path))) throw new LibraryError("OLDER_FORMAT", OLDER_FORMAT);
+      throw new LibraryError("NOT_A_NOVEL", `${path} has no ${MANIFEST}, so it isn't a book Writer can open.`);
+    }
     const remote = await remoteOf(path);
 
     const lastOpened = new Date().toISOString();
@@ -233,7 +203,7 @@ export class Library {
   }
 
   /**
-   * Read a novel's title, author and cover from its novel.yaml, and its origin remote, again: the
+   * Read a book's title, author and cover from its book.yaml, and its origin remote, again: the
    * shelf shows them, and the remote may have been added since the novel joined the library.
    */
   async refresh(id: string): Promise<void> {
@@ -275,8 +245,9 @@ export class Library {
     } catch (e) {
       await cleanUp();
       if (e instanceof LibraryError && e.code === "NOT_A_NOVEL") {
-        throw new LibraryError("NOT_A_NOVEL", `${url} has no ${MANIFEST} or ${NOVEL_MANIFEST}, so it isn't a book Writer can open. Nothing was kept.`);
+        throw new LibraryError("NOT_A_NOVEL", `${url} has no ${MANIFEST}, so it isn't a book Writer can open. Nothing was kept.`);
       }
+      if (e instanceof LibraryError && e.code === "OLDER_FORMAT") throw new LibraryError("OLDER_FORMAT", `${OLDER_FORMAT} Nothing was kept.`);
       throw e;
     }
   }
@@ -347,13 +318,13 @@ export class Library {
 }
 
 /**
- * What the shelf shows of a book, from its manifest (book.yaml, or a novel's novel.yaml): the title
+ * What the shelf shows of a book, from its manifest (book.yaml): the title
  * (the folder's name without one), the author and the cover image's path. Undefined without a manifest.
  */
 async function coverOf(path: string): Promise<{ title: string; author?: string; cover?: string } | undefined> {
   const manifest = await readManifest(bookSource(path));
   if (!manifest) return undefined;
-  const data = parseYaml(manifest.text, manifest.file).data as { title?: unknown; author?: unknown; cover?: unknown } | undefined;
+  const data = parseYaml(manifest.text, MANIFEST).data as { title?: unknown; author?: unknown; cover?: unknown } | undefined;
   const title = typeof data?.title === "string" && data.title.trim() ? data.title.trim() : nameOf(path.replace(/\\/g, "/").replace(/\/+$/, ""));
   const author = typeof data?.author === "string" ? data.author.trim() : "";
   const cover = typeof data?.cover === "string" ? data.cover.trim() : "";

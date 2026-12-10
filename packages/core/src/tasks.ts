@@ -17,8 +17,6 @@ import type { Diagnostic } from "./types.ts";
  * Ticking an occurrence of a repeating task appends one line to tasks/_done.yaml, which the book's
  * .gitattributes marks merge=union, as D19's judgement files are: two devices ticking different days
  * merge without a conflict, and the task's own file isn't touched.
- *
- * Tasks are format 3's: a gh-writer novel (formats 1 and 2) keeps its Issues, and its tasks/ isn't read.
  */
 
 export const TASKS_FOLDER = "tasks";

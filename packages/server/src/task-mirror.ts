@@ -284,10 +284,10 @@ export class TaskMirror {
     return () => void this.#listeners.delete(listener);
   }
 
-  /** Whether book.yaml turns the mirror on: `tasks: { github: true }`, in a book of format 3. */
+  /** Whether book.yaml turns the mirror on: `tasks: { github: true }`. */
   async on(): Promise<boolean> {
     const manifest = await readManifest(bookSource(this.root));
-    if (manifest?.file !== MANIFEST) return false;
+    if (!manifest) return false;
     const data = parseYaml(manifest.text, MANIFEST).data as { tasks?: { github?: unknown } } | undefined;
     return data?.tasks?.github === true;
   }
@@ -415,9 +415,8 @@ export class TaskMirror {
     return { made: written.made.length, linked: plan.length - failed.length, commit: written.commit, failed, closed: waiting.length - plan.length };
   }
 
-  /** The repository, in a book of format 3 on GitHub; refused otherwise. */
+  /** The repository, in a book on GitHub; refused otherwise. */
   async #ready(): Promise<GitHubRepo> {
-    if ((await readManifest(bookSource(this.root)))?.file !== MANIFEST) throw new OperationError("NEEDS_MIGRATION", "Tasks are kept in books in the new format: move this book to it first.");
     const repo = await this.#deps.repo();
     if (!repo) throw new IssuesError("NOT_ON_GITHUB", "This book isn't on GitHub, so it has no issues to bring in.");
     return repo;

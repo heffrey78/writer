@@ -104,7 +104,6 @@ export interface HostFacts {
   env: Record<string, string | undefined>;
   configDir: string;
   booksDir: string;
-  ghWriterConfigDir?: string;
   templates: string;
   home: string;
   cwd: string;
@@ -121,7 +120,6 @@ export async function remoteHost(channel: PortChannel): Promise<Host & { facts: 
     env: () => facts.env,
     configDir: () => facts.configDir,
     booksDir: () => facts.booksDir,
-    ghWriterConfigDir: () => facts.ghWriterConfigDir,
     templates: () => facts.templates,
     absolute: (path) => {
       const p = path.trim();

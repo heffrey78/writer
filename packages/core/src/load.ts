@@ -1,8 +1,8 @@
 import { reservedPrefixes, type EntityTypeDef, type EntryFieldDef } from "./ids.ts";
 import { HOLDS } from "./entry-fields.ts";
-import { kindByKey, knownKind, shapeIn, startLevels, V2_KIND, type BookKind, type LevelDef } from "./kinds.ts";
+import { kindByKey, knownKind, shapeIn, startLevels, NOVEL_KIND, type BookKind, type LevelDef } from "./kinds.ts";
 import { fileTypesOf, recordTypesOf, withModules } from "./modules.ts";
-import { EVENT_FILES_FORMAT, MANIFEST, NOVEL_MANIFEST, readManifest, SCHEMA_VERSION } from "./manifest.ts";
+import { inOlderFormat, MANIFEST, OLDER_FORMAT, readManifest, SCHEMA_VERSION } from "./manifest.ts";
 import { isNoteColor, NOTE_COLORS, type Section, type Entity, type FieldChange, type Book, type ModuleRecord, type Relationship, type Piece, type ThemeRef } from "./model.ts";
 import { judgementFiles, readDifferent, readNotNames } from "./judgements.ts";
 import { parseMarkdown, parseYaml } from "./parse.ts";
@@ -13,19 +13,20 @@ import { firstWords, UNTITLED_NOTE, untitledNote } from "./words.ts";
 import type { CompileFile, Diagnostic, NovelFile, RelationshipTypeFile, PieceStatus } from "./types.ts";
 
 /**
- * The kind of the book in `source`, from its manifest (a book in format 1 or 2 is a novel), for what
- * needs its folders or words without loading it. Undefined for a kind this build doesn't ship.
+ * The kind of the book in `source`, from its manifest, for what needs its folders or words without
+ * loading it. Undefined without one, or for a kind this build doesn't ship.
  */
 export async function kindOf(source: Pick<FileSource, "read"> & Partial<Pick<FileSource, "list">>): Promise<BookKind | undefined> {
   const manifest = await readManifest(source);
-  const kind = manifest?.kind === undefined ? kindByKey(V2_KIND) : knownKind(manifest.kind);
+  const kind = manifest?.kind === undefined ? undefined : knownKind(manifest.kind);
   // In the shape its files are in (D23), where the source can say.
   return kind && source.list ? shapeIn(source as Pick<FileSource, "list">, kind) : kind;
 }
 
 /**
  * Load a book's repository into a story model, as the kind of book its manifest names (D15): book.yaml's
- * `kind`, or a novel for a book in format 1 or 2 (novel.yaml). `kind` reads it as another kind (tests).
+ * `kind`. `kind` reads it as another kind (tests). A book in format 1 or 2 (novel.yaml) isn't read:
+ * that's all it reports (E_OLDER_FORMAT).
  *
  * Loading never throws on bad content: parse, schema and structure problems are
  * collected in `novel.diagnostics`, and the model holds whatever could be read.
@@ -34,9 +35,9 @@ export async function kindOf(source: Pick<FileSource, "read"> & Partial<Pick<Fil
 export async function loadBook(source: FileSource, kind?: BookKind): Promise<Book> {
   const diagnostics: Diagnostic[] = [];
   const manifest = await readManifest(source);
-  const file = manifest?.file ?? NOVEL_MANIFEST;
+  const file = MANIFEST;
   const named = manifest?.kind === undefined ? undefined : knownKind(manifest.kind);
-  const bookKind = await shapeIn(source, withModules(kind ?? named ?? kindByKey(V2_KIND)));
+  const bookKind = await shapeIn(source, withModules(kind ?? named ?? kindByKey(NOVEL_KIND)));
   const { content, codex, notes: notesFolder } = bookKind.folders;
   const recordTypes = recordTypesOf(bookKind);
   // The front-matter keys of the kind's fields (story time's two).
@@ -85,22 +86,24 @@ export async function loadBook(source: FileSource, kind?: BookKind): Promise<Boo
     return { data: isObject(parsed.data) ? parsed.data : {}, body: parsed.body, bodyLine: parsed.bodyLine };
   }
 
-  // The manifest: don't guess at a newer format, or at a kind this build doesn't ship. Report only that.
-  if (manifest && manifest.version > (file === MANIFEST ? SCHEMA_VERSION : EVENT_FILES_FORMAT)) {
-    novel.diagnostics = [error("E_SCHEMA_VERSION", file, manifest.version > SCHEMA_VERSION
-      ? `schema_version ${manifest.version} is newer than this validator supports (${SCHEMA_VERSION}); update Writer`
-      : `schema_version ${manifest.version} doesn't belong in ${NOVEL_MANIFEST}: format ${manifest.version} keeps a book's settings in ${MANIFEST}`)];
+  // The manifest: don't guess at an older or newer format, or at a kind this build doesn't ship. Report only that.
+  if (!manifest && (await inOlderFormat(source))) {
+    novel.diagnostics = [error("E_OLDER_FORMAT", "novel.yaml", OLDER_FORMAT)];
     return novel;
   }
-  if (manifest?.file === MANIFEST && !kind && !named) {
+  if (manifest && manifest.version > SCHEMA_VERSION) {
+    novel.diagnostics = [error("E_SCHEMA_VERSION", file, `schema_version ${manifest.version} is newer than this validator supports (${SCHEMA_VERSION}); update Writer`)];
+    return novel;
+  }
+  if (manifest && !kind && !named) {
     novel.diagnostics = [error("E_UNKNOWN_KIND", file, manifest.kind === undefined
       ? `${MANIFEST} doesn't say what kind of book this is (kind)`
       : `This is a book of a kind this Writer doesn't know (“${manifest.kind}”); update Writer`)];
     return novel;
   }
-  const config = await yamlFile(file, file === MANIFEST ? "book" : "novel");
+  const config = await yamlFile(file, "book");
   if (config === undefined) {
-    if (!manifest) diagnostics.push(error("E_MISSING_FILE", NOVEL_MANIFEST, `${NOVEL_MANIFEST} is missing`));
+    if (!manifest) diagnostics.push(error("E_MISSING_FILE", MANIFEST, `${MANIFEST} is missing`));
   } else {
     novel.config = config as unknown as NovelFile;
     novel.entityTypes = entityTypes(config["entity_types"], diagnostics, bookKind, file);
@@ -120,8 +123,7 @@ export async function loadBook(source: FileSource, kind?: BookKind): Promise<Boo
   await loadManuscript();
   await loadBible();
   await loadNotes();
-  // Tasks are format 3's (D26): a gh-writer novel keeps its Issues, and its tools never saw tasks/.
-  if (file === MANIFEST) await loadTasks();
+  await loadTasks();
   await loadModuleFiles();
 
   // The index's judgements (D19): read leniently, a line that isn't one skipped with a warning.
@@ -322,21 +324,10 @@ export async function loadBook(source: FileSource, kind?: BookKind): Promise<Boo
       novel.relationships.push(rel);
     });
 
-    // The records the kind's modules keep (D14): a file each in their type's folder, then any in a
-    // list of them, as format v1 kept off-page events.
+    // The records the kind's modules keep (D14): a file each in their type's folder.
     for (const t of recordTypes) {
       const folder = `${codex}/${t.folder}`;
       for (const f of await source.list(folder)) if (!f.dir && f.name.endsWith(".md")) await loadRecord(t.key, joinPath(folder, f.name));
-      if (!t.list) continue;
-      const list = `${codex}/${t.list.file}`;
-      const data = await yamlFile(list, `${t.key}-list`);
-      objList(data?.[t.list.key]).forEach((item, index) => {
-        const id = str(item["id"]);
-        if (!id) return;
-        const body = t.list!.body;
-        const fields = Object.fromEntries(Object.entries(item).filter(([k]) => k !== "id" && k !== "title" && k !== body));
-        novel.moduleRecords.push({ type: t.key, id, title: str(item["title"]) ?? "", fields, body: str(item[body]) ?? "", bodyLine: 0, file: list, pointer: `/${t.list!.key}/${index}` });
-      });
     }
   }
 
@@ -379,7 +370,7 @@ export async function loadBook(source: FileSource, kind?: BookKind): Promise<Boo
         diagnostics.push({ severity: "warning", code: "W_NOTE_COLOR", file, pointer: "/color", message: `The note's color is ${named}, which isn't one of ${NOTE_COLORS.join(", ")}; it's shown without one` });
       }
       const id = str(d["id"])!;
-      const untitled = untitledNote(d["title"], file, id);
+      const untitled = untitledNote(d["title"]);
       novel.notes.push({
         id,
         // Without a title, its first words, as Keep shows a note: they have one home, its prose.
@@ -422,20 +413,16 @@ export async function loadBook(source: FileSource, kind?: BookKind): Promise<Boo
     if (isObject(d["fields"])) {
       for (const [k, v] of Object.entries(d["fields"])) {
         if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") fields[k] = v;
-        // A list of IDs (an entries field) is format 3's; the schema reports anything else.
-        else if (Array.isArray(v) && v.every((x) => typeof x === "string")) {
-          if (manifest?.file === MANIFEST) fields[k] = v as string[];
-          else diagnostics.push({ ...error("E_SCHEMA", file, `fields.${k} is a list, which only a book in format 3 may have`), pointer: `/fields/${k}` });
-        }
+        // A list of IDs (an entries field); the schema reports anything else.
+        else if (Array.isArray(v) && v.every((x) => typeof x === "string")) fields[k] = v as string[];
       }
     }
-    // A field's changes at pieces (D18): format 3's, like lists.
+    // A field's changes at pieces (D18).
     const changes = objList(d["changes"]).flatMap((c): FieldChange[] => {
       const field = str(c["field"]), since = str(c["since"]), v = c["value"];
       const value = v === null || typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? v : Array.isArray(v) && v.every((x) => typeof x === "string") ? (v as string[]) : undefined;
       return field && since && value !== undefined ? [{ field, value, since }] : [];
     });
-    if (d["changes"] !== undefined && manifest?.file !== MANIFEST) diagnostics.push({ ...error("E_SCHEMA", file, "changes is a list of a field's values at pieces, which only a book in format 3 may have"), pointer: "/changes" });
     novel.entities.push({
       id: str(d["id"])!,
       type,
@@ -445,7 +432,7 @@ export async function loadBook(source: FileSource, kind?: BookKind): Promise<Boo
       image: str(d["image"]),
       imageFocus: focus(d["image_focus"]),
       fields,
-      ...(changes.length && manifest?.file === MANIFEST ? { changes } : {}),
+      ...(changes.length ? { changes } : {}),
       tags: strList(d["tags"]),
       body: md.body,
       bodyLine: md.bodyLine,

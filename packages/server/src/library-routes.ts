@@ -9,11 +9,10 @@ import type { Workspaces } from "./workspace.ts";
 import { bookSource, filesPort, host } from "./ports.ts";
 
 /**
- * GET    /api/library        { novels, notices, folder, ghWriter, kinds, strays }: folder is where new novels and clones go, ~ for home;
+ * GET    /api/library        { novels, notices, folder, kinds, strays }: folder is where new novels and clones go, ~ for home;
  *                             kinds are the kinds of book New can start ({ key, label }, the Novel first);
  *                             each novel with its cover's version, when it has one, and its kind and the kind's
- *                             modules (kind, modules) where it's of one this Writer ships; ghWriter, the books in
- *                             gh-writer's library that aren't here, to offer to bring in; strays, the books in the books
+ *                             modules (kind, modules) where it's of one this Writer ships; strays, the books in the books
  *                             folder that aren't on the shelf ({ path, title }), to add back or delete (#98)
  * GET    /api/library/:id/cover  the novel's cover image, for the shelf (without opening the novel)
  * POST   /api/library        { path } → 201 { novel }
@@ -21,7 +20,6 @@ import { bookSource, filesPort, host } from "./ports.ts";
  * DELETE /api/library/:id    forget a novel (its folder stays) → 204
  * GET    /api/library/unsynced?path=  what deleting the book would lose → { onGitHub, changes, versions }
  * POST   /api/library/delete { path } delete a book on the shelf, or a stray: its folder and its place on the shelf → 204
- * POST   /api/library/gh-writer  add the books in gh-writer's library that aren't here (#2) → { added, failed }
  * POST   /api/library/clone  { repo, path? } → an event stream: "progress"…, then "done" { novel } or "error"
  */
 export function libraryRoutes(library: Library, github?: GitHub, workspaces?: Workspaces): Hono {
@@ -37,7 +35,7 @@ export function libraryRoutes(library: Library, github?: GitHub, workspaces?: Wo
         return { ...n, ...(coverVersion ? { coverVersion } : {}), ...(kind ? { kind: kind.key, modules: [...(kind.modules ?? [])] } : {}) };
       }),
     );
-    return c.json({ novels, notices: library.notices, folder: host().shown(library.cloneDir), ghWriter: await library.ghWriterBooks(), kinds: await library.kinds(), strays: await library.strays() });
+    return c.json({ novels, notices: library.notices, folder: host().shown(library.cloneDir), kinds: await library.kinds(), strays: await library.strays() });
   });
 
   // Read straight from the folder: opening the novel for this would start syncing every book on the shelf.
@@ -122,8 +120,6 @@ export function libraryRoutes(library: Library, github?: GitHub, workspaces?: Wo
       return failure(c, e);
     }
   });
-
-  routes.post("/gh-writer", async (c) => c.json(await library.importGhWriter()));
 
   routes.post("/clone", async (c) => {
     const body = await jsonBody(c);

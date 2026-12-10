@@ -1,5 +1,4 @@
 import type { SyncStatus } from "@writer/client";
-import { keepsTasks } from "../tasks/use-tasks.ts";
 import { TaskCommands, TasksPage } from "../tasks/tasks-page.tsx";
 import { TaskPage } from "../tasks/task-page.tsx";
 import { TaskSaid } from "../tasks/tick.tsx";
@@ -7,7 +6,7 @@ import { levelOf, pieceLevel, pieceSections, sectionById, unreadable, vocabulary
 import { joinSceneFile, writingModes } from "@writer/editor";
 import { useWritingModes } from "@writer/editor/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router";
 import { api, keys } from "../api.ts";
 import { useCommands, type Command } from "../commands.ts";
@@ -66,8 +65,6 @@ import { useNotice } from "./notice.tsx";
 import { useWritingEditor } from "./writing-view.tsx";
 import { PlacingBar } from "../dictation/placing-bar.tsx";
 import { useGitHubRepo } from "../github/repo.ts";
-import { IssuePage } from "../issues/issue-page.tsx";
-import { IssuesPage } from "../issues/issues-page.tsx";
 import { WritingView } from "./writing-view.tsx";
 import { keptText } from "../engine/kept.ts";
 import { engineInPage } from "../platform.ts";
@@ -251,13 +248,6 @@ export function NovelPage() {
       { id: "novel.progress", title: "Progress", group: "Go to", keywords: ["stats", "statistics", "goal", "target", "deadline", "streak", "words a day"], run: () => void navigate(`/novels/${novelId}/progress`) },
       { id: "novel.compare", title: "Compare: what changed between drafts", group: "Go to", keywords: ["diff", "changes"], run: () => void navigate(`/novels/${novelId}/compare`) },
       { id: "novel.graph", title: "Relationships", group: "Go to", keywords: ["diagram", "characters", "graph"], run: () => void navigate(`/novels/${novelId}/relationships`) },
-      // A book that keeps tasks (D26) has them in Issues' place.
-      ...(repo && !(model && keepsTasks(model))
-        ? [
-            { id: "novel.issues", title: "Issues", group: "Go to", keywords: ["github", "notes", "to do", "plot holes"], run: () => void navigate(`/novels/${novelId}/issues`) },
-            { id: "novel.newIssue", title: "New issue", group: "GitHub", keywords: ["github", "note", "plot hole"], run: () => void navigate(`/novels/${novelId}/issues?new=1`) },
-          ]
-        : []),
       { id: "novel.notes", title: "Notes", group: "Go to", keywords: ["ideas", "brainstorm", "cards"], run: () => void navigate(`/novels/${novelId}/notes`) },
       { id: "novel.newNote", title: "New note", group: "Notes", keywords: ["idea", "brainstorm", "what if"], run: () => useNewNote.getState().set(true) },
       ...(model?.notes ?? []).map((n) => ({ id: `novel.note.${n.id}`, title: `Note: ${n.title}`, group: "Go to", keywords: n.tags, run: () => void navigate(`/novels/${novelId}/note/${n.id}`) })),
@@ -292,7 +282,7 @@ export function NovelPage() {
     novel.data &&
     (narrow && !unreadable(novel.data.novel) ? (
       <>
-        <GoToButton novelId={novelId} novel={novel.data.novel} workspace={workspace} onGitHub={!!repo} />
+        <GoToButton novelId={novelId} novel={novel.data.novel} workspace={workspace} />
         <DraftsButton novelId={novelId} workspace={workspace} button={false} />
       </>
     ) : (
@@ -355,16 +345,17 @@ export function NovelPage() {
   if (unreadable(book)) {
     // Its top bar is the same as a readable book's, and says the kind's words: a kind this copy
     // doesn't know reads as a novel.
+    const older = book.diagnostics.find((d) => d.code === "E_OLDER_FORMAT");
     return (
       <BookKindContext.Provider value={book.kind}>
         <Shell heading={heading} actions={actions} title={book.config?.title ?? "Untitled"}>
-          <TooNew kind={book.diagnostics.some((d) => d.code === "E_UNKNOWN_KIND")} />
+          {older ? <OlderFormat message={older.message} /> : <TooNew kind={book.diagnostics.some((d) => d.code === "E_UNKNOWN_KIND")} />}
         </Shell>
       </BookKindContext.Provider>
     );
   }
   // Where the book opens: its kind's home page (a journal's journal page), else its first section.
-  const home = homeOf(!!repo, book.kind, keepsTasks(book));
+  const home = homeOf(book.kind);
   const sameView = viewOf(["bible", ...moduleRecordTypes(book.kind).map((t) => t.type)]);
   return (
     <BookKindContext.Provider value={book.kind}>
@@ -377,7 +368,7 @@ export function NovelPage() {
         {/* On a phone the page itself scrolls: this grows with what's in it, so the room for the bottom bar comes after the last of it. */}
         <div className={focus ? "h-full" : narrow ? cn("flex min-h-full flex-col", bookBar && "pb-[4.75rem]") : cn("grid h-full", collapsed ? "grid-cols-[3.25rem_minmax(0,1fr)]" : "grid-cols-[3.25rem_minmax(0,1fr)] md:grid-cols-[16rem_minmax(0,1fr)]")}>
           {!focus && !narrow && (
-            <Sidebar novelId={novelId} novel={book} workspace={workspace} current={current} onGitHub={!!repo} />
+            <Sidebar novelId={novelId} novel={book} workspace={workspace} current={current} />
           )}
           <StructureCommands novelId={novelId} novel={book} workspace={workspace} current={current} />
           <div className="max-md:flex max-md:flex-1 max-md:flex-col max-md:*:w-full md:overflow-y-auto">
@@ -407,11 +398,9 @@ export function NovelPage() {
                 <Route path="note/:noteId" element={<NotesPage novelId={novelId} novel={book} over={<NoteOver novelId={novelId} novel={book} workspace={workspace} spell={spell} />} />} />
                 <Route path="progress" element={<ProgressPage novelId={novelId} novel={book} />} />
                 <Route path="compare" element={<ComparePage novelId={novelId} workspace={workspace} />} />
-                <Route path="issues" element={<GitHubOnly repo={repo} novelId={novelId}>{() => <IssuesPage novelId={novelId} novel={book} workspace={workspace} />}</GitHubOnly>} />
-                <Route path="issues/:number" element={<GitHubOnly repo={repo} novelId={novelId}>{() => <IssueRoute novelId={novelId} novel={book} workspace={workspace} />}</GitHubOnly>} />
                 <Route path="notes" element={<NotesPage novelId={novelId} novel={book} />} />
-                <Route path="tasks" element={keepsTasks(book) ? <TasksPage novelId={novelId} novel={book} workspace={workspace} /> : <Navigate to={`/novels/${novelId}`} replace />} />
-                <Route path="tasks/:taskId" element={keepsTasks(book) ? <TaskRoute novelId={novelId} novel={book} workspace={workspace} spell={spell} /> : <Navigate to={`/novels/${novelId}`} replace />} />
+                <Route path="tasks" element={<TasksPage novelId={novelId} novel={book} workspace={workspace} />} />
+                <Route path="tasks/:taskId" element={<TaskRoute novelId={novelId} novel={book} workspace={workspace} spell={spell} />} />
                 {moduleRoutes({ novelId, novel: book, workspace, spell, entries })}
                 <Route path="*" element={<Missing what="page" />} />
               </Routes>
@@ -422,14 +411,14 @@ export function NovelPage() {
         <AdoptConflicts novelId={novelId} novel={book} workspace={workspace} />
         {compiling && <CompileDialog novelId={novelId} novel={book} workspace={workspace} onClose={() => setCompiling(false)} />}
         <SaveConflicts novel={book} workspace={workspace} />
-        <ArrangeSidebar novelId={novelId} novel={book} onGitHub={!!repo} onNewFormat={newFormat.commands[0]?.run} />
-        <FieldsDialog novelId={novelId} novel={book} onNewFormat={newFormat.commands[0]?.run} />
-        <SetsDialog novelId={novelId} novel={book} onNewFormat={newFormat.commands[0]?.run} />
+        <ArrangeSidebar novelId={novelId} novel={book} />
+        <FieldsDialog novelId={novelId} novel={book} />
+        <SetsDialog novelId={novelId} novel={book} />
         <MergeDialog novelId={novelId} novel={book} />
         <QuickLook novelId={novelId} novel={book} workspace={workspace} />
-        {!focus && <BottomBar novelId={novelId} novel={book} onGitHub={!!repo} />}
-        <MoreSheet novelId={novelId} novel={book} onGitHub={!!repo} />
-        <ArrangeBar novelId={novelId} novel={book} onGitHub={!!repo} />
+        {!focus && <BottomBar novelId={novelId} novel={book} />}
+        <MoreSheet novelId={novelId} novel={book} />
+        <ArrangeBar novelId={novelId} novel={book} />
         <ModuleCommands novelId={novelId} novel={book} workspace={workspace} />
         <NoticeBar />
         <TaskCommands novelId={novelId} novel={book} />
@@ -495,22 +484,9 @@ function SceneRoute(props: RouteProps) {
   return scene ? <WritingView {...props} view={{ scene, chapter }} /> : <Missing what={vocabulary(props.novel.kind).piece.one} />;
 }
 
-/** A view only a novel on GitHub has: until that's known, a moment's wait; not on GitHub, the manuscript. */
-function GitHubOnly({ repo, novelId, children }: { repo: ReturnType<typeof useGitHubRepo>; novelId: string; children: () => ReactNode }) {
-  if (repo === undefined) return <p className="px-6 py-6 text-muted">Opening…</p>;
-  if (!repo) return <Navigate to={`/novels/${novelId}`} replace />;
-  return <>{children()}</>;
-}
-
 function TaskRoute({ novelId, novel, workspace, spell }: RouteProps) {
   const { taskId } = useParams();
   return <TaskPage key={taskId} novelId={novelId} novel={novel} workspace={workspace} id={taskId ?? ""} spell={spell} />;
-}
-
-function IssueRoute({ novelId, novel, workspace }: { novelId: string; novel: Book; workspace: Workspace }) {
-  const { number } = useParams();
-  const n = Number(number);
-  return Number.isInteger(n) && n !== 0 ? <IssuePage key={n} novelId={novelId} novel={novel} workspace={workspace} number={n} /> : <Missing what="issue" />;
 }
 
 function Missing({ what }: { what: string }) {
@@ -525,8 +501,7 @@ function Missing({ what }: { what: string }) {
 
 const LATEST_RELEASE = "https://github.com/heffrey78/writer/releases/latest";
 
-/** A novel in a newer format than this copy reads: shown, never written, lest it be written wrong (D11). */
-/** A book this copy can't read: a newer format, or (`kind`) a kind of book it doesn't ship. */
+/** A book this copy can't read: a newer format, or (`kind`) a kind of book it doesn't ship. Never written, lest it be written wrong (D11). */
 function TooNew({ kind }: { kind: boolean }) {
   return (
     <div className="mx-auto max-w-xl px-6 py-10">
@@ -542,6 +517,22 @@ function TooNew({ kind }: { kind: boolean }) {
         </a>
         , then open the {kind ? "book" : "novel"} again. Nothing in it has changed.
       </p>
+      <p className="mt-6">
+        <Link to="/" className="text-accent underline">
+          Back to your books
+        </Link>
+      </p>
+    </div>
+  );
+}
+
+/** A book in format 1 or 2 (novel.yaml), which this copy no longer opens: `message` says how to move it. */
+function OlderFormat({ message }: { message: string }) {
+  return (
+    <div className="mx-auto max-w-xl px-6 py-10">
+      <h1 className="text-2xl font-semibold">This book is in an older format</h1>
+      <p className="mt-3">{message}</p>
+      <p className="mt-3">Nothing in it has changed.</p>
       <p className="mt-6">
         <Link to="/" className="text-accent underline">
           Back to your books

@@ -5,7 +5,7 @@ import { diary, lines, pieceFile, saga } from "./kinds.ts";
 
 /** Levels from the kind (#24): books with one level, and with three, load, validate and compile. */
 
-const load = (kind: BookKind, files: Record<string, string>) => loadBook(memorySource({ "novel.yaml": lines("schema_version: 2", `id: ${kind.prefix}_000001`, "title: Test"), ...files }), kind);
+const load = (kind: BookKind, files: Record<string, string>) => loadBook(memorySource({ "book.yaml": lines("schema_version: 3", "kind: novel", `id: ${kind.prefix}_000001`, "title: Test"), ...files }), kind);
 const errors = (book: Book) => [...book.diagnostics, ...validateBook(book)].filter((d) => d.severity === "error");
 const codes = (book: Book) => [...book.diagnostics, ...validateBook(book)].map((d) => `${d.code} ${d.message}`);
 

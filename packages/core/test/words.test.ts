@@ -77,12 +77,11 @@ describe("an untitled note's title, from its first words (as Keep's)", () => {
     expect(firstWords("![](images/a.jpg)\n\n---\n")).toBe("");
   });
 
-  test("a note is untitled without a title, or with a gh-writer novel's “Untitled note” in a file named by its ID", () => {
-    expect(untitledNote(undefined, "notes/note_4k8h2c.md", "note_4k8h2c")).toBe(true);
-    expect(untitledNote("  ", "notes/a.md", "note_4k8h2c")).toBe(true);
-    expect(untitledNote(UNTITLED_NOTE, "notes/note_4k8h2c.md", "note_4k8h2c")).toBe(true);
-    // Named so by the writer, or settled: their title.
-    expect(untitledNote(UNTITLED_NOTE, "notes/untitled-note.md", "note_4k8h2c")).toBe(false);
-    expect(untitledNote("Flags", "notes/note_4k8h2c.md", "note_4k8h2c")).toBe(false);
+  test("a note is untitled without a title, or a blank one", () => {
+    expect(untitledNote(undefined)).toBe(true);
+    expect(untitledNote("  ")).toBe(true);
+    // Named so by the writer: their title.
+    expect(untitledNote(UNTITLED_NOTE)).toBe(false);
+    expect(untitledNote("Flags")).toBe(false);
   });
 });

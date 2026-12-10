@@ -20,11 +20,10 @@ await server.close();
 | `GET /api/app/licenses` | yes | `{ licenses: [{ name, text }] }`: the licence texts in `WRITER_LICENSES`, which the desktop app sets; none otherwise |
 | `GET /api/identity` | yes | `{ identity, suggestion }`: the name and email git signs with on this computer (`git config --global`), or null; and, signed in, the GitHub account's name (or login) and noreply address (`<id>+<login>@users.noreply.github.com`), or null |
 | `PUT /api/identity` | yes | `{ name, email }`: set as git's global `user.name` and `user.email`, then any commit blocked for want of them (`IDENTITY`) is made; `400 BAD_IDENTITY` without a name or a valid address |
-| `GET /api/library` | yes | `{ novels, notices, folder, ghWriter, kinds, strays }`: `folder` is where new novels and clones go, with `~` for home; a novel with a cover has its version as `coverVersion`, and each has its kind and the kind's modules (`kind`, `modules`) where it's of one this Writer ships; `ghWriter` lists the books in gh-writer's library that aren't here; `kinds` the kinds New can start (`{ key, label }`); `strays` are the books in that folder that aren't on the shelf (`{ path, title }`), to add back or delete (#98) |
+| `GET /api/library` | yes | `{ novels, notices, folder, kinds, strays }`: `folder` is where new novels and clones go, with `~` for home; a novel with a cover has its version as `coverVersion`, and each has its kind and the kind's modules (`kind`, `modules`) where it's of one this Writer ships; `kinds` the kinds New can start (`{ key, label }`); `strays` are the books in that folder that aren't on the shelf (`{ path, title }`), to add back or delete (#98) |
 | `GET /api/library/:id/cover` | yes | the novel's cover image, for the shelf: read from its folder without opening the novel (which would start syncing it) |
 | `POST /api/library` | yes | `{ path }` → `201 { novel }`, or `400 { code, error }` |
 | `POST /api/library/new` | yes | `{ kind?, title, author?, path?, identity?: { name, email } }` → `201 { novel }`: a book of the kind (a novel by default), from its template; or `400 { code, error }` |
-| `POST /api/library/gh-writer` | yes | `{ added, failed }`: adds the books in gh-writer's library that aren't here, their folders, not copies (#2) |
 | `DELETE /api/library/:id` | yes | `204`: forgets the novel; its folder is left alone |
 | `GET /api/library/unsynced?path=` | yes | `{ onGitHub, changes, versions }`: what deleting the book would lose (changes not committed or not pushed, and branches GitHub hasn't got); `404` for a folder that isn't a book on the shelf or in the books folder |
 | `POST /api/library/delete` | yes | `{ path }` → `204`: deletes a book on the shelf, or one in the books folder that isn't on it, folder and all, closing it first; never its GitHub repository; `404` for any other folder |
@@ -59,7 +58,7 @@ Routes added to `server.app` (before its first request) or in `createApp` sit be
 
 The library is the author's list of novels: `library.json` in the user config directory. That's `$XDG_CONFIG_HOME/writer` (or `~/.config/writer`) on Linux, `~/Library/Application Support/writer` on macOS and `%APPDATA%\Writer` on Windows. `WRITER_CONFIG_DIR` overrides it. Each entry has an `id` (`lib_…`), its `path`, the `title`, `author` and `cover` from novel.yaml (read again whenever the novel is opened, and when its cover changes), the `remote` (origin, with any credentials stripped out of the URL) and `lastOpened`. `list()` returns the most recently opened first. The file is replaced atomically on every change.
 
-- **Adding** a folder checks that it's a folder (`NOT_A_DIRECTORY`), inside a git work tree (`NOT_A_REPO`) and holds book.yaml or novel.yaml (`NOT_A_NOVEL`). Adding a folder that's already there refreshes its entry.
+- **Adding** a folder checks that it's a folder (`NOT_A_DIRECTORY`), inside a git work tree (`NOT_A_REPO`) and holds book.yaml (`NOT_A_NOVEL`). A folder with gh-writer's `novel.yaml` and no book.yaml, a novel in format 1 or 2, is refused with `OLDER_FORMAT` and a message saying to move it to the new format in gh-writer or an earlier Writer first (#334); a clone of one is removed, as for `NOT_A_NOVEL`. Adding a folder that's already there refreshes its entry.
 - **Missing folders** are dropped whenever the library is read, at startup or later. Each drop leaves a `MISSING` notice in `notices` for the server's lifetime. An unreadable library.json is set aside (`UNREADABLE` notice, with the backup's path) and the library starts empty.
 - **Cloning** takes `owner/name` (GitHub over https), an `https://`, `ssh://`, `git://` or `file://` URL, or `git@host:path`. Anything else, including anything git could read as an option, is `BAD_REPO`. The clone goes to `path`, or by default to `~/writer/<name>`. A destination with files in it is refused (`DESTINATION_EXISTS`) and never touched. A failed clone, or a clone that turns out not to be a novel, leaves no folder behind.
 
@@ -117,7 +116,7 @@ Reading serves any such file that is UTF-8 (`415 NOT_TEXT` otherwise). Writing t
 
 **Stale-write protection.** A file's `hash` is the SHA-256 of its bytes, in hex. A PUT sends `base`: the hash the client last read, or `null` for a file it expects not to exist. If the file on disk differs, nothing is written. The answer is `409 CONFLICT` with `current` (the file's `content` and `hash`, or `null` if it's gone), for the client to merge. Writes to one path run one at a time, so two writes from the same base can't both succeed.
 
-**A newer format.** A novel whose `schema_version` is newer than this server reads ([D11](https://github.com/heffrey78/gh-writer/issues/206)) is read only: every request but a GET or a sync is refused with `409 TOO_NEW`, so it's never written as an older format. Its model carries only `E_SCHEMA_VERSION`, which the app shows as "needs a newer Writer".
+**A newer format.** A novel whose `schema_version` is newer than this server reads ([D11](https://github.com/heffrey78/gh-writer/issues/206)) is read only: every request but a GET or a sync is refused with `409 TOO_NEW`, so it's never written as an older format. Its model carries only `E_SCHEMA_VERSION`, which the app shows as "needs a newer Writer". A book on the shelf whose folder has gone back to gh-writer's `novel.yaml` is refused the same way (`409 TOO_NEW`, with the message to move it first), and its model carries only `E_OLDER_FORMAT`, which the app shows as "in an older format".
 
 **Atomic writes.** The text goes to a temp file in the same folder (`.<name>.<random>.ghw-tmp`) and is fsynced. The temp file is renamed over the target, then the folder is fsynced so the rename itself is durable (Windows skips the folder fsync). A crash leaves the old file or the new one, never a truncated one. A crash between the two steps can leave the temp file behind; it's hidden from the API and the watcher. The file keeps its permissions, and missing folders are created.
 
@@ -138,7 +137,7 @@ The summary line names what changed and the net change in manuscript words, from
 - `New scene: Dawn (+40 words)`
 - `Remove scene: The Station (-312 words)`
 - `Bible: Ada Varn`
-- `Update novel.yaml`
+- `Update book.yaml`
 
 Several kinds join with `; `, and more than three names become "and N more". The body lists each file with its status and word change.
 
@@ -233,7 +232,7 @@ Operations run in the workspace's exclusive section, so saves wait for them. The
 | `POST /bible/relationships/:id/change` `{ at, type?, note? }` | From scene `at` on, it's different: the record ends there and a new one starts there, running as long as the old one did | `… becomes rivals at “The Betrayal”` |
 | `POST /bible/relationships/:id/end` `{ at }` | It no longer holds from scene `at` | |
 | `POST /bible/relationships/:id/delete` | Removes the record | |
-| `POST /bible/entity-types`, `PATCH /bible/entity-types/:key` | Custom entity types in novel.yaml: key, prefix (unique, not reserved), label, folder, colour | `Bible: add the Vehicle type` |
+| `POST /bible/entity-types`, `PATCH /bible/entity-types/:key` | Custom entity types in book.yaml: key, prefix (unique, not reserved), label, folder, colour | `Bible: add the Vehicle type` |
 | `POST /bible/relationship-types`, `PATCH /bible/relationship-types/:key` | Relationship types: label, inverse label, symmetric, the entity types at each end | |
 
 All are under `/api/novels/:id`. Other refusals are `400 BAD_REQUEST` (with what's wrong) and `404 NOT_FOUND`.
@@ -246,7 +245,7 @@ The bible's pictures and the book's cover live in `images/` (format spec, "`imag
 |---|---|---|
 | `PUT /bible/entities/:id/picture?base=&focus=x,y` | Saves the picture as `images/<slug of the name>.jpg` (or `.png`; `-2`, `-3`… if another file has the name) and sets the entry's `image` and `image_focus` (or removes `image_focus` without `focus`). A picture it had in `images/` is replaced: the same file when the name and format match, otherwise deleted. `base` is the entry file's hash. → `{ image, file, commit }` | `Bible: add a picture of Ada Varn` / `Bible: change the picture of …` |
 | `POST /bible/entities/:id/picture/delete` `{ base }` | Clears `image` and `image_focus` and deletes the file | `Bible: remove the picture of …` |
-| `PUT /cover` | Saves `images/cover.jpg` (or `.png`) and sets `cover:` in novel.yaml; the library entry is read again, for the shelf. → `{ cover, commit }` | `Add a cover to the book` / `Change the book's cover` |
+| `PUT /cover` | Saves `images/cover.jpg` (or `.png`) and sets `cover:` in book.yaml; the library entry is read again, for the shelf. → `{ cover, commit }` | `Add a cover to the book` / `Change the book's cover` |
 | `POST /cover/delete` | Removes `cover:` and deletes the file | `Remove the book's cover` |
 
 Only files in `images/` that nothing else shows are deleted: a picture the author keeps elsewhere (`bible/images/…`), or one another entry or the cover also shows, stays. Deleting an entry deletes its picture in the same commit. `transaction` writes bytes as well as text, so each of these is one commit like any other operation.
@@ -259,13 +258,11 @@ Each off-page event is a file of its own, `bible/events/<slug>.md`: its fields a
 
 | Endpoint | Does | Commit |
 |---|---|---|
-| `POST /bible/events` `{ title, when?, duration?, characters?, locations?, plotlines?, scene?, note?, migrate? }` → `{ id, file }` | Adds an event, named from its title; `when` is `{ at }` (a date, optionally with a time) or `{ day, time? }`, `duration` ISO 8601, the lists must name characters, locations and plotlines, and `scene` (the scene that dramatizes it) a scene | `Bible: add event “…”` |
-| `PATCH /bible/events/:id` `{ changes, base?, migrate? }` → `{ file }` | Edits its fields (null removes one; `note` replaces the prose). A new title moves the file. With `base`, the file must be as it was read (`409 STALE`) | `Bible: edit event “…”`, or `Bible: rename event “…” to “…”` |
-| `POST /bible/events/:id/delete` `{ base?, confirm?, migrate? }` | Removes the file. If prose mentions it (scenes, entries, other events), it's refused (`409 REFERENCED { references }`) unless `confirm` | `Bible: remove event “…”` |
-| `POST /bible/events/:id/scene` `{ chapter, keep, migrate? }` → `{ scene, file }` | Writes the event as a new scene at the end of the chapter: its title, `when`, `duration`, characters, locations and plotlines, and its note as the synopsis (plain text). The event is kept, its `scene` naming the new one, or removed; removing one that prose mentions is refused (`409 REFERENCED`) | `Manuscript: write “…” as a scene` (`, removing the event`) |
-| `POST /migrate` → `{ migrated }` | Moves the novel to the newest format, with the template's tools if it has any (`migrated` false when it was already) | `Format v2: off-page events as files` |
-
-**Format v1.** In a novel in format 1 (events in `bible/events.yaml`), each of these is refused with `409 NEEDS_MIGRATION { from, to }`, for the app to ask the writer. With `migrate: true`, the novel is moved to format 2 first, in the same commit: `Format v2: off-page events as files; Bible: …`.
+| `POST /bible/events` `{ title, when?, duration?, characters?, locations?, plotlines?, scene?, note? }` → `{ id, file }` | Adds an event, named from its title; `when` is `{ at }` (a date, optionally with a time) or `{ day, time? }`, `duration` ISO 8601, the lists must name characters, locations and plotlines, and `scene` (the scene that dramatizes it) a scene | `Bible: add event “…”` |
+| `PATCH /bible/events/:id` `{ changes, base? }` → `{ file }` | Edits its fields (null removes one; `note` replaces the prose). A new title moves the file. With `base`, the file must be as it was read (`409 STALE`) | `Bible: edit event “…”`, or `Bible: rename event “…” to “…”` |
+| `POST /bible/events/:id/delete` `{ base?, confirm? }` | Removes the file. If prose mentions it (scenes, entries, other events), it's refused (`409 REFERENCED { references }`) unless `confirm` | `Bible: remove event “…”` |
+| `POST /bible/events/:id/scene` `{ chapter, keep }` → `{ scene, file }` | Writes the event as a new scene at the end of the chapter: its title, `when`, `duration`, characters, locations and plotlines, and its note as the synopsis (plain text). The event is kept, its `scene` naming the new one, or removed; removing one that prose mentions is refused (`409 REFERENCED`) | `Manuscript: write “…” as a scene` (`, removing the event`) |
+| `POST /migrate` `{ shape?, entryNotes? }` → `{ migrated }` | Moves the book on as asked, its kind's newest shape (D23) and entries' notes into its notes (D20), with the template's tools if it has any (`migrated` false when there was nothing to move) | `An entry's notes moved into the book's notes, each in a note that mentions it` |
 
 ### Notes
 
@@ -277,7 +274,7 @@ The writer's notes ([D12](https://github.com/heffrey78/gh-writer/issues/215)) ar
 | `PATCH /notes/:id` `{ changes: { title?, tags?, scenes?, note? }, base? }` → `{ file }` | Edits it (null removes tags or scenes; a scene taken off takes its pin; `note` replaces the prose). A new title moves the file. With `base`, the file must be as it was read (`409 STALE`) | `Notes: edit “…”`, or `Notes: rename “…” to “…”` |
 | `POST /notes/:id/pin` `{ scene, pinned }` | Pins it to the top of a scene's notes (putting it on the scene if it isn't), unpinning the scene's other pinned note in the same commit; or unpins it | `Notes: pin “…” in “…”`, or `Notes: unpin …` |
 | `POST /notes/:id/delete` `{ base? }` | Removes the file | `Notes: remove “…”` |
-| `POST /notes/:id/promote` `{ to: "event" \| "scene", chapter?, keep, migrate? }` → `{ id, file }` | Makes an off-page event of it (its prose the event's note) or a scene at the end of `chapter` (its prose the synopsis). The note is kept, `became` naming what it became, or removed. To an event in a novel in format 1: as for events, `409 NEEDS_MIGRATION` unless `migrate` | `Notes: promote “…” to an off-page event`, or `Notes: write “…” as a scene` (`, removing the note`) |
+| `POST /notes/:id/promote` `{ to: "event" \| "scene", chapter?, keep }` → `{ id, file }` | Makes an off-page event of it (its prose the event's note) or a scene at the end of `chapter` (its prose the synopsis). The note is kept, `became` naming what it became, or removed. | `Notes: promote “…” to an off-page event`, or `Notes: write “…” as a scene` (`, removing the note`) |
 
 Deleting a scene, chapter or part takes its scenes off the notes on them, in the same commit; merging scenes puts the merged one's notes on the scene that stays. A note left on no scene is kept unattached or deleted as the delete's `{ notes: "keep" | "delete" }` says; without it, such a delete is refused with `409 NOTES_LEFT { notes }` for the app to ask.
 

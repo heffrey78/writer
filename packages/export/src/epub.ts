@@ -6,7 +6,7 @@ import { zip, type ZipEntry } from "./zip.ts";
 /*
  * The book as an EPUB 3 e-book: its cover (if it has one), a title page, front matter, a page for each part, a file per
  * chapter, back matter, a navigation document (the table of contents, chapters under their parts)
- * and a small stylesheet. Metadata from novel.yaml; its identifier the novel's ID, so editions of
+ * and a small stylesheet. Metadata from book.yaml; its identifier the novel's ID, so editions of
  * one novel are known as one book. A chapter's footnotes follow its text as its notes, each reference
  * linked to its note and back.
  */

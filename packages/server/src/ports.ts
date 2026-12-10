@@ -21,8 +21,6 @@ export interface Host {
   configDir(): string;
   /** Where new books and clones go unless the writer says otherwise. */
   booksDir(): string;
-  /** gh-writer's config folder, whose library lists books to offer to import (#2); none where there's no gh-writer. */
-  ghWriterConfigDir(): string | undefined;
   /** The book templates, a folder each by kind. */
   templates(): string;
   /** A folder the writer typed ("~/books/one", a relative path) as an absolute path. */

@@ -8,7 +8,7 @@ import { runTasksImport } from "../../cli/src/tasks-command.ts";
 import { createServer, GitHub, Library, memoryStore, NovelWorkspace, sessionCookie } from "../src/index.ts";
 import { proseOf, taskIdFor } from "../src/task-mirror.ts";
 import { fakeGitHub, type FakeGitHub } from "./fake-github.ts";
-import { asFormat2, bookRepo, fakeClock, gitIn, novelRepo, scratch } from "./fixtures.ts";
+import { bookRepo, fakeClock, gitIn, novelRepo, scratch } from "./fixtures.ts";
 import { send } from "./http.ts";
 
 /** Bringing a book's GitHub issues in as tasks (#310), against the fake GitHub. */
@@ -212,22 +212,6 @@ describe("bringing issues in", () => {
   });
 });
 
-describe("gh-writer's novels", () => {
-  it("keep their Issues: nothing is brought in, no tasks/ folder is written, and the issues are as they were", async () => {
-    const novel = asFormat2(novelRepo(fresh("novel")), true);
-    onGitHub(novel);
-    const issue = fake.addIssue("ada", name, { title: "A plot hole", body: "Why the ferry?" });
-    const nws = await open(novel);
-    others.push(nws);
-    await expect(nws.taskMirror!.importIssues()).rejects.toMatchObject({ code: "NEEDS_MIGRATION" });
-    await expect(nws.taskMirror!.waiting()).rejects.toMatchObject({ code: "NEEDS_MIGRATION" });
-    await nws.syncGitHub();
-    expect(existsSync(join(novel, "tasks"))).toBe(false);
-    expect(issue.body).toBe("Why the ferry?");
-    expect((await nws.issues!.list()).issues.map((i) => i.title)).toEqual(["A plot hole"]);
-  });
-});
-
 describe("through the server and the CLI", () => {
   it("lists what's waiting and brings it in over HTTP", async () => {
     someIssues();
@@ -265,14 +249,5 @@ describe("through the server and the CLI", () => {
     expect(await runTasksImport(dir, (s) => said.push(s), (s) => errors.push(s), github)).toBe(0);
     expect(said[0]).toMatch(/No open GitHub issues to bring in/);
     ws = await open(dir);
-  });
-
-  it("refuses a gh-writer novel on the CLI, saying what to do", async () => {
-    const novel = asFormat2(novelRepo(fresh("novel")), true);
-    onGitHub(novel);
-    const errors: string[] = [];
-    expect(await runTasksImport(novel, () => {}, (s) => errors.push(s), github)).toBe(1);
-    expect(errors[0]).toMatch(/new format/);
-    expect(existsSync(join(novel, "tasks"))).toBe(false);
   });
 });

@@ -43,7 +43,7 @@ export const LEGACY_COLOURS: Readonly<Record<string, SeriesSlot>> = {
 
 export type RelationshipLine = NonNullable<RelationshipStyle["line"]>;
 
-/** A colour as written in novel.yaml (a slot, or an old name) as its slot, or undefined if it's neither. */
+/** A colour as written in book.yaml (a slot, or an old name) as its slot, or undefined if it's neither. */
 export function seriesSlot(colour: string | undefined): SeriesSlot | undefined {
   if (!colour) return undefined;
   if (SERIES.some((s) => s.slot === colour)) return colour as SeriesSlot;

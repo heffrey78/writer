@@ -7,7 +7,7 @@ import { addCard, addCards, besideAll, BOARD, boardFile, boardsOf, cardLine, loc
 
 /** Mood boards in the format (#206): boards/<slug>.yaml, read, checked, and counted as showing pictures. */
 
-const NOVEL = "schema_version: 1\nid: nv_4k8h2c\ntitle: Fixture\n";
+const NOVEL = "schema_version: 3\nkind: novel\nid: nv_4k8h2c\ntitle: Fixture\n";
 
 /** The board's file as the mock-ups drew it, its cards written by hand over several lines. */
 const BELFRY = `# A mood board. Kept by Writer.
@@ -44,7 +44,7 @@ const note = (id: string, title: string, body = "Words.\n") => `---\nid: ${id}\n
 /** A small novel with two notes, an entry, the pictures they show, and a board. Override or delete (undefined) files per test. */
 function files(overrides: Record<string, string | undefined> = {}) {
   const all: Record<string, string | undefined> = {
-    "novel.yaml": NOVEL,
+    "book.yaml": NOVEL,
     "manuscript/_order.yaml": "chapters: [ch_aaaaaa]\n",
     "manuscript/01-one/_chapter.yaml": "id: ch_aaaaaa\nscenes: [sc_aaaaaa]\n",
     "manuscript/01-one/01-a.md": "---\nid: sc_aaaaaa\ntitle: A\n---\nProse.\n",

@@ -5,10 +5,11 @@ import type { AddressInfo } from "node:net";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { OLDER_FORMAT } from "@writer/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { classifyGitError } from "../src/git.ts";
 import { cloneUrl, createServer, expandHome, GitFailure, Library, LibraryError, sessionCookie, type LibraryEntry } from "../src/index.ts";
-import { asFormat2, gitIn, novelRepo as novelRepoIn, sample, scratch } from "./fixtures.ts";
+import { asOlderFormat, gitIn, novelRepo as novelRepoIn, sample, scratch } from "./fixtures.ts";
 import { send, sseEvents } from "./http.ts";
 
 let tmp: string;
@@ -58,25 +59,15 @@ describe("Library.add", () => {
     await expect(library.add(dir)).rejects.toMatchObject({ code: "NOT_A_REPO" });
   });
 
-  it("adds a novel still in format 2, from its novel.yaml, until D27 removes format 2", async () => {
+  it("refuses a novel in gh-writer's format (novel.yaml), saying what to do, and changes nothing (#334)", async () => {
     const library = await openLibrary();
-    const dir = asFormat2(novelRepo());
-    expect(await library.add(dir)).toMatchObject({ title: "The Bridge at Varn" });
-  });
-
-  it("offers the books in gh-writer's library that aren't here, and brings them in as they are (#2)", async () => {
-    const library = await openLibrary();
-    const [theirs, both] = [novelRepo(), novelRepo()];
-    await library.add(both);
-    const ghWriter = fresh("gh-writer-config");
-    mkdirSync(ghWriter, { recursive: true });
-    const gone = join(tmp, "a-novel-since-deleted");
-    writeFileSync(join(ghWriter, "library.json"), JSON.stringify({ version: 1, novels: [{ path: theirs, title: "Theirs" }, { path: both, title: "Both" }, { path: gone, title: "Gone" }] }));
-    expect(await library.ghWriterBooks(ghWriter)).toEqual([{ path: theirs, title: "The Bridge at Varn" }]);
-    const { added, failed } = await library.importGhWriter(ghWriter);
-    expect([added.map((n) => n.path), failed]).toEqual([[theirs], []]);
-    expect(await library.ghWriterBooks(ghWriter)).toEqual([]);
-    expect(await library.ghWriterBooks(fresh("no-gh-writer"))).toEqual([]);
+    const dir = asOlderFormat(novelRepo(), true);
+    const head = gitIn(dir, "rev-parse", "HEAD");
+    const refusal = await library.add(dir).catch((e: unknown) => e);
+    expect(refusal).toMatchObject({ code: "OLDER_FORMAT", message: OLDER_FORMAT });
+    expect(await library.list()).toEqual([]);
+    expect([gitIn(dir, "rev-parse", "HEAD"), gitIn(dir, "status", "--porcelain")]).toEqual([head, ""]);
+    expect(existsSync(join(dir, "book.yaml"))).toBe(false);
   });
 
   it("rejects a git repository without book.yaml", async () => {
@@ -192,6 +183,15 @@ describe("Library.clone", () => {
     gitIn(notNovel, "commit", "-qm", "No novel");
     const into = fresh("clone");
     await expect(library.clone(bareRemote(notNovel), { into })).rejects.toMatchObject({ code: "NOT_A_NOVEL" });
+    expect(existsSync(into)).toBe(false);
+    expect(await library.list()).toEqual([]);
+  });
+
+  it("removes a clone of a novel in gh-writer's format, saying what to do (#334)", async () => {
+    const library = await openLibrary();
+    const into = fresh("clone");
+    const refusal = await library.clone(bareRemote(asOlderFormat(novelRepo(), true)), { into }).catch((e: unknown) => e);
+    expect(refusal).toMatchObject({ code: "OLDER_FORMAT", message: `${OLDER_FORMAT} Nothing was kept.` });
     expect(existsSync(into)).toBe(false);
     expect(await library.list()).toEqual([]);
   });

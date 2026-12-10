@@ -1,5 +1,4 @@
 import { barPages, vocabulary, withTasks, type Book, type SidebarFile } from "@writer/core";
-import { keepsTasks } from "../tasks/use-tasks.ts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Command, History, LayoutGrid, ListOrdered, MinusCircle, PenLine, PlusCircle, Search } from "lucide-react";
 import { openQuickLook } from "../bible/quick-look.tsx";
@@ -33,8 +32,8 @@ export const useMoreSheet = create<{ open: boolean; set: (open: boolean) => void
 export const useArrangeBar = create<{ open: boolean; set: (open: boolean) => void }>((set) => ({ open: false, set: (open) => set({ open }) }));
 
 /** Every page a book can show, by key: the sidebar's and those it hides. */
-function placesOf(onGitHub: boolean, novel: Book, mine?: SidebarFile): Map<string, Place> {
-  const { groups, hidden } = arrangement(onGitHub, novel.kind, mine, keepsTasks(novel));
+function placesOf(novel: Book, mine?: SidebarFile): Map<string, Place> {
+  const { groups, hidden } = arrangement(novel.kind, mine);
   return new Map([...groups.flatMap((g) => g.places), ...hidden].map((p) => [p.key, p]));
 }
 
@@ -45,10 +44,10 @@ function homeOf(novel: Book, places: Map<string, Place>): Place {
 }
 
 /** The bar's pages: where the book opens, then three. */
-export function barOf(onGitHub: boolean, novel: Book, mine = arrangedBy(novel)): Place[] {
-  const places = placesOf(onGitHub, novel, mine);
+export function barOf(novel: Book, mine = arrangedBy(novel)): Place[] {
+  const places = placesOf(novel, mine);
   const home = homeOf(novel, places);
-  const bar = keepsTasks(novel) ? withTasks(novel.kind, mine) : { kind: novel.kind, mine };
+  const bar = withTasks(novel.kind, mine);
   return [home, ...barPages(bar.kind, bar.mine, home.key).flatMap((k) => places.get(k) ?? []).slice(0, 3)];
 }
 
@@ -62,11 +61,11 @@ export function useBookBar(): boolean {
   return narrow && !keyboard;
 }
 
-export function BottomBar({ novelId, novel, onGitHub }: { novelId: string; novel: Book; onGitHub: boolean }) {
+export function BottomBar({ novelId, novel }: { novelId: string; novel: Book }) {
   const shown = useBookBar();
   const { pathname } = useLocation();
   if (!shown) return null;
-  const pages = barOf(onGitHub, novel);
+  const pages = barOf(novel);
   return (
     <nav aria-label="Book" data-covers-text className="ghw-bar fixed inset-x-0 bottom-0 z-20 grid min-h-[4.75rem] grid-cols-5 border-t border-rule bg-raised px-1 pt-1.5 pb-3">
       {pages.map((p) => {
@@ -100,14 +99,14 @@ export function BottomBar({ novelId, novel, onGitHub }: { novelId: string; novel
  * More, from the bar: what's at hand for the piece being written (its details, its notes, the open
  * entry), then every page in the kind's groups, then Arrange the bar… and Commands….
  */
-export function MoreSheet({ novelId, novel, onGitHub }: { novelId: string; novel: Book; onGitHub: boolean }) {
+export function MoreSheet({ novelId, novel }: { novelId: string; novel: Book }) {
   const { open, set } = useMoreSheet();
   const { items, heading } = usePageMenu();
   const { pathname } = useLocation();
   // Gone with the page: a sheet left open would cover the next.
   useEffect(() => set(false), [pathname, set]);
-  const { groups } = arrangement(onGitHub, novel.kind, arrangedBy(novel), keepsTasks(novel));
-  const places = placesOf(onGitHub, novel, arrangedBy(novel));
+  const { groups } = arrangement(novel.kind, arrangedBy(novel));
+  const places = placesOf(novel, arrangedBy(novel));
   const home = homeOf(novel, places);
   const close = () => set(false);
   const tile = "grid h-[4.75rem] place-items-center content-center gap-1.5 rounded-xl px-1 text-center text-xs";
@@ -207,24 +206,24 @@ export function MoreSheet({ novelId, novel, onGitHub }: { novelId: string; novel
  * Arrange the bar (#100): which three pages follow where the book opens, and in what order; the rest
  * are under More. Kept in book.yaml (`sidebar.bar`), so the bar is the same on every phone.
  */
-export function ArrangeBar({ novelId, novel, onGitHub }: { novelId: string; novel: Book; onGitHub: boolean }) {
+export function ArrangeBar({ novelId, novel }: { novelId: string; novel: Book }) {
   const { open, set } = useArrangeBar();
   useEffect(() => () => set(false), [novelId, set]);
   if (!open) return null;
   return (
     <Modal title="Arrange the bar" onClose={() => set(false)} className="w-[min(30rem,calc(100vw-1.5rem))]">
-      <Arranging novelId={novelId} novel={novel} onGitHub={onGitHub} close={() => set(false)} />
+      <Arranging novelId={novelId} novel={novel} close={() => set(false)} />
     </Modal>
   );
 }
 
-function Arranging({ novelId, novel, onGitHub, close }: { novelId: string; novel: Book; onGitHub: boolean; close: () => void }) {
+function Arranging({ novelId, novel, close }: { novelId: string; novel: Book; close: () => void }) {
   const queryClient = useQueryClient();
   const show = useNotice((s) => s.show);
   const mine = arrangedBy(novel);
-  const places = placesOf(onGitHub, novel, mine);
+  const places = placesOf(novel, mine);
   const home = homeOf(novel, places);
-  const [bar, setBar] = useState(() => barOf(onGitHub, novel).slice(1).map((p) => p.key));
+  const [bar, setBar] = useState(() => barOf(novel).slice(1).map((p) => p.key));
   const [said, setSaid] = useState("");
   const rest = [...places.keys()].filter((k) => k !== home.key && !bar.includes(k));
   const name = (key: string) => places.get(key)?.label ?? key;
@@ -247,7 +246,7 @@ function Arranging({ novelId, novel, onGitHub, close }: { novelId: string; novel
       show({ message: "The bar is arranged as you put it." });
     },
   });
-  const kinds = barOf(onGitHub, novel, { ...mine, bar: [] }).slice(1).map((p) => p.key);
+  const kinds = barOf(novel, { ...mine, bar: [] }).slice(1).map((p) => p.key);
   const row = "flex min-h-14 items-center gap-1 border-b border-rule pl-3 pr-1 last:border-b-0";
   const icon = "grid size-11 place-items-center rounded-md text-muted hover:bg-paper disabled:opacity-40";
   return (

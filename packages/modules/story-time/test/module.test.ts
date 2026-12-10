@@ -97,7 +97,7 @@ describe("W_TIME_OVERLAP", () => {
   const book = (second: string) =>
     loadBook(
       memorySource({
-        "novel.yaml": lines("schema_version: 2", "id: nv_000001", "title: Inquest"),
+        "book.yaml": lines("schema_version: 3", "kind: novel", "id: nv_000001", "title: Inquest"),
         "manuscript/_order.yaml": lines("chapters: [ch_000001]"),
         "manuscript/01-one/_chapter.yaml": lines("id: ch_000001", "scenes: [sc_000001, sc_000002]"),
         "manuscript/01-one/01.md": scene("sc_000001", "Morning", "seen: [wit_000001]", "rooms: [room_000001]", "exhibits: [ex_000001]", 'when: { day: 1, time: "10:00" }', "duration: PT2H"),

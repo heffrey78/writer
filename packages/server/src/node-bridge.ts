@@ -57,7 +57,6 @@ export function bridgeRoutes({ store, syncMs, stopped }: { store: TokenStore; sy
           env,
           configDir: nodeHost.configDir(),
           booksDir: nodeHost.booksDir(),
-          ...(nodeHost.ghWriterConfigDir() ? { ghWriterConfigDir: nodeHost.ghWriterConfigDir()! } : {}),
           templates: nodeHost.templates(),
           home: homedir(),
           cwd: process.cwd(),

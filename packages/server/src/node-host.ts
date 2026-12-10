@@ -18,18 +18,6 @@ export function defaultConfigDir(): string {
   return platformConfigDir("writer");
 }
 
-/**
- * gh-writer's config directory, whose library.json lists the books to offer to import (#2):
- * $WRITER_GH_WRITER_CONFIG_DIR, else gh-writer's own. None when Writer's config is elsewhere
- * ($WRITER_CONFIG_DIR, as tests and experiments set it): that's a world of its own.
- */
-export function ghWriterConfigDir(): string | undefined {
-  const env = process.env;
-  if (env.WRITER_GH_WRITER_CONFIG_DIR) return resolve(env.WRITER_GH_WRITER_CONFIG_DIR);
-  if (env.WRITER_CONFIG_DIR) return undefined;
-  return platformConfigDir("gh-writer");
-}
-
 function platformConfigDir(app: string): string {
   const env = process.env;
   if (process.platform === "win32") return join(env.APPDATA ?? join(homedir(), "AppData", "Roaming"), app);
@@ -67,7 +55,6 @@ export const nodeHost: Host = {
   env: () => process.env,
   configDir: defaultConfigDir,
   booksDir: () => join(homedir(), "writer"),
-  ghWriterConfigDir,
   templates: templatesDir,
   absolute: (path) => resolve(expandHome(path)),
   shown: tilde,

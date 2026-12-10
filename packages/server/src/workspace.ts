@@ -1,4 +1,4 @@
-import { EVENT_FILES_FORMAT, fileTypesOf, kindByKey, knownKind, loadBook, MANIFEST, parseYaml, picturePath, pictures, picturesShown, readManifest, SCHEMA_VERSION, slugify, uniqueFileName, V2_KIND, type BookKind, type FileSource, type Book } from "@writer/core";
+import { fileTypesOf, inOlderFormat, kindByKey, knownKind, loadBook, MANIFEST, OLDER_FORMAT, parseYaml, picturePath, pictures, picturesShown, readManifest, SCHEMA_VERSION, slugify, uniqueFileName, NOVEL_KIND, type BookKind, type FileSource, type Book } from "@writer/core";
 import { BibleOperations } from "./bible.ts";
 import { moduleServices, type ModuleService } from "./modules.ts";
 import { Checkpoints } from "./checkpoints.ts";
@@ -216,15 +216,16 @@ export class NovelWorkspace {
   }
 
   /**
-   * Why this server mustn't write to the book, if it mustn't: a format newer than it reads, or a kind
-   * of book it doesn't ship. Written by it, the book would be written wrong (D11, D15). Undefined otherwise.
+   * Why this server mustn't write to the book, if it mustn't: a format older (1 or 2) or newer than it
+   * reads, or a kind of book it doesn't ship. Written by it, the book would be written wrong (D11, D15).
+   * Undefined otherwise.
    */
   async tooNew(): Promise<string | undefined> {
-    const manifest = await readManifest(bookSource(this.root));
-    if (!manifest) return undefined;
+    const source = bookSource(this.root);
+    const manifest = await readManifest(source);
+    if (!manifest) return (await inOlderFormat(source)) ? OLDER_FORMAT : undefined;
     if (manifest.version > SCHEMA_VERSION) return `This book is in format v${manifest.version}, newer than this copy of Writer reads (v${SCHEMA_VERSION}). Update Writer to change it.`;
-    if (manifest.file !== MANIFEST && manifest.version > EVENT_FILES_FORMAT) return `This book's ${manifest.file} says format v${manifest.version}, which keeps a book's settings in ${MANIFEST}. Fix that to change it.`;
-    if (manifest.file === MANIFEST && (manifest.kind === undefined || !knownKind(manifest.kind))) return `This is a book of a kind this copy of Writer doesn't know (“${manifest.kind ?? "none named"}”). Update Writer to change it.`;
+    if (manifest.kind === undefined || !knownKind(manifest.kind)) return `This is a book of a kind this copy of Writer doesn't know (“${manifest.kind ?? "none named"}”). Update Writer to change it.`;
     return undefined;
   }
 
@@ -233,9 +234,8 @@ export class NovelWorkspace {
    * version of each picture it shows from images/ (its size and time), so a replaced one is fetched anew.
    */
   /**
-   * The book's kind, from its manifest alone, without reading the rest: book.yaml's `kind`, or a novel
-   * for a book in format 1 or 2. A kind this build doesn't ship reads as a novel here; nothing is
-   * written to such a book (tooNew).
+   * The book's kind, from its manifest alone, without reading the rest: book.yaml's `kind`. A kind this
+   * build doesn't ship, or none, reads as a novel here; nothing is written to such a book (tooNew).
    */
   get kind(): BookKind {
     return this.#kind;
@@ -494,12 +494,11 @@ export class Workspaces {
 const decoder = new TextDecoder();
 
 /**
- * A book's kind, from its manifest alone, without reading the rest: book.yaml's `kind`, or a novel for a
- * book in format 1 or 2. A kind this build doesn't ship reads as a novel here; nothing is written to
- * such a book (tooNew).
+ * A book's kind, from its manifest alone, without reading the rest: book.yaml's `kind`. A kind this
+ * build doesn't ship, or none, reads as a novel here; nothing is written to such a book (tooNew).
  */
 export async function readKind(root: string): Promise<BookKind> {
   const bytes = await filesPort().read(filesPort().join(root, MANIFEST));
   const key = bytes === undefined ? undefined : (parseYaml(decoder.decode(bytes), MANIFEST).data as { kind?: unknown } | undefined)?.kind;
-  return (typeof key === "string" ? knownKind(key) : undefined) ?? kindByKey(V2_KIND);
+  return (typeof key === "string" ? knownKind(key) : undefined) ?? kindByKey(NOVEL_KIND);
 }

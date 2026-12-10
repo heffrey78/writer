@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { kindByKey, schemaFor, SCHEMAS, V2_KIND, withModules, type SchemaKind } from "@writer/core";
+import { kindByKey, schemaFor, SCHEMAS, NOVEL_KIND, withModules, type SchemaKind } from "@writer/core";
 import { KINDS, novel } from "../src/index.ts";
 
 describe("the Novel kind", () => {
-  it("is the kind of every book in format v2", () => {
+  it("is the kind a book is read as when its kind isn't known", () => {
     // Registered with what its modules add: its point of view.
-    expect(kindByKey(V2_KIND)).toBe(withModules(novel));
+    expect(kindByKey(NOVEL_KIND)).toBe(withModules(novel));
   });
 
   it("gives back the committed schemas, which are a novel's (#21)", () => {

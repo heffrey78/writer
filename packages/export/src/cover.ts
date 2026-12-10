@@ -4,7 +4,7 @@ import { bookImages, type CompiledBook, type Book } from "@writer/core";
 import { unzlibSync, zlibSync } from "fflate";
 
 /*
- * The book's cover (heffrey78/gh-writer#168), from novel.yaml's `cover`: an image the e-book shows first and the PDF
+ * The book's cover (heffrey78/gh-writer#168), from book.yaml's `cover`: an image the e-book shows first and the PDF
  * prints on its first page. The app saves covers as JPEG; a PNG (one put there by hand) works too.
  */
 
@@ -17,7 +17,7 @@ export interface CoverImage {
 
 /**
  * The novel's cover, read from `root`, or why it can't be used: a missing file, or one that isn't a
- * JPEG or PNG. No cover in novel.yaml: neither.
+ * JPEG or PNG. No cover in book.yaml: neither.
  */
 export async function readCover(root: string, novel: Book): Promise<{ cover?: CoverImage; problem?: string }> {
   const path = novel.config?.cover;

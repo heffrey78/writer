@@ -4,12 +4,12 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readTaskFooter } from "@writer/core";
 import type { Page } from "@playwright/test";
-import { axe, expect, palette, textOpened, test, type App, asFormat2 } from "./fixtures.ts";
+import { axe, expect, palette, textOpened, test, type App } from "./fixtures.ts";
 
 /**
- * A book's GitHub issues brought in as tasks (D26, #310): offered on the Tasks page of a book in the
- * new format that's on GitHub, nothing changed until the writer chooses, then one commit with a task
- * for each open issue and each issue naming its task. A gh-writer novel keeps its Issues page.
+ * A book's GitHub issues brought in as tasks (D26, #310): offered on the Tasks page of a book that's
+ * on GitHub, nothing changed until the writer chooses, then one commit with a task for each open
+ * issue and each issue naming its task.
  */
 
 const sample = (name: string) => fileURLToPath(new URL(`../../../examples/sample-${name}`, import.meta.url));
@@ -107,23 +107,4 @@ test("a journal brings its issues into To do from the palette", async ({ page, a
   await expect(page.getByRole("list", { name: "Any time" }).getByRole("link", { name: "Ask Mira about the boats" })).toBeVisible();
   expect(tasksIn(dir)).toEqual(["ask-mira-about-the-boats.md"]);
   await expect(page.getByRole("main")).not.toContainText(/\btasks?\b/i);
-});
-
-test("a gh-writer novel keeps its Issues: nothing is offered, and no tasks/ folder is written", async ({ page, app }) => {
-  const dir = asFormat2(app.novelRepo("varn"));
-  await app.restart(dir);
-  await page.goto(app.launchUrl);
-  await textOpened(page.getByRole("textbox", { name: "Chapter text" }));
-  const id = new URL(page.url()).pathname.split("/")[2]!;
-  await onGitHub(page, app, id, "varn");
-  app.github.addIssue("ada", "varn", { title: "Rename the ferry" });
-  await views(page).getByRole("link", { name: "Issues" }).click();
-  await expect(page.getByRole("list", { name: "Issues" }).getByRole("link")).toHaveText(["Rename the ferry"]);
-  await expect(views(page).getByRole("link", { name: "Tasks", exact: true })).toHaveCount(0);
-  await page.keyboard.press("ControlOrMeta+k");
-  await page.keyboard.type("bring your github issues");
-  await expect(page.getByRole("option", { name: /Bring your GitHub issues/ })).toHaveCount(0);
-  await page.keyboard.press("Escape");
-  expect(tasksIn(dir)).toEqual([]);
-  expect(readTaskFooter(app.github.issues("ada", "varn").issues[0]!.body)).toBeUndefined();
 });

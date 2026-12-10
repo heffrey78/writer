@@ -69,7 +69,6 @@ const memoryHost: Host = {
   env: () => ({}),
   configDir: () => "/config",
   booksDir: () => "/books",
-  ghWriterConfigDir: () => undefined,
   templates: () => "/templates",
   absolute: (path) => path,
   shown: (path) => path,

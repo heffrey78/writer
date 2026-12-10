@@ -1,7 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { asFormatV1 } from "../../server/test/fixtures.ts";
 import { axe, caretAtEnd, expect, proseOnItsGround, selectionSettled, test, type App } from "./fixtures.ts";
 
 /** Off-page events as pages of their own (heffrey78/gh-writer#165, heffrey78/gh-writer#210). */
@@ -102,40 +101,6 @@ test("a new title moves the event's file; deleting one the story mentions asks f
   await expect(page.getByRole("region", { name: "The great flood" })).toHaveCount(0);
   expect(existsSync(join(dir, "bible/events/the-great-flood.md"))).toBe(false);
   await expect.poll(() => app.git(dir, "log", "-1", "--format=%s").trim()).toBe("Bible: remove event “The great flood”");
-});
-
-test("in a novel in format v1, the first change asks to move it to the new format; Cancel changes nothing", async ({ page, app }) => {
-  const dir = await openNovel(page, app, asFormatV1);
-  const head = app.git(dir, "rev-parse", "HEAD");
-  await openEvent(page, "The flood of '09");
-  await expect(page.getByRole("region", { name: "The flood of '09" }).getByText("The father holds the seventh pier")).toBeVisible();
-
-  await page.getByRole("button", { name: "Edit when and how long" }).click();
-  const ask = page.getByRole("alertdialog", { name: "Move this novel to the new format?" });
-  await expect(ask).toContainText("Copies of Writer from before this one won't open it afterwards.");
-  for (const colorScheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme });
-    await axe(page);
-  }
-  await ask.getByRole("button", { name: "Cancel" }).click();
-  await expect(ask).toHaveCount(0);
-  expect(app.git(dir, "rev-parse", "HEAD")).toBe(head);
-  expect(app.git(dir, "status", "--porcelain")).toBe("");
-
-  await page.getByRole("button", { name: "Edit when and how long" }).click();
-  await ask.getByRole("button", { name: "Move it" }).click();
-  await expect(page.getByRole("textbox", { name: "Duration" })).toBeVisible();
-  expect(app.git(dir, "log", "-1", "--format=%s").trim()).toBe("Format v2: off-page events as files");
-  expect(existsSync(join(dir, "bible/events.yaml"))).toBe(false);
-  await page.getByRole("textbox", { name: "Duration" }).fill("P4D");
-  await page.keyboard.press("Enter");
-  await expect.poll(() => readFileSync(join(dir, FLOOD), "utf8")).toContain("\nduration: P4D\n");
-
-  // Moved once: another change doesn't ask again.
-  await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Edit who" }).click();
-  await expect(ask).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^Add to characters/ })).toBeVisible();
 });
 
 test("the outline in story time places the off-page events among the scenes; reading order shows none", async ({ page, app }) => {

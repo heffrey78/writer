@@ -1,17 +1,16 @@
-import { isDay, MANIFEST, readManifest, todayOf, type Day } from "@writer/core";
+import { isDay, todayOf, type Day } from "@writer/core";
 import { Hono, type Context } from "hono";
 import { body, operation, type Env } from "./bible-routes.ts";
 import { IssuesError } from "./issues.ts";
 import { ISSUE_STATUS } from "./issues-routes.ts";
 import type { Library } from "./library.ts";
 import { OperationError } from "./operations.ts";
-import { bookSource } from "./ports.ts";
 import { MIRRORED, type MirroredField } from "./task-mirror.ts";
 import { agenda, applyPendingTicks, knownZone, listSnoozes, shelfDue, shelfReminders, snooze, standingOf, unsnooze, type TaskFields } from "./tasks.ts";
 import type { Workspaces } from "./workspace.ts";
 
 /*
- * A book's tasks (D26, #306). In a gh-writer novel (format 1 or 2) each is 409 NEEDS_MIGRATION.
+ * A book's tasks (D26, #306).
  * `today` is the device's date (YYYY-MM-DD), the engine's own when it's left out; it's never stored.
  *
  * GET   /:id/tasks?today=                → { tasks, hashes, ticks, log, agenda: { now, next, anyTime } }: each task as core reads it,
@@ -24,7 +23,7 @@ import type { Workspaces } from "./workspace.ts";
  * POST  /:id/tasks/:task/untick          { on? } → { file, hash, files }
  * POST  /:id/tasks/:task/delete          { base? } → { file, removed, files }: removed is the file's text, for an Undo (PUT /files with base null)
  * The prose is saved as a note's is, by PUT /:id/files/tasks/<file>. Changes are committed with the next background commit.
- * Refusals: 400 BAD_REQUEST, 404 NOT_FOUND, 409 STALE { path }, 409 NEEDS_MIGRATION.
+ * Refusals: 400 BAD_REQUEST, 404 NOT_FOUND, 409 STALE { path }.
  */
 export function taskRoutes(routes: Hono<Env>): void {
   const store = (c: Context<Env>) => c.var.ws.tasks;
@@ -73,7 +72,7 @@ export function taskRoutes(routes: Hono<Env>): void {
  *
  * GET   /:id/tasks/github                     → { on, repo, syncedAt, conflicts, notices, error? }: what the last sync did, and what waits for the writer
  * PUT   /:id/tasks/github                     { on } → the same: book.yaml changed (its comments and layout kept), one commit; on syncs at once.
- *                                               A book not on GitHub can't turn it on (400); a gh-writer novel is NEEDS_MIGRATION.
+ *                                               A book not on GitHub can't turn it on (400).
  * POST  /:id/tasks/github/sync                → the same, after a sync
  * GET   /:id/tasks/github/issues              → { repo, open: [{ number, title, url }], closed }: the issues that aren't tasks yet (#310); nothing changes
  * POST  /:id/tasks/github/import              → { made, linked, commit, failed: [{ number, message }], closed, status }: each open one brought in as a task,
@@ -95,7 +94,6 @@ function mirrorRoutes(routes: Hono<Env>): void {
     return mirrored(c, async () => {
       const ws = c.var.ws;
       if (typeof on !== "boolean") throw new OperationError("BAD_REQUEST", "Say whether to mirror the tasks to GitHub: { on: true } or { on: false }.");
-      if ((await readManifest(bookSource(ws.root)))?.file !== MANIFEST) throw new OperationError("NEEDS_MIGRATION", "Tasks are kept in books in the new format: move this book to it first.");
       if (on && !(await ws.githubRepo())) throw new OperationError("BAD_REQUEST", "This book isn't on GitHub. Put it there first, then its tasks can be mirrored.");
       if ((await ws.taskMirror?.on()) !== on) {
         await ws.bible.editManifest(on ? [{ path: ["tasks", "github"], value: true }] : [{ path: ["tasks"], remove: true }], on ? "Mirror the tasks to GitHub" : "Stop mirroring the tasks to GitHub");

@@ -15,7 +15,7 @@ import type {
 export interface Book {
   /** What kind of book it is: data, so it travels with the model to the browser. */
   kind: BookKind;
-  /** Its manifest's file: book.yaml (format 3), or novel.yaml (a novel in format 1 or 2). */
+  /** Its manifest's file: book.yaml. */
   manifest: string;
   config: NovelFile | undefined;
   entityTypes: EntityTypeDef[];
@@ -39,7 +39,7 @@ export interface Book {
   moduleFiles: ModuleFile[];
   /** The writer's notes (notes/, D12), not story facts. */
   notes: Note[];
-  /** Work on the book (tasks/, D26): format 3's; none in a gh-writer novel. */
+  /** Work on the book (tasks/, D26). */
   tasks: Task[];
   /** Ticked occurrences of repeating tasks (tasks/_done.yaml), by task ID, each occurrence once, in the log's order. */
   ticks: Record<string, TaskTick[]>;
@@ -146,7 +146,7 @@ export interface Relationship extends RelationshipRecord {
 
 /**
  * A record a module keeps (D14): a file of its own in its type's folder of the codex, such as an
- * off-page event in bible/events/, or an item of format v1's list of them (bible/events.yaml).
+ * off-page event in bible/events/.
  */
 export interface ModuleRecord {
   /** Its type's key (RecordTypeDef): "event". */
@@ -155,12 +155,10 @@ export interface ModuleRecord {
   title: string;
   /** Its front matter but its id and title, by key, as the file has it: its type's fields and links. */
   fields: Record<string, unknown>;
-  /** Markdown prose with mentions (an item of a v1 list: its one-line note). */
+  /** Markdown prose with mentions. */
   body: string;
   bodyLine: number;
   file: string;
-  /** Where it is in a v1 list, for diagnostics ("/events/0"); undefined for a file of its own. */
-  pointer?: string;
 }
 
 /** A file a module keeps in a folder of its own (FileTypeDef, D14): boards/<slug>.yaml. */

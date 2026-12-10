@@ -2,12 +2,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
-import { asFormat2, axe, expect, palette, test } from "./fixtures.ts";
+import { axe, expect, palette, test } from "./fixtures.ts";
 
 /**
  * Arrange the sidebar (#63): a journal's pages moved, hidden and shown by keyboard, saved in
- * book.yaml in one commit with the rest of it as it was, and back to the journal's; a novel in
- * gh-writer's format is asked to move to the new format first.
+ * book.yaml in one commit with the rest of it as it was, and back to the journal's.
  */
 
 const sample = fileURLToPath(new URL("../../../examples/sample-journal", import.meta.url));
@@ -78,21 +77,4 @@ test("a journal's sidebar arranged by keyboard: kept in book.yaml in one commit,
   await expect(arrange(page)).toHaveCount(0);
   await expect(links(page, "Look back")).toHaveText(["Journal", "Calendar", "Notes", "To do", "Boards"]);
   await expect.poll(() => readFileSync(join(dir, "book.yaml"), "utf8")).toBe(before);
-});
-
-test("a novel in gh-writer's format is asked to move to the new format before its sidebar is arranged", async ({ page, app }) => {
-  const dir = asFormat2(app.novelRepo("varn"));
-  const before = readFileSync(join(dir, "novel.yaml"), "utf8");
-  await app.restart(dir);
-  await page.goto(app.launchUrl);
-  await expect(page.getByRole("textbox", { name: "Chapter text" })).toBeFocused();
-
-  await page.getByRole("banner").getByRole("button", { name: "More" }).click();
-  await page.getByRole("menuitem", { name: "Arrange the sidebar…" }).click();
-  await expect(arrange(page)).toContainText("Move it to the new format first.");
-  await axe(page);
-  await arrange(page).getByRole("button", { name: "Move to the new format…" }).click();
-  await expect(page.getByRole("alertdialog", { name: "Move this book to the new format?" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  expect(readFileSync(join(dir, "novel.yaml"), "utf8")).toBe(before);
 });

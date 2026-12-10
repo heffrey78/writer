@@ -28,11 +28,11 @@ describe("the judgements' files (D19)", () => {
   });
 
   it("loads them into the book from the index's folder", async () => {
-    const files = { "novel.yaml": "schema_version: 2\ntitle: T\n", "bible/not-names.yaml": notNameLine({ entry: ADA, piece: "sc_aaaaaa", sentence: "S.", nth: 0 }), "bible/different.yaml": differentLine([ADA, BEN]) };
+    const files = { "book.yaml": "schema_version: 3\nkind: novel\ntitle: T\n", "bible/not-names.yaml": notNameLine({ entry: ADA, piece: "sc_aaaaaa", sentence: "S.", nth: 0 }), "bible/different.yaml": differentLine([ADA, BEN]) };
     const loaded = await loadBook(memorySource(files));
     expect(loaded.notNames).toHaveLength(1);
     expect(judgedDifferent(loaded, BEN, ADA)).toBe(true);
-    expect((await loadBook(memorySource({ "novel.yaml": files["novel.yaml"] }))).notNames).toEqual([]);
+    expect((await loadBook(memorySource({ "book.yaml": files["book.yaml"] }))).notNames).toEqual([]);
   });
 });
 
@@ -83,7 +83,7 @@ describe("Not a name here, one rule for passages, names not linked and the edito
 describe("validate", () => {
   it("warns of a line in a judgements file that isn't one, and still loads the book", async () => {
     const { validate } = await import("../src/index.ts");
-    const result = await validate(memorySource({ "novel.yaml": "schema_version: 2\ntitle: T\n", "bible/not-names.yaml": "- { entry: oops }\n" }));
+    const result = await validate(memorySource({ "book.yaml": "schema_version: 3\nkind: novel\ntitle: T\n", "bible/not-names.yaml": "- { entry: oops }\n" }));
     expect(result.diagnostics.filter((d) => d.code === "W_JUDGEMENT")).toEqual([expect.objectContaining({ severity: "warning", file: "bible/not-names.yaml", line: 1 })]);
   });
 });

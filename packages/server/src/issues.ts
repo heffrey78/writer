@@ -1,4 +1,4 @@
-import { entityLabel, entityOfLabel, issueKindOf, kindByKey, passageIssueBody, V2_KIND, vocabulary, type BookKind, type Book } from "@writer/core";
+import { entityLabel, entityOfLabel, issueKindOf, kindByKey, passageIssueBody, NOVEL_KIND, vocabulary, type BookKind, type Book } from "@writer/core";
 import { text as decode } from "./git-port/port.ts";
 import { filesPort, gitPort } from "./ports.ts";
 import { GitHubError, unreachable, type GitHub, type GitHubRepo } from "./github.ts";
@@ -176,10 +176,10 @@ export class IssueStore {
 
   /**
    * `novel`: the story model, for the labels of bible entries (made, renamed to follow their entries).
-   * `kind`: the book's kind, for its issue kinds' labels, without reading the whole book (format v2's,
-   * a novel, by default).
+   * `kind`: the book's kind, for its issue kinds' labels, without reading the whole book (a novel by
+   * default).
    */
-  constructor(root: string, github: GitHub, repo: () => Promise<GitHubRepo | null>, novel?: () => Promise<Book>, kind: () => BookKind = () => kindByKey(V2_KIND)) {
+  constructor(root: string, github: GitHub, repo: () => Promise<GitHubRepo | null>, novel?: () => Promise<Book>, kind: () => BookKind = () => kindByKey(NOVEL_KIND)) {
     this.root = root;
     this.#github = github;
     this.#repo = repo;

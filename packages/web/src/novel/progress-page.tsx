@@ -127,7 +127,7 @@ function Meter({ value, max, label, small }: { value: number; max: number; label
   );
 }
 
-/** The target length, deadline and daily goal, saved in novel.yaml (one commit). */
+/** The target length, deadline and daily goal, saved in book.yaml (one commit). */
 function TargetForm({ novelId, target, manifest }: { novelId: string; target: { words?: number; date?: string; daily?: number } | null; manifest: string }) {
   const queryClient = useQueryClient();
   const [words, setWords] = useState(target?.words?.toString() ?? "");

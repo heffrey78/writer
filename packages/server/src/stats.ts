@@ -136,10 +136,10 @@ async function writeCache(file: string, cache: Cache): Promise<void> {
 /**
  * GET /:id/stats  { days, words, target, pending }: the open version's writing days (words added,
  * removed, net, and the book's length at each day's end), the manuscript's words now (as saved),
- * novel.yaml's target, and the words added and removed by saved work not yet committed.
+ * book.yaml's target, and the words added and removed by saved work not yet committed.
  */
 export function statsRoutes(routes: Hono<Env>): void {
-  /** PUT /:id/target  { words?, date?, daily? } (null removes one) → { commit, files }: novel.yaml's targets, one commit. */
+  /** PUT /:id/target  { words?, date?, daily? } (null removes one) → { commit, files }: book.yaml's targets, one commit. */
   routes.put("/:id/target", async (c) => {
     const raw = await body(c);
     const pick = (k: string) => (k in raw ? (raw[k] as never) : undefined);

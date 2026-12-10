@@ -1,29 +1,28 @@
-import { migration, SCHEMA_VERSION, type FileSource, type Migration, type MigrationOptions } from "@writer/core";
+import { migration, type FileSource, type Migration, type MigrationOptions } from "@writer/core";
 import { filesUnder, readToolBytes, sameBytes, TOOLS_DIR } from "./files.ts";
 import { templateOf } from "./new-book.ts";
 import { transaction, type FileWrite, type OperationResult } from "./operations.ts";
 import { bookSource, filesPort } from "./ports.ts";
 
 /*
- * Moving a book to a newer format (D11, D15) as one commit: core's migration of its files, and the
- * novel template's vendored tools (.github/gh-writer/), so the book's own workflows read the new format.
- * The writer's own move (writer migrate, the app's command) also moves entries' notes into the book's
- * notes (D20); a change that only needs a format (a module's, a conversion) doesn't.
+ * Moving a book on (writer migrate, the app's command) as one commit: core's migration of its files (a
+ * kind's earlier shape, D23; entries' notes into the book's notes, D20), and the novel template's
+ * vendored tools (.github/gh-writer/), so the book's own workflows read what was moved.
  */
 
-/** What migrating the book at `root` to format `to` would write, with the tools from `templateDir` where the book has them. */
-export async function migrationWrites(root: string, templateDir = templateOf("novel"), to = SCHEMA_VERSION, options: MigrationOptions = {}): Promise<{ migration: Migration; writes: FileWrite[] }> {
-  const m = await migration(bookSource(root), to, options);
+/** What migrating the book at `root` would write, with the tools from `templateDir` where the book has them. */
+export async function migrationWrites(root: string, templateDir = templateOf("novel"), options: MigrationOptions = {}): Promise<{ migration: Migration; writes: FileWrite[] }> {
+  const m = await migration(bookSource(root), options);
   if (m.status !== "migrate") return { migration: m, writes: [] };
   return { migration: m, writes: [...m.writes, ...(await toolWrites(root, templateDir))] };
 }
 
 /**
- * Migrate the book at `root` to format `to` (the newest by default) in one commit, with entries' notes
- * moved into the book's notes too if asked (D20). Nothing is written unless the migration's status is "migrate".
+ * Migrate the book at `root` in one commit, as `options` ask (its shape, its entries' notes). Nothing is
+ * written unless the migration's status is "migrate".
  */
-export async function migrateNovel(root: string, templateDir = templateOf("novel"), to = SCHEMA_VERSION, options: MigrationOptions = {}): Promise<{ migration: Migration; result?: OperationResult }> {
-  const { migration: m, writes } = await migrationWrites(root, templateDir, to, options);
+export async function migrateBook(root: string, templateDir = templateOf("novel"), options: MigrationOptions = {}): Promise<{ migration: Migration; result?: OperationResult }> {
+  const { migration: m, writes } = await migrationWrites(root, templateDir, options);
   if (m.status !== "migrate") return { migration: m };
   return { migration: m, result: await transaction(root, writes, m.message) };
 }

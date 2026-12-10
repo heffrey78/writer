@@ -34,7 +34,7 @@ describe("story time", () => {
 
     // The owner's book: 16 Oct 1999, 10 Oct 2026 and Day -100.
     const files = (calendar: string) => ({
-      "novel.yaml": `schema_version: 2\nid: nv_aaaaaa\ntitle: T\n${calendar}`,
+      "book.yaml": `schema_version: 3\nkind: novel\nid: nv_aaaaaa\ntitle: T\n${calendar}`,
       "manuscript/_order.yaml": "chapters: [ch_aaaaaa]\n",
       "manuscript/01-one/_chapter.yaml": "id: ch_aaaaaa\nscenes: [sc_0pen1n]\n",
       "manuscript/01-one/01-opening.md": "---\nid: sc_0pen1n\ntitle: Opening\nwhen:\n  at: 2026-10-10\n---\nText.\n",
@@ -86,10 +86,10 @@ describe("story time", () => {
 });
 
 describe("W_TIME_OVERLAP", () => {
-  const NOVEL = "schema_version: 1\nid: nv_4k8h2c\ntitle: Fixture\ncalendar:\n  start: 2024-03-01\n";
+  const NOVEL = "schema_version: 3\nkind: novel\nid: nv_4k8h2c\ntitle: Fixture\ncalendar:\n  start: 2024-03-01\n";
   const scene = (id: string, title: string, fm: string) => `---\nid: ${id}\ntitle: ${title}\n${fm}---\nProse.\n`;
-  const files = (b: string, events = "events: []\n") => ({
-    "novel.yaml": NOVEL,
+  const files = (b: string, events: Record<string, string> = {}) => ({
+    "book.yaml": NOVEL,
     "manuscript/_order.yaml": "chapters: [ch_aaaaaa]\n",
     "manuscript/01-one/_chapter.yaml": "id: ch_aaaaaa\nscenes: [sc_aaaaaa, sc_bbbbbb]\n",
     "manuscript/01-one/01-a.md": scene("sc_aaaaaa", "On the Bridge", "characters: [char_aaaaaa]\nlocations: [loc_aaaaaa]\nwhen: { day: 2, time: \"10:00\" }\nduration: PT2H\n"),
@@ -97,7 +97,7 @@ describe("W_TIME_OVERLAP", () => {
     "bible/characters/ada.md": "---\nid: char_aaaaaa\nname: Ada\n---\n",
     "bible/locations/bridge.md": "---\nid: loc_aaaaaa\nname: The Bridge\n---\n",
     "bible/locations/station.md": "---\nid: loc_bbbbbb\nname: The Station\n---\n",
-    "bible/events.yaml": events,
+    ...events,
   });
   const codes = async (f: Record<string, string>) => (await validate(memorySource(f))).diagnostics;
 
@@ -107,7 +107,7 @@ describe("W_TIME_OVERLAP", () => {
   });
 
   it("and an off-page event; but not after the first ends, in the same place, or without places", async () => {
-    const event = "events:\n  - id: evt_aaaaaa\n    title: The meeting\n    when: { day: 2, time: \"11:30\" }\n    characters: [char_aaaaaa]\n    locations: [loc_bbbbbb]\n";
+    const event = { "bible/events/the-meeting.md": "---\nid: evt_aaaaaa\ntitle: The meeting\nwhen: { day: 2, time: \"11:30\" }\ncharacters: [char_aaaaaa]\nlocations: [loc_bbbbbb]\n---\n" };
     expect((await codes(files("characters: []\n", event))).map((x) => x.message)).toEqual(["Ada is at The Bridge in “On the Bridge” and at The Station in the event “The meeting” at the same time"]);
     expect(await codes(files('characters: [char_aaaaaa]\nlocations: [loc_bbbbbb]\nwhen: { day: 2, time: "12:00" }\n'))).toEqual([]);
     expect(await codes(files('characters: [char_aaaaaa]\nlocations: [loc_aaaaaa]\nwhen: { day: 2, time: "11:00" }\n'))).toEqual([]);

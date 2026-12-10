@@ -9,7 +9,6 @@ const host: Host = {
   env: () => ({}),
   configDir: () => "/config",
   booksDir: () => "/books",
-  ghWriterConfigDir: () => undefined,
   templates: () => "/templates",
   absolute: (p) => p,
   shown: (p) => p,

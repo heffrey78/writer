@@ -6,7 +6,7 @@
 import type { Comparison, ParagraphDiff } from "@writer/core/compare";
 import type { Day, EntryFieldDef, Noun, FieldChange, SetPlan, NoteColor, NotName, SeriesSlot, SidebarFile, Standing, Task, TaskStatus, TaskTick, WritingDay } from "@writer/core";
 
-/** GET /stats: the open version's writing days, the manuscript's words now, and novel.yaml's target. */
+/** GET /stats: the open version's writing days, the manuscript's words now, and book.yaml's target. */
 /** How a relationship type is drawn: a palette slot and a line. */
 export interface RelationshipTypeStyle {
   color?: SeriesSlot;
@@ -109,7 +109,7 @@ export interface LibraryEntry {
   path: string;
   title: string;
   author?: string;
-  /** The cover from novel.yaml, a path in the novel (images/cover.jpg), and its version for imageUrl. */
+  /** The cover from book.yaml, a path in the novel (images/cover.jpg), and its version for imageUrl. */
   cover?: string;
   coverVersion?: string;
   remote?: string;
@@ -440,9 +440,7 @@ export function createApi({ baseUrl = "", headers = {}, fetch = globalThis.fetch
     licenses: async () => (await request<{ licenses: License[] }>("GET", "/api/app/licenses")).data.licenses,
     /** The library, its notices, and the folder new novels and clones go in (~ for home). */
     library: async () =>
-      (await request<{ novels: LibraryEntry[]; notices: LibraryNotice[]; folder: string; ghWriter: { path: string; title: string }[]; kinds: { key: string; label: string; sets: { key: string; label: string; description: string }[] }[]; strays: { path: string; title: string }[] }>("GET", "/api/library")).data,
-    /** Bring the books in gh-writer's library into this one (#2): their folders, not copies. */
-    importGhWriter: async () => (await request<{ added: LibraryEntry[]; failed: { path: string; error: string }[] }>("POST", "/api/library/gh-writer")).data,
+      (await request<{ novels: LibraryEntry[]; notices: LibraryNotice[]; folder: string; kinds: { key: string; label: string; sets: { key: string; label: string; description: string }[] }[]; strays: { path: string; title: string }[] }>("GET", "/api/library")).data,
     /** Start a novel from the template. Rejects with NEEDS_IDENTITY when git doesn't know the author: send `identity` then. */
     createNovel: async (novel: NewNovel) => (await request<{ novel: LibraryEntry }>("POST", "/api/library/new", novel)).data.novel,
     addNovel: async (path: string) => (await request<{ novel: LibraryEntry }>("POST", "/api/library", { path })).data.novel,
@@ -497,7 +495,7 @@ export function createApi({ baseUrl = "", headers = {}, fetch = globalThis.fetch
     deleteBook: async (path: string) => void (await request("POST", "/api/library/delete", { path })),
     /** The story model (core's Novel), the hash of each file it was read from, and a version of each picture it shows. */
     novel: async <Novel = unknown>(id: string) => (await request<{ novel: Novel; files: Record<string, string>; images: Record<string, string> }>("GET", `/api/novels/${encodeURIComponent(id)}`)).data,
-    /** Give the book a cover (JPEG or PNG bytes, already resized): images/cover.jpg and `cover:` in novel.yaml, one commit. */
+    /** Give the book a cover (JPEG or PNG bytes, already resized): images/cover.jpg and `cover:` in book.yaml, one commit. */
     setCover: (id: string, image: Blob) => upload<OperationResult & { cover: string }>("PUT", `/api/novels/${encodeURIComponent(id)}/cover`, image),
     /** Save a picture for the prose (JPEG or PNG, already resized) under images/, named from `name`; the scene that names it commits it. */
     addPicture: (id: string, image: Blob, name: string) => upload<{ path: string }>("PUT", `/api/novels/${encodeURIComponent(id)}/images?name=${encodeURIComponent(name)}`, image),
@@ -568,7 +566,7 @@ export function createApi({ baseUrl = "", headers = {}, fetch = globalThis.fetch
       (await request<DiscardResult>("DELETE", `/api/novels/${encodeURIComponent(id)}/versions/${encodeURIComponent(versionId)}`)).data,
     /** The writer's arrangement of the sidebar in book.yaml, or null for the kind's again (#63): one commit. */
     setSidebar: async (id: string, sidebar: SidebarFile | null) => (await request<OperationResult>("PUT", `/api/novels/${encodeURIComponent(id)}/sidebar`, { sidebar })).data,
-    /** Set novel.yaml's targets (null removes one): one commit. */
+    /** Set book.yaml's targets (null removes one): one commit. */
     setTarget: async (id: string, target: { words?: number | null; date?: string | null; daily?: number | null }) =>
       (await request<OperationResult>("PUT", `/api/novels/${encodeURIComponent(id)}/target`, target)).data,
     /**
@@ -605,7 +603,7 @@ export function createApi({ baseUrl = "", headers = {}, fetch = globalThis.fetch
     issues: issuesApi((id) => `/api/novels/${encodeURIComponent(id)}/issues`, request),
     /**
      * A book's tasks (D26), saved like typing: committed with the next autosave. Refusals throw ApiError
-     * (STALE, BAD_REQUEST, NOT_FOUND, NEEDS_MIGRATION in a gh-writer novel). The prose saves through files.write.
+     * (STALE, BAD_REQUEST, NOT_FOUND). The prose saves through files.write.
      */
     tasks: tasksApi((id) => `/api/novels/${encodeURIComponent(id)}/tasks`, request),
     /** Across the shelf, and what's kept on this device only: what's due, reminders, snoozes, ticks from a notification's Done. */
@@ -648,18 +646,11 @@ export function createApi({ baseUrl = "", headers = {}, fetch = globalThis.fetch
     /** Make the book a book of the kind `to` (#39), one commit; `notes` say what it did that the writer should know. */
     convert: async (id: string, to: string) => (await request<OperationResult & { notes: string[] }>("POST", `/api/novels/${encodeURIComponent(id)}/convert`, { to })).data,
     /**
-     * Move the book to format `to` (the newest by default: D11, D15), one commit, and with `entryNotes`
-     * its entries' notes into the book's notes (D20); `migrated` false when there was nothing to move.
+     * Move the book on, one commit: with `entryNotes`, its entries' notes into the book's notes (D20);
+     * with `shape`, to its kind's newest shape (D23). `migrated` is false when there was nothing to move.
      */
-    /** Move the book to the newest format; with `entryNotes`, entries' notes into its notes (D20); with `shape`, to its kind's newest shape (D23). */
-    migrate: async (id: string, to?: number, { entryNotes = false, shape = false }: { entryNotes?: boolean; shape?: boolean } = {}) =>
-      (
-        await request<OperationResult & { migrated: boolean }>(
-          "POST",
-          `/api/novels/${encodeURIComponent(id)}/migrate`,
-          to === undefined && !entryNotes && !shape ? undefined : { ...(to === undefined ? {} : { to }), ...(entryNotes ? { entryNotes } : {}), ...(shape ? { shape } : {}) },
-        )
-      ).data,
+    migrate: async (id: string, { entryNotes = false, shape = false }: { entryNotes?: boolean; shape?: boolean } = {}) =>
+      (await request<OperationResult & { migrated: boolean }>("POST", `/api/novels/${encodeURIComponent(id)}/migrate`, { ...(entryNotes ? { entryNotes } : {}), ...(shape ? { shape } : {}) })).data,
   };
 }
 

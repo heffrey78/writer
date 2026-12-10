@@ -2,7 +2,8 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MANIFEST, NOVEL_MANIFEST } from "@writer/core";
+import { inOlderFormat, MANIFEST } from "@writer/core";
+import { nodeSource } from "@writer/core/node";
 import { createServer, GitFailure, Library, LibraryError, type LibraryEntry, type RunningServer } from "@writer/server";
 
 export interface ServeOptions {
@@ -39,8 +40,8 @@ export async function runServe(dir: string | undefined, { port = 0, open = true,
   let launchUrl: string;
   try {
     const library = await Library.open();
-    // In a book's folder, that book.
-    const target = dir ?? ([MANIFEST, NOVEL_MANIFEST].some((f) => existsSync(join(process.cwd(), f))) ? "." : undefined);
+    // In a book's folder, that book; one in an older format is refused, saying how to move it.
+    const target = dir ?? (existsSync(join(process.cwd(), MANIFEST)) || (await inOlderFormat(nodeSource(process.cwd()))) ? "." : undefined);
     let novel: LibraryEntry | undefined;
     if (target !== undefined) {
       try {

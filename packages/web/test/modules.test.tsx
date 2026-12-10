@@ -28,7 +28,7 @@ afterEach(cleanup);
 
 describe("a module's web half", () => {
   it("lists its view in its group of the sidebar, after the base's, for a kind that uses it", () => {
-    const plan = (kind: BookKind) => groups(false, kind).find((g) => g.label === "Plan")!.places.map((p) => p.label);
+    const plan = (kind: BookKind) => groups(kind).find((g) => g.label === "Plan")!.places.map((p) => p.label);
     // No module of its adds a tab of the story map, so it has none.
     expect(plan(sociable)).toEqual(["Outline", "Relationships", "Notes", "Progress", "Story bible", "Company"]);
     expect(plan(novel)).not.toContain("Company");

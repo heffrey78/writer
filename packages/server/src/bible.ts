@@ -21,13 +21,11 @@ import {
   loadBook,
   localDateTime,
   noteAboutText,
-  MANIFEST,
   nextSeriesSlot,
   SERIES,
   ID_PATTERN,
   RECORD_PREFIXES,
   reservedPrefixes,
-  SCHEMA_VERSION,
   slugify,
   uniqueFileName,
   uniqueId,
@@ -65,19 +63,17 @@ import {
 import { parse, stringify } from "yaml";
 import { GITATTRIBUTES, hashText, IMAGES_DIR, MAX_IMAGE_BYTES, sniffImage } from "./files.ts";
 import type { ManuscriptOperations } from "./manuscript.ts";
-import { migrateNovel, migrationWrites, overlay, toolWrites } from "./migrate.ts";
+import { migrateBook, toolWrites } from "./migrate.ts";
 import { OperationError, transaction, type FileWrite, type OperationResult } from "./operations.ts";
 import { bookSource, filesPort, gitPort } from "./ports.ts";
 
 /**
- * A list in an entry's fields (an entries field, D18) is format 3's: never written into a gh-writer novel,
- * which gh-writer reads. Written into a format 3 book, it goes with the book's tools brought up to date
- * (none when they are), so its validator reads it.
+ * A list in an entry's fields (an entries field, D18), or a value that changes over the book, goes with
+ * the book's tools brought up to date (none when they are), so its validator reads it.
  */
 async function listWrites(root: string, novel: Book, fields: EntityFields["fields"], changes?: EntityFields["changes"]): Promise<FileWrite[]> {
   const list = Object.entries(fields ?? {}).find(([, v]) => Array.isArray(v));
   if (!list && !changes?.length) return [];
-  if (novel.manifest !== MANIFEST) throw new OperationError("NEEDS_MIGRATION", list ? `“${list[0]}” holds a list, which this book's format can't keep: move it to the new format first.` : "A value that changes over the book needs the book in the new format: move it there first.");
   for (const c of changes ?? []) {
     if (!c || typeof c.field !== "string" || !/^[a-z][a-z0-9_]*$/.test(c.field)) throw new OperationError("BAD_REQUEST", "A change names a field by its key.");
     if (!novel.allPieces.some((p) => p.id === c.since)) throw new OperationError("BAD_REQUEST", `A change holds from a ${vocabulary(novel.kind).piece.one} there is, not “${String(c.since)}”.`);
@@ -358,7 +354,7 @@ export class BibleOperations {
     });
   }
 
-  /** Give the book a cover (or a new one): images/cover.jpg (or .png) and `cover:` in novel.yaml, in one commit. */
+  /** Give the book a cover (or a new one): images/cover.jpg (or .png) and `cover:` in book.yaml, in one commit. */
   setCover(bytes: Uint8Array): Promise<OperationResult & { cover: string }> {
     return this.#run(async (novel) => {
       const old = novel.config?.cover;
@@ -370,7 +366,7 @@ export class BibleOperations {
     });
   }
 
-  /** Take the cover away: `cover:` out of novel.yaml and its file in images/ deleted, in one commit. */
+  /** Take the cover away: `cover:` out of book.yaml and its file in images/ deleted, in one commit. */
   removeCover(): Promise<OperationResult> {
     return this.#run(async (novel) => {
       const old = novel.config?.cover;
@@ -502,20 +498,19 @@ export class BibleOperations {
   /**
    * Add a writer's note (D12): notes/<slug>.md, dated today, with `note` as its prose. Without a title,
    * as Keep makes one, it's notes/<id>.md with none, its first words its title, until settleNote names
-   * the file from them. A gh-writer novel, whose tools need a title, has "Untitled note" for one till then.
+   * the file from them.
    */
   createNote(fields: NoteFields): Promise<OperationResult & { id: string; file: string }> {
     return this.#run(async (novel) => {
       const titled = fields.title !== undefined && fields.title !== null && fields.title.trim() !== "";
       const title = titled ? required(fields.title, "title") : undefined;
       const id = uniqueId(RECORD_PREFIXES.note, new Set(indexById(novel).keys()));
-      const legacy = novel.manifest !== MANIFEST;
       const file = title ? this.#noteFileName(novel, title) : this.#placeholderFile(novel, id);
       const pinned = fields.pinned ?? [];
       if (pinned.some((s) => !fields.scenes?.includes(s))) throw new OperationError("BAD_REQUEST", `A note is pinned only in ${vocabulary(novel.kind).piece.many} it's on.`);
       const front = editYaml("", [
         { path: ["id"], value: id },
-        ...(title || legacy ? [{ path: ["title"], value: title ?? UNTITLED_NOTE }] : []),
+        ...(title ? [{ path: ["title"], value: title }] : []),
         ...(fields.tags?.length ? [{ path: ["tags"], value: fields.tags }] : []),
         ...(fields.scenes?.length ? [{ path: ["scenes"], value: this.#checkScenes(novel, fields.scenes) }] : []),
         ...(pinned.length ? [{ path: ["pinned"], value: pinned }] : []),
@@ -530,8 +525,8 @@ export class BibleOperations {
         const pins = other.pinned.filter((s) => !pinned.includes(s));
         unpinned.push({ path: other.file, content: editFrontMatter(text, [pins.length ? { path: ["pinned"], value: pins } : { path: ["pinned"], remove: true }]), base: hashText(text) });
       }
-      // Untitled, it's format 3's: the book's validator is brought up to date with it.
-      const tools = title || legacy ? [] : await toolWrites(this.root);
+      // Untitled, the book's validator is brought up to date with it, so it reads a note without a title.
+      const tools = title ? [] : await toolWrites(this.root);
       const what = title ?? (firstWords(fields.note ?? "") || UNTITLED_NOTE);
       return { ...(await transaction(this.root, [{ path: file, content, base: null }, ...unpinned, ...tools], `Notes: add “${what}”`)), id, file };
     });
@@ -540,30 +535,27 @@ export class BibleOperations {
   /**
    * A note left (closed, or another opened), as Keep settles one. Untitled and empty, nothing of it set
    * (tags, pieces, color), it's removed: nothing was written. Untitled with words, its file, still
-   * notes/<id>.md, is named from its first words, once, so later edits don't move it again (in a gh-writer
-   * novel, its "Untitled note" becomes them too). Titled anew while it was open (`named`), its file
-   * follows the title, as a new title always moved it: deferred to here, so the file doesn't move under
-   * the words being written. Its ID never changes. `file` is null when it was removed.
+   * notes/<id>.md, is named from its first words, once, so later edits don't move it again. Titled anew
+   * while it was open (`named`), its file follows the title, as a new title always moved it: deferred to
+   * here, so the file doesn't move under the words being written. Its ID never changes. `file` is null
+   * when it was removed.
    */
   settleNote(id: string, { base, named = false }: { base?: string; named?: boolean } = {}): Promise<OperationResult & { file: string | null }> {
     return this.#run(async (novel) => {
       const note = this.findNote(novel, id);
       const text = await this.#read(note.file);
       if (base !== undefined && hashText(text) !== base) throw new OperationError("STALE", `“${note.title}” changed since it was read.`, { path: note.file });
-      const legacy = novel.manifest !== MANIFEST;
       const placeholder = note.file === this.#placeholderFile(novel, note.id);
       const untitled = note.untitled === true;
       const words = firstWords(note.body);
       if (untitled && !note.body.trim() && !note.tags.length && !note.scenes.length && !note.color && !note.became) {
         return { ...(await transaction(this.root, [{ path: note.file, content: null, base: hashText(text) }], `Notes: remove an empty note`)), file: null };
       }
-      // A gh-writer novel's note keeps a title, its first words.
-      const content = legacy && untitled ? editFrontMatter(text, [{ path: ["title"], value: words || UNTITLED_NOTE }]) : text;
       const file = untitled ? (placeholder && words ? this.#noteFileName(novel, words, note.file) : note.file) : named ? this.#noteFileName(novel, note.title, note.file) : note.file;
-      if (file === note.file && content === text) return { commit: null, files: [], file };
-      const writes: FileWrite[] = file === note.file ? [{ path: note.file, content, base: hashText(text) }] : [{ path: note.file, content: null, base: hashText(text) }, { path: file, content, base: null }];
-      if (!legacy && untitled) writes.push(...(await toolWrites(this.root)));
-      return { ...(await transaction(this.root, writes, `Notes: name “${legacy && untitled ? words || UNTITLED_NOTE : note.title}”`)), file };
+      if (file === note.file) return { commit: null, files: [], file };
+      const writes: FileWrite[] = [{ path: note.file, content: null, base: hashText(text) }, { path: file, content: text, base: null }];
+      if (untitled) writes.push(...(await toolWrites(this.root)));
+      return { ...(await transaction(this.root, writes, `Notes: name “${note.title}”`)), file };
     });
   }
 
@@ -655,12 +647,12 @@ export class BibleOperations {
   }
 
   /**
-   * Move the book to format `to` (the newest by default: D11, D15), on its own, in one commit; with
-   * `entryNotes`, entries' notes into the book's notes too (D20), which a book in the newest format may still need.
+   * Move the book on, on its own, in one commit: its kind's earlier shape to the newest (`shape`, D23),
+   * and entries' notes into the book's notes (`entryNotes`, D20).
    */
-  migrate(to?: number, { entryNotes = false, shape = false }: { entryNotes?: boolean; shape?: boolean } = {}): Promise<OperationResult & { migrated: boolean }> {
+  migrate({ entryNotes = false, shape = false }: { entryNotes?: boolean; shape?: boolean } = {}): Promise<OperationResult & { migrated: boolean }> {
     return this.#exclusive(async () => {
-      const { migration, result } = await migrateNovel(this.root, undefined, to, { entryNotes, shape });
+      const { migration, result } = await migrateBook(this.root, undefined, { entryNotes, shape });
       if (migration.status === "refused") throw new OperationError("BAD_REQUEST", migration.reason);
       return { ...(result ?? { commit: null, files: [] }), migrated: migration.status === "migrate" };
     });
@@ -668,29 +660,15 @@ export class BibleOperations {
 
   /**
    * A change of a module's (D14), one commit: `fn` gives the writes and their message from the book as
-   * it is. With `format`, it's made on the book as that format has it: a novel in an older one is
-   * migrated first, in the same commit, if `migrate`; otherwise it's NEEDS_MIGRATION (`needs` says why),
-   * for the app to ask the writer. `fn` reads files as they'll be after the migration, and is told
-   * which paths the migration writes (no base to check).
+   * it is, reading its files with `read`.
    */
   change<T extends object>(
-    fn: (novel: Book, read: (path: string) => Promise<string | undefined>, migrated: ReadonlySet<string>) => Promise<{ writes: FileWrite[]; message: string; extra: T }>,
-    { format, migrate = false, needs = "" }: { format?: number; migrate?: boolean; needs?: string } = {},
+    fn: (novel: Book, read: (path: string) => Promise<string | undefined>) => Promise<{ writes: FileWrite[]; message: string; extra: T }>,
   ): Promise<OperationResult & T> {
     return this.#exclusive(async () => {
-      // As far as `format`, and no more: the book doesn't move to book.yaml for it.
-      const { migration, writes: moved } = format === undefined ? { migration: { status: "current" as const }, writes: [] } : await migrationWrites(this.root, undefined, format);
-      if (migration.status === "refused") throw new OperationError("BAD_REQUEST", migration.reason);
-      if (migration.status === "migrate" && !migrate) {
-        throw new OperationError("NEEDS_MIGRATION", needs, { from: migration.from, to: migration.to });
-      }
-      const source = overlay(bookSource(this.root), moved);
-      const { writes, message, extra } = await fn(await loadBook(source), (path) => source.read(path), new Set(moved.map((w) => w.path)));
-      // A file the change writes again (one the migration made) is written once, as the change has it.
-      const again = new Set(writes.map((w) => w.path));
-      const all = [...moved.filter((w) => !again.has(w.path)), ...writes];
-      const result = await transaction(this.root, all, migration.status === "migrate" ? `${migration.message}; ${message}` : message);
-      return { ...result, ...extra };
+      const source = bookSource(this.root);
+      const { writes, message, extra } = await fn(await loadBook(source), (path) => source.read(path));
+      return { ...(await transaction(this.root, writes, message)), ...extra };
     });
   }
 
@@ -726,7 +704,7 @@ export class BibleOperations {
   }
 
   /**
-   * Set the book's targets in novel.yaml: the length to reach, by when, and the words a day aimed for
+   * Set the book's targets in book.yaml: the length to reach, by when, and the words a day aimed for
    * (null removes one). One commit.
    */
   updateTarget(changes: { words?: number | null; date?: string | null; daily?: number | null }): Promise<OperationResult> {
@@ -747,13 +725,10 @@ export class BibleOperations {
 
   /**
    * Set the writer's arrangement of the sidebar in book.yaml (#63), or remove it (null: the kind's
-   * again). One commit. A novel still in novel.yaml is NEEDS_MIGRATION: gh-writer reads that file.
+   * again). One commit.
    */
   updateSidebar(sidebar: SidebarFile | null): Promise<OperationResult> {
     return this.#run(async (novel) => {
-      if (novel.manifest !== MANIFEST) {
-        throw new OperationError("NEEDS_MIGRATION", `Arranging the sidebar needs the book in the new format, with its settings in ${MANIFEST}.`, { from: novel.config?.schema_version, to: SCHEMA_VERSION });
-      }
       if (sidebar !== null) {
         if (typeof sidebar !== "object" || Array.isArray(sidebar)) throw new OperationError("BAD_REQUEST", "The sidebar is its groups' pages and the pages hidden, by key, or null.");
         const keys = (v: unknown) => Array.isArray(v) && v.every((k) => typeof k === "string" && /^[a-z][a-z0-9-]*$/.test(k));
@@ -768,14 +743,14 @@ export class BibleOperations {
   }
 
   /**
-   * Edit the book's manifest (novel.yaml, book.yaml), keeping its comments and layout: a module's
+   * Edit the book's manifest (book.yaml), keeping its comments and layout: a module's
    * settings, such as when Day 1 is. One commit, with `message`.
    */
   editManifest(edits: YamlEdit[], message: string): Promise<OperationResult> {
     return this.#run(async (novel) => transaction(this.root, [{ path: novel.manifest, content: editYaml(await this.#read(novel.manifest), edits) }], message));
   }
 
-  /** Add a custom entity type to novel.yaml. Its folder is bible/<folder> (default: the key, plural). */
+  /** Add a custom entity type to book.yaml. Its folder is bible/<folder> (default: the key, plural). */
   createEntityType(fields: EntityTypeFields): Promise<OperationResult> {
     return this.#run(async (novel) => {
       const key = required(fields.key, "key");
@@ -812,7 +787,6 @@ export class BibleOperations {
    */
   setTypeFields(type: string, fields: EntryFieldDef[], renames: { from: string; to: string }[] = []): Promise<OperationResult> {
     return this.#run(async (novel) => {
-      if (novel.manifest !== MANIFEST) throw new OperationError("NEEDS_MIGRATION", `A type's fields need the book in the new format, with its settings in ${MANIFEST}.`, { from: novel.config?.schema_version, to: SCHEMA_VERSION });
       const def = novel.entityTypes.find((t) => t.key === type);
       if (!def) throw new OperationError("NOT_FOUND", `No entity type “${type}”.`);
       const list = checkFieldList(novel, fields);
@@ -848,7 +822,6 @@ export class BibleOperations {
     return this.#run(async (novel) => {
       const set = knownSet(key);
       if (!set || set.kind !== novel.kind.key) throw new OperationError("NOT_FOUND", `A ${vocabulary(novel.kind).book.one} has no set of types “${key}”.`);
-      if (novel.manifest !== MANIFEST) throw new OperationError("NEEDS_MIGRATION", `A set's fields need the book in the new format, with its settings in ${MANIFEST}.`, { from: novel.config?.schema_version, to: SCHEMA_VERSION });
       const taken = novel.entityTypes.filter((t) => !t.builtin && set.types.some((x) => x.key !== t.key && x.prefix === t.prefix));
       if (taken.length) throw new OperationError("BAD_REQUEST", `The prefix of ${taken.map((t) => t.label).join(", ")} is one the set needs.`);
       const plan = planSet(set, novel.entityTypes, use);

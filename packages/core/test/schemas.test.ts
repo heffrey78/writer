@@ -8,7 +8,7 @@ const codes = (kind: SchemaKind, data: unknown) => checkSchema(kind, data).map((
 
 describe("schemas", () => {
   const valid: [SchemaKind, unknown][] = [
-    ["novel", { schema_version: 1, id: "nv_4k8h2c", title: "T" }],
+    ["book", { schema_version: 3, kind: "novel", id: "nv_4k8h2c", title: "T" }],
     ["manuscript-order", { chapters: [] }],
     ["part", { id: "pt_1a2b3c", title: "Act One", chapters: ["ch_7g8h9j"] }],
     ["chapter", { id: "ch_7g8h9j", scenes: [] }],
