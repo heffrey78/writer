@@ -3,8 +3,8 @@ import type { FileSource } from "./source.ts";
 
 /*
  * A book's manifest: its settings, and what kind of book it is (D15), in book.yaml. A folder without
- * one isn't a book. gh-writer and the first Writers kept a novel's settings in novel.yaml (formats 1
- * and 2), which this Writer no longer reads: such a folder is refused, saying how to move it.
+ * one isn't a book. Formats 1 and 2 kept a novel's settings in novel.yaml, which this Writer no longer
+ * reads: such a folder is refused, saying how to move it.
  */
 
 /** The manifest. */

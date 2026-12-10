@@ -361,7 +361,7 @@ describe("writer migrate", () => {
 
 });
 
-describe("a novel in gh-writer's format (novel.yaml, #334)", () => {
+describe("a novel in the older format (novel.yaml, #334)", () => {
   let novel: string;
   let head: string;
   const git = (...args: string[]) => spawnSync("git", ["-C", novel, ...args], { encoding: "utf8" }).stdout;

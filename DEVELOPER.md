@@ -277,10 +277,8 @@ A few names from gh-writer (*Project tracking*) are in books and on GitHub ([#14
 - `<!-- gh-writer {…} -->`: the hidden footer of an issue raised from a passage, which anchors it there.
 - `<!-- gh-writer-board: … -->` and `<!-- gh-writer-create: … -->`: the markers that find a novel's drafting board on GitHub and match issues made offline.
 - `.git/gh-writer/`: the caches each clone keeps (issues, board, stats, discarded versions).
-- `urn:gh-writer:<id>`: an EPUB's identifier. A reader would take a recompiled book with a new one for a different book.
-- The JSON Schemas' `$id` URLs.
 
-Everything else is Writer's own: its packages (`@writer/*`), the `writer` command, `WRITER_*` variables, and the desktop app's identifier (`io.github.heffrey78.writer`), folders and keychain entry. Writer has its own GitHub OAuth App (`GITHUB_CLIENT_ID` in `packages/server/src/github.ts`), with Device Flow enabled and tokens that don't expire, since the app keeps one token and never refreshes it.
+Everything else is Writer's own: its packages (`@writer/*`), the `writer` command, `WRITER_*` variables, an EPUB's identifier (`urn:writer:<id>`), the JSON Schemas' `$id`s (`https://github.com/heffrey78/writer/schemas/v1/…`), and the desktop app's identifier (`io.github.heffrey78.writer`), folders and keychain entry. Writer has its own GitHub OAuth App (`GITHUB_CLIENT_ID` in `packages/server/src/github.ts`), with Device Flow enabled and tokens that don't expire, since the app keeps one token and never refreshes it.
 
 ## Project tracking
 
