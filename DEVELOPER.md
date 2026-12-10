@@ -271,9 +271,9 @@ CI builds the same APK on every push (#105), on the runner's SDK and NDK 27.2 (`
 - **Code style.** Match the surrounding code: its comment density, naming and idiom. Comments explain why. Prefer plain, specific names.
 - **Tests with the change.** A bug fix comes with the test that would have caught it.
 
-## Names that still say gh-writer
+## gh-writer's names in older books
 
-A few names from gh-writer (*Project tracking*) are in books and on GitHub ([#14](https://github.com/heffrey78/writer/issues/14)). Existing books, their issues and their boards use them, so renaming one needs a migration of those books:
+Writer writes none of gh-writer's names (*Project tracking*, [#14](https://github.com/heffrey78/writer/issues/14)) any more, but books, issues and boards made by older copies carry them, so Writer still reads or moves them.
 
 The hidden markers on GitHub are Writer's own since #336: an issue's footer `<!-- writer {…} -->`, `<!-- writer-create: … -->` on an issue made offline, and `<!-- writer-board: … -->` in a drafting board's readme. Writer still reads the old `gh-writer`, `gh-writer-create` and `gh-writer-board` ones, which issues and boards made by older copies carry.
 
