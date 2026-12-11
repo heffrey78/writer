@@ -100,6 +100,8 @@ export function createWorkspace({ api, novelId, interval, storage, onModelSaved 
   const loading = new Map<string, Promise<void>>();
   // Front-matter edits written straight to files that aren't open: opening one waits for them.
   const writing = new Map<string, Promise<void>>();
+  // Changes on disk to each open file, taken in one at a time.
+  const changing = new Map<string, Promise<unknown>>();
 
   const file = (path: string) => store.getState().files[path];
   const setFile = (path: string, f: OpenFile | undefined) =>
@@ -157,6 +159,27 @@ export function createWorkspace({ api, novelId, interval, storage, onModelSaved 
     const { frontMatter, body } = splitSceneFile(text);
     setFile(path, { path, frontMatter, body, disk, hash });
     autosave.resolve(path, text);
+  }
+
+  /** A file changed on disk: an open one is loaded again unless it has unsaved text. */
+  async function changed(e: FileEvent): Promise<boolean> {
+    const f = file(e.path);
+    if (!f) return false;
+    if (e.hash === f.hash) return true;
+    // Unsaved text: its save will meet the change and merge with it.
+    if (dirty(f)) return true;
+    if (e.type === "unlink") {
+      // Left open with its text: saving it again would bring it back; the model drops it from the list.
+      return true;
+    }
+    const current = await api.readFile(novelId, e.path).catch(() => undefined);
+    const now = file(e.path);
+    if (current && now && !dirty(now)) {
+      load(e.path, current.content, current.hash);
+      // A status set from GitHub's board, say: the model must follow, as after a save of it here.
+      if (splitSceneFile(now.disk).frontMatter !== splitSceneFile(current.content).frontMatter) onModelSaved?.(e.path);
+    }
+    return true;
   }
 
   return {
@@ -255,24 +278,15 @@ export function createWorkspace({ api, novelId, interval, storage, onModelSaved 
       };
     },
 
-    async fileChanged(e) {
-      const f = file(e.path);
-      if (!f) return false;
-      if (e.hash === f.hash) return true;
-      // Unsaved text: its save will meet the change and merge with it.
-      if (dirty(f)) return true;
-      if (e.type === "unlink") {
-        // Left open with its text: saving it again would bring it back; the model drops it from the list.
-        return true;
-      }
-      const current = await api.readFile(novelId, e.path).catch(() => undefined);
-      const now = file(e.path);
-      if (current && now && !dirty(now)) {
-        load(e.path, current.content, current.hash);
-        // A status set from GitHub's board, say: the model must follow, as after a save of it here.
-        if (splitSceneFile(now.disk).frontMatter !== splitSceneFile(current.content).frontMatter) onModelSaved?.(e.path);
-      }
-      return true;
+    fileChanged(e) {
+      // One at a time for a file, in the order heard: a change heard while the last one's text is
+      // still being read would be checked against the text before it, and a newer text on disk
+      // passed over for the older one being read.
+      const run = (changing.get(e.path) ?? Promise.resolve()).then(() => changed(e));
+      const settled = run.catch(() => undefined);
+      changing.set(e.path, settled);
+      void settled.then(() => changing.get(e.path) === settled && changing.delete(e.path));
+      return run;
     },
 
     resolve(path, content) {
