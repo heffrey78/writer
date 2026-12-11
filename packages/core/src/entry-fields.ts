@@ -170,6 +170,25 @@ export function fieldsAt(book: Pick<Book, "pieces">, entry: Entity, at?: string)
 }
 
 
+/**
+ * The fields whose value at piece `at` isn't their latest (#286): what reading the entry there shows
+ * differently from the whole book. Each with its latest value (undefined: none at the end).
+ */
+export function fieldsDifferingAt(book: Pick<Book, "pieces">, entry: Entity, at: string): { key: string; latest: FieldValue | undefined }[] {
+  if (!entry.changes?.length) return [];
+  const there = fieldsAt(book, entry, at).fields;
+  const latest = fieldsAt(book, entry).fields;
+  const keys = [...new Set([...Object.keys(there), ...Object.keys(latest)])];
+  return keys.filter((k) => JSON.stringify(there[k]) !== JSON.stringify(latest[k])).map((key) => ({ key, latest: latest[key] }));
+}
+
+/** Whether anything of an entry changes over the book (#286): a field's change, or a relationship of its that starts or ends at a piece. */
+export function changesOverBook(book: Pick<Book, "relationships">, entry: Entity): boolean {
+  if (entry.changes?.length) return true;
+  return book.relationships.some((r) => (r.from === entry.id || r.to === entry.id) && (r.since !== undefined || r.until !== undefined));
+}
+
+
 /** A type's fields under one heading (D22), or (no heading) those under none. */
 export interface FieldGroup<F extends Pick<EntryFieldDef, "heading"> = EntryFieldDef> {
   heading: string | undefined;
