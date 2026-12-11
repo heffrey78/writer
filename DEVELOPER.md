@@ -212,8 +212,6 @@ Updates: on Linux the app can't replace itself (Tauri updates only AppImages the
 
 About Writer also shows the versions of the app, Node and git. In the desktop app it shows the licences of what it ships, from the `licenses/` resource folder (Writer's, Node's, git's, and where git's source is).
 
-Once, before the first release with Writer's own markers on GitHub (#336): `node scripts/rewrite-issue-markers.ts` lists the owner's issues and board readmes that still carry a `gh-writer` marker, and `--apply` rewrites them, changing only the marker's name. It needs `gh auth refresh -s project` for the boards. Run it again to see none left, then delete the script.
-
 Cutting a release:
 
 1. Set the version in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `arch/PKGBUILD` (setting `pkgrel=1` again).

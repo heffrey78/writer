@@ -1,4 +1,4 @@
-import { firstWords, isNoteColor, MANIFEST, NOTE_COLORS, UNTITLED_NOTE, untitledNote, pieceSections, plural, readFrontMatter, vocabulary, word, type Book, type Note, type NoteColor } from "@writer/core";
+import { firstWords, isNoteColor, NOTE_COLORS, UNTITLED_NOTE, untitledNote, pieceSections, plural, readFrontMatter, vocabulary, word, type Book, type Note, type NoteColor } from "@writer/core";
 import { joinSceneFile } from "@writer/editor";
 import { SceneEditor, type SpellService } from "@writer/editor/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -129,8 +129,6 @@ export function NotePage({
   const retitle = async (typed: string) => {
     const title = typed.trim();
     if (title === (fileTitle ?? "")) return true;
-    // A note in a novel of an older format keeps its title: that format's tools need one.
-    if (!title && novel.manifest !== MANIFEST) return false;
     try {
       await workspace.editFrontMatter(note.file, [title ? { path: ["title"], value: title } : { path: ["title"], remove: true }]);
       if (title) named.current = true;
