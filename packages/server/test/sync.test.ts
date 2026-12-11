@@ -241,6 +241,35 @@ describe("in the workspace", () => {
     await ws.close();
   });
 
+  it("reads, and reports changes to, the work tree as a rebase leaves it, not as it is halfway", async () => {
+    const a = clone();
+    const ws = await NovelWorkspace.open(a, { commit: false, sync: false });
+    const heard: (string | null)[] = [];
+    const off = await ws.subscribe((e) => e.path === SCENE && heard.push(e.hash));
+    let release!: () => void;
+    const exclusive = ws.exclusive(async () => {
+      // The older text put back for a moment, as a rebase does before picking the commits again.
+      writeFileSync(join(a, SCENE), "The older text.\n");
+      await new Promise<void>((resolve) => (release = resolve));
+      writeFileSync(join(a, SCENE), "The newer text.\n");
+    });
+    let readText: string | undefined;
+    const reading = ws.read(SCENE).then((f) => (readText = f?.content));
+    await new Promise((r) => setTimeout(r, 300));
+    expect(readText).toBeUndefined();
+    expect(heard).toEqual([]);
+    release();
+    await exclusive;
+    await reading;
+    expect(readText).toBe("The newer text.\n");
+    const end = Date.now() + 3000;
+    while (!heard.length && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
+    expect(heard.length).toBeGreaterThan(0);
+    expect(heard.every((h) => h === hashText("The newer text.\n"))).toBe(true);
+    off();
+    await ws.close();
+  });
+
   it("waits for a write under way before running alone", async () => {
     const a = clone();
     const ws = await NovelWorkspace.open(a, { commit: false, sync: false });

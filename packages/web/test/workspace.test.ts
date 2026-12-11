@@ -81,6 +81,38 @@ describe("workspace", () => {
     expect(file().body).toContain("Changed in another editor.");
   });
 
+  it("ends on the newest text on disk when a second change comes while the first is being read (a sync's rebase)", async () => {
+    // A rebase puts the older text back, then the newer one: the first change's read gets the older
+    // text, and answers only after the second change is heard. The scene must end on the newer.
+    const newer = disk();
+    const older = replaceParagraph(newer, 1, "The older text, put back for a moment.");
+    let answer!: () => void;
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    // Counted from the first change: opening the scene reads it too.
+    let reads = -1;
+    const slow = {
+      ...api,
+      readFile: async (id: string, path: string) => {
+        const read = await api.readFile(id, path);
+        if (reads >= 0 && reads++ === 0) await answered;
+        return read;
+      },
+    };
+    ws.dispose();
+    ws = createWorkspace({ api: slow, novelId, interval: 30, storage: null });
+    await ws.open([SCENE]);
+    reads = 0;
+    writeFileSync(join(root, SCENE), older);
+    const first = ws.fileChanged({ type: "change", path: SCENE, hash: hashText(older) });
+    await until(() => reads === 1);
+    writeFileSync(join(root, SCENE), newer);
+    const second = ws.fileChanged({ type: "change", path: SCENE, hash: hashText(newer) });
+    answer();
+    await Promise.all([first, second]);
+    expect(file().body).not.toContain("The older text");
+    expect(file().hash).toBe(hashText(newer));
+  });
+
   it("says when a change on disk changed an open scene's front matter, so the model follows (a status from GitHub's board)", async () => {
     const changed: string[] = [];
     ws.dispose();

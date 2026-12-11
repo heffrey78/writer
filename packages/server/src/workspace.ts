@@ -262,7 +262,9 @@ export class NovelWorkspace {
     return { novel, files, images };
   }
 
-  read(path: string): Promise<TextFile | undefined> {
+  /** After any change to the work tree under way (a rebase, a restore): halfway through, a file may hold an older text. */
+  async read(path: string): Promise<TextFile | undefined> {
+    await this.#settled();
     return readText(this.root, path);
   }
 
@@ -409,6 +411,9 @@ export class NovelWorkspace {
   }
 
   async #onChange(type: FileEvent["type"], path: string): Promise<void> {
+    // A rebase puts older texts back for a moment before its commits are picked again: what's reported
+    // is the work tree once it's done, so an open editor never takes in the older text.
+    await this.#settled();
     let hash: string | null = null;
     // A hand edit of the manifest may make the book another kind (opened afresh as it, Workspaces.get).
     if (path === MANIFEST) this.#kind = await readKind(this.root);
@@ -420,6 +425,11 @@ export class NovelWorkspace {
     }
     this.#written.delete(path);
     for (const listener of this.#listeners) listener({ type, path, hash });
+  }
+
+  /** Resolves once no exclusive task (sync, restore) is changing the work tree. */
+  async #settled(): Promise<void> {
+    while (this.#exclusive) await this.#exclusive.catch(() => {});
   }
 
   #locked<T>(path: string, task: () => Promise<T>): Promise<T> {
