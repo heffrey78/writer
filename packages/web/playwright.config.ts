@@ -7,7 +7,7 @@ const browsers = (process.env.E2E_BROWSERS ?? (process.env.CI ? "chromium,webkit
 // The writing view's specs again with the engine in the page, as Android runs it (#51): `writer serve
 // --engine-in-page` serves the app and a bridge to git and the disk, and a service worker hands the
 // page's requests to the engine there.
-const WRITING_VIEW = /\/(workspace|writing-chrome|tree|structure|scene-details|scene-notes|mentions|mention-sync|resilience|empty-chapter)\.spec\.ts$/;
+const WRITING_VIEW = /\/(workspace|writing-chrome|tree|structure|scene-details|scene-notes|mentions|mention-sync|resilience|empty-chapter|sync-rebase)\.spec\.ts$/;
 const engineInPage = { serveArgs: ["--engine-in-page"] };
 
 // Each test starts its own writer server (e2e/fixtures.ts) on the built app: `npm run test:e2e` builds first.
