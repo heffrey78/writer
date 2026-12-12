@@ -166,10 +166,10 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
       {changing && (
         <div className="flex flex-wrap items-center gap-2 pb-1">
           <label htmlFor={readAtId} className="text-[13px] text-muted">
-            Read at
+            As of
           </label>
           <select id={readAtId} data-read-at value={at ?? ""} onChange={(e) => onAt(e.target.value || undefined)} className="h-7 max-w-full min-w-0 rounded-md border border-rule bg-raised px-1.5 text-[13px]">
-            <option value="">The whole {w.book.one}: the latest</option>
+            <option value="">The latest</option>
             {novel.pieces.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.title ? pieceName(novel, p) : `Untitled ${w.piece.one}`}
@@ -192,7 +192,7 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
           ) : null}
           {!changesAnything && (
             <p className="text-muted">
-              Nothing of {entity.name} changes over the {w.book.one} yet. To set a change, read it at a {w.piece.one} and edit a field: its new value holds from that {w.piece.one} on.
+              Nothing of {entity.name} changes over the {w.book.one} yet. To set a change, show it as of a {w.piece.one} and edit a field: its new value holds from that {w.piece.one} on.
             </p>
           )}
         </div>

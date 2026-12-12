@@ -33,7 +33,7 @@ async function act(page: Page, said: RegExp, action: string) {
 }
 /** Move the marker to a scene, by keyboard. */
 async function readAt(page: Page, title: string) {
-  const marker = panel(page).getByRole("radiogroup", { name: "Read the relationships at a scene" });
+  const marker = panel(page).getByRole("radiogroup", { name: "The relationships as of a scene" });
   await marker.getByRole("radio", { checked: true }).focus();
   for (let i = 0; i < 8 && !(await marker.getByRole("radio", { name: title }).isChecked()); i++) await page.keyboard.press("ArrowRight");
   await expect(marker.getByRole("radio", { name: title })).toBeChecked();
@@ -72,7 +72,7 @@ test("allies until the betrayal, rivals after it: recorded as two spans and show
   // Two arcs on Mirela's row, meeting at The Betrayal.
   const mirela = panel(page).getByRole("list", { name: "All relationships" }).getByRole("listitem").filter({ hasText: "Mirela Kost" });
   await expect(mirela.getByRole("button")).toHaveText([/^Allied with/, /^Rivals with/]);
-  // Read at an earlier scene they're allies; at a later one, rivals.
+  // As of an earlier scene they're allies; at a later one, rivals.
   await readAt(page, "Walking the Span");
   const at = () => panel(page).getByRole("region", { name: /^At “/ });
   await expect(at()).toContainText("Allied with Mirela Kost");

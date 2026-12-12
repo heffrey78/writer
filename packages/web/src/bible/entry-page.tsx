@@ -143,7 +143,7 @@ export function EntryPage({
         ? []
         : [
             { id: "entry.merge", title: `Merge ${entity.name} into another ${typeOf(novel, entity)?.label.toLowerCase() ?? vocabulary(novel.kind).entity.one}…`, group: vocabulary(novel.kind).codex.One, keywords: ["duplicate", "same", "combine"], run: () => useMergeDialog.getState().open(entity.id) },
-            ...(changing ? [{ id: "entry.readAt", title: `Read ${entity.name} at a ${vocabulary(novel.kind).piece.one}…`, group: vocabulary(novel.kind).codex.One, keywords: ["as of", "then", "changes", "time"], run: () => document.querySelector<HTMLSelectElement>("[data-read-at]")?.focus() }] : []),
+            ...(changing ? [{ id: "entry.readAt", title: `Show ${entity.name} as of a ${vocabulary(novel.kind).piece.one}…`, group: vocabulary(novel.kind).codex.One, keywords: ["read at", "then", "changes", "time"], run: () => document.querySelector<HTMLSelectElement>("[data-read-at]")?.focus() }] : []),
           ],
     [tab, entity.id, entity.name, changing],
   );
