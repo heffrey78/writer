@@ -203,16 +203,16 @@ test("the Fields dialog: a field added and moved by keyboard, one renamed with i
   await expect(profile.getByRole("definition").filter({ hasText: "low and slow" })).toBeVisible();
 });
 
-test("Read at says what it does: nothing of an entry changes yet and how to set a change, then as of a scene, what differs there marked (#286)", async ({ page, app }) => {
+test("As of says what it does: nothing of an entry changes yet and how to set a change, then as of a scene, what differs there marked (#286)", async ({ page, app }) => {
   await open(page, app);
   await palette(page, "npc: voss");
   const profile = page.getByRole("region", { name: "Voss" });
   const said = profile.getByRole("status").filter({ has: page.locator("p") });
-  const readAt = profile.getByRole("combobox", { name: "Read at" });
+  const readAt = profile.getByRole("combobox", { name: "As of" });
   const status = profile.locator('dl[aria-label="Fields"]').first().locator("div").filter({ has: page.getByText("Status", { exact: true }) }).first();
 
   // Nothing of Voss changes over the campaign: the profile says so, and how to set a change.
-  await expect(said).toHaveText("Nothing of Voss changes over the campaign yet. To set a change, read it at a scene and edit a field: its new value holds from that scene on.");
+  await expect(said).toHaveText("Nothing of Voss changes over the campaign yet. To set a change, show it as of a scene and edit a field: its new value holds from that scene on.");
   await readAt.selectOption({ label: "Prep, in Session 1" });
   await expect(said).toContainText("As of “Prep, in Session 1”: nothing here differs from the latest.");
   await expect(profile.locator("[data-differs]")).toHaveCount(0);
@@ -238,7 +238,7 @@ test("Read at says what it does: nothing of an entry changes yet and how to set 
   await page.emulateMedia({ colorScheme: "light" });
 
   // Over the whole campaign, the latest: no "As of", nothing marked.
-  await readAt.selectOption({ label: "The whole campaign: the latest" });
+  await readAt.selectOption({ label: "The latest" });
   await expect(said).toHaveCount(0);
   await expect(profile.locator("[data-differs]")).toHaveCount(0);
 });
@@ -253,11 +253,11 @@ test("a value that changes at a scene: set from the profile read there, read at 
   await page.goto(app.launchUrl);
   await expect(page.getByRole("textbox", { name: "Session text" })).toBeFocused();
 
-  // Read at Session 2's Prep, her status set: from there on.
+  // As of Session 2's Prep, her status set: from there on.
   await palette(page, "npc: marta");
   const profile = page.getByRole("region", { name: "Marta Hollin" });
   const status = profile.locator('dl[aria-label="Fields"]').first().getByRole("definition").first();
-  const readAt = profile.getByRole("combobox", { name: "Read at" });
+  const readAt = profile.getByRole("combobox", { name: "As of" });
   await readAt.selectOption({ label: "Prep, in Session 2" });
   await profile.getByRole("button", { name: "Edit status" }).click();
   await expect(profile.getByText("From “Prep, in Session 2” on")).toBeVisible();
@@ -266,10 +266,10 @@ test("a value that changes at a scene: set from the profile read there, read at 
   await expect(status).toHaveText(/^missing · from “Prep, in Session 2”/);
   await expect.poll(() => readFileSync(file, "utf8")).toBe(before.replace("---\n", "").replace(/\n---\n/, "\nchanges:\n  - field: status\n    value: missing\n    since: scn_tw0002\n---\n").replace(/^/, "---\n"));
 
-  // Read at Session 1, the start's; over the whole campaign, the latest, with its change listed and drawn.
+  // As of Session 1, the start's; over the whole campaign, the latest, with its change listed and drawn.
   await readAt.selectOption({ label: "Prep, in Session 1" });
   await expect(status).toHaveText(/^alive/);
-  await readAt.selectOption({ label: "The whole campaign: the latest" });
+  await readAt.selectOption({ label: "The latest" });
   await expect(status).toHaveText(/^missing · from “Prep, in Session 2”/);
   await expect(profile.getByRole("list", { name: "Changes of status" })).toHaveText(/From “Prep, in Session 2”: missing/);
   await expect(profile.getByRole("list", { name: "How its fields change" })).toHaveText("Status: alive from the start, missing from “Prep, in Session 2”");

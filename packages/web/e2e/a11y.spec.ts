@@ -252,7 +252,7 @@ test("the index's screens by keyboard and the palette: the table, its columns an
   await expect(look).toHaveCount(0);
 });
 
-test("Read at a scene, from the palette: the list of scenes in focus (#140, #178)", async ({ page, app }) => {
+test("As of a scene, from the palette: the list of scenes in focus (#140, #178)", async ({ page, app }) => {
   const dir = app.bookRepo(fileURLToPath(new URL("../../../examples/sample-campaign", import.meta.url)), "campaign");
   await app.restart(dir);
   await page.goto(app.launchUrl);
@@ -260,8 +260,8 @@ test("Read at a scene, from the palette: the list of scenes in focus (#140, #178
   await palette(page, "codex");
   await page.getByRole("link", { name: /^Marta Hollin/ }).click();
   await expect(page.getByRole("heading", { level: 2, name: "Marta Hollin" })).toBeVisible();
-  await palette(page, "read marta hollin at a scene");
-  await expect(page.getByRole("combobox", { name: "Read at" })).toBeFocused();
+  await palette(page, "show marta hollin as of a scene");
+  await expect(page.getByRole("combobox", { name: "As of" })).toBeFocused();
 });
 
 /** "#rrggbb" as getComputedStyle gives it. */
