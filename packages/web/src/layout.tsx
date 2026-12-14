@@ -48,7 +48,9 @@ export function Shell({
     document.title = title ? `${title} · Writer` : "writer";
   }, [title]);
   return (
-    <div className={cn("flex flex-col", wide ? "h-dvh" : "min-h-dvh")}>
+    // A wide page fits the window and scrolls inside it; beside the sidebar, the window has nothing to
+    // scroll, so the top bar and what's under it can't be moved out of place (#356). On a phone the page itself scrolls.
+    <div className={cn("flex flex-col", wide ? "h-dvh md:overflow-hidden" : "min-h-dvh")}>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-raised focus:px-3 focus:py-2">
         Skip to content
       </a>

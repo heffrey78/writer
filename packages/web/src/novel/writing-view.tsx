@@ -528,9 +528,11 @@ export function WritingView({ novelId, novel, workspace, view, spell, entries }:
   }, [editor]);
   const detailsScene = (stepped && stepped.from === atCaret?.id && novel.allPieces.find((s) => s.id === stepped.to)) || atCaret;
 
-  // The text scrolls on its own, so the sidebar beside it stays put.
+  // The text scrolls on its own, so the sidebar beside it stays put. Beside each other, whatever reaches
+  // past them is cut off, so the page's area around them never has anything to scroll (#356). Not
+  // `overflow: clip`: in Chromium a picture dragged in the text then didn't land.
   return (
-    <div className="flex min-h-full flex-col max-md:flex-1 lg:h-full lg:min-h-0 lg:flex-row">
+    <div className="flex min-h-full flex-col max-md:flex-1 lg:h-full lg:min-h-0 lg:flex-row lg:overflow-hidden">
       <div className="flex min-w-0 flex-1 flex-col lg:overflow-y-auto">
       <NameReviewBar novelId={novelId} novel={novel} workspace={workspace} />
       {formatting && !narrow && <FormattingBar editor={editor} className="sticky top-0 z-10 border-b border-rule bg-paper px-6 py-1" />}

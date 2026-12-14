@@ -243,7 +243,10 @@ export function RightSidebar({ content, toText, labels = {} }: { content: Record
             <PanelRightClose className="size-4" aria-hidden />
           </button>
         </div>
-        <div role="tabpanel" id="right-tabpanel" aria-labelledby={`right-tab-${tab}`} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        {/* Positioned, so what's placed absolutely in a tab (a screen reader's text, sr-only) scrolls with
+            it: otherwise a long profile's reached past the panel and made the view itself scroll, and
+            WebKit scrolled it, opening an entry, to bring the panel into view (#356). */}
+        <div role="tabpanel" id="right-tabpanel" aria-labelledby={`right-tab-${tab}`} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
           {content[tab]}
         </div>
       </aside>
