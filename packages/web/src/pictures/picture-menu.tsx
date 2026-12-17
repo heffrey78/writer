@@ -101,16 +101,22 @@ export function usePictureMenuTrigger(get: () => PictureMenuRequest | undefined)
       if (!request) return;
       openPictureMenu(request, { at: { x: e.clientX, y: e.clientY }, from: e.currentTarget, event: e.nativeEvent });
     },
-    onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
-      // In the desktop app its own menu takes these keys, as a right-click on what has the focus.
-      if (!(e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) || e.defaultPrevented || appContextMenu()) return;
-      const request = latest.current();
-      if (!request) return;
-      e.preventDefault();
-      const box = e.currentTarget.getBoundingClientRect();
-      openPictureMenu(request, { at: { x: box.left + 16, y: Math.min(box.bottom, innerHeight - 8) }, from: e.currentTarget, keyboard: true });
-    },
+    onKeyDown: (e: KeyboardEvent<HTMLElement>) => pictureMenuKey(e, e.currentTarget, () => latest.current()),
   };
+}
+
+/**
+ * The Menu key or Shift+F10 on `on`, which has the focus: its picture menu, under it. In the desktop
+ * app its own menu takes these keys, as a right-click on what has the focus. Answers whether it opened.
+ */
+export function pictureMenuKey(e: KeyboardEvent | globalThis.KeyboardEvent, on: HTMLElement, get: () => PictureMenuRequest | undefined): boolean {
+  if (!(e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) || e.defaultPrevented || appContextMenu()) return false;
+  const request = get();
+  if (!request) return false;
+  e.preventDefault();
+  const box = on.getBoundingClientRect();
+  openPictureMenu(request, { at: { x: box.left + 16, y: Math.min(box.bottom, innerHeight - 8) }, from: on, keyboard: true });
+  return true;
 }
 
 const ITEM = "flex cursor-pointer items-center rounded px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-accent-soft";

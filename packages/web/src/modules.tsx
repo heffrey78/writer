@@ -1,7 +1,10 @@
 import { recordTypesOf, vocabulary, type Book, type BookKind, type Entity, type ModuleRecord, type Note, type RecordTypeDef, type Vocabulary } from "@writer/core";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { useCallback, useState } from "react";
+import { usePictureActions, type PictureRef } from "./pictures/actions.ts";
+import type { PictureActions, PicturePlace } from "./pictures/menu.ts";
+import type { PictureMenuRequest } from "./pictures/picture-menu.tsx";
 import { Route, useNavigate } from "react-router";
 import { create } from "zustand";
 import { useCommands, type Command } from "./commands.ts";
@@ -190,6 +193,24 @@ export function webModulesOf(kind: BookKind): WebModule[] {
 
 /** The web halves of the modules named, in their order: a book on the shelf, whose kind's modules its entry lists. */
 export const webModulesByIds = (ids: readonly string[]): WebModule[] => ids.flatMap((id) => registry.get(id) ?? []);
+
+/**
+ * The picture menu (#370) for a module's own pictures (a board's cards, #373): what every place does
+ * with a picture of the book (Open, Copy picture, Copy to…, Save a copy…, Delete from the book…), and
+ * what the module adds (`own`: Remove, Go to where it's used). The module opens it with
+ * `usePictureMenuTrigger`'s handlers, or `pictureMenuKey` and `openPictureMenu` where what has the
+ * focus isn't the picture (a board's card, around it).
+ */
+export function usePictureMenuFor(novelId: string): (picture: PictureRef, own: PictureActions, options?: { place?: PicturePlace; refocus?: () => void }) => PictureMenuRequest {
+  const common = usePictureActions(novelId);
+  return useCallback(
+    (picture, own, { place = "board", refocus } = {}) => ({ place, alt: picture.alt, actions: { ...common(picture, refocus ? { refocus } : {}), ...own } }),
+    [common],
+  );
+}
+export { openPictureMenu, pictureMenuKey, usePictureMenuTrigger, type PictureMenuRequest } from "./pictures/picture-menu.tsx";
+export type { PictureActions, PicturePlace } from "./pictures/menu.ts";
+export type { PictureRef } from "./pictures/actions.ts";
 
 /** The file types of the book's modules that show pictures, for the picture menu. */
 export const modulePictureFiles = (kind: BookKind): PictureFileType[] => webModulesOf(kind).flatMap((m) => m.pictureFiles ?? []);
