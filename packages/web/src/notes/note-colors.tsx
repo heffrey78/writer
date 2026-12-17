@@ -20,6 +20,12 @@ export const NOTE_BG: Record<NoteColor, string> = {
   gray: "bg-note-gray",
 };
 
+/**
+ * A note's tag, on its page and its card (#360): the theme's link color on its soft tint, as a mention
+ * is drawn, so it reads on paper and on every note color (themes.test.ts holds it to 4.5 : 1).
+ */
+export const TAG_CHIP = "rounded-full bg-accent-soft px-2 py-0.5 text-xs text-accent";
+
 /** "Yellow". */
 export const colorName = (c: NoteColor) => c.charAt(0).toUpperCase() + c.slice(1);
 

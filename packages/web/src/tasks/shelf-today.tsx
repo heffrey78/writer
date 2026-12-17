@@ -1,17 +1,21 @@
-import type { ShelfDue } from "@writer/client";
+import type { LibraryEntry, ShelfDue } from "@writer/client";
 import { word, type Day } from "@writer/core";
-import { useId, type MouseEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useId, useState, type MouseEvent } from "react";
 import { Link } from "react-router";
+import { api, keys } from "../api.ts";
 import { useCommands } from "../commands.ts";
 import { desktop, useOpenNovel } from "../desktop.ts";
 import { cn } from "../ui/cn.ts";
 import { dueCount, itemDetails, shelfRows } from "./lists.ts";
+import { QuickAdd, type QuickFields } from "./quick-add.tsx";
 import { ShelfTickBox, TaskSaid, useShelfTick } from "./tick.tsx";
 import { deviceZone, useTaskSaid } from "./use-tasks.ts";
 
 /*
  * What's due now across the shelf (D26, #308): a count on each book's card, and a Today row above
- * the books listing every book's tasks due now, each ticked there into its own book.
+ * the books listing every book's tasks due now, each ticked there into its own book. The row's add
+ * line (#368) adds to a book chosen from a short list, or to the only one.
  */
 
 /** A book's kind's words for its tasks, as the engine gives them: the shelf has no kinds of its own. */
@@ -19,6 +23,9 @@ const wordsOf = (due: Pick<ShelfDue, "words">) => ({ task: word(due.words.task),
 
 /** A book's count for its card, in its kind's words ("2 to do today"); none when nothing's left to tick. */
 export const countOf = (due: ShelfDue | undefined) => due && dueCount(due, wordsOf(due));
+
+/** A book's kind's word for its tasks, from the shelf's entry: "Task" unless the kind has its own. */
+const taskWord = (entry: Pick<LibraryEntry, "tasks">) => word(entry.tasks ?? { label: "Task", plural: "Tasks" });
 
 /** The count on a book's card, on the foot of its cover. `id` is for the cover's link to be described by it. */
 export function DueCount({ count, id }: { count: string; id: string }) {
@@ -30,11 +37,11 @@ export function DueCount({ count, id }: { count: string; id: string }) {
 }
 
 /**
- * The Today row: each book with something due now, its tasks with boxes to tick, their times on this
- * device's clock, and what's overdue or missed. Nothing when nothing's due. Its ticks are said in a
- * live region of its own, and each is in the palette too.
+ * The Today row: the add line, then each book with something due now, its tasks with boxes to tick,
+ * their times on this device's clock, and what's overdue or missed. Nothing while the shelf has no
+ * books. Its ticks and adds are said in a live region of its own, and each tick is in the palette too.
  */
-export function ShelfToday({ books, today, error }: { books: ShelfDue[] | undefined; today: Day; error?: Error | null }) {
+export function ShelfToday({ books, shelf, today, error }: { books: ShelfDue[] | undefined; shelf: LibraryEntry[]; today: Day; error?: Error | null }) {
   const tick = useShelfTick();
   const say = useTaskSaid((s) => s.say);
   useCommands(
@@ -60,21 +67,62 @@ export function ShelfToday({ books, today, error }: { books: ShelfDue[] | undefi
       {error ? (
         <p className="mt-6 text-sm text-muted">Couldn't read what's due today: {error.message}</p>
       ) : (
-        books &&
-        books.length > 0 && (
+        (shelf.length > 0 || (books && books.length > 0)) && (
           <section aria-labelledby={id} className="mt-8">
             <h2 id={id} className="mb-3 text-sm font-medium tracking-[0.14em] text-muted uppercase">
               Today
             </h2>
-            <div className="grid gap-3 sm:grid-cols-[repeat(auto-fill,minmax(18rem,1fr))]">
-              {books.map((b) => (
-                <BookToday key={b.book} due={b} today={today} />
-              ))}
-            </div>
+            {shelf.length > 0 && <AddToBook shelf={shelf} today={today} />}
+            {books && books.length > 0 && (
+              <div className="mt-3 grid gap-3 sm:grid-cols-[repeat(auto-fill,minmax(18rem,1fr))]">
+                {books.map((b) => (
+                  <BookToday key={b.book} due={b} today={today} />
+                ))}
+              </div>
+            )}
           </section>
         )
       )}
     </>
+  );
+}
+
+/** The add line on the shelf: to the book chosen, the one opened last to start with. */
+function AddToBook({ shelf, today }: { shelf: LibraryEntry[]; today: Day }) {
+  const queryClient = useQueryClient();
+  const say = useTaskSaid((s) => s.say);
+  const [chosen, setChosen] = useState<string>();
+  const book = shelf.find((b) => b.id === chosen) ?? shelf[0]!;
+  const w = taskWord(book);
+  const id = useId();
+  const add = async (to: LibraryEntry, fields: QuickFields) => {
+    try {
+      await api.tasks.create(to.id, fields);
+      return true;
+    } catch (e) {
+      say(`Couldn't add the ${taskWord(to).one} “${fields.title}” to ${to.title}: ${e instanceof Error ? e.message : String(e)}`);
+      return false;
+    } finally {
+      await Promise.all([queryClient.invalidateQueries({ queryKey: ["tasks", "shelf"] }), queryClient.invalidateQueries({ queryKey: keys.tasks(to.id) }), queryClient.invalidateQueries({ queryKey: keys.novel(to.id) })]);
+    }
+  };
+  return (
+    <QuickAdd noun={w} today={today} label={`Add ${w.a} to ${book.title}`} addedTo={book.title} add={(fields) => add(book, fields)} className="max-w-2xl">
+      {shelf.length > 1 && (
+        <span className="flex min-w-0 items-center gap-1.5 text-sm">
+          <label htmlFor={id} className="text-muted">
+            To
+          </label>
+          <select id={id} value={book.id} onChange={(e) => setChosen(e.target.value)} className="h-8 max-w-full min-w-0 rounded-md border border-rule bg-raised px-2 text-sm text-ink max-md:h-11">
+            {shelf.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.title}
+              </option>
+            ))}
+          </select>
+        </span>
+      )}
+    </QuickAdd>
   );
 }
 

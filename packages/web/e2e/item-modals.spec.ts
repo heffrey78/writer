@@ -45,8 +45,8 @@ test("a note: made at once in its modal over Notes, titled or not, written, clos
 
   // Tags: the book's offered to choose from, a new one made, each saved as it's chosen; a click
   // elsewhere in the modal closes it (heffrey78/gh-writer#234).
-  await page.getByRole("dialog").getByRole("button", { name: "Add tags" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: /^Add a tag/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Tags" }).click();
+  await page.getByRole("button", { name: /^Add a tag/ }).click();
   const tagList = page.getByRole("dialog", { name: "Add a tag" });
   await expect(tagList.getByRole("option", { name: "ending" })).toBeVisible();
   await tagList.getByRole("option", { name: "ending" }).click();
@@ -55,7 +55,7 @@ test("a note: made at once in its modal over Notes, titled or not, written, clos
   await page.keyboard.press("Escape");
   await expect.poll(() => novel.read(`notes/${id}.md`)).toMatch(/tags: \[ending, flags\]\n|tags:\n {2}- ending\n {2}- flags\n/);
   await page.getByRole("dialog").getByText(/^Note · /).click();
-  await expect(page.getByRole("dialog").getByRole("button", { name: /^Add a tag/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Add a tag/ })).toHaveCount(0);
 
   // A click outside closes it, back to the gallery, the note there.
   await page.mouse.click(4, 4);

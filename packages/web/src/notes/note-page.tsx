@@ -5,12 +5,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { Editor } from "@tiptap/core";
 import { ArrowUpRight, ImagePlus, Palette, Paperclip, Tag, Trash2, type LucideIcon } from "lucide-react";
 import { Dialog, Popover } from "radix-ui";
-import { useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { useStore } from "zustand";
 import { api, keys } from "../api.ts";
 import { realDay } from "../format.ts";
-import { EditorButtons, EditorFrame, OpenParts, PencilButton, useInPlace, type InPlace } from "../bible/profile.tsx";
+import { OpenParts } from "../bible/profile.tsx";
 import { chapterTitle } from "@writer/core/diagrams";
 import { Chips, Group } from "../novel/scene-details.tsx";
 import { Picker } from "../ui/picker.tsx";
@@ -29,9 +29,10 @@ import { DictateButton } from "../dictation/dictation-ui.tsx";
 import { useNarrow } from "../narrow.ts";
 import { cn } from "../ui/cn.ts";
 import { useBookBar } from "../novel/bottom-bar.tsx";
-import { ColorChoice, colorName } from "./note-colors.tsx";
+import { ColorChoice, colorName, TAG_CHIP } from "./note-colors.tsx";
 import { PromoteNoteDialog } from "./promote.tsx";
 import { SheetHandle } from "../ui/sheet-handle.tsx";
+import { Tip } from "../ui/tip.tsx";
 
 /**
  * A writer's note (heffrey78/gh-writer#205): its title, tags and prose, each edited in place, and what it became if it
@@ -69,7 +70,8 @@ export function NotePage({
   const mentions = useMemo(() => mentionEntities(novel), [novel]);
   const w = vocabulary(novel.kind);
   const proseId = useId();
-  const place = useInPlace();
+  // Tags or the pieces it's on, being chosen from the bar (#360): from its icon, the palette, or the tags under the title.
+  const [choosing, setChoosing] = useState<"tags" | "scenes">();
   // Its title as its file has it now, if it has one: the Subject field's. Without one, its first words stand for it.
   const fileTitle = file ? (untitledNote(fm.title) ? undefined : String(fm.title)) : note.untitled ? undefined : note.title;
   const shownTitle = fileTitle ?? (firstWords(file?.body ?? note.body) || UNTITLED_NOTE);
@@ -102,6 +104,8 @@ export function NotePage({
     () => [
       { id: "note.promote", title: `Make “${note.title}” ${becomes}`, group: "Notes", keywords: ["promote", ...into.map((x) => x.one), w.piece.one], run: () => setPromoting(true) },
       { id: "note.insertPicture", title: "Insert a picture…", group: "Notes", keywords: ["image", "map", "handout", "photo"], run: () => askPicture(editor) },
+      { id: "note.tags", title: "Note tags…", group: "Notes", keywords: ["tag", "label"], run: () => setChoosing("tags") },
+      { id: "note.attach", title: `Attach the note to ${w.piece.a}…`, group: "Notes", keywords: ["attach", "paperclip", w.piece.one, w.piece.many], run: () => setChoosing("scenes") },
       ...[undefined, ...NOTE_COLORS].map((c) => ({ id: `note.color.${c ?? "none"}`, title: `Note color: ${c ? colorName(c) : "None"}`, group: "Notes", keywords: ["colour"], isActive: () => c === color, run: () => void setColor(c) })),
     ],
     [note.title, w, becomes, editor, color],
@@ -180,33 +184,86 @@ export function NotePage({
   const becameRecord = note.became ? novel.moduleRecords.find((r) => r.id === note.became) : undefined;
   const becameType = becameRecord && moduleRecordType(novel.kind, becameRecord.type);
   const Heading = embedded && !embedded.modal ? "h2" : "h1";
-  const iconOnly = narrow ? "size-12 justify-center p-0" : undefined;
+  // Icons alone on every width, as on a phone (#282, #359): their words wrapped the bar in the modal and cut the date short.
+  // Each is named for a screen reader, and shows its name beside it on the desktop.
+  const iconOnly = narrow ? "size-12 justify-center p-0" : "size-9 justify-center p-0";
+  const iconSize = narrow ? "size-5" : "size-4";
+  const promoteLabel = `Make it ${becomes}`;
   return (
     <div className={embedded ? "grid gap-4" : "mx-auto grid w-full max-w-[calc(var(--ghw-prose-measure)+3rem)] gap-5 px-6 py-6"}>
       <div className="grid gap-1.5">
-        <div className={narrow ? "flex items-center gap-1 pr-8" : "flex flex-wrap items-center gap-2 pr-8"}>
-          {/* On a phone, the date alone beside the four icons: with "Note", the last went onto a line of its own. */}
+        <div className={narrow ? "flex items-center gap-1 pr-8" : "flex items-center gap-0.5 pr-8"}>
+          {/* On a phone, the date alone beside the icons: with "Note", the last went onto a line of its own. */}
           <p className="min-w-0 flex-1 truncate text-sm text-muted">{narrow ? (note.created ? realDay(note.created) : "Note") : `Note${note.created ? ` · ${realDay(note.created)}` : ""}`}</p>
-          {/* On a phone, icons alone, each a finger's size: their words squeezed the date onto four lines. */}
           {/* On a phone, from the writing bar's Picture alone (#282): one way, by the text. */}
           {!narrow && (
-            <Button variant="ghost" size="sm" onClick={() => askPicture(editor)} disabled={!editor}>
-              <ImagePlus className="size-4" aria-hidden /> Add a picture
-            </Button>
+            <Tip label="Add a picture">
+              <Button variant="ghost" size="sm" className={iconOnly} aria-label="Add a picture" onClick={() => askPicture(editor)} disabled={!editor}>
+                <ImagePlus className={iconSize} aria-hidden />
+              </Button>
+            </Tip>
           )}
           {!narrow && (
-            <span className="text-sm text-muted">
-              <FormattingToggle />
-            </span>
+            <Tip label="Formatting bar">
+              <FormattingToggle icon />
+            </Tip>
           )}
-          <Button variant="ghost" size="sm" className={iconOnly} aria-label={narrow ? `Make it ${becomes}` : undefined} onClick={() => setPromoting(true)}>
-            <ArrowUpRight className={narrow ? "size-5" : "size-4"} aria-hidden /> {!narrow && `Make it ${becomes}`}
-          </Button>
-          <ModulePageActions novelId={novelId} novel={novel} subject={{ note }} narrow={narrow} {...(iconOnly ? { className: iconOnly } : {})} />
+          <Tip label={promoteLabel} off={narrow}>
+            <Button variant="ghost" size="sm" className={iconOnly} aria-label={promoteLabel} onClick={() => setPromoting(true)}>
+              <ArrowUpRight className={iconSize} aria-hidden />
+            </Button>
+          </Tip>
+          <ModulePageActions novelId={novelId} novel={novel} subject={{ note }} narrow iconSize={iconSize} tip={!narrow} className={iconOnly} />
+          <BarChoice
+            open={choosing === "tags"}
+            onOpenChange={(o) => setChoosing(o ? "tags" : undefined)}
+            name={tags.length ? `Tags: ${tags.length}` : "Tags"}
+            title="Tags"
+            icon={Tag}
+            count={tags.length}
+            narrow={narrow}
+            className={iconOnly}
+            hint="Each change is saved as it's made. The book's tags are offered, so one tag isn't written two ways."
+          >
+            <Chips items={tags.map((t) => ({ id: t, label: t, remove: () => void setTags(tags.filter((x) => x !== t)) }))} />
+            <Picker
+              label="Add a tag"
+              items={bookTags.map((t) => ({ value: t, label: t }))}
+              value={undefined}
+              chosen={tags}
+              onChange={(v) => v && void setTags(tags.includes(v) ? tags.filter((x) => x !== v) : [...tags, v])}
+              placeholder="Add a tag…"
+              create={{ noun: "tag", create: (name) => name.replace(/,/g, " ").trim() || undefined }}
+            />
+          </BarChoice>
+          <BarChoice
+            open={choosing === "scenes"}
+            onOpenChange={(o) => setChoosing(o ? "scenes" : undefined)}
+            name={note.scenes.length ? `Attached to ${note.scenes.length} ${note.scenes.length === 1 ? w.piece.one : w.piece.many}` : `Attach to ${w.piece.a}`}
+            title={w.piece.Many}
+            icon={Paperclip}
+            count={note.scenes.length}
+            narrow={narrow}
+            className={iconOnly}
+            hint={`The note shows beside each of these ${w.piece.many}.`}
+          >
+            <Chips items={note.scenes.map((id) => ({ id, label: `${sceneTitle(id)}${note.pinned.includes(id) ? " (pinned)" : ""}`, remove: () => void setScenes(note.scenes.filter((x) => x !== id)) }))} />
+            <Picker
+              label={`Add to ${w.piece.many}`}
+              items={pieceSections(novel).flatMap((c) =>
+                c.childIds.filter((id) => !note.scenes.includes(id)).map((id) => ({ value: id, label: sceneTitle(id), group: chapterTitle(novel, c) })),
+              )}
+              value={undefined}
+              onChange={(v) => v && void setScenes([...note.scenes, v])}
+              placeholder={`Add ${w.piece.a}…`}
+            />
+          </BarChoice>
           <NoteColorButton color={color} onChange={(c) => void setColor(c)} narrow={narrow} className={iconOnly} />
-          <Button variant="ghost" size="sm" className={iconOnly} aria-label={narrow ? "Delete" : undefined} onClick={() => setDeleting(true)} disabled={remove.isPending}>
-            <Trash2 className={narrow ? "size-5" : "size-4"} aria-hidden /> {!narrow && "Delete"}
-          </Button>
+          <Tip label="Delete" off={narrow}>
+            <Button variant="ghost" size="sm" className={iconOnly} aria-label="Delete" onClick={() => setDeleting(true)} disabled={remove.isPending}>
+              <Trash2 className={iconSize} aria-hidden />
+            </Button>
+          </Tip>
         </div>
         <Heading id={embedded?.headingId} className="sr-only">
           {shownTitle}
@@ -218,53 +275,18 @@ export function NotePage({
           onEnter={() => editor?.commands.focus("start")}
           className={embedded && !embedded.modal ? "text-xl font-semibold" : "text-2xl font-semibold"}
         />
-        {place.editing === "tags" ? (
-          // The tags the book already has, to choose from as well as new ones: one tag isn't written two ways.
-          <EditorFrame place={place}>
-            <Group label="Tags">
-              <Chips items={tags.map((t) => ({ id: t, label: t, remove: () => void setTags(tags.filter((x) => x !== t)) }))} />
-              <Picker
-                label="Add a tag"
-                items={bookTags.map((t) => ({ value: t, label: t }))}
-                value={undefined}
-                chosen={tags}
-                onChange={(v) => v && void setTags(tags.includes(v) ? tags.filter((x) => x !== v) : [...tags, v])}
-                placeholder="Add a tag…"
-                create={{ noun: "tag", create: (name) => name.replace(/,/g, " ").trim() || undefined }}
-              />
-            </Group>
-            <EditorButtons onCancel={() => place.done()} hint="Each change is saved as it's made · Esc returns" />
-          </EditorFrame>
-        ) : tags.length ? (
-          <div className="group flex flex-wrap items-center gap-1.5">
-            <ul aria-label="Tags" className="flex flex-wrap gap-1.5">
-              {tags.map((t) => (
-                <li key={t} className="rounded-full border border-rule px-2 py-0.5 text-xs">
-                  {t}
-                </li>
-              ))}
-            </ul>
-            <PencilButton place={place} part="tags" label="tags" />
-          </div>
-        ) : null}
-        {place.editing === "scenes" ? (
-          <EditorFrame place={place}>
-            <Group label={w.piece.Many}>
-              <Chips items={note.scenes.map((id) => ({ id, label: sceneTitle(id), remove: () => void setScenes(note.scenes.filter((x) => x !== id)) }))} />
-              <Picker
-                label={`Add to ${w.piece.many}`}
-                items={pieceSections(novel).flatMap((c) =>
-                  c.childIds.filter((id) => !note.scenes.includes(id)).map((id) => ({ value: id, label: sceneTitle(id), group: chapterTitle(novel, c) })),
-                )}
-                value={undefined}
-                onChange={(v) => v && void setScenes([...note.scenes, v])}
-                placeholder={`Add ${w.piece.a}…`}
-              />
-            </Group>
-            <EditorButtons onCancel={() => place.done()} hint="Each change is saved as it's made · Esc returns" />
-          </EditorFrame>
-        ) : note.scenes.length ? (
-          <div className="group flex flex-wrap items-center gap-1 text-sm">
+        {/* What it has, under the title; a press on its tags opens the bar's choice (#360). */}
+        {tags.length > 0 && (
+          <ul aria-label="Tags" className="flex cursor-pointer flex-wrap gap-1.5" onClick={() => setChoosing("tags")}>
+            {tags.map((t) => (
+              <li key={t} className={TAG_CHIP}>
+                {t}
+              </li>
+            ))}
+          </ul>
+        )}
+        {note.scenes.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1 text-sm">
             <span className="text-muted">On</span>
             {note.scenes.map((id, i) => (
               <span key={id}>
@@ -275,14 +297,6 @@ export function NotePage({
                 {note.pinned.includes(id) && <span className="text-muted"> (pinned)</span>}
               </span>
             ))}
-            <PencilButton place={place} part="scenes" label={w.piece.many} />
-          </div>
-        ) : null}
-        {/* What it hasn't yet, as icons on one line : words for them crowded the note. */}
-        {((!tags.length && place.editing !== "tags") || (!note.scenes.length && place.editing !== "scenes")) && (
-          <div className="flex items-center gap-1">
-            {!tags.length && place.editing !== "tags" && <PartIcon place={place} part="tags" label="Add tags" icon={Tag} narrow={narrow} />}
-            {!note.scenes.length && place.editing !== "scenes" && <PartIcon place={place} part="scenes" label={`Attach to ${w.piece.a}`} icon={Paperclip} narrow={narrow} />}
           </div>
         )}
         {(becameScene || (becameRecord && becameType)) && (
@@ -403,15 +417,6 @@ function SubjectField({ title, onSave, onEnter, className }: { title: string; on
   );
 }
 
-/** Tags or pieces the note hasn't yet, as an icon named for what it adds (as a mood board's card actions are): a finger's size on a phone. */
-function PartIcon({ place, part, label, icon: Icon, narrow }: { place: InPlace; part: string; label: string; icon: LucideIcon; narrow: boolean }) {
-  return (
-    <Button ref={place.trigger(part)} variant="ghost" size="sm" aria-label={label} title={label} onClick={() => place.start(part)} className={narrow ? "size-12 justify-center p-0 text-muted" : "size-8 justify-center p-0 text-muted"}>
-      <Icon className={narrow ? "size-6" : "size-4"} aria-hidden />
-    </Button>
-  );
-}
-
 /** How many of a note's pages are showing it: under StrictMode, or reopened at once, it isn't left. */
 const showing = new Map<string, number>();
 
@@ -447,41 +452,86 @@ function useSettleOnLeave(novelId: string, note: Note, workspace: Workspace, nam
 }
 
 /**
- * Color (#228), among the note's icons, named for the color it has ("Color: yellow"): on a phone its
- * choices in a sheet, each a finger's size with its name under it; on the desktop in a popover. A color
- * chosen is written at once; the sheet or popover stays, for another.
+ * Color (#228), among the note's icons, named for the color it has ("Color: yellow"). A color chosen
+ * is written at once; the choice stays open, for another.
  */
 function NoteColorButton({ color, onChange, narrow, className }: { color: NoteColor | undefined; onChange: (c: NoteColor | undefined) => void; narrow: boolean; className: string | undefined }) {
   const [open, setOpen] = useState(false);
-  const name = `Color: ${color ?? "none"}`;
+  return (
+    <BarChoice open={open} onOpenChange={setOpen} name={`Color: ${color ?? "none"}`} title="Color" icon={Palette} narrow={narrow} className={className} hint="Kept with the note, so its card has it on every device. Each theme draws it in its own shade.">
+      <ColorChoice label="Color" value={color} onChange={onChange} />
+    </BarChoice>
+  );
+}
+
+/**
+ * One of the note's icons that opens a choice (Color #228, Tags and Attach #360): on a phone in a
+ * sheet, each choice a finger's size; on the desktop in a popover under it. How many it has shows on
+ * the icon.
+ */
+function BarChoice({
+  open,
+  onOpenChange,
+  name,
+  title,
+  icon: Icon,
+  count = 0,
+  narrow,
+  className,
+  hint,
+  children,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** The button's name: what it is and what it has ("Tags: 2"). */
+  name: string;
+  /** The sheet's or the popover's name. */
+  title: string;
+  icon: LucideIcon;
+  count?: number;
+  narrow: boolean;
+  className: string | undefined;
+  hint: string;
+  children: ReactNode;
+}) {
   const trigger = (
-    <Button variant="ghost" size="sm" className={className} aria-label={name} title={name}>
-      <Palette className={narrow ? "size-5" : "size-4"} aria-hidden /> {!narrow && "Color"}
+    <Button variant="ghost" size="sm" className={cn("relative", className)} aria-label={name}>
+      <Icon className={narrow ? "size-5" : "size-4"} aria-hidden />
+      {count > 0 && (
+        <span aria-hidden className={cn("absolute grid min-w-4 place-items-center rounded-full bg-accent-fill px-1 text-[0.625rem] leading-4 font-semibold text-on-accent", narrow ? "top-2 right-1.5" : "top-0 right-0")}>
+          {count}
+        </span>
+      )}
     </Button>
   );
-  const hint = <p className="text-xs text-muted">Kept with the note, so its card has it on every device. Each theme draws it in its own shade.</p>;
+  const body = (
+    <>
+      {children}
+      <p className="text-xs text-muted">{hint}</p>
+    </>
+  );
   if (narrow)
     return (
-      <Dialog.Root open={open} onOpenChange={setOpen}>
+      <Dialog.Root open={open} onOpenChange={onOpenChange}>
         <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-[60] bg-black/40" />
-          <Dialog.Content aria-describedby={undefined} className="fixed inset-x-0 bottom-0 z-[60] grid gap-3 rounded-t-2xl border-t border-rule bg-raised px-4 pt-0 pb-5 text-ink shadow-xl">
-            <SheetHandle edge="bottom" onClose={() => setOpen(false)} />
-            <Dialog.Title className="text-lg font-semibold">Color</Dialog.Title>
-            <ColorChoice label="Color" value={color} onChange={onChange} />
-            {hint}
+          <Dialog.Content aria-describedby={undefined} className="fixed inset-x-0 bottom-0 z-[60] grid max-h-[85dvh] gap-3 overflow-y-auto rounded-t-2xl border-t border-rule bg-raised px-4 pt-0 pb-5 text-ink shadow-xl">
+            <SheetHandle edge="bottom" onClose={() => onOpenChange(false)} />
+            <Dialog.Title className="text-lg font-semibold">{title}</Dialog.Title>
+            {body}
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
     );
   return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger asChild>{trigger}</Popover.Trigger>
+    <Popover.Root open={open} onOpenChange={onOpenChange}>
+      <Tip label={name}>
+        <Popover.Trigger asChild>{trigger}</Popover.Trigger>
+      </Tip>
       <Popover.Portal>
-        <Popover.Content align="end" sideOffset={6} aria-label="Color" className="z-[60] grid w-80 gap-3 rounded-xl border border-rule bg-raised p-4 text-sm text-ink shadow-lg">
-          <ColorChoice label="Color" value={color} onChange={onChange} />
-          {hint}
+        <Popover.Content align="end" sideOffset={6} aria-label={title} className="z-[60] grid w-80 gap-3 rounded-xl border border-rule bg-raised p-4 text-sm text-ink shadow-lg">
+          {body}
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

@@ -3,7 +3,7 @@ import { editFrontMatter } from "./edit.ts";
 import type { BookKind } from "./kinds.ts";
 import type { Book, Task, TaskStatus, TaskTick } from "./model.ts";
 import { parseMarkdown } from "./parse.ts";
-import { dayNumber, parseRule, type Day, type Rule } from "./recurrence.ts";
+import { dayNumber, dayOf, parseRule, weekdayIndex, type Day, type Rule } from "./recurrence.ts";
 import { parseAt, parseRemind, type Remind, type Timed } from "./reminders.ts";
 import { checkSchema } from "./schemas.ts";
 import type { Diagnostic } from "./types.ts";
@@ -146,6 +146,37 @@ export function timedOf(task: Task): Timed | undefined {
 /** Tick a one-off task done on `day`, or open it again (undefined): two fields, every other byte kept. */
 export function setDone(text: string, day: Day | undefined): string {
   return editFrontMatter(text, day === undefined ? [{ path: ["status"], value: "open" }, { path: ["done"], remove: true }] : [{ path: ["status"], value: "done" }, { path: ["done"], value: day }]);
+}
+
+/** The words for a weekday a quick add reads, by its index (0 for Monday). */
+const WEEKDAY_WORDS: readonly (readonly string[])[] = [
+  ["monday", "mon"],
+  ["tuesday", "tue", "tues"],
+  ["wednesday", "wed"],
+  ["thursday", "thu", "thur", "thurs"],
+  ["friday", "fri"],
+  ["saturday", "sat"],
+  ["sunday", "sun"],
+];
+
+/**
+ * A quick add's title read for a due day at its end (#367): "Post the letters tomorrow" is "Post the
+ * letters", due tomorrow. The words are today, tomorrow and a weekday (Monday or mon, any case), the
+ * weekday's "on" taken too; a weekday is the next one after today, a week on when it's today's.
+ * `today` is the device's date, passed in: nothing here reads a clock or a time zone. A title
+ * without one at its end, or that is nothing else, comes back as it is, without a due day.
+ */
+export function dayWord(title: string, today: Day): { title: string; due?: Day; word?: string } {
+  const m = /^(.*?\S)(?:\s+(on))?\s+(\S+?)[.!]?\s*$/iu.exec(title);
+  if (!m) return { title };
+  const [, before, on, said] = m as unknown as [string, string, string | undefined, string];
+  const w = said.toLowerCase();
+  const n = dayNumber(today);
+  if (!on && (w === "today" || w === "tomorrow")) return { title: before, due: dayOf(w === "today" ? n : n + 1), word: said };
+  const index = WEEKDAY_WORDS.findIndex((words) => words.includes(w));
+  if (index < 0) return { title };
+  const ahead = ((index - weekdayIndex(n) + 6) % 7) + 1;
+  return { title: before, due: dayOf(n + ahead), word: on ? `${on} ${said}` : said };
 }
 
 /** One ticked occurrence: the task, and the occurrence's own day (never the day it was ticked, which depends on where the writer was). */

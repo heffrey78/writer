@@ -117,6 +117,8 @@ export interface LibraryEntry {
   /** Its kind of book, and the kind's modules, where it's of one this Writer ships. */
   kind?: string;
   modules?: string[];
+  /** The kind's word for tasks ("To-do", "To do"), where it has its own. */
+  tasks?: Noun;
 }
 
 export interface LibraryNotice {

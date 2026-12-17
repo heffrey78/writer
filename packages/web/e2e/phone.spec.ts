@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devices, type Locator, type Page } from "@playwright/test";
@@ -279,22 +279,25 @@ test("on a phone, a journal's right sidebar keeps its scrolling to itself, and s
   const pageScrolled = () => page.evaluate(() => document.scrollingElement!.scrollTop);
 
   // Drawn up, with nothing in it to scroll, from its middle and its foot: the entries beneath stay
-  // where they are (they scrolled, on the owner's phone).
+  // where they are (they scrolled, on the owner's phone). Where that is: today's entry is kept in
+  // view, under the strip of what's due and its add line.
   expect(await panel.evaluate((e) => e.scrollHeight <= e.clientHeight)).toBe(true);
+  const at = await pageScrolled();
   const box = (await panel.boundingBox())!;
   for (const from of [0.5, 0.85]) {
     await swipe({ x: box.x, y: box.y + box.height * from, width: box.width, height: 0 }, 0, -300);
     await page.waitForTimeout(300);
-    expect(await pageScrolled()).toBe(0);
+    expect(await pageScrolled()).toBe(at);
   }
   // Longer than the screen, it scrolls in itself, and still not the entries.
   const details = await panel.evaluate((e) => (e.firstElementChild as HTMLElement).offsetHeight);
   await page.setViewportSize({ width: viewport.width, height: Math.round(details * 0.75) });
   await expect.poll(() => panel.evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true);
   const short = (await panel.boundingBox())!;
+  const shortAt = await pageScrolled();
   await swipe({ ...short, height: short.height / 2, y: short.y + short.height / 2 }, 0, -150);
   await expect.poll(() => panel.evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
-  expect(await pageScrolled()).toBe(0);
+  expect(await pageScrolled()).toBe(shortAt);
 
   // Drawn to the right, from its tabs: it goes.
   await swipe((await sheet.getByRole("tab").first().boundingBox())!, 200, 0);
@@ -634,6 +637,38 @@ test("on a phone, the outline adds in place by touch, the focus kept between tit
   await expect(page.getByRole("button", { name: /^New / })).toHaveCount(0);
 });
 
+test("on a phone, To do adds in place by touch: a day's chip, Add, and the line kept for the next (#367)", async ({ page, app }) => {
+  const dir = app.bookRepo(fileURLToPath(new URL("../../../examples/sample-journal", import.meta.url)), "journal");
+  await page.clock.setFixedTime(new Date(2026, 11, 4, 12, 0));
+  await app.restart(dir);
+  await launch(page, app);
+  await page.goto(new URL(page.url()).href.replace(/\/novels\/([^/]+).*$/, "/novels/$1/tasks"));
+  await expect(page.getByRole("heading", { level: 1, name: "To do" })).toBeVisible();
+  const line = page.getByRole("textbox", { name: "Add a to-do" });
+  await line.tap();
+  await fits(page);
+  await audit(page);
+  // One due tomorrow by its chip, one by its word; each a finger's size, and the line kept.
+  await page.getByRole("group", { name: "Due" }).getByRole("button", { name: "Tomorrow" }).tap();
+  await expect(line).toBeFocused();
+  expect((await page.getByRole("group", { name: "Due" }).getByRole("button", { name: "Tomorrow" }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await line.fill("Fill the feeders");
+  await page.getByRole("button", { name: "Add", exact: true }).tap();
+  await expect(page.getByRole("list", { name: "Tomorrow" }).getByRole("link", { name: "Fill the feeders" })).toBeVisible();
+  await expect(line).toBeFocused();
+  await expect(line).toHaveValue("");
+  await line.fill("Wash the hide's windows friday");
+  await expect(page.getByText("Due Fri 11 Dec", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Add", exact: true }).tap();
+  await expect(page.getByRole("status").filter({ hasText: "Added “Wash the hide's windows”, due Fri 11 Dec." })).toBeAttached();
+  await expect(line).toBeFocused();
+  const files = () => (existsSync(join(dir, "tasks")) ? readdirSync(join(dir, "tasks")).sort() : []);
+  await expect.poll(files).toEqual(expect.arrayContaining(["fill-the-feeders.md", "wash-the-hides-windows.md"]));
+  expect(readFileSync(join(dir, "tasks/wash-the-hides-windows.md"), "utf8")).toContain("due: 2026-12-11\n");
+  await fits(page);
+  await audit(page);
+});
+
 // What a page's end does to the bottom bar: nothing is left under it, and a short page's bar reaches it.
 const scrolledToEnd = (page: Page) => page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
 const barTop = async (page: Page) => (await page.getByRole("navigation", { name: "Book" }).boundingBox())!.y;
@@ -869,7 +904,7 @@ test("a picture from the phone's photos into a note, from Picture on the bar abo
   await fits(page);
 });
 
-test("on a phone, a note is its text, as Keep's is: a tap well under its words puts the caret at their end; Add tags and Attach as icons a finger's size", async ({ page, app }) => {
+test("on a phone, a note is its text, as Keep's is: a tap well under its words puts the caret at their end; Tags and Attach in its bar, a finger's size", async ({ page, app }) => {
   const dir = app.novelRepo("varn");
   await app.restart(dir);
   await page.goto(app.launchUrl);
@@ -886,11 +921,20 @@ test("on a phone, a note is its text, as Keep's is: a tap well under its words p
   await expect(prose).toBeFocused();
   await page.keyboard.type(" Ask the ferryman.");
   await expect.poll(() => readFileSync(join(dir, "notes/what-if-ben-never-sold.md"), "utf8")).toMatch(/\(#evt_9ab3kd\)\. Ask the ferryman\.\n$/);
-  // The note has tags, so the tag icon isn't there; Attach is, a finger's size, named and with a tooltip.
-  const attach = page.getByRole("dialog").getByRole("button", { name: "Attach to a scene" });
-  await expect(attach).toHaveAttribute("title", "Attach to a scene");
-  const target = (await attach.boundingBox())!;
-  expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(44);
+  // Tags and Attach in the bar beside Color (#360), each a finger's size and named.
+  for (const name of ["Tags: 2", "Attach to a scene"]) {
+    const target = (await page.getByRole("dialog").getByRole("button", { name }).boundingBox())!;
+    expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(48);
+  }
+  // Tags in a sheet, by touch.
+  await page.getByRole("dialog").getByRole("button", { name: "Tags: 2" }).tap();
+  const sheet = page.getByRole("dialog", { name: "Tags" });
+  await expect(sheet.getByRole("button", { name: /^Add a tag/ })).toBeVisible();
+  await audit(page);
+  await sheet.getByRole("button", { name: "Remove “ben”" }).tap();
+  await expect.poll(() => readFileSync(join(dir, "notes/what-if-ben-never-sold.md"), "utf8")).toContain("\ntags: [ending]\n");
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
   await expect(page.getByRole("dialog").getByRole("textbox", { name: "Title" })).toHaveAttribute("placeholder", "Subject");
   await audit(page);
   await fits(page);
