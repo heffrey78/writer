@@ -70,6 +70,39 @@ test("a note's page: its title, tags and prose edited in place, mentions include
   expect(existsSync(join(dir, IDEA))).toBe(false);
 });
 
+test("a note's top bar is one row of icons, each named, its name shown on hover and focus (#359)", async ({ page, app }) => {
+  await openNovel(page, app);
+  for (const width of [1280, 1024]) {
+    await page.setViewportSize({ width, height: 800 });
+    await palette(page, "note: what if ben");
+    const dialog = page.getByRole("dialog");
+    const names = ["Add a picture", "Formatting bar", "Make it an event or a scene", "Put on a board…", "Color: none", "Delete"];
+    const tops = new Set<number>();
+    for (const name of names) {
+      const button = dialog.getByRole("button", { name, exact: true });
+      await expect(button).toBeVisible();
+      // An icon alone: no words of its own on the bar.
+      expect((await button.innerText()).trim()).toBe("");
+      tops.add(Math.round((await button.boundingBox())!.y));
+    }
+    expect(tops.size).toBe(1);
+    // The date isn't cut short.
+    const date = dialog.getByText("Note · Oct 15, 2026");
+    await expect(date).toBeVisible();
+    expect(await date.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    // Its name beside it, on keyboard focus as on hover.
+    await dialog.getByRole("button", { name: "Delete", exact: true }).focus();
+    await expect(page.getByText("Delete", { exact: true }).last()).toBeVisible();
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await axe(page);
+    }
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  }
+});
+
 test("notes are made from the palette, made into an event or a scene, and deleted", async ({ page, app }) => {
   const dir = await openNovel(page, app);
   await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Outline" }).click();

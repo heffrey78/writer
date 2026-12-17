@@ -32,6 +32,7 @@ import { useBookBar } from "../novel/bottom-bar.tsx";
 import { ColorChoice, colorName } from "./note-colors.tsx";
 import { PromoteNoteDialog } from "./promote.tsx";
 import { SheetHandle } from "../ui/sheet-handle.tsx";
+import { Tip } from "../ui/tip.tsx";
 
 /**
  * A writer's note (heffrey78/gh-writer#205): its title, tags and prose, each edited in place, and what it became if it
@@ -180,33 +181,42 @@ export function NotePage({
   const becameRecord = note.became ? novel.moduleRecords.find((r) => r.id === note.became) : undefined;
   const becameType = becameRecord && moduleRecordType(novel.kind, becameRecord.type);
   const Heading = embedded && !embedded.modal ? "h2" : "h1";
-  const iconOnly = narrow ? "size-12 justify-center p-0" : undefined;
+  // Icons alone on every width, as on a phone (#282, #359): their words wrapped the bar in the modal and cut the date short.
+  // Each is named for a screen reader, and shows its name beside it on the desktop.
+  const iconOnly = narrow ? "size-12 justify-center p-0" : "size-9 justify-center p-0";
+  const iconSize = narrow ? "size-5" : "size-4";
+  const promoteLabel = `Make it ${becomes}`;
   return (
     <div className={embedded ? "grid gap-4" : "mx-auto grid w-full max-w-[calc(var(--ghw-prose-measure)+3rem)] gap-5 px-6 py-6"}>
       <div className="grid gap-1.5">
-        <div className={narrow ? "flex items-center gap-1 pr-8" : "flex flex-wrap items-center gap-2 pr-8"}>
-          {/* On a phone, the date alone beside the four icons: with "Note", the last went onto a line of its own. */}
+        <div className={narrow ? "flex items-center gap-1 pr-8" : "flex items-center gap-0.5 pr-8"}>
+          {/* On a phone, the date alone beside the icons: with "Note", the last went onto a line of its own. */}
           <p className="min-w-0 flex-1 truncate text-sm text-muted">{narrow ? (note.created ? realDay(note.created) : "Note") : `Note${note.created ? ` · ${realDay(note.created)}` : ""}`}</p>
-          {/* On a phone, icons alone, each a finger's size: their words squeezed the date onto four lines. */}
           {/* On a phone, from the writing bar's Picture alone (#282): one way, by the text. */}
           {!narrow && (
-            <Button variant="ghost" size="sm" onClick={() => askPicture(editor)} disabled={!editor}>
-              <ImagePlus className="size-4" aria-hidden /> Add a picture
-            </Button>
+            <Tip label="Add a picture">
+              <Button variant="ghost" size="sm" className={iconOnly} aria-label="Add a picture" onClick={() => askPicture(editor)} disabled={!editor}>
+                <ImagePlus className={iconSize} aria-hidden />
+              </Button>
+            </Tip>
           )}
           {!narrow && (
-            <span className="text-sm text-muted">
-              <FormattingToggle />
-            </span>
+            <Tip label="Formatting bar">
+              <FormattingToggle icon />
+            </Tip>
           )}
-          <Button variant="ghost" size="sm" className={iconOnly} aria-label={narrow ? `Make it ${becomes}` : undefined} onClick={() => setPromoting(true)}>
-            <ArrowUpRight className={narrow ? "size-5" : "size-4"} aria-hidden /> {!narrow && `Make it ${becomes}`}
-          </Button>
-          <ModulePageActions novelId={novelId} novel={novel} subject={{ note }} narrow={narrow} {...(iconOnly ? { className: iconOnly } : {})} />
+          <Tip label={promoteLabel} off={narrow}>
+            <Button variant="ghost" size="sm" className={iconOnly} aria-label={promoteLabel} onClick={() => setPromoting(true)}>
+              <ArrowUpRight className={iconSize} aria-hidden />
+            </Button>
+          </Tip>
+          <ModulePageActions novelId={novelId} novel={novel} subject={{ note }} narrow iconSize={iconSize} tip={!narrow} className={iconOnly} />
           <NoteColorButton color={color} onChange={(c) => void setColor(c)} narrow={narrow} className={iconOnly} />
-          <Button variant="ghost" size="sm" className={iconOnly} aria-label={narrow ? "Delete" : undefined} onClick={() => setDeleting(true)} disabled={remove.isPending}>
-            <Trash2 className={narrow ? "size-5" : "size-4"} aria-hidden /> {!narrow && "Delete"}
-          </Button>
+          <Tip label="Delete" off={narrow}>
+            <Button variant="ghost" size="sm" className={iconOnly} aria-label="Delete" onClick={() => setDeleting(true)} disabled={remove.isPending}>
+              <Trash2 className={iconSize} aria-hidden />
+            </Button>
+          </Tip>
         </div>
         <Heading id={embedded?.headingId} className="sr-only">
           {shownTitle}
@@ -455,8 +465,8 @@ function NoteColorButton({ color, onChange, narrow, className }: { color: NoteCo
   const [open, setOpen] = useState(false);
   const name = `Color: ${color ?? "none"}`;
   const trigger = (
-    <Button variant="ghost" size="sm" className={className} aria-label={name} title={name}>
-      <Palette className={narrow ? "size-5" : "size-4"} aria-hidden /> {!narrow && "Color"}
+    <Button variant="ghost" size="sm" className={className} aria-label={name}>
+      <Palette className={narrow ? "size-5" : "size-4"} aria-hidden />
     </Button>
   );
   const hint = <p className="text-xs text-muted">Kept with the note, so its card has it on every device. Each theme draws it in its own shade.</p>;
@@ -477,7 +487,9 @@ function NoteColorButton({ color, onChange, narrow, className }: { color: NoteCo
     );
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger asChild>{trigger}</Popover.Trigger>
+      <Tip label={name}>
+        <Popover.Trigger asChild>{trigger}</Popover.Trigger>
+      </Tip>
       <Popover.Portal>
         <Popover.Content align="end" sideOffset={6} aria-label="Color" className="z-[60] grid w-80 gap-3 rounded-xl border border-rule bg-raised p-4 text-sm text-ink shadow-lg">
           <ColorChoice label="Color" value={color} onChange={onChange} />

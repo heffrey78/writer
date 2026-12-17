@@ -6,6 +6,7 @@ import { Route, useNavigate } from "react-router";
 import { create } from "zustand";
 import { useCommands, type Command } from "./commands.ts";
 import { Button } from "./ui/button.tsx";
+import { Tip } from "./ui/tip.tsx";
 import type { SpellService } from "@writer/editor/react";
 import type { QuickEntries } from "./bible/quick-entries.ts";
 import type { Workspace } from "./novel/workspace.ts";
@@ -191,7 +192,28 @@ export const modulePageActions = (kind: BookKind, on: "note" | "entry"): PageAct
  * The book's modules' actions on a note's or an entry's page: their buttons (icons alone with
  * `narrow`, named for a screen reader), their commands in the palette, and the dialog one opened.
  */
-export function ModulePageActions({ novelId, novel, subject, narrow, className, labelClassName }: { novelId: string; novel: Book; subject: PageSubject; narrow?: boolean; className?: string; labelClassName?: string }) {
+export function ModulePageActions({
+  novelId,
+  novel,
+  subject,
+  narrow,
+  className,
+  labelClassName,
+  iconSize,
+  tip = false,
+}: {
+  novelId: string;
+  novel: Book;
+  subject: PageSubject;
+  /** Icons alone, each named by its label. */
+  narrow?: boolean;
+  className?: string;
+  labelClassName?: string;
+  /** The icon's size, when it isn't the default for `narrow`. */
+  iconSize?: string;
+  /** Each icon's name shown beside it on hover and focus (#359), where pointers are. */
+  tip?: boolean;
+}) {
   const actions = modulePageActions(novel.kind, "note" in subject ? "note" : "entry");
   const [open, setOpen] = useState<string>();
   useCommands(
@@ -202,9 +224,11 @@ export function ModulePageActions({ novelId, novel, subject, narrow, className, 
   return (
     <>
       {actions.map(({ key, label, icon: Icon }) => (
-        <Button key={key} variant="ghost" size="sm" className={className} aria-label={narrow ? label : undefined} title={label} onClick={() => setOpen(key)}>
-          <Icon className={narrow ? "size-5" : "size-4"} aria-hidden /> {!narrow && <span className={labelClassName}>{label}</span>}
-        </Button>
+        <Tip key={key} label={label} off={!tip}>
+          <Button variant="ghost" size="sm" className={className} aria-label={narrow ? label : undefined} title={tip ? undefined : label} onClick={() => setOpen(key)}>
+            <Icon className={iconSize ?? (narrow ? "size-5" : "size-4")} aria-hidden /> {!narrow && <span className={labelClassName}>{label}</span>}
+          </Button>
+        </Tip>
       ))}
       {opened?.render({ novelId, novel, subject, close: () => setOpen(undefined) })}
     </>
