@@ -92,6 +92,8 @@ export const moodBoardWeb: WebModule = {
       render: (view) => <BoardsRoute {...view} />,
     },
   ],
+  // The picture menu copies to a board and goes to one (#372): its file edited by the core half's BOARD.
+  pictureFiles: [{ type: "board", label: "Boards", one: "board", path: (id) => `boards/${id}` }],
   pageActions: [
     {
       key: "board.put",

@@ -68,6 +68,7 @@ function quietGit(): GitPort {
 const memoryHost: Host = {
   env: () => ({}),
   configDir: () => "/config",
+  cacheDir: () => "/cache",
   booksDir: () => "/books",
   templates: () => "/templates",
   absolute: (path) => path,

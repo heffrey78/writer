@@ -8,6 +8,7 @@ import { useNodePorts } from "../src/node-ports.ts";
 const host: Host = {
   env: () => ({}),
   configDir: () => "/config",
+  cacheDir: () => "/cache",
   booksDir: () => "/books",
   templates: () => "/templates",
   absolute: (p) => p,

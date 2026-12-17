@@ -119,6 +119,30 @@ export const BOARD: FileTypeDef = {
     const card = readCard(raw);
     return "malformed" in card ? [] : cardPicture(card);
   }))],
+  descriptions: (data) =>
+    Object.fromEntries(cardsOf(data).flatMap((raw) => {
+      const card = readCard(raw);
+      return !("malformed" in card) && card.kind === "picture" && card.description ? [[card.picture, card.description]] : [];
+    })),
+  // The picture menu (#372): Copy to… a board puts the picture's card beside everything on it.
+  addPicture: (text, { path, alt, width, height }) => {
+    const cards = readBoardText(text)?.cards ?? [];
+    return addCard(text, { kind: "picture", picture: path, ...(alt ? { description: alt } : {}), at: besideAll(cards), size: width && height ? pictureSize(width, height) : PICTURE_SIZE });
+  },
+  // Delete from the book: every card showing it taken off, a note's picture's too, from the last.
+  removePicture: (text, path) => {
+    const cards = readBoardText(text)?.cards ?? [];
+    let out = text;
+    for (let i = cards.length - 1; i >= 0; i--) {
+      const card = cards[i];
+      if (card && cardPicture(card).includes(path)) out = takeOffCard(out, i);
+    }
+    return out;
+  },
+  replacePicture: (text, from, to) => {
+    const cards = readBoardText(text)?.cards ?? [];
+    return editYaml(text, cards.flatMap((card, i) => (card && cardPicture(card).includes(from) ? [{ path: ["cards", i, "picture"], value: to }] : [])));
+  },
 };
 
 /** The first line of every board the app writes. */

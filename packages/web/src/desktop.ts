@@ -331,3 +331,13 @@ export function traySetting(): Promise<TrayState | null> {
 export function setTray(on: boolean): Promise<TrayState | null> {
   return shell ? shell.invoke<TrayState>("set_tray", { on }).catch(() => null) : Promise.resolve(null);
 }
+
+/** The picture menu's Copy picture (#371) in the desktop app: a PNG's bytes (base64) on the system clipboard. False in a browser. */
+export function shellCopyPicture(png: string): Promise<boolean> {
+  return shell ? shell.invoke<void>("clipboard_picture", { png }).then(() => true) : Promise.resolve(false);
+}
+
+/** The picture menu's Save a copy… in the desktop app: the system's save dialog, then the bytes (base64) there. Undefined in a browser; false if cancelled. */
+export function shellSavePicture(name: string, data: string): Promise<boolean | undefined> {
+  return shell ? shell.invoke<boolean>("save_picture", { name, data }) : Promise.resolve(undefined);
+}

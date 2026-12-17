@@ -222,6 +222,31 @@ fn clipboard_text(app: AppHandle) -> Option<String> {
     app.clipboard().read_text().ok().filter(|text| !text.is_empty())
 }
 
+/// The picture menu's Copy picture (#371): a PNG's bytes (base64, as the page sends them) on the
+/// system clipboard as an image, for pasting into another app or back into Writer.
+#[tauri::command]
+fn clipboard_picture(app: AppHandle, png: String) -> Result<(), String> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(png).map_err(|e| e.to_string())?;
+    let image = tauri::image::Image::from_bytes(&bytes).map_err(|e| e.to_string())?;
+    app.clipboard().write_image(&image).map_err(|e| e.to_string())
+}
+
+/// The picture menu's Save a copy… (#371): the system's save dialog, starting at `name`, then the
+/// picture's bytes (base64) written where the writer chose. False if they cancelled.
+#[tauri::command]
+async fn save_picture(window: WebviewWindow, name: String, data: String) -> Result<bool, String> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data).map_err(|e| e.to_string())?;
+    let app = window.app_handle().clone();
+    let chosen = tauri::async_runtime::spawn_blocking(move || app.dialog().file().set_title("Save a copy").set_file_name(name).set_parent(&window).blocking_save_file())
+        .await
+        .map_err(|e| e.to_string())?;
+    let Some(path) = chosen.and_then(|p| p.into_path().ok()) else { return Ok(false) };
+    std::fs::write(&path, bytes).map_err(|e| format!("Couldn't save to {}: {e}", path.display()))?;
+    Ok(true)
+}
+
 /// Whether the inspector can be opened: in a debug build only.
 #[tauri::command]
 fn can_inspect() -> bool {
@@ -665,6 +690,8 @@ pub fn run() {
             set_recent,
             edit,
             clipboard_text,
+            clipboard_picture,
+            save_picture,
             can_inspect,
             inspect,
             dictation::dictation_available,

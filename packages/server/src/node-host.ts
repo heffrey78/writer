@@ -18,6 +18,15 @@ export function defaultConfigDir(): string {
   return platformConfigDir("writer");
 }
 
+/** The platform's cache folder for Writer; under WRITER_CONFIG_DIR where that's set (a test's, a dev's scratch folder). */
+export function defaultCacheDir(): string {
+  const env = process.env;
+  if (env.WRITER_CONFIG_DIR) return join(resolve(env.WRITER_CONFIG_DIR), "cache");
+  if (process.platform === "win32") return join(env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"), "writer", "Cache");
+  if (process.platform === "darwin") return join(homedir(), "Library", "Caches", "writer");
+  return join(env.XDG_CACHE_HOME || join(homedir(), ".cache"), "writer");
+}
+
 function platformConfigDir(app: string): string {
   const env = process.env;
   if (process.platform === "win32") return join(env.APPDATA ?? join(homedir(), "AppData", "Roaming"), app);
@@ -54,6 +63,7 @@ export function templatesDir(): string {
 export const nodeHost: Host = {
   env: () => process.env,
   configDir: defaultConfigDir,
+  cacheDir: defaultCacheDir,
   booksDir: () => join(homedir(), "writer"),
   templates: templatesDir,
   absolute: (path) => resolve(expandHome(path)),

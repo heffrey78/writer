@@ -153,7 +153,7 @@ export interface StatusDef {
 /**
  * A group of the sidebar's pages, after Write (#61): its key, its heading in the kind's words, and its
  * pages in order. A page is named by its key: the base's are outline, story-map, relationships, notes,
- * progress, index, compare, issues and tasks; a module's is its page's path (calendar). In a format-3
+ * pictures, progress, index, compare, issues and tasks; a module's is its page's path (calendar). In a format-3
  * book, issues is read as tasks (D26).
  */
 export interface SidebarGroup {
@@ -164,7 +164,7 @@ export interface SidebarGroup {
 
 /** The sidebar of a kind that doesn't declare its own: the Novel's, Plan and Revise. A module's page goes in the group its module names. */
 export const BASE_SIDEBAR: readonly SidebarGroup[] = [
-  { key: "plan", label: "Plan", pages: ["outline", "story-map", "relationships", "notes", "progress", "index"] },
+  { key: "plan", label: "Plan", pages: ["outline", "story-map", "relationships", "notes", "pictures", "progress", "index"] },
   { key: "revise", label: "Revise", pages: ["compare", "issues"] },
 ];
 

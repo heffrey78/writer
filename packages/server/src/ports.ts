@@ -19,6 +19,8 @@ export interface Host {
   env(): Record<string, string | undefined>;
   /** Where Writer keeps library.json. */
   configDir(): string;
+  /** Where this device keeps what it can make again (pictures' thumbnails, #374): never in a book. */
+  cacheDir(): string;
   /** Where new books and clones go unless the writer says otherwise. */
   booksDir(): string;
   /** The book templates, a folder each by kind. */

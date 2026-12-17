@@ -23,6 +23,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import { api, keys } from "@writer/web/api.ts";
 import { useCommands } from "@writer/web/commands.ts";
+import { openPictureMenu, pictureMenuKey, usePictureMenuFor, usePictureMenuTrigger, type PictureMenuRequest } from "@writer/web/modules.tsx";
 import { useNarrow } from "@writer/web/narrow.ts";
 import { useNotice } from "@writer/web/novel/notice.tsx";
 import { useTheme } from "@writer/web/theme.ts";
@@ -77,6 +78,8 @@ interface BoardActions {
   takeOff(index: number): void;
   resized(index: number, at: Pair, size: Pair): void;
   lock(index: number, locked: boolean): void;
+  /** A picture card's menu (#373), as everywhere a picture is shown; none for another card. */
+  pictureMenu(index: number): PictureMenuRequest | undefined;
 }
 
 const Actions = createContext<BoardActions | null>(null);
@@ -148,6 +151,8 @@ const CardView = memo(function CardView({ id: nodeId, data, selected }: NodeProp
   const actions = useContext(Actions)!;
   const { card, index } = data;
   const what = shown(actions.book, card);
+  // A picture's card has the picture menu: a right-click or a long press on it, the Menu key on the card (the board's).
+  const menu = usePictureMenuTrigger(() => actions.pictureMenu(index));
   // The same function from one render to the next: the resizer starts over when it's given another,
   // and a finger's resize under way stopped at its first move (its card re-drawn bigger).
   const latest = useRef({ actions, index });
@@ -191,7 +196,13 @@ const CardView = memo(function CardView({ id: nodeId, data, selected }: NodeProp
       {/* Where a tether starts and ends: never shown, and never dragged from. */}
       <Handle type="source" position={Position.Right} isConnectable={false} className="!pointer-events-none !opacity-0" />
       <Handle type="target" position={Position.Left} isConnectable={false} className="!pointer-events-none !opacity-0" />
-      <div className="size-full" data-card={nodeId} onDoubleClick={() => what.opens && actions.open(what.opens.path)}>
+      <div
+        ref={card.kind === "picture" || card.kind === "note-picture" ? menu.ref : undefined}
+        className="size-full [-webkit-touch-callout:none]"
+        data-card={nodeId}
+        onContextMenu={menu.onContextMenu}
+        onDoubleClick={() => what.opens && actions.open(what.opens.path)}
+      >
         <CardFace novelId={actions.novelId} book={actions.book} card={card} cards={actions.cards} notesShown={actions.notesShown} />
       </div>
       {/* Why it doesn't move, once picked up. */}
@@ -420,6 +431,7 @@ function Canvas({ novelId, book, board, text, setText }: { novelId: string; book
   );
 
   const notesShown = useMemo(() => new Set(cards.flatMap((c) => (c?.kind === "note" ? [c.note] : []))), [cards]);
+  const pictureMenu = usePictureMenuFor(novelId);
   const actions: BoardActions = useMemo(
     () => ({
       novelId,
@@ -456,8 +468,17 @@ function Canvas({ novelId, book, board, text, setText }: { novelId: string; book
       },
       resized: (index, at, size) => change((t) => placeCard(t, index, { at, size })),
       lock: (index, locked) => change((t) => lockCard(t, index, locked)),
+      pictureMenu: (index) => {
+        const card = cards[index];
+        if (card?.kind !== "picture" && card?.kind !== "note-picture") return undefined;
+        const note = card.kind === "note-picture" ? book.notes.find((n) => n.id === card.note) : undefined;
+        const alt = card.kind === "picture" ? (card.description ?? "") : (shownPictures(note?.body ?? "").find((p) => p.path === card.picture)?.alt ?? "");
+        // Back on the card, once the menu, or the viewer it opened, is closed.
+        const refocus = () => document.querySelector<HTMLElement>(`.react-flow__node[data-id="${id(index)}"]`)?.focus({ preventScroll: true });
+        return pictureMenu({ path: card.picture, alt }, { remove: () => actions.takeOff(index), ...(note ? { "go-to": () => navigate(`/novels/${novelId}/note/${note.id}`) } : {}) }, { refocus });
+      },
     }),
-    [novelId, book, cards, notesShown, narrow, navigate, change, show],
+    [novelId, book, cards, notesShown, narrow, navigate, change, show, pictureMenu],
   );
 
   const onDragStop: OnNodeDrag<CardNode> = useCallback(
@@ -508,6 +529,21 @@ function Canvas({ novelId, book, board, text, setText }: { novelId: string; book
       change((t) => (readBoardText(t) ? putLine(t, card) : t));
     });
   };
+  // A picture card's menu by a key on the card, which has the focus (its picture is inside it); in the
+  // desktop app, whose own menu takes the key, by the right-click that menu sends the card.
+  const cardRequest = (target: EventTarget) => {
+    const node = (target as HTMLElement).closest<HTMLElement>(".react-flow__node");
+    return node?.dataset["id"] ? { node, request: () => actions.pictureMenu(indexOf(node.dataset["id"]!)) } : undefined;
+  };
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const on = cardRequest(e.target);
+    if (on) pictureMenuKey(e, on.node, on.request);
+  };
+  const onContextMenu = (e: React.MouseEvent) => {
+    const on = e.target instanceof HTMLElement && e.target.classList.contains("react-flow__node") ? cardRequest(e.target) : undefined;
+    const request = on?.request();
+    if (on && request && !e.defaultPrevented) openPictureMenu(request, { at: { x: e.clientX, y: e.clientY }, from: on.node, event: e.nativeEvent });
+  };
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -524,7 +560,7 @@ function Canvas({ novelId, book, board, text, setText }: { novelId: string; book
   return (
     <Actions.Provider value={actions}>
       {error && <ErrorAlert className="mx-4 mb-2" title="The board couldn't be saved" detail={error} />}
-      <div className="relative min-h-0 flex-1" role="region" data-board aria-label={`Board: ${board.title}, ${cards.filter(Boolean).length === 1 ? "1 card" : `${cards.filter(Boolean).length} cards`}`} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
+      <div className="relative min-h-0 flex-1" role="region" data-board aria-label={`Board: ${board.title}, ${cards.filter(Boolean).length === 1 ? "1 card" : `${cards.filter(Boolean).length} cards`}`} onDragOver={(e) => e.preventDefault()} onDrop={onDrop} onKeyDown={onKeyDown} onContextMenu={onContextMenu}>
         <ReactFlow<CardNode, Edge<{ strong: boolean }>>
           nodes={nodes}
           edges={edges}

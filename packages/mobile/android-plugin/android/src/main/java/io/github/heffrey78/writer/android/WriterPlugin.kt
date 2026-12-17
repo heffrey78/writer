@@ -2,6 +2,8 @@ package io.github.heffrey78.writer.android
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
@@ -23,6 +25,7 @@ import android.view.WindowManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
+import androidx.core.content.FileProvider
 import androidx.core.content.IntentCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -53,6 +56,14 @@ const val DICTATE = "io.github.heffrey78.writer.DICTATE"
 @InvokeArg
 class UrlArgs {
     lateinit var url: String
+}
+
+@InvokeArg
+class PictureArgs {
+    /** Base64. */
+    lateinit var data: String
+    /** Its file's name, by which the app that takes it knows its type: "map.jpg". */
+    lateinit var name: String
 }
 
 @InvokeArg
@@ -359,6 +370,49 @@ class WriterPlugin(private val activity: Activity) : Plugin(activity) {
             override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? =
                 client.shouldInterceptRequest(webView, request)
         })
+    }
+
+    /**
+     * The picture menu's Copy picture (#371): the picture on Android's clipboard, as a content URI
+     * to its bytes in the app's cache, which the app it's pasted into reads.
+     */
+    @Command
+    fun copyPicture(invoke: Invoke) {
+        try {
+            val uri = pictureUri(invoke.parseArgs(PictureArgs::class.java))
+            val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newUri(activity.contentResolver, "Picture", uri))
+            invoke.resolve()
+        } catch (e: Exception) {
+            invoke.reject(e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    /** The picture menu's Save a copy… (#371): the share sheet, for Files, Photos or another app to keep it. */
+    @Command
+    fun sharePicture(invoke: Invoke) {
+        try {
+            val uri = pictureUri(invoke.parseArgs(PictureArgs::class.java))
+            val send = Intent(Intent.ACTION_SEND)
+                .setType(activity.contentResolver.getType(uri) ?: "image/*")
+                .putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            send.clipData = ClipData.newUri(activity.contentResolver, "Picture", uri)
+            activity.startActivity(Intent.createChooser(send, "Save a copy").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            invoke.resolve()
+        } catch (e: Exception) {
+            invoke.reject(e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    /** A picture's bytes in the cache's pictures/ (the last few kept), and the URI other apps read it by. */
+    private fun pictureUri(args: PictureArgs): Uri {
+        val dir = File(activity.cacheDir, "pictures").apply { mkdirs() }
+        dir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(8)?.forEach { it.delete() }
+        val name = File(args.name).name.ifBlank { "picture.png" }
+        val file = File(dir, name)
+        file.writeBytes(Base64.decode(args.data, Base64.NO_WRAP))
+        return FileProvider.getUriForFile(activity, "${activity.packageName}.pictures", file)
     }
 
     /** Another site, in the phone's browser (or whichever app the writer opens such links with). */

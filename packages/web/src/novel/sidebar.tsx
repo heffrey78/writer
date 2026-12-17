@@ -1,7 +1,7 @@
 import { useTidyRose } from "../bible/tidy-state.ts";
 import { useNarrow } from "../narrow.ts";
 import { arrangeSidebar, vocabulary, withTasks, type Book, type BookKind, type SidebarFile } from "@writer/core";
-import { BookOpen, ChevronDown, ChevronRight, ListChecks, Columns2, Goal, ListTree, Map as MapIcon, Network, PanelLeftClose, PanelLeftOpen, PenLine, StickyNote, type LucideIcon } from "lucide-react";
+import { BookOpen, ChevronDown, ChevronRight, ListChecks, Columns2, Goal, Images, ListTree, Map as MapIcon, Network, PanelLeftClose, PanelLeftOpen, PenLine, StickyNote, type LucideIcon } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router";
@@ -93,6 +93,7 @@ function pagesOf(kind: BookKind): Map<string, Omit<Place, "key"> | null> {
     ["story-map", moduleStoryMapTabs(kind).length ? { path: "story-map", label: vocabulary(kind).map.One, icon: MapIcon } : null],
     ["relationships", { path: "relationships", label: "Relationships", icon: Network }],
     ["notes", { path: "notes", label: "Notes", icon: StickyNote }],
+    ["pictures", { path: "pictures", label: "Pictures", icon: Images }],
     ["progress", { path: "progress", label: "Progress", icon: Goal }],
     ["index", { path: "bible", label: vocabulary(kind).codex.One, icon: BookOpen }],
     ["compare", { path: "compare", label: "Compare", icon: Columns2 }],

@@ -1,7 +1,10 @@
 import { recordTypesOf, vocabulary, type Book, type BookKind, type Entity, type ModuleRecord, type Note, type RecordTypeDef, type Vocabulary } from "@writer/core";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { useCallback, useState } from "react";
+import { usePictureActions, type PictureRef } from "./pictures/actions.ts";
+import type { PictureActions, PicturePlace } from "./pictures/menu.ts";
+import type { PictureMenuRequest } from "./pictures/picture-menu.tsx";
 import { Route, useNavigate } from "react-router";
 import { create } from "zustand";
 import { useCommands, type Command } from "./commands.ts";
@@ -143,6 +146,21 @@ export interface PageAction {
   render(view: { novelId: string; novel: Book; subject: PageSubject; close: () => void }): ReactNode;
 }
 
+/**
+ * A file type of a module's that shows pictures (a mood board, #372): its files are places the picture
+ * menu copies to and goes to. Its core half's FileTypeDef edits the file; this names them and opens one.
+ */
+export interface PictureFileType {
+  /** Its FileTypeDef's key: "board". */
+  type: string;
+  /** Its files, together, in a list of places: "Boards". */
+  label: string;
+  /** One of them, inside a sentence: "board". */
+  one: string;
+  /** A file's page, under the book, by its ID: "boards/board_t0llhs". */
+  path(id: string): string;
+}
+
 export interface WebModule {
   /** The module's id, as its kind lists it. */
   id: string;
@@ -157,6 +175,7 @@ export interface WebModule {
   outlineViews?: readonly OutlineView[];
   dayToDate?: DayToDate;
   pageActions?: readonly PageAction[];
+  pictureFiles?: readonly PictureFileType[];
   /** Commands in the palette while a book that uses it is open. Its views are offered under "Go to" without asking. */
   commands?(view: BookView & { navigate: (to: string) => void }): Command[];
 }
@@ -175,6 +194,27 @@ export function webModulesOf(kind: BookKind): WebModule[] {
 
 /** The web halves of the modules named, in their order: a book on the shelf, whose kind's modules its entry lists. */
 export const webModulesByIds = (ids: readonly string[]): WebModule[] => ids.flatMap((id) => registry.get(id) ?? []);
+
+/**
+ * The picture menu (#370) for a module's own pictures (a board's cards, #373): what every place does
+ * with a picture of the book (Open, Copy picture, Copy to…, Save a copy…, Delete from the book…), and
+ * what the module adds (`own`: Remove, Go to where it's used). The module opens it with
+ * `usePictureMenuTrigger`'s handlers, or `pictureMenuKey` and `openPictureMenu` where what has the
+ * focus isn't the picture (a board's card, around it).
+ */
+export function usePictureMenuFor(novelId: string): (picture: PictureRef, own: PictureActions, options?: { place?: PicturePlace; refocus?: () => void }) => PictureMenuRequest {
+  const common = usePictureActions(novelId);
+  return useCallback(
+    (picture, own, { place = "board", refocus } = {}) => ({ place, alt: picture.alt, actions: { ...common(picture, refocus ? { refocus } : {}), ...own } }),
+    [common],
+  );
+}
+export { openPictureMenu, pictureMenuKey, usePictureMenuTrigger, type PictureMenuRequest } from "./pictures/picture-menu.tsx";
+export type { PictureActions, PicturePlace } from "./pictures/menu.ts";
+export type { PictureRef } from "./pictures/actions.ts";
+
+/** The file types of the book's modules that show pictures, for the picture menu. */
+export const modulePictureFiles = (kind: BookKind): PictureFileType[] => webModulesOf(kind).flatMap((m) => m.pictureFiles ?? []);
 
 /** The views the book's modules add. */
 export const moduleViews = (kind: BookKind): ModuleView[] => webModulesOf(kind).flatMap((m) => m.views ?? []);

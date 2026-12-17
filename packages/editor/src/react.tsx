@@ -18,7 +18,7 @@ import { PinnedLinesExtension, refreshPinnedLines } from "./pinned-lines.ts";
 import { LinkSuggestExtension, linkSuggestKey } from "./link-suggest.ts";
 import type { NotName } from "@writer/core";
 import { MentionInfoExtension, type MentionTarget } from "./mention-info.ts";
-import { PicturesExtension, type PictureCallbacks } from "./pictures.ts";
+import { PicturesExtension, type PictureCallbacks, type PictureMenuOpening } from "./pictures.ts";
 import { LinksExtension } from "./links.ts";
 import { TrailingParagraphExtension } from "./trailing.ts";
 import { MentionSuggestExtension, type MentionEntity, type MentionType } from "./mention-suggest.ts";
@@ -136,7 +136,7 @@ function keepDialogFocus({ editor }: { editor: Editor }) {
 /** How many frames a new editor may wait to be shown and still take the focus: about two seconds. */
 const SHOWN_WITHIN = 120;
 
-/** Pictures dropped, pasted, changed (Enter or a double-click on one) or replaced (Change… on its toolbar), handed to the latest `pictures` prop. */
+/** Pictures dropped, pasted, changed (Enter or a double-click on one), replaced (Change… on its toolbar) or asked for their menu (#371), handed to the latest `pictures` prop. */
 function usePicturesExtension(callbacks: PictureCallbacks | undefined) {
   const latest = useRef(callbacks);
   latest.current = callbacks;
@@ -145,6 +145,7 @@ function usePicturesExtension(callbacks: PictureCallbacks | undefined) {
       ...(latest.current?.add ? { add: (files: File[], at: number) => latest.current?.add?.(files, at) } : {}),
       ...(latest.current?.edit ? { edit: (at: number) => latest.current?.edit?.(at) } : {}),
       ...(latest.current?.change ? { change: (at: number) => latest.current?.change?.(at) } : {}),
+      ...(latest.current?.menu ? { menu: (at: number, how: PictureMenuOpening) => latest.current?.menu?.(at, how) } : {}),
     }),
   });
 }

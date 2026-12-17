@@ -56,6 +56,7 @@ export function bridgeRoutes({ store, syncMs, stopped }: { store: TokenStore; sy
         const facts: HostFacts = {
           env,
           configDir: nodeHost.configDir(),
+          cacheDir: nodeHost.cacheDir(),
           booksDir: nodeHost.booksDir(),
           templates: nodeHost.templates(),
           home: homedir(),
