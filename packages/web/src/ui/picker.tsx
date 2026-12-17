@@ -80,7 +80,7 @@ export function Picker({ label, items, value, onChange, placeholder = "Choose…
         <Popover.Portal>
           <Popover.Content aria-label={label} align="start" sideOffset={4} className="z-[80] w-[var(--radix-popover-trigger-width)] min-w-64 rounded-md border border-rule bg-raised text-ink shadow-lg">
             <Cmdk label={label} filter={rank} loop>
-              <Cmdk.Input value={search} onValueChange={setSearch} placeholder="Type to search…" aria-label={`Search ${label.toLowerCase()}`} className="h-9 w-full border-b border-rule bg-transparent px-3 text-sm outline-none" />
+              <Cmdk.Input value={search} onValueChange={setSearch} placeholder="Type to search…" aria-label={`Search ${label.toLowerCase()}`} className="ghw-dialog-line h-9 w-full border-b border-rule bg-transparent px-3 text-sm outline-none" />
               <Cmdk.List className="max-h-72 overflow-y-auto p-1">
                 {!offerNew && <Cmdk.Empty className="px-3 py-4 text-center text-sm text-muted">Nothing matches</Cmdk.Empty>}
                 {allowNone && (

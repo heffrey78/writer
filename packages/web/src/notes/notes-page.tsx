@@ -94,7 +94,7 @@ export function NotesPage({ novelId, novel, over }: { novelId: string; novel: Bo
       {narrow ? (
         <>
           <h1 className="sr-only">Notes</h1>
-          <div className="flex h-14 items-center gap-2 rounded-full border border-rule bg-raised pr-1 pl-4 focus-within:ring-2 focus-within:ring-accent">
+          <div className="flex h-14 items-center gap-2 rounded-full border border-rule bg-raised pr-1 pl-4 ghw-field">
             <Search className="size-5 shrink-0 text-muted" aria-hidden />
             {searchField}
             <FilterSheet {...choices} />
@@ -105,7 +105,7 @@ export function NotesPage({ novelId, novel, over }: { novelId: string; novel: Bo
           <h1 className="text-xl font-semibold">
             Notes <span className="text-base font-normal text-muted">{novel.notes.length}</span>
           </h1>
-          <div className="flex h-10 min-w-60 flex-1 items-center gap-2 rounded-lg border border-rule bg-raised px-3 focus-within:ring-2 focus-within:ring-accent">
+          <div className="flex h-10 min-w-60 flex-1 items-center gap-2 rounded-lg border border-rule bg-raised px-3 ghw-field">
             <Search className="size-4 shrink-0 text-muted" aria-hidden />
             {searchField}
             <kbd aria-hidden className="rounded border border-rule px-1.5 text-xs text-muted">

@@ -98,7 +98,7 @@ export function PicturesPage({ novelId, novel }: { novelId: string; novel: Book 
         <h1 className="text-xl font-semibold">
           Pictures <span className="text-base font-normal text-muted">{total}</span>
         </h1>
-        <div className="flex h-10 min-w-56 flex-1 items-center gap-2 rounded-lg border border-rule bg-raised px-3 focus-within:ring-2 focus-within:ring-accent max-md:h-12">
+        <div className="flex h-10 min-w-56 flex-1 items-center gap-2 rounded-lg border border-rule bg-raised px-3 ghw-field max-md:h-12">
           <Search className="size-4 shrink-0 text-muted" aria-hidden />
           <label htmlFor={searchId} className="sr-only">
             Search the pictures' descriptions

@@ -147,7 +147,7 @@ export function QuickLook({ novelId, novel, workspace }: { novelId: string; nove
                 if (e.ctrlKey || e.metaKey) toIndex(found);
                 else pin(found);
               }}
-              className="h-12 w-full border-b border-rule bg-transparent px-4 text-base outline-none placeholder:text-muted"
+              className="ghw-dialog-line h-12 w-full border-b border-rule bg-transparent px-4 text-base outline-none placeholder:text-muted"
             />
             <div className="grid md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
               <Cmdk.List label={`${w.entity.Many} found`} className="max-h-[min(60vh,26rem)] overflow-y-auto border-rule p-2 max-md:max-h-[35dvh] max-md:border-b md:border-r">

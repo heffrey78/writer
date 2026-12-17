@@ -50,6 +50,8 @@ export const TOKENS = [
   // A filled button (the main one in a dialog, a phone's New note) and the text on it.
   "accent-fill",
   "on-accent",
+  // A boxed text line's border while it has focus (#380): the links' color, quieter.
+  "focus",
 ] as const;
 export type Token = (typeof TOKENS)[number];
 export type Tokens = Record<Token, string>;
@@ -135,6 +137,7 @@ export const PAPER: Record<Mode, Tokens> = {
     "bar-muted": "#5f5a52",
     "accent-fill": "#1f1d1a",
     "on-accent": "#faf8f4",
+    focus: "#698caf",
   },
   dark: {
     ink: "#e8e4dc",
@@ -175,6 +178,7 @@ export const PAPER: Record<Mode, Tokens> = {
     "bar-muted": "#a9a399",
     "accent-fill": "#e8e4dc",
     "on-accent": "#1b1a18",
+    focus: "#5e758b",
   },
 };
 
@@ -370,6 +374,25 @@ export function contrast(a: string, b: string): number {
 export const isDark = (paper: string) => luminance(paper) < 0.2;
 
 /**
+ * A boxed text line's focus border (#380): `accent` faded toward `toward` (the box's own surface) as
+ * far as it still shows against every one of `surfaces` at `minimum`, the 3 : 1 WCAG asks of a
+ * control's outline. The full links' color read as a bright ring there, in every theme.
+ */
+export function focusShade(accent: string, toward: string, surfaces: readonly string[], minimum: number): string {
+  const shows = (c: string) => surfaces.every((s) => contrast(c, s) >= minimum);
+  let shade = accent;
+  for (let step = 1; step <= 100; step++) {
+    const next = mix(accent, toward, step / 100);
+    if (!shows(next)) break;
+    shade = next;
+  }
+  return shade;
+}
+
+/** The contrast a focus border keeps: 3 : 1, or 4.5 : 1 in a theme for low vision. */
+export const focusMinimum = (minimum: number) => (minimum >= 7 ? 4.5 : 3);
+
+/**
  * The nearest shade of `color` that reads at `minimum` on every one of `surfaces`: the color itself
  * if it does, else moved a step at a time toward black on light paper, toward white on dark.
  */
@@ -459,6 +482,7 @@ export function derive(colors: Colors, minimum = 4.5): Tokens {
     "bar-muted": readable(colors.bar?.muted ?? muted, [bar], minimum),
     "accent-fill": fill,
     "on-accent": readable(colors.fill?.ink ?? paper, [fill], minimum),
+    focus: focusShade(accent, raised, surfaces, focusMinimum(minimum)),
   };
 }
 

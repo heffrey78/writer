@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { NOTE_COLORS as CORE_NOTE_COLORS } from "@writer/core";
-import { barTokensOf, contrast, derive, luminance, mix, NOTE_COLORS, ON_BAR, ownFrom, ownOf, ownTheme, SWATCHES, PAPER, readable, THEMES, themeCss, themesCss, tokensOf, TOKENS, type Mode, type Tokens } from "../src/themes.ts";
+import { barTokensOf, contrast, derive, focusMinimum, focusShade, luminance, mix, NOTE_COLORS, ON_BAR, ownFrom, ownOf, ownTheme, SWATCHES, PAPER, readable, THEMES, themeCss, themesCss, tokensOf, TOKENS, type Mode, type Tokens } from "../src/themes.ts";
 
 const css = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const STYLESHEETS = css("../../editor/src/styles.css") + css("../src/styles.css");
@@ -87,6 +87,45 @@ describe("themes (#189)", () => {
       }
     }
     expect(failures).toEqual([]);
+  });
+
+  // A boxed text line's focus border (#380, WCAG 1.4.11): it shows against the box and what's around it.
+  it("draws a boxed line's focus border at 3 : 1 on every surface in every theme, quieter than the links' color", () => {
+    const failures: string[] = [];
+    for (const theme of THEMES) {
+      for (const mode of ["light", "dark"] as const) {
+        const t = tokensOf(theme, mode);
+        for (const surface of [t.paper, t.panel, t.raised]) {
+          const ratio = contrast(t.focus, surface);
+          if (ratio < focusMinimum(theme.minimum)) failures.push(`${theme.name} ${mode}: focus ${t.focus} on ${surface} is ${ratio.toFixed(2)}`);
+        }
+        // Softer: nearer the box's own surface than the links' color is.
+        if (contrast(t.focus, t.raised) > contrast(t.accent, t.raised)) failures.push(`${theme.name} ${mode}: focus is louder than the links`);
+      }
+    }
+    expect(failures).toEqual([]);
+    expect(focusMinimum(4.5)).toBe(3);
+    expect(focusMinimum(7)).toBe(4.5);
+  });
+
+  it("keeps Paper's focus border as focusShade makes it", () => {
+    for (const mode of ["light", "dark"] as const) {
+      const t = PAPER[mode];
+      expect(t.focus).toBe(focusShade(t.accent, t.raised, [t.paper, t.panel, t.raised], 3));
+      expect(t.focus).not.toBe(t.accent);
+    }
+  });
+
+  it("makes a focus border that shows from any of a writer's own colors", () => {
+    const color = fc.tuple(fc.integer({ min: 0, max: 255 }), fc.integer({ min: 0, max: 255 }), fc.integer({ min: 0, max: 255 })).map((c) => `#${c.map((v) => v.toString(16).padStart(2, "0")).join("")}`);
+    const paper = color.filter((p) => luminance(p) < 0.05 || luminance(p) > 0.3);
+    fc.assert(
+      fc.property(paper, color, color, (paper, ink, accent) => {
+        const t = derive({ paper, ink, accent });
+        for (const surface of [t.paper, t.panel, t.raised]) expect(contrast(t.focus, surface)).toBeGreaterThanOrEqual(3);
+      }),
+      { numRuns: 200 },
+    );
   });
 
   it("makes readable tokens from any paper not mid-tone, and any text and links, changing a color only when it doesn't read", () => {
