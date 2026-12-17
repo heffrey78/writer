@@ -117,7 +117,7 @@ export function LibraryPage() {
 
       <WaitingToBePlaced onSaid={setSaid} />
 
-      <ShelfToday books={due.data} today={today} error={due.error} />
+      <ShelfToday books={due.data} shelf={library.data?.novels ?? []} today={today} error={due.error} />
 
       <section ref={setMenus} aria-labelledby="shelf-heading" className="mt-8">
         <h2 id="shelf-heading" className="mb-4 text-sm font-medium tracking-[0.14em] text-muted uppercase">

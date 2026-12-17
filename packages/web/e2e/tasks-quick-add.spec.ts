@@ -2,13 +2,15 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
-import { axe, expect, test } from "./fixtures.ts";
+import { axe, expect, palette, selectionSettled, test, type App } from "./fixtures.ts";
 
 /**
  * Quick add (#366): the To do page's add line (#367). Three to-dos in a row by keyboard without
  * leaving the page, one due tomorrow by its day word and one today by its chip, each its own file in
  * tasks/ and said in the live region; Backspace takes a chosen day off, the chip's × keeps a day word
- * in the title. Axe in light and dark.
+ * in the title. Then from anywhere (#368): the palette's field over a scene, the caret back in the
+ * text after; the shelf's Today row, to the only book or one chosen; a journal's strip. Axe in light
+ * and dark.
  */
 
 const sample = (name: string) => fileURLToPath(new URL(`../../../examples/sample-${name}`, import.meta.url));
@@ -113,8 +115,132 @@ test("the To do page's add line: three in a row by keyboard, one due tomorrow by
   await expect.poll(() => taskFile(dir, "clean-the-hide")).toContain("due: 2026-12-20\n");
   await audit(page);
 
+  // A to-do the engine can't write comes back to the line, its day with it: no words lost.
+  await page.route(/\/api\/novels\/[^/]+\/tasks$/, (route) => (route.request().method() === "POST" ? route.fulfill({ status: 500, json: { error: { code: "INTERNAL", message: "The disk is full" } } }) : route.fallback()));
+  await line.focus();
+  await page.getByRole("group", { name: "Due" }).getByRole("button", { name: "Tomorrow" }).click();
+  await page.keyboard.type("Lost words");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("status").filter({ hasText: "Couldn't make the to-do" })).toBeVisible();
+  await expect(line).toHaveValue("Lost words");
+  await expect(page.getByText("Due tomorrow", { exact: true })).toBeVisible();
+  await page.unroute(/\/api\/novels\/[^/]+\/tasks$/);
+
   // Escape leaves the line.
   await line.focus();
   await page.keyboard.press("Escape");
   await expect(line).not.toBeFocused();
+});
+
+const STATION = "manuscript/01-return/01-arrival/01-the-station.md";
+
+test("Quick add a task… from the palette over a scene: Enter adds and closes, and the caret is back in the text where it was", async ({ page, app }) => {
+  test.setTimeout(120_000);
+  const dir = app.novelRepo("varn");
+  await page.clock.setFixedTime(NOON);
+  await app.restart(dir);
+  await page.goto(app.launchUrl);
+  const text = page.getByRole("textbox", { name: "Chapter text" });
+  await expect(text).toBeFocused();
+  await text.getByText(/the way you count stitches in a wound\./).click();
+  await selectionSettled(page);
+  await page.keyboard.press("End");
+  const url = page.url();
+
+  await palette(page, "Quick add a task");
+  const dialog = page.getByRole("dialog", { name: "Quick add a task" });
+  const line = dialog.getByRole("textbox", { name: "Add a task" });
+  await expect(line).toBeFocused();
+  await audit(page);
+  await page.keyboard.type("Check the train times monday");
+  await expect(dialog.getByText(/^Due Mon,? 7 Dec$/)).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: /^Added “Check the train times”, due Mon,? 7 Dec\.$/ })).toBeAttached();
+
+  // Back in the text, the caret where it was: what's typed next follows the sentence.
+  await expect(text).toBeFocused();
+  expect(page.url()).toBe(url);
+  await page.keyboard.type(" She waited.");
+  await expect.poll(() => readFileSync(join(dir, STATION), "utf8"), { timeout: 10_000 }).toContain("in a wound. She waited.");
+  await expect.poll(() => taskFile(dir, "check-the-train-times")).toContain("title: Check the train times\ndue: 2026-12-07\n");
+
+  // Escape closes it with nothing added, back in the text too.
+  await palette(page, "Quick add a task");
+  await expect(line).toBeFocused();
+  await page.keyboard.type("Not this one");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(text).toBeFocused();
+  expect(readdirSync(join(dir, "tasks"))).toHaveLength(1);
+});
+
+/** A book put on the shelf, beside the one the server was started on. */
+async function shelve(page: Page, app: App, dir: string) {
+  const r = await page.request.post(`${app.url}/api/library`, { data: { path: dir }, headers: { origin: app.url } });
+  expect(r.ok()).toBe(true);
+}
+
+test("the shelf's Today row adds to the only book, then to one chosen from the list, in that book's words", async ({ page, app }) => {
+  test.setTimeout(120_000);
+  const journal = app.bookRepo(sample("journal"), "journal");
+  const nonfiction = app.bookRepo(sample("nonfiction"), "nonfiction");
+  await page.clock.setFixedTime(NOON);
+  await app.restart(journal);
+  await page.goto(app.launchUrl);
+  await expect(page).not.toHaveURL(/token=/);
+  await page.goto(`${app.url}/`);
+  await expect(page.getByRole("heading", { level: 1, name: "Your books" })).toBeVisible();
+  const today = page.getByRole("region", { name: "Today", exact: true });
+
+  // One book: no list to choose from.
+  const toJournal = today.getByRole("textbox", { name: "Add a to-do to A Year at the Estuary" });
+  await expect(today.getByRole("combobox")).toHaveCount(0);
+  await toJournal.focus();
+  await page.keyboard.type("Fill the feeders today");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("status").filter({ hasText: "Added “Fill the feeders” to A Year at the Estuary, due today." })).toBeAttached();
+  await expect(toJournal).toBeFocused();
+  await expect(today.getByRole("list", { name: "A Year at the Estuary: to do" }).getByRole("link", { name: "Fill the feeders" })).toBeVisible();
+  await expect.poll(() => taskFile(journal, "fill-the-feeders")).toContain("due: 2026-12-04\n");
+  await audit(page);
+
+  // Two: the book is chosen, and the line is in its words.
+  await shelve(page, app, nonfiction);
+  await page.reload();
+  const book = today.getByRole("combobox", { name: "To" });
+  await expect(book).toBeVisible();
+  await book.selectOption({ label: "Small Ploughs" });
+  const toBook = today.getByRole("textbox", { name: "Add a task to Small Ploughs" });
+  await toBook.focus();
+  await page.keyboard.type("Check the plough's date");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("status").filter({ hasText: "Added “Check the plough's date” to Small Ploughs." })).toBeAttached();
+  await expect(toBook).toBeFocused();
+  await expect.poll(() => taskFile(nonfiction, "check-the-ploughs-date")).toContain("title: Check the plough's date\n");
+  expect(taskFile(journal, "check-the-ploughs-date")).toBe("");
+  await audit(page);
+});
+
+test("a journal's strip over today's entry has the add line: added there, shown in it at once", async ({ page, app }) => {
+  const dir = app.bookRepo(sample("journal"), "journal");
+  await page.clock.setFixedTime(NOON);
+  await app.restart(dir);
+  await page.goto(app.launchUrl);
+  const write = page.getByRole("textbox", { name: "Write today's entry" });
+  // The page has put its focus in today's entry, before it's moved.
+  await expect(write).toBeFocused();
+  await selectionSettled(page);
+  // Shown with nothing due yet, for the line.
+  const strip = page.getByRole("main").getByRole("region", { name: "Today", exact: true });
+  await expect(strip.getByRole("listitem")).toHaveCount(0);
+  const line = strip.getByRole("textbox", { name: "Add a to-do" });
+  await line.click();
+  await expect(line).toBeFocused();
+  await page.keyboard.type("Ring the warden today");
+  await page.keyboard.press("Enter");
+  await expect(strip.getByRole("link", { name: "Ring the warden" })).toBeVisible();
+  await expect(line).toBeFocused();
+  await expect.poll(() => taskFile(dir, "ring-the-warden")).toContain("due: 2026-12-04\n");
+  await audit(page);
 });

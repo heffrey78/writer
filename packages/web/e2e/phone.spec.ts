@@ -279,22 +279,25 @@ test("on a phone, a journal's right sidebar keeps its scrolling to itself, and s
   const pageScrolled = () => page.evaluate(() => document.scrollingElement!.scrollTop);
 
   // Drawn up, with nothing in it to scroll, from its middle and its foot: the entries beneath stay
-  // where they are (they scrolled, on the owner's phone).
+  // where they are (they scrolled, on the owner's phone). Where that is: today's entry is kept in
+  // view, under the strip of what's due and its add line.
   expect(await panel.evaluate((e) => e.scrollHeight <= e.clientHeight)).toBe(true);
+  const at = await pageScrolled();
   const box = (await panel.boundingBox())!;
   for (const from of [0.5, 0.85]) {
     await swipe({ x: box.x, y: box.y + box.height * from, width: box.width, height: 0 }, 0, -300);
     await page.waitForTimeout(300);
-    expect(await pageScrolled()).toBe(0);
+    expect(await pageScrolled()).toBe(at);
   }
   // Longer than the screen, it scrolls in itself, and still not the entries.
   const details = await panel.evaluate((e) => (e.firstElementChild as HTMLElement).offsetHeight);
   await page.setViewportSize({ width: viewport.width, height: Math.round(details * 0.75) });
   await expect.poll(() => panel.evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true);
   const short = (await panel.boundingBox())!;
+  const shortAt = await pageScrolled();
   await swipe({ ...short, height: short.height / 2, y: short.y + short.height / 2 }, 0, -150);
   await expect.poll(() => panel.evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
-  expect(await pageScrolled()).toBe(0);
+  expect(await pageScrolled()).toBe(shortAt);
 
   // Drawn to the right, from its tabs: it goes.
   await swipe((await sheet.getByRole("tab").first().boundingBox())!, 200, 0);

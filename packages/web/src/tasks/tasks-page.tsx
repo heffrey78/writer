@@ -8,6 +8,7 @@ import { Button } from "../ui/button.tsx";
 import { cn } from "../ui/cn.ts";
 import { Modal } from "../ui/dialog.tsx";
 import { Field } from "../ui/field.tsx";
+import { markFocus, type FocusMark } from "../ui/focus.ts";
 import { PAGE } from "../ui/page.ts";
 import type { Workspace } from "../novel/workspace.ts";
 import { BringIssuesIn, BringIssuesInCommand } from "./bring-in.tsx";
@@ -163,14 +164,32 @@ function NewTask({ novelId, novel }: { novelId: string; novel: Book }) {
   );
 }
 
-/** The book's task commands and the new task dialog, while a book is open. */
+/** Quick add from the palette (#368), with where the focus and the caret were when it opened. */
+export const useQuickAdd = create<{ returnTo: FocusMark | undefined; open: () => void; close: () => void }>((set) => ({ returnTo: undefined, open: () => set({ returnTo: markFocus() }), close: () => set({ returnTo: undefined }) }));
+
+/** A small field over the page: Enter adds, closes, and puts the focus back where it was, the caret in the text. */
+function QuickAddDialog({ novelId, novel, returnTo }: { novelId: string; novel: Book; returnTo: FocusMark }) {
+  const close = useQuickAdd((s) => s.close);
+  const today = useToday();
+  const w = vocabulary(novel.kind);
+  const changes = useTaskChanges(novelId, w.task.one);
+  return (
+    <Modal title={`Quick add ${w.task.a}`} onClose={close} returnTo={returnTo}>
+      <QuickAdd noun={w.task} today={today} add={async (fields) => !!(await changes.create(fields))} onAdded={close} autoFocus />
+    </Modal>
+  );
+}
+
+/** The book's task commands, the new task dialog and quick add's, while a book is open. */
 export function TaskCommands({ novelId, novel }: { novelId: string; novel: Book }) {
   const navigate = useNavigate();
   const opened = useNewTask((s) => s.opened);
+  const quick = useQuickAdd((s) => s.returnTo);
   const w = vocabulary(novel.kind);
   useCommands(
     () => [
       { id: "tasks.go", title: w.task.Many, group: "Go to", keywords: ["tasks", "to do", "due", "today", "habits"], run: () => void navigate(`/novels/${novelId}/tasks`) },
+      { id: "tasks.quick", title: `Quick add ${w.task.a}…`, group: w.task.Many, keywords: ["new", "task", "to do", "capture"], run: () => useQuickAdd.getState().open() },
       { id: "tasks.new", title: `Add ${w.task.a}…`, group: w.task.Many, keywords: ["new", "task", "to do", "due", "remind"], run: () => useNewTask.getState().open() },
       ...novel.tasks
         .filter((t) => t.status === "open")
@@ -182,6 +201,7 @@ export function TaskCommands({ novelId, novel }: { novelId: string; novel: Book 
     <>
       <BringIssuesInCommand novelId={novelId} novel={novel} />
       {opened && <NewTask novelId={novelId} novel={novel} />}
+      {quick && <QuickAddDialog novelId={novelId} novel={novel} returnTo={quick} />}
     </>
   );
 }

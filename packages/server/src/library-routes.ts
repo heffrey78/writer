@@ -30,9 +30,10 @@ export function libraryRoutes(library: Library, github?: GitHub, workspaces?: Wo
     const novels = await Promise.all(
       (await library.list()).map(async (n) => {
         const coverVersion = await imageVersion(n.path, n.cover);
-        // Its kind's modules, for what they offer on its tile (Today's entry): read from its manifest.
+        // Its kind's modules, for what they offer on its tile (Today's entry), and its word for tasks, for the
+        // shelf's add line (#368): read from its manifest.
         const kind = await kindOf(bookSource(n.path)).catch(() => undefined);
-        return { ...n, ...(coverVersion ? { coverVersion } : {}), ...(kind ? { kind: kind.key, modules: [...(kind.modules ?? [])] } : {}) };
+        return { ...n, ...(coverVersion ? { coverVersion } : {}), ...(kind ? { kind: kind.key, modules: [...(kind.modules ?? [])], ...(kind.words.tasks ? { tasks: kind.words.tasks } : {}) } : {}) };
       }),
     );
     return c.json({ novels, notices: library.notices, folder: host().shown(library.cloneDir), kinds: await library.kinds(), strays: await library.strays() });

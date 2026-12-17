@@ -32,6 +32,8 @@ export function QuickAdd({
   onAdded,
   onEscape,
   autoFocus,
+  label,
+  addedTo,
   className,
   children,
 }: {
@@ -44,7 +46,12 @@ export function QuickAdd({
   onAdded?: () => void;
   /** Escape leaves the line: where to. Left out, Escape is the dialog's around it. */
   onEscape?: () => void;
+  /** The dialog it's in puts the focus in it as it opens. */
   autoFocus?: boolean;
+  /** What the line is called: "Add a to-do" unless said ("Add a to-do to A Year at the Estuary"). */
+  label?: string;
+  /** The book it's added to, said with it where that's not the open one: the shelf's. */
+  addedTo?: string;
   className?: string;
   /** Beside the chips: the shelf's choice of book. */
   children?: ReactNode;
@@ -70,15 +77,19 @@ export function QuickAdd({
     if (!title) return;
     const fields: QuickFields = { title, ...(due ? { due } : {}) };
     const typed = text;
+    const day = chosen;
     setText("");
     setChosen(undefined);
     setKept(undefined);
     setPicking(false);
     queue.current = queue.current.then(async () => {
       if (await add(fields)) {
-        say(`Added “${title}”${due ? `, due ${dayWords(due, today)}` : ""}.`);
+        say(`Added “${title}”${addedTo ? ` to ${addedTo}` : ""}${due ? `, due ${dayWords(due, today)}` : ""}.`);
         onAdded?.();
-      } else setText((now) => (now === "" ? typed : now));
+      } else if (input.current?.value === "") {
+        setText(typed);
+        setChosen(day);
+      }
     });
   };
 
@@ -110,12 +121,11 @@ export function QuickAdd({
               setChosen(undefined);
             }
           }}
-          aria-label={`Add ${noun.a}`}
+          aria-label={label ?? `Add ${noun.a}`}
           aria-describedby={due ? `${ids.due} ${ids.hint}` : ids.hint}
           placeholder={`Add ${noun.a}`}
           enterKeyHint="enter"
           autoComplete="off"
-          autoFocus={autoFocus}
           data-autofocus={autoFocus ? "" : undefined}
           className="h-11 min-w-0 flex-1 bg-transparent text-ink placeholder:text-muted focus:outline-none"
         />
