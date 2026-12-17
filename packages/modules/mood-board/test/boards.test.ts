@@ -250,6 +250,16 @@ cards:
     expect(addCard(BELFRY, card)).toBe(`${BELFRY}  - { entry: char_aaaaaa, at: [ 1, 2 ], size: [ 3, 4 ] }\n`);
   });
 
+  it("give the picture menu its edits (#372): a picture's card added beside the rest, every card showing it taken off, its address changed", () => {
+    const lines = ["  - { picture: images/a.jpg, description: The ford, at: [ 0, 0 ], size: [ 100, 50 ] }", "  - { note: note_4k8h2c, picture: images/a.jpg, at: [ 200, 0 ], size: [ 80, 40 ] }", "  - { picture: images/b.jpg, at: [ 400, 10 ], size: [ 40, 40 ] }"];
+    const text = (keep: number[]) => `# Mine.\nid: board_be1fry\ntitle: B\ncards:\n${keep.map((i) => `${lines[i]}\n`).join("")}`;
+    expect(BOARD.descriptions!({ cards: [{ picture: "images/a.jpg", description: "The ford", at: [0, 0], size: [1, 1] }] })).toEqual({ "images/a.jpg": "The ford" });
+    expect(BOARD.removePicture!(text([0, 1, 2]), "images/a.jpg")).toBe(text([2]));
+    expect(BOARD.removePicture!(text([2]), "images/a.jpg")).toBe(text([2]));
+    expect(BOARD.replacePicture!(text([0, 1, 2]), "images/a.jpg", "images/c.png")).toBe(text([0, 1, 2]).replaceAll("images/a.jpg", "images/c.png"));
+    expect(BOARD.addPicture!(text([0, 1, 2]), { path: "images/d.jpg", alt: "The bell", width: 1600, height: 900 })).toBe(`${text([0, 1, 2])}  - { picture: images/d.jpg, description: The bell, at: [ 480, 0 ], size: [ 280, 158 ] }\n`);
+  });
+
   it("read a board's text with each card in its place, a broken one a gap (#207)", () => {
     expect(readBoardText("id: board_be1fry\ntitle: B\ncards:\n  - { picture: none, at: [1, 2], size: [3, 4] }\n  - { entry: char_aaaaaa, at: [1, 2], size: [3, 4] }\n")).toEqual({ title: "B", cards: [undefined, { kind: "entry", entry: "char_aaaaaa", at: [1, 2], size: [3, 4] }] });
     expect(readBoardText("cards: [\n")).toBeUndefined();

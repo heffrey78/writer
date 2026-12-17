@@ -664,11 +664,12 @@ export class BibleOperations {
    */
   change<T extends object>(
     fn: (novel: Book, read: (path: string) => Promise<string | undefined>) => Promise<{ writes: FileWrite[]; message: string; extra: T }>,
+    options: { undoable?: boolean } = {},
   ): Promise<OperationResult & T> {
     return this.#exclusive(async () => {
       const source = bookSource(this.root);
       const { writes, message, extra } = await fn(await loadBook(source), (path) => source.read(path));
-      return { ...(await transaction(this.root, writes, message)), ...extra };
+      return { ...(await transaction(this.root, writes, message, options)), ...extra };
     });
   }
 

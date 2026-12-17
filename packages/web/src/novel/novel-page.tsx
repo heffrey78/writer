@@ -61,6 +61,7 @@ import { mentionEdits } from "@writer/core";
 import { createQuickEntries, type QuickEntries } from "../bible/quick-entries.ts";
 import { unlink } from "../bible/quick-entry.ts";
 import { useEntryPanel } from "./entry-tab.tsx";
+import { BookPictureDialogs } from "../pictures/book-pictures.tsx";
 import { useNotice } from "./notice.tsx";
 import { useWritingEditor } from "./writing-view.tsx";
 import { PlacingBar } from "../dictation/placing-bar.tsx";
@@ -426,6 +427,7 @@ export function NovelPage() {
         <DictationControls />
         {workspace && <PlacingBar novelId={novelId} novel={book} workspace={workspace} />}
         <NotesLeftDialog />
+        <BookPictureDialogs novelId={novelId} novel={book} workspace={workspace} />
         {newFormat.dialog}
         {conversions.dialog}
       </Shell>

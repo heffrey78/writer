@@ -4,6 +4,7 @@ import { vocabulary } from "@writer/core";
 import { body, operation, type Env } from "./bible-routes.ts";
 import { FileError, IMAGES_DIR, MAX_IMAGE_BYTES, servableImage } from "./files.ts";
 import type { Library } from "./library.ts";
+import { PictureOperations, type PictureTarget } from "./picture-operations.ts";
 import { filesPort } from "./ports.ts";
 
 /*
@@ -15,6 +16,9 @@ import { filesPort } from "./ports.ts";
  * PUT  /:id/cover                                 the image's bytes → { cover, commit }
  * POST /:id/cover/delete                          → { commit }
  * PUT  /:id/images?name=                          a picture for the prose (heffrey78/gh-writer#203): the bytes → { path }, images/<name>.jpg or .png
+ * POST /:id/pictures/copy     { path, alt, to: { kind, id }, width?, height? } → { file, commit, files }: Copy to… (#372)
+ * POST /:id/pictures/delete   { path } → { uses, commit, files }: Delete from the book, every use and the file
+ * POST /:id/pictures/replace  { from, to } → { commit, files }: Replace…, everywhere it's used, with a picture just added
  *
  * Uploads are refused over GitHub's 100 MB limit before they're read (413 TOO_LARGE), and anything but
  * JPEG or PNG bytes is 400 BAD_REQUEST. The app resizes pictures before sending them.
@@ -69,6 +73,23 @@ export function imageRoutes(routes: Hono<Env>, library: Library): void {
       if (!(e instanceof FileError)) throw e;
       return c.json({ code: e.code === "TOO_LARGE" ? e.code : "BAD_REQUEST", error: e.message }, e.code === "TOO_LARGE" ? 413 : 400);
     }
+  });
+
+  // The picture menu (#372): each one commit, undone as one (POST /:id/bible/undo).
+  const pictures = (c: { var: Env["Variables"] }) => new PictureOperations(c.var.ws.bible);
+  const size = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : undefined);
+  routes.post("/:id/pictures/copy", async (c) => {
+    const { path, alt, to, width, height } = await body(c);
+    const w = size(width), h = size(height);
+    return operation(c, () => pictures(c).copy(path, alt, to as PictureTarget, { ...(w ? { width: w } : {}), ...(h ? { height: h } : {}) }));
+  });
+  routes.post("/:id/pictures/delete", async (c) => {
+    const { path } = await body(c);
+    return operation(c, () => pictures(c).delete(path));
+  });
+  routes.post("/:id/pictures/replace", async (c) => {
+    const { from, to } = await body(c);
+    return operation(c, () => pictures(c).replace(from, to));
   });
 
   // The library shelf shows the cover: its entry is read again after each change.

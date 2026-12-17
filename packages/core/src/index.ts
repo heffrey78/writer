@@ -2,6 +2,7 @@ export * from "./ids.ts";
 export { borrowedBy, cardFields, changesOverBook, fieldsDifferingAt, entriesNamedBy, lendersTo, type Borrowed, entriesNaming, fieldGroups, fieldLabel, fieldsAt, fieldsOfType, fieldText, HOLDS, holdsText, holdsValue, idsIn, sharedFields, type FieldGroup, type FieldsAt } from "./entry-fields.ts";
 export * from "./types.ts";
 export * from "./model.ts";
+export { appendPicture, bookPictures, pictureMarkdown, pictureUses, removePictureFromText, replacePictureInText, type BookPicture, type PictureUse, type PictureUseKind } from "./pictures.ts";
 export { kindOf, loadBook } from "./load.ts";
 export { carrierOf, carryingField, entriesOf, entryIds, fieldName, itemsOf, itemText, recordEntries, roleOf, storyTimeField, storyTimeValue, graphTypes, typesThatAre } from "./fields.ts";
 export { inOlderFormat, MANIFEST, OLDER_FORMAT, readManifest, SCHEMA_VERSION, type Manifest } from "./manifest.ts";

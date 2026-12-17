@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { loadBook, validate } from "@writer/core";
 import { nodeSource } from "@writer/core/node";
 import { BibleOperations, hashText } from "@writer/server";
+import { PictureOperations } from "@writer/server/engine";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { gitIn, novelRepo, scratch } from "../../../server/test/fixtures.ts";
 import { boardsOf } from "../src/core/index.ts";
@@ -69,5 +70,29 @@ describe("boards", () => {
     expect(lastCommit()).toBe("Boards: remove “The Belfry”");
     clean();
     expect(boardsOf(await loadBook(nodeSource(dir))).map((b) => b.title)).toEqual(["Saltmere"]);
+  });
+});
+
+describe("the picture menu on boards (#372)", () => {
+  it("copies a picture to a board as a card beside the rest, and Delete from the book takes it off with the note's line, one commit each", async () => {
+    const { id, file } = await boards.create("The Belfry");
+    mkdirSync(join(dir, "images"), { recursive: true });
+    writeFileSync(join(dir, "images/plans.jpg"), Buffer.from([0xff, 0xd8, 0xff, 0xe0]));
+    const note = (await loadBook(nodeSource(dir))).notes[0]!;
+    writeFileSync(join(dir, note.file), `${read(note.file)}\n![Ben's plans](/images/plans.jpg)\n`);
+    gitIn(dir, "add", "-A");
+    gitIn(dir, "commit", "-qm", "A picture");
+    const pictures = new PictureOperations(new BibleOperations(dir, (fn) => fn()));
+    const board = read(file);
+    await pictures.copy("images/plans.jpg", "Ben's plans", { kind: "file", id }, { width: 1600, height: 900 });
+    expect(read(file)).toBe(board.replace("cards: []\n", "cards:\n  - { picture: images/plans.jpg, description: Ben's plans, at: [ 0, 0 ], size: [ 280, 158 ] }\n"));
+    expect(lastCommit()).toBe("Copy the picture “Ben's plans” to “The Belfry”");
+    clean();
+    const done = await pictures.delete("images/plans.jpg");
+    expect(done.uses.map((u) => u.kind)).toEqual(["note", "file"]);
+    expect(read(file)).toBe(board);
+    expect(read(note.file)).not.toContain("plans.jpg");
+    expect(existsSync(join(dir, "images/plans.jpg"))).toBe(false);
+    clean();
   });
 });

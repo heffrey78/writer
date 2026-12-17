@@ -4,7 +4,7 @@
  */
 
 import type { Comparison, ParagraphDiff } from "@writer/core/compare";
-import type { Day, EntryFieldDef, Noun, FieldChange, SetPlan, NoteColor, NotName, SeriesSlot, SidebarFile, Standing, Task, TaskStatus, TaskTick, WritingDay } from "@writer/core";
+import type { Day, EntryFieldDef, PictureUse, Noun, FieldChange, SetPlan, NoteColor, NotName, SeriesSlot, SidebarFile, Standing, Task, TaskStatus, TaskTick, WritingDay } from "@writer/core";
 
 /** GET /stats: the open version's writing days, the manuscript's words now, and book.yaml's target. */
 /** How a relationship type is drawn: a palette slot and a line. */
@@ -499,6 +499,13 @@ export function createApi({ baseUrl = "", headers = {}, fetch = globalThis.fetch
     setCover: (id: string, image: Blob) => upload<OperationResult & { cover: string }>("PUT", `/api/novels/${encodeURIComponent(id)}/cover`, image),
     /** Save a picture for the prose (JPEG or PNG, already resized) under images/, named from `name`; the scene that names it commits it. */
     addPicture: (id: string, image: Blob, name: string) => upload<{ path: string }>("PUT", `/api/novels/${encodeURIComponent(id)}/images?name=${encodeURIComponent(name)}`, image),
+    /** The picture menu (#372): Copy to… another place, Delete from the book (every use, and the file), Replace… everywhere. Each one commit, undone by bible.undo. */
+    pictures: {
+      copy: async (id: string, picture: { path: string; alt: string; width?: number; height?: number }, to: { kind: "piece" | "note" | "entry" | "record" | "file"; id: string }) =>
+        (await request<OperationResult & { file: string }>("POST", `/api/novels/${encodeURIComponent(id)}/pictures/copy`, { ...picture, to })).data,
+      delete: async (id: string, path: string) => (await request<OperationResult & { uses: PictureUse[] }>("POST", `/api/novels/${encodeURIComponent(id)}/pictures/delete`, { path })).data,
+      replace: async (id: string, from: string, to: string) => (await request<OperationResult>("POST", `/api/novels/${encodeURIComponent(id)}/pictures/replace`, { from, to })).data,
+    },
     removeCover: async (id: string) => (await request<OperationResult>("POST", `/api/novels/${encodeURIComponent(id)}/cover/delete`)).data,
     readFile: async (novelId: string, path: string) => (await request<TextFile & { path: string }>("GET", file(novelId, path))).data,
     /** Write if the file on disk still has hash `base` (null: doesn't exist); otherwise the current file comes back. */

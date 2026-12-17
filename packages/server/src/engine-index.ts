@@ -15,6 +15,7 @@ export {
 export { diagramRoutes, LAYOUTS, readPositions, saveLayout, withPositions, type Positions } from "./diagrams.ts";
 export { body, operation, type Env } from "./bible-routes.ts";
 export { moduleRoutes, registerServerModule, type ModuleService, type ServerModule } from "./modules.ts";
+export { PictureOperations, type PictureTarget } from "./picture-operations.ts";
 export { BibleOperations, clean, required, unionWrites, withProse, type EntityFields, type NoteFields, type EntityTypeFields, type RelationshipFields, type RelationshipTypeFields } from "./bible.ts";
 export { ManuscriptOperations, type DeletedItem } from "./manuscript.ts";
 export { applyWrites, OperationError, transaction, type FileWrite, type OperationErrorCode, type OperationResult } from "./operations.ts";

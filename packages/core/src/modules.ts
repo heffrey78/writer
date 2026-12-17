@@ -99,6 +99,16 @@ export interface FileTypeDef {
   schema: object;
   /** The pictures a file shows, as repository paths (images/…), from its data: kept while it shows them. */
   pictures?(data: Record<string, unknown>): string[];
+  /** The descriptions it gives them, by path, where it gives any: the gallery's names for them (#369). */
+  descriptions?(data: Record<string, unknown>): Record<string, string>;
+  /**
+   * The picture menu's edits of a file's text (#372), each leaving the rest of it as it was: a picture
+   * added (Copy to…, with its size where it's known), every showing of one taken off (Delete from the
+   * book), and one shown in place of another (Replace…, everywhere).
+   */
+  addPicture?(text: string, picture: { path: string; alt: string; width?: number; height?: number }): string;
+  removePicture?(text: string, path: string): string;
+  replacePicture?(text: string, from: string, to: string): string;
 }
 
 /**

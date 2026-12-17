@@ -142,6 +142,21 @@ export interface PageAction {
   render(view: { novelId: string; novel: Book; subject: PageSubject; close: () => void }): ReactNode;
 }
 
+/**
+ * A file type of a module's that shows pictures (a mood board, #372): its files are places the picture
+ * menu copies to and goes to. Its core half's FileTypeDef edits the file; this names them and opens one.
+ */
+export interface PictureFileType {
+  /** Its FileTypeDef's key: "board". */
+  type: string;
+  /** Its files, together, in a list of places: "Boards". */
+  label: string;
+  /** One of them, inside a sentence: "board". */
+  one: string;
+  /** A file's page, under the book, by its ID: "boards/board_t0llhs". */
+  path(id: string): string;
+}
+
 export interface WebModule {
   /** The module's id, as its kind lists it. */
   id: string;
@@ -156,6 +171,7 @@ export interface WebModule {
   outlineViews?: readonly OutlineView[];
   dayToDate?: DayToDate;
   pageActions?: readonly PageAction[];
+  pictureFiles?: readonly PictureFileType[];
   /** Commands in the palette while a book that uses it is open. Its views are offered under "Go to" without asking. */
   commands?(view: BookView & { navigate: (to: string) => void }): Command[];
 }
@@ -174,6 +190,9 @@ export function webModulesOf(kind: BookKind): WebModule[] {
 
 /** The web halves of the modules named, in their order: a book on the shelf, whose kind's modules its entry lists. */
 export const webModulesByIds = (ids: readonly string[]): WebModule[] => ids.flatMap((id) => registry.get(id) ?? []);
+
+/** The file types of the book's modules that show pictures, for the picture menu. */
+export const modulePictureFiles = (kind: BookKind): PictureFileType[] => webModulesOf(kind).flatMap((m) => m.pictureFiles ?? []);
 
 /** The views the book's modules add. */
 export const moduleViews = (kind: BookKind): ModuleView[] => webModulesOf(kind).flatMap((m) => m.views ?? []);

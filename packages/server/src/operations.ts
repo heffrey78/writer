@@ -39,14 +39,29 @@ export interface OperationResult {
  * Apply `changes` to the novel at `root` as one unit and commit them as `message`. Every file is
  * checked against its base first; then they're written one by one (each atomically), and if any write
  * fails, the ones already made are put back as they were. Only these paths are committed: other saved
- * work stays for the background committer. Run it inside the workspace's exclusive section.
+ * work stays for the background committer. `undoable`: their own saved work is committed first, so
+ * the notice's Undo puts it back too. Run it inside the workspace's exclusive section.
  */
-export async function transaction(root: string, changes: FileWrite[], message: string): Promise<OperationResult> {
+export async function transaction(root: string, changes: FileWrite[], message: string, { undoable = false }: { undoable?: boolean } = {}): Promise<OperationResult> {
   if (!changes.length) return { commit: null, files: [] };
   if (!(await hasGitIdentity(root))) throw new OperationError("BLOCKED", IDENTITY_MESSAGE);
+  if (undoable) await keepFirst(root, changes, message);
   const paths = await applyWrites(root, changes);
   await gitPort().stage(root, { paths });
   return { commit: await gitPort().commit(root, message, { paths }), files: paths };
+}
+
+/**
+ * The files `changes` touch, where they hold saved work not yet committed (or a picture no commit has
+ * yet), committed first on their own: the change's commit then holds only the change, and undoing it
+ * brings back what was there, that work included, rather than the last commit's.
+ */
+async function keepFirst(root: string, changes: FileWrite[], message: string): Promise<void> {
+  const paths = [...new Set(changes.map((c) => c.path))];
+  const pending = (await gitPort().status(root, { paths })).map((e) => e.path);
+  if (!pending.length) return;
+  await gitPort().stage(root, { paths: pending });
+  await gitPort().commit(root, `Saved before: ${message}`, { paths: pending });
 }
 
 /**
