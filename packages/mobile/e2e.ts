@@ -972,7 +972,8 @@ try {
   // Arcs on the phone (#285): the campaign cloned; an arc made elsewhere, with a session, synced in;
   // then one added on the phone, with nothing in it yet. Each in the dropdown, its sessions in it.
   await back.goto("http://tauri.localhost/");
-  await back.getByRole("button", { name: "Clone from GitHub" }).click();
+  await back.getByRole("button", { name: "Add", exact: true }).click();
+  await back.getByRole("dialog", { name: "Add", exact: true }).getByRole("button", { name: "Clone from GitHub" }).click();
   const cloning = back.getByRole("dialog", { name: "Clone from GitHub" });
   await cloning.getByRole("button", { name: /^ada\/camp/ }).click();
   await cloning.getByRole("button", { name: "Clone", exact: true }).click();
