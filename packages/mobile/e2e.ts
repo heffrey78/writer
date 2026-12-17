@@ -979,6 +979,36 @@ try {
   if (!readFileSync(join(campSeed, "tasks/_done.yaml"), "utf8").includes(tick)) throw new Error("The tick isn't on the desktop after its sync.");
   step("a to-do made on the desktop, ticked in the phone's Today row on its own date, and the tick on the desktop after a sync");
 
+  // Quick add (#366): on the campaign's To do, offline, a to-do added by touch from the line, its day
+  // from its word; the line kept for the next. Synced to GitHub once the network is back.
+  const campPath = /^\/novels\/[^/]+/.exec(new URL(back.url()).pathname)![0];
+  adb("shell", "svc", "wifi", "disable");
+  adb("shell", "svc", "data", "disable");
+  await back.goto(`http://tauri.localhost${campPath}/tasks`);
+  await expect(back.getByRole("heading", { level: 1, name: "To do" })).toBeVisible();
+  const quickLine = back.getByRole("textbox", { name: "Add a to-do" });
+  await quickLine.click();
+  await quickLine.fill("Ask about the bell tomorrow");
+  await expect(back.getByText("Due tomorrow", { exact: true })).toBeVisible();
+  await back.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(back.getByRole("status").filter({ hasText: "Added “Ask about the bell”, due tomorrow." })).toBeAttached();
+  await expect(quickLine).toBeFocused();
+  await expect(quickLine).toHaveValue("");
+  await expect(back.getByRole("link", { name: "Ask about the bell" })).toBeVisible();
+  const phoneTomorrow = new Date(Date.parse(`${phoneToday}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  const asked = inApp("cat books/*/tasks/ask-about-the-bell.md 2>/dev/null || true");
+  if (!asked.includes("title: Ask about the bell\n") || !asked.includes(`due: ${phoneTomorrow}\n`)) throw new Error(`The quick add wasn't written as its own file, due tomorrow: ${asked}`);
+  if (await back.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error("To do scrolls sideways.");
+  adb("shell", "svc", "wifi", "enable");
+  adb("shell", "svc", "data", "enable");
+  await back.getByRole("button", { name: /^Sync: / }).click();
+  await back.getByRole("dialog").getByRole("button", { name: "Sync now" }).click();
+  let pushedAsk = false;
+  for (let i = 0; i < 120 && !pushedAsk; i++, await sleep(250)) pushedAsk = git(camp, "ls-tree", "-r", "--name-only", "main").split("\n").includes("tasks/ask-about-the-bell.md");
+  if (!pushedAsk) throw new Error("The to-do added offline didn't reach GitHub.");
+  await back.keyboard.press("Escape");
+  step("quick add offline on the phone's To do: by touch, its day from its word, the line kept; synced to GitHub once back online");
+
   // Reminders (#313): a task in the campaign reminds at its time with the app killed; Done there
   // keeps the tick on the phone, and the next open writes it into the book. Snooze arms it again in
   // ten minutes. A new zone moves a reminder of the phone's own clock, and not a zoned one's; a
