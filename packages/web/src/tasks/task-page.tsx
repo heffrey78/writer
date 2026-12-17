@@ -403,7 +403,7 @@ function ZonePicker({ onClose, onPick }: { onClose: () => void; onPick: (zone: s
     <Modal title="Fix to a time zone" onClose={onClose} className="w-[min(32rem,calc(100vw-2rem))]">
       <p className="text-sm text-muted">Its time is then that place's, and every device shows it in its own time too. A call, or a session with players far away.</p>
       <Cmdk label="Search time zones" filter={rank} loop className="rounded-md border border-rule">
-        <Cmdk.Input value={search} onValueChange={setSearch} data-autofocus placeholder="Type a city: New York, Tokyo…" className="h-9 w-full border-b border-rule bg-transparent px-3 text-sm outline-none" />
+        <Cmdk.Input value={search} onValueChange={setSearch} data-autofocus placeholder="Type a city: New York, Tokyo…" className="ghw-dialog-line h-9 w-full border-b border-rule bg-transparent px-3 text-sm outline-none" />
         <Cmdk.List className="max-h-72 overflow-y-auto p-1">
           <Cmdk.Empty className="px-3 py-4 text-center text-sm text-muted">No zone matches</Cmdk.Empty>
           {regions.map((region) => (

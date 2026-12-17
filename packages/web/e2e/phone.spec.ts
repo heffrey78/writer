@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { devices, type Locator, type Page } from "@playwright/test";
 import { axe, expect, launch, test, type App } from "./fixtures.ts";
 import { makePicture } from "./pictures.ts";
+import { PAPER } from "../src/themes.ts";
 
 /**
  * Writer on a phone (#53), by touch at 412 px: the shelf, a book opened, its sidebar over the text,
@@ -646,6 +647,8 @@ test("on a phone, To do adds in place by touch: a day's chip, Add, and the line 
   await expect(page.getByRole("heading", { level: 1, name: "To do" })).toBeVisible();
   const line = page.getByRole("textbox", { name: "Add a to-do" });
   await line.tap();
+  // Tapped, the line shows focus by its box's quiet border alone: no ring inside it (#380).
+  expect(await line.evaluate((el) => [getComputedStyle(el).outlineStyle, getComputedStyle(el.closest(".ghw-field")!).borderTopColor])).toEqual(["none", `rgb(${[1, 3, 5].map((i) => parseInt(PAPER.light.focus.slice(i, i + 2), 16)).join(", ")})`]);
   await fits(page);
   await audit(page);
   // One due tomorrow by its chip, one by its word; each a finger's size, and the line kept.
