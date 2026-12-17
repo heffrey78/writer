@@ -1,8 +1,8 @@
 import { coverUrl, type LibraryEntry, type ShelfDue } from "@writer/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FolderOpen, GitBranch, MoreHorizontal, Plus, X } from "lucide-react";
+import { MoreHorizontal, Plus, X } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 import { api, keys } from "../api.ts";
 import { useCommands, type Command } from "../commands.ts";
@@ -19,7 +19,8 @@ import { SHAPES } from "../bible/pictures.ts";
 import { CloneDialog, NewNovelDialog, OpenFolderDialog } from "./add-dialogs.tsx";
 import { onAndroid } from "../platform.ts";
 import { Cover } from "./cover.tsx";
-import { DictateOnShelf, WaitingToBePlaced } from "../dictation/on-the-shelf.tsx";
+import { useDictateOnShelf, WaitingToBePlaced } from "../dictation/on-the-shelf.tsx";
+import { AddOnShelf } from "./add-on-shelf.tsx";
 import { DeleteBook } from "./delete-book.tsx";
 import { countOf, DueCount, ShelfToday } from "../tasks/shelf-today.tsx";
 import { useShelfDue, useToday } from "../tasks/use-tasks.ts";
@@ -29,7 +30,8 @@ const MODES: AddMode[] = ["new", "open", "clone"];
 
 /**
  * The author's novels as books on a shelf. A new novel, a folder already on this computer, or a
- * clone from GitHub join it through dialogs, opened here or from the palette (?add=new|open|clone).
+ * clone from GitHub join it through dialogs, opened from the shelf's Add or from the palette
+ * (?add=new|open|clone). Add also dictates and adds a task to a book (#384).
  */
 export function LibraryPage() {
   const library = useQuery({ queryKey: keys.library, queryFn: api.library });
@@ -56,6 +58,10 @@ export function LibraryPage() {
   const today = useToday();
   const due = useShelfDue(today);
   const dueIn = new Map((due.data ?? []).map((d) => [d.book, d]));
+  const dictate = useDictateOnShelf();
+  // Add, for the focus once a dialog it opened is closed: the page's change of address leaves it nowhere.
+  const addButton = useRef<HTMLButtonElement>(null);
+  const toAdd = () => addButton.current;
   useCommands(
     (): Command[] => {
       const offered = (library.data?.novels ?? []).flatMap((n) => shelfActions(n).map((a) => ({ n, a })));
@@ -72,22 +78,7 @@ export function LibraryPage() {
 
   return (
     <Shell>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Your books</h1>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="primary" onClick={() => add("new")}>
-            <Plus className="size-4" aria-hidden /> New book
-          </Button>
-          {!onAndroid && (
-            <Button onClick={() => add("open")}>
-              <FolderOpen className="size-4" aria-hidden /> Open a folder
-            </Button>
-          )}
-          <Button onClick={() => add("clone")}>
-            <GitBranch className="size-4" aria-hidden /> Clone from GitHub
-          </Button>
-        </div>
-      </div>
+      <h1 className="text-2xl font-semibold">Your books</h1>
 
       {notices.length > 0 && (
         <ul className="mt-4 grid gap-2" aria-label="Notices">
@@ -113,11 +104,9 @@ export function LibraryPage() {
         )}
       </div>
 
-      <DictateOnShelf />
-
       <WaitingToBePlaced onSaid={setSaid} />
 
-      <ShelfToday books={due.data} shelf={library.data?.novels ?? []} today={today} error={due.error} />
+      <ShelfToday books={due.data} today={today} error={due.error} />
 
       <section ref={setMenus} aria-labelledby="shelf-heading" className="mt-8">
         <h2 id="shelf-heading" className="mb-4 text-sm font-medium tracking-[0.14em] text-muted uppercase">
@@ -159,9 +148,13 @@ export function LibraryPage() {
       <NotOnTheShelf books={library.data?.strays ?? []} folder={library.data?.folder} onSaid={setSaid} />
       {deleting && <DeleteBook path={deleting.path} title={deleting.title} open onOpenChange={(o) => !o && setDeleting(undefined)} onDone={setSaid} />}
 
-      {adding === "new" && <NewNovelDialog folder={library.data?.folder} authors={library.data?.novels.flatMap((n) => (n.author ? [n.author] : [])) ?? []} kinds={library.data?.kinds ?? []} onClose={close} />}
-      {adding === "open" && <OpenFolderDialog onClose={close} initial={params.get("path") ?? undefined} />}
-      {adding === "clone" && <CloneDialog folder={library.data?.folder} onClose={close} />}
+      {/* Room at the page's foot, so Add, floating over it, never covers the last row of books. */}
+      <div aria-hidden className="h-24" />
+      <AddOnShelf shelf={library.data?.novels ?? []} today={today} add={add} dictate={dictate} button={addButton} />
+
+      {adding === "new" && <NewNovelDialog folder={library.data?.folder} authors={library.data?.novels.flatMap((n) => (n.author ? [n.author] : [])) ?? []} kinds={library.data?.kinds ?? []} onClose={close} focusAfter={toAdd} />}
+      {adding === "open" && <OpenFolderDialog onClose={close} initial={params.get("path") ?? undefined} focusAfter={toAdd} />}
+      {adding === "clone" && <CloneDialog folder={library.data?.folder} onClose={close} focusAfter={toAdd} />}
     </Shell>
   );
 }

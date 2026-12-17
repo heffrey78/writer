@@ -669,6 +669,52 @@ test("on a phone, To do adds in place by touch: a day's chip, Add, and the line 
   await audit(page);
 });
 
+test("on a phone, the shelf's one Add by touch: a sheet of its choices, a to-do in a sheet of its own, each a finger's size, and clear of the last book (#384)", async ({ page, app }) => {
+  const dir = app.bookRepo(fileURLToPath(new URL("../../../examples/sample-journal", import.meta.url)), "journal");
+  await page.clock.setFixedTime(new Date(2026, 11, 4, 12, 0));
+  await app.restart(dir);
+  await launch(page, app);
+  await page.goto(new URL("/", page.url()).href);
+  await expect(page.getByRole("heading", { level: 1, name: "Your books" })).toBeVisible();
+  const add = page.getByRole("button", { name: "Add", exact: true });
+  expect((await add.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  // Scrolled to the foot, the last book is above Add, not under it.
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  const last = await page.getByRole("list", { name: "Books" }).getByRole("listitem").last().boundingBox();
+  expect(last!.y + last!.height).toBeLessThanOrEqual((await add.boundingBox())!.y);
+
+  await add.tap();
+  const sheet = page.getByRole("dialog", { name: "Add", exact: true });
+  await expect(sheet.getByRole("button", { name: "To-do", exact: true })).toBeVisible();
+  await expect(sheet.getByRole("list", { name: "Book" }).getByRole("button")).toHaveText(["New book", "Open a folder", "Clone from GitHub"]);
+  for (const target of await sheet.getByRole("listitem").getByRole("button").all()) expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await fits(page);
+  await audit(page);
+
+  await sheet.getByRole("button", { name: "To-do", exact: true }).tap();
+  const toDo = page.getByRole("dialog", { name: "Add a to-do" });
+  const line = toDo.getByRole("textbox", { name: "Add a to-do to A Year at the Estuary" });
+  await expect(line).toBeFocused();
+  const tomorrow = toDo.getByRole("group", { name: "Due" }).getByRole("button", { name: "Tomorrow" });
+  expect((await tomorrow.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await tomorrow.tap();
+  await line.fill("Fill the feeders");
+  await toDo.getByRole("button", { name: "Add", exact: true }).tap();
+  await expect(page.getByRole("status").filter({ hasText: "Added “Fill the feeders” to A Year at the Estuary, due tomorrow." })).toBeAttached();
+  await expect(line).toBeFocused();
+  await expect.poll(() => (existsSync(join(dir, "tasks")) ? readdirSync(join(dir, "tasks")) : [])).toContain("fill-the-feeders.md");
+  await fits(page);
+  await audit(page);
+  await page.keyboard.press("Escape");
+  await expect(toDo).toHaveCount(0);
+  await expect(add).toBeFocused();
+
+  // Book's New book, from the sheet: its dialog.
+  await add.tap();
+  await sheet.getByRole("button", { name: "New book" }).tap();
+  await expect(page.getByRole("dialog", { name: "New book" })).toBeVisible();
+});
+
 // What a page's end does to the bottom bar: nothing is left under it, and a short page's bar reaches it.
 const scrolledToEnd = (page: Page) => page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
 const barTop = async (page: Page) => (await page.getByRole("navigation", { name: "Book" }).boundingBox())!.y;

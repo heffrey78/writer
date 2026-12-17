@@ -246,8 +246,12 @@ try {
 
   await expect(page.getByRole("heading", { level: 1, name: "Your books" })).toBeVisible();
   await expect(page.getByText("No books yet. Start one, or clone one from GitHub.")).toBeVisible();
-  // No folders of the writer's to open on a phone.
-  await expect(page.getByRole("button", { name: "Open a folder" })).toHaveCount(0);
+  // One Add (#384), its sheet with a new book and a clone, and no folders of the writer's to open on a phone.
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  const adds = page.getByRole("dialog", { name: "Add", exact: true });
+  await expect(adds.getByRole("list", { name: "Book" }).getByRole("button")).toHaveText(["New book", "Clone from GitHub"]);
+  await page.keyboard.press("Escape");
+  await expect(adds).toHaveCount(0);
   step("the shelf, from the engine in the page");
 
   // Signed in with a code; the name and email git signs with, as GitHub suggests them.
@@ -503,7 +507,24 @@ try {
 
   // A novel cloned from GitHub, opened; a change made elsewhere, taken by a sync.
   await page.goto("http://tauri.localhost/");
-  await page.getByRole("button", { name: "Clone from GitHub" }).click();
+  // A to-do from the shelf's Add (#384): its sheet, the journal's own word, the file in the book.
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByRole("dialog", { name: "Add", exact: true }).getByRole("button", { name: "To-do", exact: true }).click();
+  const toDo = page.getByRole("dialog", { name: "Add a to-do" });
+  await expect(toDo.getByRole("textbox", { name: "Add a to-do to Days" })).toBeFocused();
+  await page.keyboard.type("Fill the feeders today");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("status").filter({ hasText: /^Added “Fill the feeders” to Days, due today\.$/ })).toBeAttached();
+  let added = "";
+  for (let i = 0; i < 40 && !added; i++, await sleep(250)) added = inApp("grep -l \"Fill the feeders\" books/days/tasks/*.md 2>/dev/null || true").trim();
+  if (!added) throw new Error("The to-do added from the shelf wasn't saved in the book.");
+  await page.keyboard.press("Escape");
+  await expect(toDo).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Today", exact: true }).getByRole("link", { name: "Fill the feeders" })).toBeVisible();
+  step("a to-do added from the shelf's Add, in its sheet, saved in the journal and shown under Today");
+
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByRole("dialog", { name: "Add", exact: true }).getByRole("button", { name: "Clone from GitHub" }).click();
   const clone = page.getByRole("dialog", { name: "Clone from GitHub" });
   // Picked from the account's repositories: their clone URLs are the fake's ("ada/varn" typed is github.com's).
   await clone.getByRole("button", { name: /^ada\/varn/ }).click();
@@ -893,7 +914,8 @@ try {
   // front the page has every word. Killed while listening behind, every phrase kept is waiting on the
   // shelf. And the launcher's Dictate opens straight into listening.
   await again.goto("http://tauri.localhost/");
-  await again.getByRole("button", { name: "Dictate", exact: true }).click();
+  await again.getByRole("button", { name: "Add", exact: true }).click();
+  await again.getByRole("dialog", { name: "Add", exact: true }).getByRole("button", { name: "Dictate", exact: true }).click();
   const shelfDictation = again.getByRole("region", { name: "Dictation" });
   await expect(shelfDictation).toContainText("Listening…", { timeout: 30_000 });
   // The notification, asked for in Writer's words the first time it listens, then Android's prompt.

@@ -9,7 +9,7 @@ import { axe, expect, palette, selectionSettled, test, type App } from "./fixtur
  * leaving the page, one due tomorrow by its day word and one today by its chip, each its own file in
  * tasks/ and said in the live region; Backspace takes a chosen day off, the chip's × keeps a day word
  * in the title. Then from anywhere (#368): the palette's field over a scene, the caret back in the
- * text after; the shelf's Today row, to the only book or one chosen; a journal's strip. Axe in light
+ * text after; the shelf's Add (#384), to the only book or one chosen; a journal's strip. Axe in light
  * and dark.
  */
 
@@ -181,7 +181,7 @@ async function shelve(page: Page, app: App, dir: string) {
   expect(r.ok()).toBe(true);
 }
 
-test("the shelf's Today row adds to the only book, then to one chosen from the list, in that book's words", async ({ page, app }) => {
+test("the shelf's Add adds a to-do to the only book, then a task to one chosen from the list, in its popover, and gives the focus back to Add (#384)", async ({ page, app }) => {
   test.setTimeout(120_000);
   const journal = app.bookRepo(sample("journal"), "journal");
   const nonfiction = app.bookRepo(sample("nonfiction"), "nonfiction");
@@ -192,26 +192,42 @@ test("the shelf's Today row adds to the only book, then to one chosen from the l
   await page.goto(`${app.url}/`);
   await expect(page.getByRole("heading", { level: 1, name: "Your books" })).toBeVisible();
   const today = page.getByRole("region", { name: "Today", exact: true });
+  const add = page.getByRole("button", { name: "Add", exact: true });
+  // Nothing due, and no add line on the page.
+  await expect(today).toHaveCount(0);
+  await expect(page.getByRole("textbox")).toHaveCount(0);
 
-  // One book: no list to choose from.
-  const toJournal = today.getByRole("textbox", { name: "Add a to-do to A Year at the Estuary" });
-  await expect(today.getByRole("combobox")).toHaveCount(0);
-  await toJournal.focus();
+  // One book: Add, To-do, the line in a popover over Add, with no list to choose from.
+  await add.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "To-do" })).toBeFocused();
+  await audit(page);
+  await page.keyboard.press("Enter");
+  // Named in the words of the book the line starts with, the one opened last.
+  const popover = page.getByRole("dialog", { name: /^Add a (to-do|task)$/ });
+  await expect(popover).toHaveAccessibleName("Add a to-do");
+  const toJournal = popover.getByRole("textbox", { name: "Add a to-do to A Year at the Estuary" });
+  await expect(toJournal).toBeFocused();
+  await expect(popover.getByRole("combobox")).toHaveCount(0);
+  await audit(page);
   await page.keyboard.type("Fill the feeders today");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("status").filter({ hasText: "Added “Fill the feeders” to A Year at the Estuary, due today." })).toBeAttached();
   await expect(toJournal).toBeFocused();
   await expect(today.getByRole("list", { name: "A Year at the Estuary: to do" }).getByRole("link", { name: "Fill the feeders" })).toBeVisible();
   await expect.poll(() => taskFile(journal, "fill-the-feeders")).toContain("due: 2026-12-04\n");
-  await audit(page);
+  await page.keyboard.press("Escape");
+  await expect(popover).toHaveCount(0);
+  await expect(add).toBeFocused();
 
-  // Two: the book is chosen, and the line is in its words.
+  // Two: from the palette this time; the book is chosen, and the line is in its words.
   await shelve(page, app, nonfiction);
   await page.reload();
-  const book = today.getByRole("combobox", { name: "To" });
-  await expect(book).toBeVisible();
+  await palette(page, "add a to-do");
+  await expect(popover).toBeVisible();
+  const book = popover.getByRole("combobox", { name: "To" });
   await book.selectOption({ label: "Small Ploughs" });
-  const toBook = today.getByRole("textbox", { name: "Add a task to Small Ploughs" });
+  const toBook = popover.getByRole("textbox", { name: "Add a task to Small Ploughs" });
   await toBook.focus();
   await page.keyboard.type("Check the plough's date");
   await page.keyboard.press("Enter");
@@ -220,6 +236,8 @@ test("the shelf's Today row adds to the only book, then to one chosen from the l
   await expect.poll(() => taskFile(nonfiction, "check-the-ploughs-date")).toContain("title: Check the plough's date\n");
   expect(taskFile(journal, "check-the-ploughs-date")).toBe("");
   await audit(page);
+  await page.keyboard.press("Escape");
+  await expect(add).toBeFocused();
 });
 
 test("a journal's strip over today's entry has the add line: added there, shown in it at once", async ({ page, app }) => {

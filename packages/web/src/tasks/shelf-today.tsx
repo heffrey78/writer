@@ -14,8 +14,9 @@ import { deviceZone, useTaskSaid } from "./use-tasks.ts";
 
 /*
  * What's due now across the shelf (D26, #308): a count on each book's card, and a Today row above
- * the books listing every book's tasks due now, each ticked there into its own book. The row's add
- * line (#368) adds to a book chosen from a short list, or to the only one.
+ * the books listing every book's tasks due now, each ticked there into its own book. The shelf's add
+ * line (#368) adds to a book chosen from a short list, or to the only one: it opens from the shelf's
+ * Add (#384), not on the page.
  */
 
 /** A book's kind's words for its tasks, as the engine gives them: the shelf has no kinds of its own. */
@@ -25,7 +26,7 @@ const wordsOf = (due: Pick<ShelfDue, "words">) => ({ task: word(due.words.task),
 export const countOf = (due: ShelfDue | undefined) => due && dueCount(due, wordsOf(due));
 
 /** A book's kind's word for its tasks, from the shelf's entry: "Task" unless the kind has its own. */
-const taskWord = (entry: Pick<LibraryEntry, "tasks">) => word(entry.tasks ?? { label: "Task", plural: "Tasks" });
+export const taskWord = (entry: Pick<LibraryEntry, "tasks">) => word(entry.tasks ?? { label: "Task", plural: "Tasks" });
 
 /** The count on a book's card, on the foot of its cover. `id` is for the cover's link to be described by it. */
 export function DueCount({ count, id }: { count: string; id: string }) {
@@ -37,11 +38,12 @@ export function DueCount({ count, id }: { count: string; id: string }) {
 }
 
 /**
- * The Today row: the add line, then each book with something due now, its tasks with boxes to tick,
- * their times on this device's clock, and what's overdue or missed. Nothing while the shelf has no
- * books. Its ticks and adds are said in a live region of its own, and each tick is in the palette too.
+ * The Today row: each book with something due now, its tasks with boxes to tick,
+ * their times on this device's clock, and what's overdue or missed. Nothing while nothing's due. Its
+ * ticks, and the adds from the shelf's Add, are said in a live region of its own, and each tick is in
+ * the palette too.
  */
-export function ShelfToday({ books, shelf, today, error }: { books: ShelfDue[] | undefined; shelf: LibraryEntry[]; today: Day; error?: Error | null }) {
+export function ShelfToday({ books, today, error }: { books: ShelfDue[] | undefined; today: Day; error?: Error | null }) {
   const tick = useShelfTick();
   const say = useTaskSaid((s) => s.say);
   useCommands(
@@ -67,19 +69,17 @@ export function ShelfToday({ books, shelf, today, error }: { books: ShelfDue[] |
       {error ? (
         <p className="mt-6 text-sm text-muted">Couldn't read what's due today: {error.message}</p>
       ) : (
-        (shelf.length > 0 || (books && books.length > 0)) && (
+        books &&
+        books.length > 0 && (
           <section aria-labelledby={id} className="mt-8">
             <h2 id={id} className="mb-3 text-sm font-medium tracking-[0.14em] text-muted uppercase">
               Today
             </h2>
-            {shelf.length > 0 && <AddToBook shelf={shelf} today={today} />}
-            {books && books.length > 0 && (
-              <div className="mt-3 grid gap-3 sm:grid-cols-[repeat(auto-fill,minmax(18rem,1fr))]">
-                {books.map((b) => (
-                  <BookToday key={b.book} due={b} today={today} />
-                ))}
-              </div>
-            )}
+            <div className="grid gap-3 sm:grid-cols-[repeat(auto-fill,minmax(18rem,1fr))]">
+              {books.map((b) => (
+                <BookToday key={b.book} due={b} today={today} />
+              ))}
+            </div>
           </section>
         )
       )}
@@ -87,8 +87,8 @@ export function ShelfToday({ books, shelf, today, error }: { books: ShelfDue[] |
   );
 }
 
-/** The add line on the shelf: to the book chosen, the one opened last to start with. */
-function AddToBook({ shelf, today }: { shelf: LibraryEntry[]; today: Day }) {
+/** The shelf's add line: to the book chosen, the one opened last to start with. `autoFocus` for the popover or sheet it opens in. */
+export function AddToBook({ shelf, today, autoFocus }: { shelf: LibraryEntry[]; today: Day; autoFocus?: boolean }) {
   const queryClient = useQueryClient();
   const say = useTaskSaid((s) => s.say);
   const [chosen, setChosen] = useState<string>();
@@ -107,7 +107,7 @@ function AddToBook({ shelf, today }: { shelf: LibraryEntry[]; today: Day }) {
     }
   };
   return (
-    <QuickAdd noun={w} today={today} label={`Add ${w.a} to ${book.title}`} addedTo={book.title} add={(fields) => add(book, fields)} className="max-w-2xl">
+    <QuickAdd noun={w} today={today} label={`Add ${w.a} to ${book.title}`} addedTo={book.title} add={(fields) => add(book, fields)} autoFocus={autoFocus}>
       {shelf.length > 1 && (
         <span className="flex min-w-0 items-center gap-1.5 text-sm">
           <label htmlFor={id} className="text-muted">
