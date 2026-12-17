@@ -371,7 +371,10 @@ export function NovelPage() {
             <Sidebar novelId={novelId} novel={book} workspace={workspace} current={current} />
           )}
           <StructureCommands novelId={novelId} novel={book} workspace={workspace} current={current} />
-          <div className="max-md:flex max-md:flex-1 max-md:flex-col max-md:*:w-full md:overflow-y-auto">
+          {/* Positioned, so what a page places absolutely (a card's words for a screen reader, sr-only) scrolls
+              with it: otherwise the Notes screen's reached past the window, the document itself could scroll,
+              and typing in a note scrolled it, top bar and all (#361, as #356 beside the text). */}
+          <div className="max-md:flex max-md:flex-1 max-md:flex-col max-md:*:w-full md:relative md:overflow-y-auto">
             <ErrorBoundary what="this view" remount={sameView}>
               <Routes>
                 <Route index element={home ? <Navigate to={`/novels/${novelId}/${home}`} replace /> : pieceSections(book)[0] ? <Navigate to={`/novels/${novelId}/chapter/${pieceSections(book)[0]!.id}`} replace /> : <EmptyManuscript novel={book} />} />
