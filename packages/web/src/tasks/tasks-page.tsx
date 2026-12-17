@@ -13,13 +13,14 @@ import type { Workspace } from "../novel/workspace.ts";
 import { BringIssuesIn, BringIssuesInCommand } from "./bring-in.tsx";
 import { dayHeading, listsOf, rowDetails, taskTitle, type Row } from "./lists.ts";
 import { PassageLine, taskPassage } from "./passage.tsx";
+import { QuickAdd } from "./quick-add.tsx";
 import { TickBox } from "./tick.tsx";
 import { deviceZone, useTaskChanges, useTaskList, useToday } from "./use-tasks.ts";
 
 /**
- * The Tasks page (D26, #307), in the kind's words ("To do" in a journal): what's due now, with what's
- * overdue marked, the occurrences missed counted and what was ticked today struck through; the next
- * seven days, by day; and what has no due day. Each ticks with Space.
+ * The Tasks page (D26, #307), in the kind's words ("To do" in a journal): first the add line (#367),
+ * then what's due now, with what's overdue marked, the occurrences missed counted and what was ticked
+ * today struck through; the next seven days, by day; and what has no due day. Each ticks with Space.
  */
 export function TasksPage({ novelId, novel, workspace }: { novelId: string; novel: Book; workspace: Workspace }) {
   const today = useToday();
@@ -27,6 +28,7 @@ export function TasksPage({ novelId, novel, workspace }: { novelId: string; nove
   const w = vocabulary(novel.kind);
   const ids = { now: useId(), next: useId(), anyTime: useId() };
   const lists = list.data && listsOf(list.data, deviceZone());
+  const changes = useTaskChanges(novelId, w.task.one);
   const row = (r: Row) => <TaskRow key={r.key} novelId={novelId} novel={novel} workspace={workspace} row={r} today={today} />;
   return (
     <div className={cn(PAGE, "grid max-w-3xl content-start gap-6")}>
@@ -37,6 +39,7 @@ export function TasksPage({ novelId, novel, workspace }: { novelId: string; nove
         </Button>
       </div>
       <BringIssuesIn novelId={novelId} novel={novel} />
+      <QuickAdd noun={w.task} today={today} add={async (fields) => !!(await changes.create(fields))} onEscape={() => document.getElementById("main")?.focus()} />
       {list.isError ? (
         <p role="alert" className="text-warn">
           Couldn't read the {w.task.many}: {list.error.message}

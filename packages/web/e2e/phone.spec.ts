@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devices, type Locator, type Page } from "@playwright/test";
@@ -632,6 +632,38 @@ test("on a phone, the outline adds in place by touch, the focus kept between tit
   await page.goto(new URL(page.url()).href.replace(/\/novels\/([^/]+).*$/, "/novels/$1/outline/table"));
   await expect(page.getByRole("heading", { level: 1, name: "Outline" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^New / })).toHaveCount(0);
+});
+
+test("on a phone, To do adds in place by touch: a day's chip, Add, and the line kept for the next (#367)", async ({ page, app }) => {
+  const dir = app.bookRepo(fileURLToPath(new URL("../../../examples/sample-journal", import.meta.url)), "journal");
+  await page.clock.setFixedTime(new Date(2026, 11, 4, 12, 0));
+  await app.restart(dir);
+  await launch(page, app);
+  await page.goto(new URL(page.url()).href.replace(/\/novels\/([^/]+).*$/, "/novels/$1/tasks"));
+  await expect(page.getByRole("heading", { level: 1, name: "To do" })).toBeVisible();
+  const line = page.getByRole("textbox", { name: "Add a to-do" });
+  await line.tap();
+  await fits(page);
+  await audit(page);
+  // One due tomorrow by its chip, one by its word; each a finger's size, and the line kept.
+  await page.getByRole("group", { name: "Due" }).getByRole("button", { name: "Tomorrow" }).tap();
+  await expect(line).toBeFocused();
+  expect((await page.getByRole("group", { name: "Due" }).getByRole("button", { name: "Tomorrow" }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await line.fill("Fill the feeders");
+  await page.getByRole("button", { name: "Add", exact: true }).tap();
+  await expect(page.getByRole("list", { name: "Tomorrow" }).getByRole("link", { name: "Fill the feeders" })).toBeVisible();
+  await expect(line).toBeFocused();
+  await expect(line).toHaveValue("");
+  await line.fill("Wash the hide's windows friday");
+  await expect(page.getByText("Due Fri 11 Dec", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Add", exact: true }).tap();
+  await expect(page.getByRole("status").filter({ hasText: "Added “Wash the hide's windows”, due Fri 11 Dec." })).toBeAttached();
+  await expect(line).toBeFocused();
+  const files = () => (existsSync(join(dir, "tasks")) ? readdirSync(join(dir, "tasks")).sort() : []);
+  await expect.poll(files).toEqual(expect.arrayContaining(["fill-the-feeders.md", "wash-the-hides-windows.md"]));
+  expect(readFileSync(join(dir, "tasks/wash-the-hides-windows.md"), "utf8")).toContain("due: 2026-12-11\n");
+  await fits(page);
+  await audit(page);
 });
 
 // What a page's end does to the bottom bar: nothing is left under it, and a short page's bar reaches it.
