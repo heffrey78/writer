@@ -58,12 +58,15 @@ test("a note's page: its title, tags and prose edited in place, mentions include
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Tags: 2" })).toBeFocused();
   // Both from the palette too.
+  // Each closes back to its icon, a moment after Escape: waited for, as a person would, before moving on.
   await palette(page, "note tags");
   await expect(page.getByRole("dialog", { name: "Tags" }).getByRole("button", { name: /^Add a tag/ })).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Tags: 2" })).toBeFocused();
   await palette(page, "attach the note");
   await expect(page.getByRole("dialog", { name: "Scenes" }).getByRole("button", { name: /^Add to scenes/ })).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Attach to a scene" })).toBeFocused();
 
   // The prose, with a mention.
   const prose = page.getByRole("textbox", { name: "Note: What if Ben never sold the plans?" });
