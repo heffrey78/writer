@@ -103,6 +103,8 @@ export function remoteFilesPort(channel: PortChannel): FilesPort {
 export interface HostFacts {
   env: Record<string, string | undefined>;
   configDir: string;
+  /** Where it keeps what can be made again; older hosts say none: a folder in configDir then. */
+  cacheDir?: string;
   booksDir: string;
   templates: string;
   home: string;
@@ -119,6 +121,7 @@ export async function remoteHost(channel: PortChannel): Promise<Host & { facts: 
     facts,
     env: () => facts.env,
     configDir: () => facts.configDir,
+    cacheDir: () => facts.cacheDir ?? `${facts.configDir}/cache`,
     booksDir: () => facts.booksDir,
     templates: () => facts.templates,
     absolute: (path) => {

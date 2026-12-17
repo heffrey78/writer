@@ -64,7 +64,7 @@ export const nonfiction: BookKind = {
   modules: ["presence", "citations"],
   // Issues lead Revise: fact checks and citations needed are a non-fiction book's revision.
   sidebar: [
-    { key: "plan", label: "Plan", pages: ["outline", "index", "notes", "relationships", "story-map", "progress"] },
+    { key: "plan", label: "Plan", pages: ["outline", "index", "notes", "pictures", "relationships", "story-map", "progress"] },
     { key: "revise", label: "Revise", pages: ["issues", "compare"] },
   ],
   fieldOrder: ["sources", "people", "concepts", "claims", "entities"],

@@ -79,7 +79,7 @@ export const journal: BookKind = {
   // Looking back comes first, from the journal page, where today's is written too; a journal has
   // little use for an outline, or for comparing drafts.
   sidebar: [
-    { key: "look-back", label: "Look back", pages: ["read", "calendar", "notes", "issues"] },
+    { key: "look-back", label: "Look back", pages: ["read", "calendar", "notes", "pictures", "issues"] },
     { key: "people-and-places", label: "People and places", pages: ["index", "relationships", "story-map", "progress"] },
   ],
   home: "read",

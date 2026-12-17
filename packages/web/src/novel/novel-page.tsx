@@ -62,6 +62,7 @@ import { createQuickEntries, type QuickEntries } from "../bible/quick-entries.ts
 import { unlink } from "../bible/quick-entry.ts";
 import { useEntryPanel } from "./entry-tab.tsx";
 import { BookPictureDialogs } from "../pictures/book-pictures.tsx";
+import { PicturesPage } from "../pictures/pictures-page.tsx";
 import { useNotice } from "./notice.tsx";
 import { useWritingEditor } from "./writing-view.tsx";
 import { PlacingBar } from "../dictation/placing-bar.tsx";
@@ -397,6 +398,7 @@ export function NovelPage() {
                   <Route key={t.type} path={`${t.type}/:recordId`} element={<RecordRoute type={t} novelId={novelId} novel={book} workspace={workspace} spell={spell} />} />
                 ))}
                 <Route path="note/:noteId" element={<NotesPage novelId={novelId} novel={book} over={<NoteOver novelId={novelId} novel={book} workspace={workspace} spell={spell} />} />} />
+                <Route path="pictures" element={<PicturesPage novelId={novelId} novel={book} />} />
                 <Route path="progress" element={<ProgressPage novelId={novelId} novel={book} />} />
                 <Route path="compare" element={<ComparePage novelId={novelId} workspace={workspace} />} />
                 <Route path="notes" element={<NotesPage novelId={novelId} novel={book} />} />

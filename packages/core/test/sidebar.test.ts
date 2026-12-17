@@ -13,7 +13,7 @@ describe("arranging the sidebar", () => {
   it("is the kind's without an arrangement, with what the kind leaves out hidden", () => {
     const a = arrangeSidebar(journal());
     expect(pages(a)).toEqual([
-      ["look-back", ["read", "calendar", "notes", "issues"]],
+      ["look-back", ["read", "calendar", "notes", "pictures", "issues"]],
       ["people-and-places", ["index", "relationships", "story-map", "progress"]],
     ]);
     expect(a.hidden).toEqual(["outline", "compare", "tasks"]);
@@ -22,7 +22,7 @@ describe("arranging the sidebar", () => {
   it("puts the writer's pages first in their order, the kind's others after, and leaves out the hidden", () => {
     const a = arrangeSidebar(journal(), { groups: { "look-back": ["issues", "notes", "outline"] }, hidden: ["story-map", "read"] });
     expect(pages(a)).toEqual([
-      ["look-back", ["issues", "notes", "outline", "calendar"]],
+      ["look-back", ["issues", "notes", "outline", "calendar", "pictures"]],
       ["people-and-places", ["index", "relationships", "progress"]],
     ]);
     expect(a.hidden).toEqual(["read", "story-map", "compare", "tasks"]);
@@ -31,7 +31,7 @@ describe("arranging the sidebar", () => {
   it("moves a page to the group the writer names it in, and ignores a group the kind doesn't have", () => {
     const a = arrangeSidebar(journal(), { groups: { "people-and-places": ["calendar", "index"], elsewhere: ["notes"] } });
     expect(pages(a)).toEqual([
-      ["look-back", ["read", "notes", "issues"]],
+      ["look-back", ["read", "notes", "pictures", "issues"]],
       ["people-and-places", ["calendar", "index", "relationships", "story-map", "progress"]],
     ]);
   });
@@ -39,7 +39,7 @@ describe("arranging the sidebar", () => {
   it("shows a page named twice once, in the first of the kind's groups that names it", () => {
     const a = arrangeSidebar(journal(), { groups: { "people-and-places": ["notes"], "look-back": ["notes"] } });
     expect(pages(a)).toEqual([
-      ["look-back", ["notes", "read", "calendar", "issues"]],
+      ["look-back", ["notes", "read", "calendar", "pictures", "issues"]],
       ["people-and-places", ["index", "relationships", "story-map", "progress"]],
     ]);
   });
@@ -49,7 +49,7 @@ describe("arranging the sidebar", () => {
   });
 
   it("keeps a page the writer hides hidden even where they also place it", () => {
-    expect(pages(arrangeSidebar(journal(), { groups: { "look-back": ["notes"] }, hidden: ["notes"] }))[0]).toEqual(["look-back", ["read", "calendar", "issues"]]);
+    expect(pages(arrangeSidebar(journal(), { groups: { "look-back": ["notes"] }, hidden: ["notes"] }))[0]).toEqual(["look-back", ["read", "calendar", "pictures", "issues"]]);
   });
 });
 
@@ -67,9 +67,9 @@ const files = (dir: string): Record<string, string> =>
 describe("a format-3 book's sidebar (D26)", () => {
   it("reads issues as tasks, in the kind's sidebar and in the writer's arrangement, keeping its place", () => {
     const { kind, mine } = withTasks(journal(), { groups: { "look-back": ["issues", "notes"] }, hidden: ["issues", "read"], bar: ["issues"] });
-    expect(pages(arrangeSidebar(kind))[0]).toEqual(["look-back", ["read", "calendar", "notes", "tasks"]]);
+    expect(pages(arrangeSidebar(kind))[0]).toEqual(["look-back", ["read", "calendar", "notes", "pictures", "tasks"]]);
     expect(mine).toEqual({ groups: { "look-back": ["tasks", "notes"] }, hidden: ["tasks", "read"], bar: ["tasks"] });
-    expect(pages(arrangeSidebar(kind, { groups: { "look-back": ["tasks", "notes"] } }))[0]).toEqual(["look-back", ["tasks", "notes", "read", "calendar"]]);
+    expect(pages(arrangeSidebar(kind, { groups: { "look-back": ["tasks", "notes"] } }))[0]).toEqual(["look-back", ["tasks", "notes", "read", "calendar", "pictures"]]);
     // The Novel's is the base's: Revise has Compare, then Tasks.
     expect(pages(arrangeSidebar(withTasks(kindByKey("novel")).kind)).at(-1)).toEqual(["revise", ["compare", "tasks"]]);
     expect(withTasks(journal()).kind).toBe(withTasks(journal()).kind);

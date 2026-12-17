@@ -323,6 +323,53 @@ describe("through the server", () => {
     }
   });
 
+  it("lists the pictures in images/ newest first, and keeps each one's thumbnail in this device's cache, never in the book (#374)", async () => {
+    const cache = fresh("config-dir");
+    const was = process.env.WRITER_CONFIG_DIR;
+    process.env.WRITER_CONFIG_DIR = cache;
+    const { server, get, upload } = await serve();
+    try {
+      mkdirSync(join(dir, "images/maps"), { recursive: true });
+      writeFileSync(join(dir, "images/old.png"), png());
+      writeFileSync(join(dir, "images/maps/new.jpg"), jpeg());
+      writeFileSync(join(dir, "images/.hidden.png"), png());
+      writeFileSync(join(dir, "images/notes.md"), "not a picture\n");
+      const { utimesSync } = await import("node:fs");
+      utimesSync(join(dir, "images/old.png"), new Date(2026, 0, 1), new Date(2026, 0, 1));
+      const listed = (await (await get("/pictures")).json()) as { pictures: { path: string; size: number; modified: number }[] };
+      expect(listed.pictures.map((p) => p.path)).toEqual(["images/maps/new.jpg", "images/old.png"]);
+      expect(listed.pictures[1]).toEqual({ path: "images/old.png", size: png().length, modified: new Date(2026, 0, 1).getTime() });
+
+      const status = () => gitIn(dir, "status", "--porcelain").split("\n").filter((l) => !l.includes("images/")).join("\n");
+      const before = status();
+      expect((await get("/thumbnails/maps/new.jpg?w=192")).status).toBe(404);
+      expect((await upload("/thumbnails/maps/new.jpg?w=192", jpeg(7))).status).toBe(204);
+      for (let i = 0; i < 2; i++) {
+        const kept = await get("/thumbnails/maps/new.jpg?w=192");
+        expect(kept.headers.get("content-type")).toBe("image/jpeg");
+        expect(Buffer.from(await kept.arrayBuffer())).toEqual(jpeg(7));
+      }
+      // Another width is another thumbnail; a changed picture has none until it's made again.
+      expect((await get("/thumbnails/maps/new.jpg?w=384")).status).toBe(404);
+      writeFileSync(join(dir, "images/maps/new.jpg"), jpeg(2));
+      utimesSync(join(dir, "images/maps/new.jpg"), new Date(2026, 1, 1), new Date(2026, 1, 1));
+      expect((await get("/thumbnails/maps/new.jpg?w=192")).status).toBe(404);
+      // In the cache folder, not the book.
+      expect(existsSync(join(cache, "cache/thumbnails"))).toBe(true);
+      expect(status()).toBe(before);
+      expect(gitIn(dir, "status", "--porcelain", "--", "images")).not.toContain("thumbnails");
+
+      expect((await upload("/thumbnails/old.png?w=192", png(), "image/png")).status).toBe(400);
+      expect((await upload("/thumbnails/old.png?w=100", jpeg())).status).toBe(400);
+      expect((await upload("/thumbnails/gone.jpg?w=192", jpeg())).status).toBe(404);
+      expect((await get("/thumbnails/%2E%2E%2Fbook.yaml?w=192")).status).toBe(400);
+    } finally {
+      await server.close();
+      if (was === undefined) delete process.env.WRITER_CONFIG_DIR;
+      else process.env.WRITER_CONFIG_DIR = was;
+    }
+  });
+
   it("serves nothing outside images/, nothing that isn't an image, and no links", async () => {
     const { server, get } = await serve();
     mkdirSync(join(dir, "images"));

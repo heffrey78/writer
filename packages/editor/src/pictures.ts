@@ -60,6 +60,7 @@ export const PicturesExtension = Extension.create<{ callbacks: () => PictureCall
         },
         props: { decorations: (state) => ROWS.getState(state) },
       }),
+      new Plugin({ key: new PluginKey("ghwPictureShown"), view: (view) => watchForPicture(view) }),
       new Plugin({
         key: new PluginKey("ghwPictures"),
         view: (view) => new PictureToolbar(view, callbacks),
@@ -334,6 +335,45 @@ export function insertPicture(editor: Editor, picture: PictureAttrs, at = editor
 }
 
 /** The picture at `at`, or undefined if there isn't one. */
+/*
+ * A picture asked for from elsewhere (#375: the viewer's Go to where it's used): the first editor that
+ * has it, once its text is in, selects it and scrolls it into view. A request lapses after a few
+ * seconds, so a picture never found doesn't select itself later.
+ */
+let wanted: { path: string; until: number } | undefined;
+const watching = new Set<() => void>();
+
+/** The picture at `path` (images/…) selected and shown by whichever editor has it, now or within a few seconds. */
+export function showPicture(path: string): void {
+  wanted = { path, until: Date.now() + 5000 };
+  for (const check of watching) check();
+}
+
+/** "images/plans.jpg" for "/images/plans.jpg?v=1" and "images/plans.jpg". */
+const pathOf = (url: string) => decodeURI(url.split(/[?#]/)[0]!.replace(/^\//, ""));
+
+function watchForPicture(view: EditorView) {
+  const check = () => {
+    if (!wanted || view.isDestroyed) return;
+    if (Date.now() > wanted.until) return void (wanted = undefined);
+    const path = wanted.path;
+    let at: number | undefined;
+    view.state.doc.descendants((node, pos) => {
+      if (at === undefined && node.type.name === "picture" && pathOf(String(node.attrs.url)) === path) at = pos;
+      return at === undefined;
+    });
+    if (at === undefined) return;
+    wanted = undefined;
+    view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, at)).scrollIntoView());
+    view.focus();
+    (view.nodeDOM(at) as HTMLElement | null)?.scrollIntoView?.({ block: "center" });
+  };
+  watching.add(check);
+  // Once the editor is in the page, and whenever its text changes (loaded after it was made).
+  requestAnimationFrame(check);
+  return { update: check, destroy: () => void watching.delete(check) };
+}
+
 export function pictureAt(editor: Editor, at: number): PictureAttrs | undefined {
   const node = at >= 0 && at < editor.state.doc.content.size ? editor.state.doc.nodeAt(at) : null;
   return node?.type.name === "picture" ? { url: node.attrs.url, alt: node.attrs.alt, caption: node.attrs.caption } : undefined;

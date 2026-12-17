@@ -12,7 +12,7 @@ import { Modal } from "../ui/dialog.tsx";
 import { Picker, type PickerItem } from "../ui/picker.tsx";
 import type { PictureRef } from "./actions.ts";
 import { useBookPictures, type Asking } from "./book-pictures-store.ts";
-import { useLabel } from "./uses.ts";
+import { labelOfUse } from "./uses.ts";
 
 /*
  * What the picture menu does to the whole book (#372): Copy to… another place, and Delete from the
@@ -150,7 +150,7 @@ function DeleteDialog({ novelId, novel, workspace, asking }: { novelId: string; 
             <span role="list" aria-label="Where it's used" className="mt-2 block list-disc pl-5">
               {uses.map((u) => (
                 <span role="listitem" key={`${u.kind}:${u.id}:${u.portrait ? "p" : ""}`} className="list-item">
-                  {useLabel(novel.kind, u)}
+                  {labelOfUse(novel.kind, u)}
                 </span>
               ))}
             </span>

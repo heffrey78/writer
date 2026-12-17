@@ -7,7 +7,7 @@ import { modulePictureFiles, moduleRecordTypes } from "../modules.tsx";
  */
 
 /** A use, said in a list: "the scene “The toll”", "Ben's portrait", "the board “Varn”". */
-export function useLabel(kind: BookKind, use: PictureUse): string {
+export function labelOfUse(kind: BookKind, use: PictureUse): string {
   const w = vocabulary(kind);
   switch (use.kind) {
     case "piece":
@@ -30,7 +30,7 @@ export function useLabel(kind: BookKind, use: PictureUse): string {
 }
 
 /** The page a use is on, under /novels/:id; none for the cover, which has no page of its own. */
-export function usePath(novelId: string, kind: BookKind, use: PictureUse): string | undefined {
+export function pathOfUse(novelId: string, kind: BookKind, use: PictureUse): string | undefined {
   const base = `/novels/${novelId}`;
   switch (use.kind) {
     case "piece":

@@ -22,7 +22,7 @@ const sidebar = (kind: BookKind) => groups(kind).map((g) => [g.label, g.places.m
 describe("the sidebar", () => {
   it("is the novel's as it was: Plan, then Revise", () => {
     expect(sidebar(kindByKey("novel"))).toEqual([
-      ["Plan", ["Outline", "Story map", "Relationships", "Notes", "Progress", "Story bible"]],
+      ["Plan", ["Outline", "Story map", "Relationships", "Notes", "Pictures", "Progress", "Story bible"]],
       ["Revise", ["Compare", "Tasks"]],
     ]);
     expect(novel.sidebar).toBeUndefined();
@@ -30,19 +30,19 @@ describe("the sidebar", () => {
 
   it("is a journal's: looking back first, then its people and places, with no outline or comparing", () => {
     expect(sidebar(kindByKey("journal"))).toEqual([
-      ["Look back", ["Journal", "Calendar", "Notes", "To do"]],
+      ["Look back", ["Journal", "Calendar", "Notes", "Pictures", "To do"]],
       ["People and places", ["Index", "Relationships", "Journal map", "Progress"]],
     ]);
   });
 
   it("is a campaign's and a non-fiction book's own", () => {
     expect(sidebar(kindByKey("campaign"))).toEqual([
-      ["Prep", ["Codex", "Notes", "Outline", "To do"]],
+      ["Prep", ["Codex", "Notes", "Outline", "Pictures", "To do"]],
       ["The world", ["Relationships", "Campaign map"]],
       ["Look back", ["Progress", "Compare"]],
     ]);
     expect(sidebar(kindByKey("nonfiction"))).toEqual([
-      ["Plan", ["Outline", "Index", "Notes", "Relationships", "Book map", "Progress"]],
+      ["Plan", ["Outline", "Index", "Notes", "Pictures", "Relationships", "Book map", "Progress"]],
       ["Revise", ["Tasks", "Compare"]],
     ]);
   });
@@ -58,7 +58,7 @@ describe("the sidebar", () => {
   it("puts a module's page the kind doesn't name in its module's group, or the first where the kind has none", () => {
     registerWebModule({ id: "company", views: [{ path: "company", label: "Company", icon: Users, group: "Revise", render: () => null }] });
     expect(sidebar({ ...kindByKey("nonfiction"), modules: [...nonfiction.modules!, "company"] })[1]).toEqual(["Revise", ["Tasks", "Compare", "Company"]]);
-    expect(sidebar({ ...kindByKey("journal"), modules: [...journal.modules!, "company"] })[0]).toEqual(["Look back", ["Journal", "Calendar", "Notes", "To do", "Company"]]);
+    expect(sidebar({ ...kindByKey("journal"), modules: [...journal.modules!, "company"] })[0]).toEqual(["Look back", ["Journal", "Calendar", "Notes", "Pictures", "To do", "Company"]]);
   });
 
   it("names the page a kind's books open on, if it's there", () => {

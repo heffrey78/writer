@@ -134,7 +134,7 @@ export const campaignSessions: BookKind = {
   // The world's calendar under the session's title, then who and what is in it.
   modules: ["presence", "story-time", "mood-board"],
   sidebar: [
-    { key: "prep", label: "Prep", pages: ["index", "notes", "outline", "issues"] },
+    { key: "prep", label: "Prep", pages: ["index", "notes", "outline", "pictures", "issues"] },
     { key: "world", label: "The world", pages: ["relationships", "story-map"] },
     { key: "look-back", label: "Look back", pages: ["progress", "compare"] },
   ],

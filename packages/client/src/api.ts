@@ -376,6 +376,12 @@ export function imageUrl(novelId: string, path: string | undefined, version?: st
   return `${baseUrl}/api/novels/${encodeURIComponent(novelId)}/images/${rest}${version ? `?v=${encodeURIComponent(version)}` : ""}`;
 }
 
+/** Where the thumbnail of the picture at `path` (images/…) is kept on this device (#374), at a grid's width: 192 or 384. */
+export function thumbnailUrl(novelId: string, path: string, width: 192 | 384, version?: string, baseUrl = ""): string | undefined {
+  const image = imageUrl(novelId, path, undefined, baseUrl);
+  return image && `${image.replace("/images/", "/thumbnails/")}?w=${width}${version ? `&v=${encodeURIComponent(version)}` : ""}`;
+}
+
 /** A library novel's cover, for the shelf (read without opening the novel), or undefined if it has none. */
 export function coverUrl(novel: { id: string; cover?: string; coverVersion?: string }, baseUrl = ""): string | undefined {
   if (!novel.cover || !novel.coverVersion) return undefined;
@@ -506,6 +512,10 @@ export function createApi({ baseUrl = "", headers = {}, fetch = globalThis.fetch
       delete: async (id: string, path: string) => (await request<OperationResult & { uses: PictureUse[] }>("POST", `/api/novels/${encodeURIComponent(id)}/pictures/delete`, { path })).data,
       replace: async (id: string, from: string, to: string) => (await request<OperationResult>("POST", `/api/novels/${encodeURIComponent(id)}/pictures/replace`, { from, to })).data,
     },
+    /** Every picture file in images/, newest first (#374): what the Pictures page lists, with what uses each from the model. */
+    pictureFiles: async (id: string) => (await request<{ pictures: { path: string; size: number; modified: number }[] }>("GET", `/api/novels/${encodeURIComponent(id)}/pictures`)).data.pictures,
+    /** Keep a thumbnail the page made (a JPEG) in this device's cache: never in the book. */
+    keepThumbnail: async (id: string, path: string, width: 192 | 384, image: Blob) => void (await upload<unknown>("PUT", thumbnailUrl(id, path, width)!, image)),
     removeCover: async (id: string) => (await request<OperationResult>("POST", `/api/novels/${encodeURIComponent(id)}/cover/delete`)).data,
     readFile: async (novelId: string, path: string) => (await request<TextFile & { path: string }>("GET", file(novelId, path))).data,
     /** Write if the file on disk still has hash `base` (null: doesn't exist); otherwise the current file comes back. */

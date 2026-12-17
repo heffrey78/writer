@@ -685,6 +685,34 @@ try {
   if (!photographed) throw new Error("The photo wasn't saved in the book's images on the phone.");
   step(`a photo taken with the camera (${camera}) into a note from the bar, saved on the phone`);
 
+  // The Pictures page (#374, #375): the note's two pictures as thumbnails, made in the page and kept in the
+  // app's cache folder, not the book; one opened large and swiped to the other.
+  const noteUrl = page.url();
+  const novelPath = new URL(noteUrl).pathname.split("/").slice(0, 3).join("/");
+  await page.goto(`http://tauri.localhost${novelPath}/pictures`);
+  const grid = page.getByRole("list", { name: "Pictures", exact: true });
+  for (const name of ["The river from the bridge", "A sketch of the toll house"]) {
+    await expect.poll(() => grid.getByRole("button", { name }).locator("img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+  }
+  let kept = 0;
+  for (let i = 0; i < 40 && kept < 2; i++, await sleep(250)) kept = Number(inApp("find . -path \"*cache/thumbnails*\" -name \"*.jpg\" | wc -l").trim());
+  if (kept < 2) throw new Error(`The thumbnails weren't kept in the app's cache (${kept}).`);
+  if (inApp("find books/varn -path \"*thumbnails*\" | head -1").trim()) throw new Error("A thumbnail was written into the book.");
+  await grid.getByRole("button").first().click();
+  const viewer = page.getByRole("dialog", { name: (await grid.getByRole("button").first().getAttribute("aria-label"))! });
+  await expect(viewer.getByText(/^1 of \d+$/)).toBeVisible();
+  const across = (await viewer.boundingBox())!;
+  const y = across.y + across.height / 2;
+  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: across.x + across.width * 0.8, y }] });
+  for (let i = 1; i <= 6; i++) await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: across.x + across.width * (0.8 - i * 0.1), y }] });
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect(page.getByRole("dialog").getByText(/^2 of \d+$/)).toBeVisible();
+  adb("shell", "input", "keyevent", "KEYCODE_BACK");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.goto(noteUrl);
+  await expect(noteText.getByRole("img", { name: "The river from the bridge" })).toBeVisible();
+  step("the Pictures page: the note's pictures as thumbnails kept in the app's cache, not the book; one opened large and swiped to the next");
+
   // The note colored from its sheet (#228): its page takes the color, its file the one line. Android's
   // back closes the sheet, then the note, for the gallery, filtered by the color from its sheet (#226).
   // Hidden from a screen reader while the sheet is over it, so found all the same.

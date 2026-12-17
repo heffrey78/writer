@@ -60,6 +60,7 @@ pub fn facts(root: &Path) -> Value {
     json!({
         "env": env,
         "configDir": at("config"),
+        "cacheDir": at("cache"),
         "booksDir": at("books"),
         "templates": at("templates"),
         "home": root.to_string_lossy(),
@@ -95,6 +96,7 @@ mod tests {
         std::fs::write(dir.path().join("env.json"), r#"{ "WRITER_GITHUB_URL": "http://127.0.0.1:47811" }"#).unwrap();
         let f = facts(dir.path());
         assert_eq!(f["booksDir"], dir.path().join("books").to_string_lossy().as_ref());
+        assert_eq!(f["cacheDir"], dir.path().join("cache").to_string_lossy().as_ref());
         assert_eq!(f["env"]["WRITER_GITHUB_URL"], "http://127.0.0.1:47811");
     }
 }

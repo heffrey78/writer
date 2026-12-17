@@ -1,7 +1,7 @@
 import { BASE_SIDEBAR, type BookKind, type SidebarGroup } from "./kinds.ts";
 
 /** The base's pages, by the keys a kind's sidebar and a writer's arrangement name them with (#61). */
-export const BASE_PAGES = ["outline", "story-map", "relationships", "notes", "progress", "index", "compare", "issues", "tasks"] as const;
+export const BASE_PAGES = ["outline", "story-map", "relationships", "notes", "pictures", "progress", "index", "compare", "issues", "tasks"] as const;
 
 /**
  * A writer's arrangement of the sidebar, in book.yaml's `sidebar` (#63): each group's pages in order,

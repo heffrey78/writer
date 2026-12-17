@@ -6,6 +6,7 @@ import { FileError, IMAGES_DIR, MAX_IMAGE_BYTES, servableImage } from "./files.t
 import type { Library } from "./library.ts";
 import { PictureOperations, type PictureTarget } from "./picture-operations.ts";
 import { filesPort } from "./ports.ts";
+import { keepThumbnail, MAX_THUMBNAIL_BYTES, pictureFiles, readThumbnail, ThumbnailError, thumbnailWidth } from "./thumbnails.ts";
 
 /*
  * Pictures (heffrey78/gh-writer#168, heffrey78/gh-writer#203): the bible's portraits, the book's cover and the prose's pictures, in images/.
@@ -19,6 +20,9 @@ import { filesPort } from "./ports.ts";
  * POST /:id/pictures/copy     { path, alt, to: { kind, id }, width?, height? } → { file, commit, files }: Copy to… (#372)
  * POST /:id/pictures/delete   { path } → { uses, commit, files }: Delete from the book, every use and the file
  * POST /:id/pictures/replace  { from, to } → { commit, files }: Replace…, everywhere it's used, with a picture just added
+ * GET  /:id/pictures                       → { pictures: [{ path, size, modified }] }: every picture file in images/, newest first (#374)
+ * GET  /:id/thumbnails/<path>?w=192|384    its thumbnail from this device's cache, or 404 NOT_MADE: the page makes it
+ * PUT  /:id/thumbnails/<path>?w=192|384    a JPEG the page made, kept in the cache (never in the book) → 204
  *
  * Uploads are refused over GitHub's 100 MB limit before they're read (413 TOO_LARGE), and anything but
  * JPEG or PNG bytes is 400 BAD_REQUEST. The app resizes pictures before sending them.
@@ -76,6 +80,50 @@ export function imageRoutes(routes: Hono<Env>, library: Library): void {
   });
 
   // The picture menu (#372): each one commit, undone as one (POST /:id/bible/undo).
+  routes.get("/:id/pictures", async (c) => c.json({ pictures: await pictureFiles(c.var.ws.root) }));
+
+  // The picture's path after /thumbnails/, and the width asked for: a 400 answered for either that isn't one.
+  const thumbnail = (c: Context<Env>): { path: string; width: number } | Response => {
+    const raw = new URL(c.req.url).pathname;
+    const width = thumbnailWidth(c.req.query("w"));
+    if (!width) return c.json({ code: "BAD_REQUEST", error: "w is 192 or 384." }, 400);
+    try {
+      return { path: `${IMAGES_DIR}/${decodeURIComponent(raw.slice(raw.indexOf("/thumbnails/") + "/thumbnails/".length))}`, width };
+    } catch {
+      return c.json({ code: "BAD_PATH", error: "The path isn't valid percent-encoding." }, 400);
+    }
+  };
+  const failed = (c: Context<Env>, e: unknown) => {
+    if (e instanceof FileError) return c.json({ code: e.code, error: e.message }, e.code === "TOO_LARGE" ? 413 : 400);
+    if (e instanceof ThumbnailError) return c.json({ code: "BAD_REQUEST", error: e.message }, 400);
+    throw e;
+  };
+  routes.get("/:id/thumbnails/*", async (c) => {
+    const at = thumbnail(c);
+    if (at instanceof Response) return at;
+    try {
+      const bytes = await readThumbnail(c.var.ws.root, at.path, at.width);
+      if (!bytes) return c.json({ code: "NOT_MADE", error: "No thumbnail of it yet." }, 404);
+      return new Response(bytes as Uint8Array<ArrayBuffer>, { headers: { "content-type": "image/jpeg", "cache-control": "no-cache", "x-content-type-options": "nosniff" } });
+    } catch (e) {
+      return failed(c, e);
+    }
+  });
+  routes.put(
+    "/:id/thumbnails/*",
+    bodyLimit({ maxSize: MAX_THUMBNAIL_BYTES, onError: (c) => c.json({ code: "TOO_LARGE", error: "That's too big for a thumbnail." }, 413) }),
+    async (c) => {
+      const at = thumbnail(c);
+      if (at instanceof Response) return at;
+      try {
+        if (!(await keepThumbnail(c.var.ws.root, at.path, at.width, await bytesOf(c)))) return c.json({ code: "NOT_FOUND", error: `No image "${at.path}".` }, 404);
+        return c.body(null, 204);
+      } catch (e) {
+        return failed(c, e);
+      }
+    },
+  );
+
   const pictures = (c: { var: Env["Variables"] }) => new PictureOperations(c.var.ws.bible);
   const size = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : undefined);
   routes.post("/:id/pictures/copy", async (c) => {
