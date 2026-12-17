@@ -43,6 +43,8 @@
   --ghw-bar-muted: #5f5a52;
   --ghw-accent-fill: #1f1d1a;
   --ghw-on-accent: #faf8f4;
+  /* A boxed text line's border while it has focus (#380): the links' color faded to 3 : 1 (themes.ts, focusShade). */
+  --ghw-focus: #698caf;
   color-scheme: light;
 }
 
@@ -78,6 +80,7 @@
     --ghw-bar-muted: #a9a399;
     --ghw-accent-fill: #e8e4dc;
     --ghw-on-accent: #1b1a18;
+    --ghw-focus: #5e758b;
     color-scheme: dark;
   }
 }
@@ -113,6 +116,7 @@
   --ghw-bar-muted: #a9a399;
   --ghw-accent-fill: #e8e4dc;
   --ghw-on-accent: #1b1a18;
+  --ghw-focus: #5e758b;
   color-scheme: dark;
 }
 
@@ -143,6 +147,7 @@
   --color-bar-muted: var(--ghw-bar-muted);
   --color-accent-fill: var(--ghw-accent-fill);
   --color-on-accent: var(--ghw-on-accent);
+  --color-focus: var(--ghw-focus);
   --font-prose: var(--ghw-prose-font);
   /* The interface font: the system's, unless the device chose one of the app's (#192). */
   --font-ui: var(--ghw-ui-font, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
@@ -170,6 +175,22 @@ body {
 [role="dialog"][tabindex="-1"]:focus-visible,
 main[tabindex="-1"]:focus-visible,
 .ghw-title-field:focus-visible {
+  outline: none;
+}
+
+/* A text line in a box of its own (the quick add, a search): the box shows focus, once and quietly, in
+   the theme's focus color with a faint glow (#380). The line inside it has no ring of its own, while a
+   button in the box keeps its keyboard ring. */
+.ghw-field:focus-within {
+  border-color: var(--ghw-focus);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ghw-focus) 22%, transparent);
+}
+.ghw-field :is(input, textarea):focus-visible {
+  outline: none;
+}
+
+/* A dialog's search line, its top edge: the dialog holds the focus, and the caret shows where. */
+.ghw-dialog-line:focus-visible {
   outline: none;
 }
 

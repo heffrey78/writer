@@ -192,7 +192,7 @@ export function CommandPalette() {
                 value={search}
                 onValueChange={setSearch}
                 placeholder="Type a command, or where to go…"
-                className="h-12 w-full border-b border-rule bg-transparent px-4 text-base outline-none placeholder:text-muted"
+                className="ghw-dialog-line h-12 w-full border-b border-rule bg-transparent px-4 text-base outline-none placeholder:text-muted"
               />
               <Cmdk.List className="max-h-[min(60vh,28rem)] overflow-y-auto p-2" label="Commands">
                 <Cmdk.Empty className="px-3 py-6 text-center text-sm text-muted">No matching commands</Cmdk.Empty>

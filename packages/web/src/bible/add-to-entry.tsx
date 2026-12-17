@@ -88,7 +88,7 @@ function Pick({ novel, piece, onPick }: { novel: Book; piece: string; onPick: (e
   );
   return (
     <Cmdk label={`Choose ${w.entity.a}`} loop className="-mx-4 -mb-4 border-t border-rule">
-      <Cmdk.Input autoFocus placeholder={`Find ${w.entity.a}…`} className="h-11 w-full border-b border-rule bg-transparent px-4 text-sm outline-none placeholder:text-muted" />
+      <Cmdk.Input autoFocus placeholder={`Find ${w.entity.a}…`} className="ghw-dialog-line h-11 w-full border-b border-rule bg-transparent px-4 text-sm outline-none placeholder:text-muted" />
       <Cmdk.List className="max-h-[min(50vh,22rem)] overflow-y-auto p-2" label={`${w.entity.Many}`}>
         <Cmdk.Empty className="px-3 py-6 text-center text-sm text-muted">No {w.entity.one} by that name</Cmdk.Empty>
         {here.length > 0 && (

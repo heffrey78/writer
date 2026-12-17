@@ -106,7 +106,7 @@ export function QuickAdd({
         submit();
       }}
     >
-      <div className="flex min-w-0 items-center gap-2 rounded-lg border border-rule bg-raised pr-1.5 pl-3 focus-within:border-accent">
+      <div className="flex min-w-0 items-center gap-2 rounded-lg border border-rule bg-raised pr-1.5 pl-3 ghw-field">
         <Plus className="size-4 shrink-0 text-muted" aria-hidden />
         <input
           ref={input}
