@@ -1,4 +1,4 @@
-import { carrierOf, carryingField, entryIds, pieceValues, readFields, type Book, type BookKind, type FieldDef } from "@writer/core";
+import { carrierOf, carryingField, entryIds, filterEntries, pieceValues, readFields, type Book, type BookKind, type EntryFieldFilter, type FieldDef } from "@writer/core";
 import { recordWords, storyTimeline, timeOf, type StoryInstant, type TimelineItem } from "./time.ts";
 
 /*
@@ -109,4 +109,25 @@ export function timeline(novel: Book, mode: LaneMode): Timeline {
         ? capital(id.slice(1, -1))
         : (novel.entities.find((e) => e.id === id)?.name ?? id);
   return { items: t.items, storyRank, flashbacks, undated: t.undatedScenes, undatedRecords: t.undatedRecords, lanes: ordered.map((id) => ({ id, name: name(id) })) };
+}
+
+/** The entry type a timeline's lanes are of, when they're entries: the carrier's (a novel's characters), or the mode's (places). */
+export function laneType(book: Book, mode: LaneMode): string | undefined {
+  const f = mode === "carrier" ? carryingField(book.kind) : laneFields(book.kind).find((x) => "entityType" in x.type && x.type.entityType === mode);
+  const type = f && "entityType" in f.type ? f.type.entityType : undefined;
+  return type && book.entityTypes.some((t) => t.key === type) ? type : undefined;
+}
+
+/**
+ * The timeline with only the lanes of entries whose fields hold the values chosen (#365), and the
+ * items in those lanes, in story time as before. Lanes that aren't entries (no point of view, off
+ * the page) go too. Flashbacks are still the book's: a scene read late is one, whatever is shown.
+ */
+export function filteredTimeline(book: Book, t: Timeline, mode: LaneMode, fields: readonly EntryFieldFilter[]): Timeline {
+  const type = laneType(book, mode);
+  if (!type || !fields.length) return t;
+  const keep = new Set(filterEntries(book, book.entities.filter((e) => e.type === type), { fields }, new Map()).map((e) => e.id));
+  const items = t.items.filter((i) => lanesOf(book, i, mode).some((l) => keep.has(l)));
+  const storyRank = new Map(items.map((i, k) => [itemId(i), k]));
+  return { ...t, items, storyRank, flashbacks: new Set([...t.flashbacks].filter((id) => storyRank.has(id))), lanes: t.lanes.filter((l) => keep.has(l.id)) };
 }

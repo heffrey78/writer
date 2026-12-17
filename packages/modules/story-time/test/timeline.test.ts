@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import { loadBook } from "@writer/core";
 import { nodeSource } from "@writer/core/node";
 import { describe, expect, it } from "vitest";
-import { itemTitle, jump, lanesOf, timeline, when } from "../src/core/index.ts";
+import { filteredTimeline, itemTitle, jump, lanesOf, laneType, timeline, timelineMermaid, timelineSvg, when } from "../src/core/index.ts";
 
 const novel = await loadBook(nodeSource(fileURLToPath(new URL("../../../../examples/sample-novel/", import.meta.url))));
 const H = 3_600_000;
@@ -34,5 +34,29 @@ describe("the timeline", () => {
     const t = timeline(novel, "carrier");
     expect(when(t.items.find((i) => itemTitle(i) === "The Betrayal")!)).toBe("Day 3, 18:30 (3 Mar 2024)");
     expect(when(t.items.find((i) => itemTitle(i) === "The Flood")!)).toBe("2 Nov 2009, 23:00");
+  });
+});
+
+describe("the timeline filtered by its lanes' fields (#365)", () => {
+  it("keeps only the lanes of entries whose field holds the value, and the items in them", () => {
+    expect(laneType(novel, "carrier")).toBe("character");
+    expect(laneType(novel, "location")).toBe("location");
+    expect(laneType(novel, "nonsense")).toBeUndefined();
+    const all = timeline(novel, "carrier");
+    const ben = filteredTimeline(novel, all, "carrier", [{ key: "occupation", value: "Toll keeper" }]);
+    expect(ben.lanes.map((l) => l.name)).toEqual(["Ben Varn"]);
+    expect(ben.items.length).toBeGreaterThan(0);
+    expect(ben.items.every((i) => lanesOf(novel, i, "carrier").includes("char_b3n0vs"))).toBe(true);
+    // In story time as before, ranked afresh.
+    expect(ben.items).toEqual(all.items.filter((i) => ben.items.includes(i)));
+    expect([...ben.storyRank.values()]).toEqual(ben.items.map((_, k) => k));
+    expect(filteredTimeline(novel, all, "carrier", [])).toBe(all);
+    expect(filteredTimeline(novel, all, "carrier", [{ key: "occupation", value: "nobody's" }]).items).toEqual([]);
+
+    expect(timelineSvg(novel, "carrier", [{ key: "occupation", value: "Toll keeper" }])).toContain("(Occupation: Toll keeper)");
+    expect(timelineMermaid(novel, "carrier", [{ key: "occupation", value: "Toll keeper" }])).toMatch(/^timeline\n {2}title .* \(Occupation: Toll keeper\)\n/);
+    // Unfiltered, the book's own diagram and Mermaid, byte for byte.
+    expect(timelineSvg(novel, "carrier", [])).toBe(timelineSvg(novel));
+    expect(timelineMermaid(novel, "location", [])).toBe(timelineMermaid(novel));
   });
 });

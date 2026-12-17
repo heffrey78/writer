@@ -1,7 +1,7 @@
-import { vocabulary, word, type Book } from "@writer/core";
+import { fieldFiltersText, vocabulary, word, type Book, type EntryFieldFilter } from "@writer/core";
 import { draw } from "@writer/core/snapshots";
 import { recordWords, timedTypes } from "./time.ts";
-import { defaultLanes, itemTitle, jump, lanesOf, timeline, when, type LaneMode } from "./timeline.ts";
+import { defaultLanes, filteredTimeline, itemTitle, jump, lanesOf, laneType, timeline, when, type LaneMode } from "./timeline.ts";
 
 /* The timeline's snapshots (D14, #30): in Mermaid, which github.com draws, and as SVG, drawn as the app draws it. */
 
@@ -10,10 +10,19 @@ const { colours: C, font: FONT, esc, cut, width, svg, ordinal, round: r } = draw
 /** Mermaid's timeline uses ":" between a period and its events, so a colon in a label is written as "∶". */
 const tl = (s: string) => s.replace(/:/g, "∶").replace(/#/g, "No.");
 
-/** The timeline in Mermaid: each moment in story time with what happens then, the book's position and flashbacks noted. */
-export function timelineMermaid(novel: Book): string {
-  const t = timeline(novel, defaultLanes(novel.kind));
-  const lines = ["timeline", `  title ${vocabulary(novel.kind).time.One}`];
+/** An export's title with its filter (#365) named: "Dates (Faction: The Watch)". Unfiltered, as it was. */
+const named = (book: Book, title: string, mode: LaneMode, fields: readonly EntryFieldFilter[]) => {
+  const type = fields.length ? laneType(book, mode) : undefined;
+  return type ? `${title} (${fieldFiltersText(book, type, fields)})` : title;
+};
+
+/**
+ * The timeline in Mermaid: each moment in story time with what happens then, the book's position and
+ * flashbacks noted. Exported filtered, only what's in the lanes of `mode` that pass `fields`.
+ */
+export function timelineMermaid(novel: Book, mode: LaneMode = defaultLanes(novel.kind), fields: readonly EntryFieldFilter[] = []): string {
+  const t = filteredTimeline(novel, timeline(novel, mode), mode, fields);
+  const lines = ["timeline", `  title ${named(novel, vocabulary(novel.kind).time.One, mode, fields)}`];
   let period = "";
   let events: string[] = [];
   const flush = () => period && lines.push(`  ${tl(period)} : ${events.map(tl).join(" : ")}`);
@@ -39,9 +48,9 @@ const SLOT = 136;
 const LANE_H = 54;
 
 /** The timeline as drawn in the app: story time in lanes (by point of view, for a novel), joined to reading order below. */
-export function timelineSvg(novel: Book, mode: LaneMode = defaultLanes(novel.kind)): string {
-  const t = timeline(novel, mode);
-  const title = `The book ${vocabulary(novel.kind).time.in}, and in reading order`;
+export function timelineSvg(novel: Book, mode: LaneMode = defaultLanes(novel.kind), fields: readonly EntryFieldFilter[] = []): string {
+  const t = filteredTimeline(novel, timeline(novel, mode), mode, fields);
+  const title = named(novel, `The book ${vocabulary(novel.kind).time.in}, and in reading order`, mode, fields);
   if (!t.items.length) return svg(novel, 420, 60, title, `<text x="20" y="36" ${FONT} font-size="13" fill="${C.muted}">${esc(nothingTimed(novel))}</text>\n`);
   const head = 150;
   const top = 44;

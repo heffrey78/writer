@@ -1,4 +1,4 @@
-import { carryingField, defineModule, readFields, roleOf, typePlural, vocabulary, word, type Book, type BookModule, type Entity, type EntityTypeDef, type FieldDef } from "@writer/core";
+import { carryingField, defineModule, fieldFiltersText, filterEntries, readFields, roleOf, typePlural, vocabulary, word, type Book, type BookModule, type Entity, type EntityTypeDef, type EntryFieldFilter, type FieldDef } from "@writer/core";
 import { DEFAULT_GAP, gaps, gridKey, presence, type Presence, type PresenceMatrix } from "@writer/core/diagrams";
 import { gridSvg, shadedOf, type Dot } from "@writer/core/snapshots";
 
@@ -78,14 +78,23 @@ export const presenceFile = (t: EntityTypeDef) => `presence-${t.folder}.svg`;
 const dotOf = (p: Presence): Dot =>
   !p.listed ? { r: 5, style: "dashed" } : p.strength !== undefined ? { r: 3 + p.strength * 1.6, style: "filled" } : { r: 6, style: "filled", ...(p.carries ? { ring: true } : {}) };
 
-/** Presence of a type's entries across the pieces, by first appearance: filled where listed, ringed where one carries the piece, dashed where only mentioned. */
-export function presenceSvg(book: Book, type: string): string {
+/** Only the rows that pass field filters (#363): the rest of the matrix, its marks and scenes, as it was. */
+export function filteredPresence(book: Book, m: PresenceMatrix, fields: readonly EntryFieldFilter[]): PresenceMatrix {
+  return fields.length ? { ...m, rows: filterEntries(book, m.rows, { fields }, new Map()) } : m;
+}
+
+/**
+ * Presence of a type's entries across the pieces, by first appearance: filled where listed, ringed
+ * where one carries the piece, dashed where only mentioned. Exported filtered (`fields`), the title
+ * names the filter; the book's diagrams are never filtered.
+ */
+export function presenceSvg(book: Book, type: string, fields: readonly EntryFieldFilter[] = []): string {
   const t = book.entityTypes.find((x) => x.key === type) ?? { key: type, prefix: type, folder: type, label: type, builtin: false };
-  const m = presence(book, type);
+  const m = filteredPresence(book, presence(book, type), fields);
   const count = totals(m);
   const rows = sortRows(m, "first");
   return gridSvg(book, {
-    title: presenceTitle(book, t),
+    title: fields.length ? `${presenceTitle(book, t)} (${fieldFiltersText(book, type, fields)})` : presenceTitle(book, t),
     rows: rows.map((r) => ({ id: r.id, name: r.name, aside: String(count.get(r.id) ?? 0) })),
     scenes: m.scenes,
     dot: (row, scene) => {

@@ -1,4 +1,4 @@
-import { editYaml, outerSections, vocabulary, type Entity, type Book, type Piece } from "@writer/core";
+import { editYaml, fieldFiltersText, outerSections, typeFieldFilters, vocabulary, type Entity, type Book, type EntryFieldFilter, type Piece } from "@writer/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { Popover } from "radix-ui";
 import { useId, useMemo, useState } from "react";
@@ -7,6 +7,7 @@ import { GapControls } from "@writer/web/diagrams/gap-controls.tsx";
 import { amount, readGap, writeGap } from "@writer/web/diagrams/gap-param.ts";
 import { readSize, SceneGrid, SizeSelect, type GridMark } from "@writer/web/diagrams/scene-grid.tsx";
 import { ExportMenu } from "@writer/web/diagrams/export-menu.tsx";
+import { FieldFilter, fieldFiltersOf, filteredName } from "@writer/web/diagrams/field-filter.tsx";
 import { useNotice } from "@writer/web/novel/notice.tsx";
 import { plotlineEdits, type PlotlineChange } from "./plotline-edits.ts";
 import { useSceneEdit } from "@writer/web/novel/scene-edit.ts";
@@ -14,7 +15,7 @@ import type { Workspace } from "@writer/web/novel/workspace.ts";
 import { Button } from "@writer/web/ui/button.tsx";
 import { useViewParams } from "@writer/web/ui/view-params.ts";
 import { gaps, zoomed, type Gap, type GapThreshold } from "@writer/core/diagrams";
-import { cellKey, plotlineGap, plotlinesSvg, swimlanes, type Mark } from "../core/index.ts";
+import { cellKey, filteredSwimlanes, PLOTLINE, plotlineGap, plotlinesSvg, swimlanes, type Mark } from "../core/index.ts";
 
 const number = new Intl.NumberFormat();
 
@@ -38,8 +39,12 @@ export function SwimlanesPage({ novelId, novel, workspace }: { novelId: string; 
   const saved = plotlineGap(novel);
   const threshold = readGap(params.get("gap")) ?? saved;
   // Gaps are found in the whole book (a quiet stretch can cross the zoom's edge); the grid shows the zoom.
-  const whole = useMemo(() => swimlanes(novel), [novel]);
-  const s = useMemo(() => swimlanes(novel, zoomed(novel, novel.pieces, zoom)), [novel, zoom]);
+  // Only the plotlines whose fields hold the values chosen (#365); a field the type doesn't have is ignored.
+  const asked = JSON.stringify(fieldFiltersOf(params));
+  const filters = useMemo(() => typeFieldFilters(novel, PLOTLINE.key, JSON.parse(asked) as EntryFieldFilter[]), [novel, asked]);
+  const all = useMemo(() => swimlanes(novel), [novel]);
+  const whole = useMemo(() => filteredSwimlanes(novel, all, filters), [novel, all, filters]);
+  const s = useMemo(() => filteredSwimlanes(novel, zoom ? swimlanes(novel, zoomed(novel, novel.pieces, zoom)) : all, filters), [novel, zoom, all, filters]);
   const gapList = useMemo(() => gaps(whole, threshold), [whole, writeGap(threshold)]); // eslint-disable-line react-hooks/exhaustive-deps
   const inGap = useMemo(() => {
     const out = new Map<string, Gap>();
@@ -91,11 +96,11 @@ export function SwimlanesPage({ novelId, novel, workspace }: { novelId: string; 
   const editingLane = editing && s.lanes.find((l) => l.id === editing.lane);
   const editingScene = editing && s.scenes.find((x) => x.id === editing.scene);
 
-  if (!rows || !cols) {
+  if (!all.lanes.length || !cols) {
     return (
       <div className="grid gap-3 px-6 py-4">
         <h2 className="sr-only">Plotlines</h2>
-        <p className="text-muted">{!rows ? "No plotlines yet. Add some in the story bible, then mark the scenes that advance them." : "The manuscript has no scenes yet."}</p>
+        <p className="text-muted">{!all.lanes.length ? "No plotlines yet. Add some in the story bible, then mark the scenes that advance them." : "The manuscript has no scenes yet."}</p>
       </div>
     );
   }
@@ -134,31 +139,36 @@ export function SwimlanesPage({ novelId, novel, workspace }: { novelId: string; 
           }
         />
         <div className="ml-auto flex gap-2">
-          <ExportMenu name="plotlines" svg={() => plotlinesSvg(novel)} />
+          <ExportMenu name={filteredName("plotlines", novel, filters)} svg={() => plotlinesSvg(novel, filters)} />
         </div>
       </div>
+      <FieldFilter book={novel} type={PLOTLINE.key} entries={all.lanes} filters={filters} shown={rows} onChange={setParams} />
       <p className="text-sm text-muted">
         Each column is a scene, in reading order. <span className="inline-block size-3 rounded-full bg-accent align-middle" aria-hidden /> a major beat,{" "}
         <span className="inline-block size-2 rounded-full border border-accent bg-accent-soft align-middle" aria-hidden /> a minor one; shaded, a plotline gone quiet for more than {amount(threshold, w.piece)}.
       </p>
-      <SceneGrid
-        novelId={novelId}
-        novel={novel}
-        workspace={workspace}
-        label="Plotlines by scene"
-        rowHeading="Plotline"
-        rows={s.lanes}
-        scenes={s.scenes}
-        marks={gridMarks}
-        shaded={shaded}
-        cellLabel={(lane, scene) => cellLabel(scene.title, s.lanes.find((l) => l.id === lane)?.name ?? lane, s.marks.get(cellKey(lane, scene.id)), inGap.get(cellKey(lane, scene.id)))}
-        hasPopup={(lane, scene) => s.marks.has(cellKey(lane, scene))}
-        onChoose={(lane, scene, el) => {
-          const entity = s.lanes.find((l) => l.id === lane);
-          if (entity) choose(entity, scene, el);
-        }}
-        size={size}
-      />
+      {!rows ? (
+        <p className="text-muted">No plotlines with {fieldFiltersText(novel, PLOTLINE.key, filters)}.</p>
+      ) : (
+        <SceneGrid
+          novelId={novelId}
+          novel={novel}
+          workspace={workspace}
+          label="Plotlines by scene"
+          rowHeading="Plotline"
+          rows={s.lanes}
+          scenes={s.scenes}
+          marks={gridMarks}
+          shaded={shaded}
+          cellLabel={(lane, scene) => cellLabel(scene.title, s.lanes.find((l) => l.id === lane)?.name ?? lane, s.marks.get(cellKey(lane, scene.id)), inGap.get(cellKey(lane, scene.id)))}
+          hasPopup={(lane, scene) => s.marks.has(cellKey(lane, scene))}
+          onChoose={(lane, scene, el) => {
+            const entity = s.lanes.find((l) => l.id === lane);
+            if (entity) choose(entity, scene, el);
+          }}
+          size={size}
+        />
+      )}
       <section aria-labelledby="quiet-heading" className="grid gap-1 text-sm">
         <h2 id="quiet-heading" className="font-semibold">
           Quiet stretches
