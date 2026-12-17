@@ -1,9 +1,10 @@
-import { fieldName, outerSections, pieceSections, roleOf, typePlural, type Entity, type Vocabulary, type Book, type FieldDef, type ItemProp, type Piece, type YamlEdit } from "@writer/core";
+import { fieldFiltersText, fieldName, outerSections, typeFieldFilters, pieceSections, roleOf, typePlural, type Entity, type EntryFieldFilter, type Vocabulary, type Book, type FieldDef, type ItemProp, type Piece, type YamlEdit } from "@writer/core";
 import { chapterTitle, DEFAULT_GAP, gaps, gridKey, presence, zoomed, type Gap, type Presence } from "@writer/core/diagrams";
 import { Popover } from "radix-ui";
 import { useId, useMemo, useState } from "react";
 import { readSize, SceneGrid, SizeSelect, type GridMark } from "@writer/web/diagrams/scene-grid.tsx";
 import { ExportMenu } from "@writer/web/diagrams/export-menu.tsx";
+import { FieldFilter, fieldFiltersOf, filteredName } from "@writer/web/diagrams/field-filter.tsx";
 import { GapControls } from "@writer/web/diagrams/gap-controls.tsx";
 import { amount, readGap, writeGap } from "@writer/web/diagrams/gap-param.ts";
 import { entryEdits, type EntryChange } from "@writer/web/novel/entry-edits.ts";
@@ -12,7 +13,7 @@ import { useSceneEdit } from "@writer/web/novel/scene-edit.ts";
 import type { Workspace } from "@writer/web/novel/workspace.ts";
 import { Button } from "@writer/web/ui/button.tsx";
 import { useViewParams } from "@writer/web/ui/view-params.ts";
-import { carryingFieldOf, listFieldOf, presenceFile, presenceSvg, presenceTypes, scaled, sortRows, totals, type RowOrder } from "../core/index.ts";
+import { carryingFieldOf, filteredPresence, listFieldOf, presenceFile, presenceSvg, presenceTypes, scaled, sortRows, totals, type RowOrder } from "../core/index.ts";
 
 const number = new Intl.NumberFormat();
 const ORDERS: [RowOrder, (w: Vocabulary) => string][] = [
@@ -67,9 +68,13 @@ export function PresencePage({ novelId, novel, workspace }: { novelId: string; n
   const many = typePlural(def ?? { label });
   const order: RowOrder = (["first", "total", "name"] as const).find((o) => o === params.get("sort")) ?? "first";
   const threshold = readGap(params.get("gap")) ?? DEFAULT_GAP;
+  // Only the entries whose fields hold the values chosen (#363); a field the type doesn't have is ignored.
+  const asked = JSON.stringify(fieldFiltersOf(params));
+  const filters = useMemo(() => typeFieldFilters(novel, type, JSON.parse(asked) as EntryFieldFilter[]), [novel, type, asked]);
   // Absences are found in the whole book (one can cross the zoom's edge); the grid shows the zoom.
-  const whole = useMemo(() => presence(novel, type), [novel, type]);
-  const m = useMemo(() => (zoom ? presence(novel, type, zoomed(novel, novel.pieces, zoom)) : whole), [novel, type, zoom, whole]);
+  const all = useMemo(() => presence(novel, type), [novel, type]);
+  const whole = useMemo(() => filteredPresence(novel, all, filters), [novel, all, filters]);
+  const m = useMemo(() => filteredPresence(novel, zoom ? presence(novel, type, zoomed(novel, novel.pieces, zoom)) : all, filters), [novel, type, zoom, all, filters]);
   const marks = useMemo(() => new Map([...m.marks].map(([k, p]) => [k, markOf(p)])), [m]);
   const rows = useMemo(() => {
     const count = totals(whole);
@@ -160,9 +165,10 @@ export function PresencePage({ novelId, novel, workspace }: { novelId: string; n
         <SizeSelect value={size} onChange={(v) => setParams({ size: v })} />
         <GapControls legend="Flag an absence longer than" threshold={threshold} onChange={(gap) => setParams({ gap })} />
         <div className="ml-auto flex gap-2">
-          {typeDef && <ExportMenu name={presenceFile(typeDef).replace(/\.svg$/, "")} svg={() => presenceSvg(novel, type)} />}
+          {typeDef && <ExportMenu name={filteredName(presenceFile(typeDef).replace(/\.svg$/, ""), novel, filters)} svg={() => presenceSvg(novel, type, filters)} />}
         </div>
       </div>
+      <FieldFilter book={novel} type={type} entries={all.rows} filters={filters} shown={whole.rows.length} onChange={setParams} />
       <p className="text-sm text-muted">
         Each column is {w.piece.a}, in reading order.{" "}
         <span className="inline-block size-3 rounded-full bg-accent align-middle" aria-hidden /> listed in the {w.piece.one}'s {listName}
@@ -179,7 +185,9 @@ export function PresencePage({ novelId, novel, workspace }: { novelId: string; n
       {!typeDef ? (
         <p className="text-muted">Nothing here lists entries yet.</p>
       ) : !m.rows.length || !m.scenes.length ? (
-        <p className="text-muted">{!m.rows.length ? `No ${many.toLowerCase()} yet.` : `The ${w.content.one} has no ${w.piece.many} yet.`}</p>
+        <p className="text-muted">
+          {!m.rows.length ? (filters.length ? `No ${many.toLowerCase()} with ${fieldFiltersText(novel, type, filters)}.` : `No ${many.toLowerCase()} yet.`) : `The ${w.content.one} has no ${w.piece.many} yet.`}
+        </p>
       ) : (
         <SceneGrid
           novelId={novelId}

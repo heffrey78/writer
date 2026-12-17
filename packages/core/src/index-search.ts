@@ -2,7 +2,8 @@ import type { EntryPresence } from "./entry-presence.ts";
 import type { BookKind } from "./kinds.ts";
 import type { Book, Entity, Piece } from "./model.ts";
 import { proseText } from "./words.ts";
-import { fieldText } from "./entry-fields.ts";
+import { fieldLabel, fieldsOfType, fieldText } from "./entry-fields.ts";
+import type { EntryFieldDef } from "./ids.ts";
 
 /*
  * Finding entries in the index (#134): by anything an entry says, saying where each matched, and
@@ -139,14 +140,20 @@ export function searchEntries(book: Book, query: string): EntryMatch[] {
   return book.entities.flatMap((e) => matchEntry(e, query) ?? []);
 }
 
+/** A field and the value an entry's must hold: Relationship: Family, or an NPC's faction (its ID). */
+export interface EntryFieldFilter {
+  key: string;
+  value: string;
+}
+
 /** What the index's list is narrowed to: each filter given must hold. */
 export interface EntryFilters {
   /** Of one of these types (keys). */
   types?: readonly string[];
   /** With every one of these tags. */
   tags?: readonly string[];
-  /** With this field, holding this value (compared as a search compares). */
-  field?: { key: string; value: string };
+  /** With each of these fields holding its value (compared as a search compares): all must hold. */
+  fields?: readonly EntryFieldFilter[];
   /** In a piece of this section (any level: a part holds its chapters' pieces). */
   in?: string;
   /** Named by this field of a piece (a kind's field key: a novel's point of view, `pov`), in `in` if that's given too. */
@@ -179,18 +186,14 @@ export function filterEntries(book: Book, entities: readonly Entity[], filters: 
   const pieces = filters.in !== undefined ? piecesInSection(book, filters.in) : undefined;
   const inSection = pieces && new Set(pieces.map((p) => p.id));
   const tags = filters.tags?.map(searchable);
+  const wanted = filters.fields?.length ? filters.fields.map((f) => ({ key: f.key, value: searchable(f.value.trim()) })) : undefined;
   return entities.filter((e) => {
     if (filters.types?.length && !filters.types.includes(e.type)) return false;
     if (tags?.length) {
       const has = new Set(e.tags.map(searchable));
       if (!tags.every((t) => has.has(t))) return false;
     }
-    if (filters.field) {
-      const v = e.fields[filters.field.key];
-      const wanted = searchable(filters.field.value.trim());
-      // A list (an entries field) matches when any of its entries is the one wanted.
-      if (v === undefined || !(Array.isArray(v) ? v : [v]).some((x) => searchable(String(x)) === wanted)) return false;
-    }
+    if (wanted && !wanted.every(({ key, value }) => holds(e.fields[key], value))) return false;
     const p = presences.get(e.id);
     if (filters.absent && (p?.count ?? 0) > 0) return false;
     if (filters.role !== undefined) {
@@ -199,6 +202,52 @@ export function filterEntries(book: Book, entities: readonly Entity[], filters: 
     } else if (inSection && !p?.scenes.some((s) => s.mark !== "absent" && inSection.has(s.scene.id))) return false;
     return true;
   });
+}
+
+/** Whether a field's value is the one wanted (folded): a list (an entries field) when any of its entries is. */
+function holds(value: unknown, wanted: string): boolean {
+  if (value === undefined || value === null) return false;
+  return (Array.isArray(value) ? value : [value]).some((x) => searchable(String(x)) === wanted);
+}
+
+/** What the map's Filter offers (#363): a type's fields that hold a word or entries, whose values can be picked from those its entries have. */
+const FILTERED_HOLDS: ReadonlySet<EntryFieldDef["holds"]> = new Set(["choice", "text", "entry", "entries"]);
+
+/** The fields of a type the map filters by, in the type's order: its choice, text, entry and entries fields. */
+export function filterableFields(book: Pick<Book, "entityTypes">, type: string): EntryFieldDef[] {
+  return fieldsOfType(book, type).filter((f) => FILTERED_HOLDS.has(f.holds));
+}
+
+/**
+ * The values a field has among some entries, each once (a list's entries each a value of its own), by
+ * how they read: an entry's ID by its name. Empty values aren't offered.
+ */
+export function fieldValues(book: Pick<Book, "entities">, entities: readonly Entity[], key: string): string[] {
+  const seen = new Map<string, string>();
+  for (const e of entities) {
+    const v = e.fields[key];
+    if (v === undefined || v === null || typeof v === "boolean") continue;
+    for (const x of Array.isArray(v) ? v : [v]) {
+      const s = String(x).trim();
+      if (s && !seen.has(searchable(s))) seen.set(searchable(s), s);
+    }
+  }
+  return [...seen.values()].sort((a, b) => fieldText(book, a).localeCompare(fieldText(book, b)));
+}
+
+/**
+ * The field filters that apply to a type's entries: those on fields it filters by. One it doesn't have
+ * (an address kept from another type, or a field since taken out) is ignored rather than hiding them all.
+ */
+export function typeFieldFilters(book: Pick<Book, "entityTypes">, type: string, fields: readonly EntryFieldFilter[]): EntryFieldFilter[] {
+  const keys = new Set(filterableFields(book, type).map((f) => f.key));
+  return fields.filter((f) => keys.has(f.key) && f.value.trim() !== "");
+}
+
+/** Field filters in words, as a chip or an export's title names them: "Faction: The Watch, Status: alive". */
+export function fieldFiltersText(book: Pick<Book, "entityTypes" | "entities">, type: string, fields: readonly EntryFieldFilter[]): string {
+  const defs = fieldsOfType(book, type);
+  return fields.map((f) => `${fieldLabel(defs.find((d) => d.key === f.key) ?? { key: f.key })}: ${fieldText(book, f.value)}`).join(", ");
 }
 
 /** How the index's list is sorted: by where entries first or last appear, by name, or by how many pieces they're in. */
