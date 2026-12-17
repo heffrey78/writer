@@ -981,10 +981,10 @@ try {
 
   // Quick add (#366): on the campaign's To do, offline, a to-do added by touch from the line, its day
   // from its word; the line kept for the next. Synced to GitHub once the network is back.
-  const bookPath = /^\/novels\/[^/]+/.exec(new URL(back.url()).pathname)![0];
+  const campPath = /^\/novels\/[^/]+/.exec(new URL(back.url()).pathname)![0];
   adb("shell", "svc", "wifi", "disable");
   adb("shell", "svc", "data", "disable");
-  await back.goto(`http://tauri.localhost${bookPath}/tasks`);
+  await back.goto(`http://tauri.localhost${campPath}/tasks`);
   await expect(back.getByRole("heading", { level: 1, name: "To do" })).toBeVisible();
   const quickLine = back.getByRole("textbox", { name: "Add a to-do" });
   await quickLine.click();
