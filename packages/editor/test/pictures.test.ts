@@ -11,10 +11,14 @@ import { chapterContent, getMarkdown, insertPicture, loadChapter, loadMarkdown, 
 
 const MAP = { url: "/images/map.jpg", alt: "A map of Varn", caption: "The valley" };
 let editor: Editor;
-afterEach(() => editor?.destroy());
+afterEach(() => {
+  editor?.destroy();
+  document.body.replaceChildren();
+});
 
 function open(md: string, callbacks: PictureCallbacks = {}) {
-  editor = new Editor({ element: document.createElement("div"), extensions: [...proseContent, UndoRedo, PicturesExtension.configure({ callbacks: () => callbacks })] });
+  // In the page, as in the app: a long press watches the whole page for the click that follows it.
+  editor = new Editor({ element: document.body.appendChild(document.createElement("div")), extensions: [...proseContent, UndoRedo, PicturesExtension.configure({ callbacks: () => callbacks })] });
   loadMarkdown(editor, md);
   return editor;
 }
@@ -175,6 +179,40 @@ describe("a picture's menu (#371)", () => {
       img.dispatchEvent(after);
       expect(after.defaultPrevented).toBe(true);
       expect(menu).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("Android's own long press (#371)", () => {
+  test("its right-click, while the finger's held and before the half second, is the long press: a sheet, once", () => {
+    vi.useFakeTimers();
+    try {
+      const menu = vi.fn();
+      open("Before.\n\n![Old](/images/map.jpg)\n\nAfter.\n", { edit: vi.fn(), menu });
+      const img = editor.view.dom.querySelector(".ghw-picture img")!;
+      img.dispatchEvent(Object.assign(new MouseEvent("pointerdown", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }), { pointerType: "touch", isPrimary: true }));
+      vi.advanceTimersByTime(400);
+      // Android cancels the pointer as its long press begins, then sends the right-click.
+      img.dispatchEvent(Object.assign(new MouseEvent("pointercancel", { bubbles: true }), { pointerType: "touch", isPrimary: true }));
+      const native = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 });
+      img.dispatchEvent(native);
+      expect(native.defaultPrevented).toBe(true);
+      expect(menu).toHaveBeenCalledWith(editor.state.doc.firstChild!.nodeSize, { x: 10, y: 10, touch: true });
+      vi.advanceTimersByTime(600);
+      expect(menu).toHaveBeenCalledTimes(1);
+      // The lifting finger's click is the press's, even on the sheet that came up under it.
+      const sheet = document.body.appendChild(document.createElement("button"));
+      const lift = new MouseEvent("click", { bubbles: true, cancelable: true });
+      sheet.dispatchEvent(lift);
+      expect(lift.defaultPrevented).toBe(true);
+      // A tap on the sheet after that is the writer's, however soon.
+      sheet.dispatchEvent(Object.assign(new MouseEvent("pointerdown", { bubbles: true }), { pointerType: "touch", isPrimary: true }));
+      const tap = new MouseEvent("click", { bubbles: true, cancelable: true });
+      sheet.dispatchEvent(tap);
+      expect(tap.defaultPrevented).toBe(false);
+      sheet.remove();
     } finally {
       vi.useRealTimers();
     }

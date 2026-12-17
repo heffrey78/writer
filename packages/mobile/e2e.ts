@@ -654,7 +654,8 @@ try {
   const pictureSheet = page.getByRole("dialog", { name: "A sketch of the toll house" });
   await pictureSheet.getByRole("button", { name: "Copy picture" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Picture copied." })).toBeVisible();
-  await noteText.click();
+  // The words, not the box's middle: the picture copied is selected there, with its toolbar on it.
+  await noteText.locator("p").first().click();
   await page.keyboard.press("Control+End");
   adb("shell", "input", "keyevent", "KEYCODE_PASTE");
   const pasted = page.getByRole("dialog", { name: "Insert a picture" });
@@ -694,12 +695,13 @@ try {
   for (const name of ["The river from the bridge", "A sketch of the toll house"]) {
     await expect.poll(() => grid.getByRole("button", { name }).locator("img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
   }
-  let kept = 0;
-  for (let i = 0; i < 40 && kept < 2; i++, await sleep(250)) kept = Number(inApp("find . -path \"*cache/thumbnails*\" -name \"*.jpg\" | wc -l").trim());
-  if (kept < 2) throw new Error(`The thumbnails weren't kept in the app's cache (${kept}).`);
+  let thumbs = 0;
+  for (let i = 0; i < 40 && thumbs < 2; i++, await sleep(250)) thumbs = Number(inApp("find . -path \"*cache/thumbnails*\" -name \"*.jpg\" | wc -l").trim());
+  if (thumbs < 2) throw new Error(`The thumbnails weren't kept in the app's cache (${thumbs}).`);
   if (inApp("find books/varn -path \"*thumbnails*\" | head -1").trim()) throw new Error("A thumbnail was written into the book.");
-  await grid.getByRole("button").first().click();
-  const viewer = page.getByRole("dialog", { name: (await grid.getByRole("button").first().getAttribute("aria-label"))! });
+  const first = grid.getByRole("button").first();
+  const viewer = page.getByRole("dialog", { name: (await first.getAttribute("aria-label")) ?? (await first.innerText()) });
+  await first.click();
   await expect(viewer.getByText(/^1 of \d+$/)).toBeVisible();
   const across = (await viewer.boundingBox())!;
   const y = across.y + across.height / 2;
