@@ -1,4 +1,4 @@
-import { asDesktop, calls, expect, launch, test } from "./fixtures.ts";
+import { asDesktop, calls, expect, launch, shelfAdd, test } from "./fixtures.ts";
 
 /**
  * The page's side of the desktop app (heffrey78/gh-writer#191), with a stand-in for the shell: what the page asks it for
@@ -30,7 +30,7 @@ test("Choose… fills a folder field from the system's dialog", async ({ page, a
   const folder = app.novelRepo("chosen");
   await asDesktop(page, { folder });
   await launch(page, app);
-  await page.getByRole("button", { name: "Open a folder" }).click();
+  await shelfAdd(page, "Open a folder");
   const dialog = page.getByRole("dialog", { name: "Open a folder" });
   await dialog.getByRole("button", { name: "Choose…" }).click();
   await expect(dialog.getByLabel("Folder")).toHaveValue(folder);

@@ -39,11 +39,14 @@ export function NewNovelDialog({
   authors,
   kinds,
   onClose,
+  focusAfter,
 }: {
   folder: string | undefined;
   authors: string[];
   kinds: { key: string; label: string; sets?: { key: string; label: string; description: string }[] }[];
   onClose: () => void;
+  /** Where the focus goes once it's closed, where the page has nothing of its own to give it back to. */
+  focusAfter?: () => HTMLElement | null | undefined;
 }) {
   const opened = useOpenAdded(onClose);
   const [kind, setKind] = useState(kinds[0]?.key ?? "novel");
@@ -82,7 +85,7 @@ export function NewNovelDialog({
   const failed = create.isError && !(create.error instanceof ApiError && create.error.code === "NEEDS_IDENTITY");
 
   return (
-    <Modal title="New book" onClose={onClose}>
+    <Modal title="New book" onClose={onClose} focusAfter={focusAfter}>
       <form onSubmit={submit} className="grid gap-3">
         {kinds.length > 1 && (
           <fieldset className="grid gap-1.5 text-sm">
@@ -152,7 +155,7 @@ export function NewNovelDialog({
  * Add a novel that is already on this computer. Given a folder (one dropped on the desktop app, or
  * passed to it), it opens it at once, saying here what's wrong if it can't.
  */
-export function OpenFolderDialog({ onClose, initial }: { onClose: () => void; initial?: string | undefined }) {
+export function OpenFolderDialog({ onClose, initial, focusAfter }: { onClose: () => void; initial?: string | undefined; focusAfter?: () => HTMLElement | null | undefined }) {
   const opened = useOpenAdded(onClose);
   const [path, setPath] = useState(initial ?? "");
   const add = useMutation({ mutationFn: (p: string) => api.addNovel(p), onSuccess: opened });
@@ -168,7 +171,7 @@ export function OpenFolderDialog({ onClose, initial }: { onClose: () => void; in
     }
   }, [initial, add]);
   return (
-    <Modal title="Open a folder" onClose={onClose}>
+    <Modal title="Open a folder" onClose={onClose} focusAfter={focusAfter}>
       <form onSubmit={submit} className="grid gap-3">
         <Field label="Folder" placeholder="~/writer/my-book" value={path} onChange={(e) => setPath(e.target.value)} hint="A git repository holding a book: its book.yaml." required autoFocus />
         <ChooseFolder title="A book's folder" onChosen={setPath} />
@@ -185,7 +188,7 @@ export function OpenFolderDialog({ onClose, initial }: { onClose: () => void; in
 }
 
 /** Clone a novel from GitHub (or any git address), with progress; closing the dialog cancels it. */
-export function CloneDialog({ folder, onClose }: { folder: string | undefined; onClose: () => void }) {
+export function CloneDialog({ folder, onClose, focusAfter }: { folder: string | undefined; onClose: () => void; focusAfter?: () => HTMLElement | null | undefined }) {
   const opened = useOpenAdded(onClose);
   const [repo, setRepo] = useState("");
   const [into, setInto] = useState("");
@@ -209,7 +212,7 @@ export function CloneDialog({ folder, onClose }: { folder: string | undefined; o
   };
   const cancelled = clone.error instanceof DOMException && clone.error.name === "AbortError";
   return (
-    <Modal title="Clone from GitHub" onClose={close} className="w-[min(34rem,calc(100vw-2rem))]">
+    <Modal title="Clone from GitHub" onClose={close} focusAfter={focusAfter} className="w-[min(34rem,calc(100vw-2rem))]">
       <form onSubmit={submit} className="grid gap-3">
         <YourRepositories chosen={repo} onChoose={setRepo} />
         <Field label="Repository" placeholder="owner/name or a URL" value={repo} onChange={(e) => setRepo(e.target.value)} required autoFocus />

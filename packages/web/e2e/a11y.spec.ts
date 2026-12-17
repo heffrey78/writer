@@ -74,8 +74,13 @@ for (const [name, viewport] of [
     await noSideways(page);
     await audit(page);
 
-    // Clone from the remote, by keyboard.
-    await page.getByRole("button", { name: "Clone from GitHub" }).focus();
+    // Clone from the remote, by keyboard: Add, Book, Clone from GitHub.
+    await page.getByRole("button", { name: "Add", exact: true }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("menuitem", { name: "New book" })).toBeFocused();
+    await page.keyboard.press("End");
+    await expect(page.getByRole("menuitem", { name: "Clone from GitHub" })).toBeFocused();
+    await audit(page);
     await page.keyboard.press("Enter");
     await expect(page.getByRole("textbox", { name: "Repository" })).toBeFocused();
     await page.keyboard.type(`file://${remote}`);

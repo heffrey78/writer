@@ -3,7 +3,7 @@ import { createServer as createHttpServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { axe, expect, git, launch, test } from "./fixtures.ts";
+import { axe, expect, git, launch, shelfAdd, test } from "./fixtures.ts";
 
 /** The books on the shelf (not the + tile). */
 const novels = (page: Page) => page.getByRole("list", { name: "Books" }).getByRole("listitem").filter({ has: page.getByRole("link") });
@@ -16,13 +16,13 @@ async function bookMenu(page: Page, title: string) {
 
 /** Add a folder through the Open a folder dialog. */
 async function openFolder(page: Page, dir: string) {
-  await page.getByRole("button", { name: "Open a folder" }).click();
+  await shelfAdd(page, "Open a folder");
   await page.getByRole("dialog", { name: "Open a folder" }).getByRole("textbox", { name: "Folder" }).fill(dir);
   await page.getByRole("dialog", { name: "Open a folder" }).getByRole("button", { name: "Open", exact: true }).click();
 }
 
 async function cloneFrom(page: Page, repo: string) {
-  await page.getByRole("button", { name: "Clone from GitHub" }).click();
+  await shelfAdd(page, "Clone from GitHub");
   await page.getByRole("dialog", { name: "Clone from GitHub" }).getByRole("textbox", { name: "Repository" }).fill(repo);
   await page.getByRole("dialog", { name: "Clone from GitHub" }).getByRole("button", { name: "Clone", exact: true }).click();
 }
@@ -42,7 +42,14 @@ test("the launch URL opens the app and trades its token for a session", async ({
 test("opens a folder by keyboard alone, then shelves it", async ({ page, app }) => {
   const dir = app.novelRepo("the-bridge");
   await launch(page, app);
-  await page.getByRole("button", { name: "Open a folder" }).focus();
+  // Add, then Book's Open a folder: the last but one of its choices.
+  await page.getByRole("button", { name: "Add", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "New book" })).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(page.getByRole("menuitem", { name: "Clone from GitHub" })).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(page.getByRole("menuitem", { name: "Open a folder" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog", { name: "Open a folder" }).getByRole("textbox", { name: "Folder" })).toBeFocused();
   await page.keyboard.type(dir);
@@ -265,12 +272,46 @@ test("has no accessibility violations, empty or with novels, light or dark", asy
   await axe(page);
   await page.keyboard.press("Escape");
   for (const dialog of ["Open a folder", "Clone from GitHub", "New book"]) {
-    await page.getByRole("button", { name: dialog }).first().click();
+    await shelfAdd(page, dialog);
     await expect(page.getByRole("dialog", { name: dialog })).toBeVisible();
     await axe(page);
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
+    // Back on Add, which opened it.
+    await expect(page.getByRole("button", { name: "Add", exact: true })).toBeFocused();
   }
   await page.emulateMedia({ colorScheme: "dark" });
   await axe(page);
+});
+
+test("the shelf's one Add floats over the page, never over the last row of books, and its speed dial passes axe, light and dark (#384)", async ({ page, app }) => {
+  await page.setViewportSize({ width: 1024, height: 560 });
+  await launch(page, app);
+  await openFolder(page, app.novelRepo());
+  await expect(page).toHaveURL(/\/novels\//);
+  await page.goto(app.url);
+  await expect(novels(page)).toHaveCount(1);
+  // The header has no adds of its own now, and nothing to dictate into or add a to-do on is on the page.
+  for (const gone of ["Open a folder", "Clone from GitHub", "Dictate"]) await expect(page.getByRole("main").getByRole("button", { name: gone, exact: true })).toHaveCount(0);
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+
+  // Scrolled to the foot, Add is below the last book, not over it.
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  const add = page.getByRole("button", { name: "Add", exact: true });
+  const last = page.getByRole("list", { name: "Books" }).getByRole("listitem").last();
+  const [book, button] = [await last.boundingBox(), await add.boundingBox()];
+  expect(book!.y + book!.height).toBeLessThanOrEqual(button!.y);
+
+  await add.click();
+  const dial = page.getByRole("menu", { name: "Add" });
+  // A novel's word for its tasks, then Book's three together, nearest Add.
+  await expect(dial.getByRole("menuitem")).toHaveText(["Task", "New book", "Open a folder", "Clone from GitHub"]);
+  await expect(dial.getByRole("group", { name: "Book" }).getByRole("menuitem")).toHaveCount(3);
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await axe(page);
+  }
+  await page.keyboard.press("Escape");
+  await expect(dial).toHaveCount(0);
+  await expect(add).toBeFocused();
 });

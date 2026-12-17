@@ -1,12 +1,11 @@
 import { DICTATE_KEYS } from "@writer/editor";
 import { useQueryClient } from "@tanstack/react-query";
-import { Mic, Share2, Trash2 } from "lucide-react";
+import { Share2, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { api } from "../api.ts";
 import { dictateAsked } from "../desktop.ts";
-import { keyCaps, useCommands } from "../commands.ts";
-import { useNarrow } from "../narrow.ts";
+import { useCommands } from "../commands.ts";
 import { onShared, pendingShares, sharedTitle, type Share } from "../share/shares.ts";
 import { Button } from "../ui/button.tsx";
 import { Confirm } from "../ui/confirm.tsx";
@@ -14,19 +13,21 @@ import { DEVICE, initDictation, useDictation } from "./dictation.ts";
 import { dictatedWhen, dictationKeys, useDictations, type DictationListed } from "./dictations.ts";
 
 /*
- * The shelf's half of Dictate, then choose where (#254, #258): Dictate first on the shelf, where the
- * host can hear, and what's waiting to be placed, dictations and shares together, newest first.
+ * The shelf's half of Dictate, then choose where (#254, #258): Dictate from the shelf's Add, where
+ * the host can hear, and what's waiting to be placed, dictations and shares together, newest first.
  */
 
-/** Dictate, at the head of the shelf: listening at once, with nothing chosen. */
-export function DictateOnShelf() {
+/**
+ * Dictate from the shelf: listening at once, with nothing chosen. Its key (Ctrl Shift D) and its
+ * command work on the shelf, where no editor has them; the shelf's Add offers it (#384). Gives what
+ * starts it, or nothing where this device can't hear.
+ */
+export function useDictateOnShelf(): (() => void) | undefined {
   const available = useDictation((s) => s.available);
   const navigate = useNavigate();
-  const narrow = useNarrow();
   useEffect(() => void initDictation(), []);
   const go = () => void navigate("/dictate");
   useCommands(() => (available ? [{ id: "dictation.fromShelf", title: "Dictate, then choose where", group: "Writing", keys: DICTATE_KEYS, keywords: ["voice", "speak", "microphone"], run: go }] : []), [available]);
-  // Its key on the shelf, where no editor has it.
   useEffect(() => {
     if (!available) return;
     const onKey = (e: KeyboardEvent) => {
@@ -37,39 +38,7 @@ export function DictateOnShelf() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
-  if (!available) return null;
-  if (narrow)
-    return (
-      <div className="mt-6 grid justify-items-center gap-2 text-center">
-        <button type="button" onClick={go} autoFocus className="grid size-22 place-items-center rounded-full bg-accent text-paper shadow-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent" aria-describedby="dictate-hint">
-          <Mic className="size-9" aria-hidden />
-          <span className="sr-only">Dictate</span>
-        </button>
-        <span className="font-medium" aria-hidden>
-          Dictate
-        </span>
-        <span id="dictate-hint" className="text-sm text-muted">
-          Choose where it goes when you're done
-        </span>
-      </div>
-    );
-  return (
-    <div className="mt-6 flex items-center gap-4 rounded-xl border border-rule bg-raised px-5 py-4">
-      <button type="button" onClick={go} autoFocus className="grid size-16 shrink-0 place-items-center rounded-full bg-accent text-paper focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent" aria-describedby="dictate-hint">
-        <Mic className="size-7" aria-hidden />
-        <span className="sr-only">Dictate</span>
-      </button>
-      <div className="min-w-0">
-        <p className="font-semibold" aria-hidden>
-          Dictate
-        </p>
-        <p id="dictate-hint" className="text-sm text-muted">
-          Speak now, and choose where it goes when you're done. Heard on this {DEVICE}.{" "}
-          <kbd className="rounded border border-rule px-1 text-xs">{keyCaps(DICTATE_KEYS).join(" ")}</kbd>
-        </p>
-      </div>
-    </div>
-  );
+  return available ? go : undefined;
 }
 
 type Waiting = { kind: "dictation"; at: string; dictation: DictationListed } | { kind: "share"; at: string; share: Share };

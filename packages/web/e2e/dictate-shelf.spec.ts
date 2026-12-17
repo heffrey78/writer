@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { asDesktop, axe, expect, hear, launch, test, type App } from "./fixtures.ts";
+import { asDesktop, axe, expect, hear, launch, shelfAdd, test, type App } from "./fixtures.ts";
 
 /**
  * Dictate from the shelf, then choose where it goes (#254, #258): listening at once with no book
@@ -19,11 +19,15 @@ async function shelf(page: Page, app: App) {
   await expect(page.getByRole("heading", { level: 1, name: "Your books" })).toBeVisible();
 }
 
-test("Dictate on the shelf listens at once into a page of its own, keeps each phrase on this computer, pauses, and waits on the shelf until it's discarded", async ({ page, app }) => {
+test("Dictate from the shelf's Add listens at once into a page of its own, keeps each phrase on this computer, pauses, and waits on the shelf until it's discarded", async ({ page, app }) => {
   await asDesktop(page, { dictation: true });
   await shelf(page, app);
-  const dictate = page.getByRole("button", { name: "Dictate" });
+  // Add, by keyboard: Dictate is its first choice.
+  await page.getByRole("button", { name: "Add", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  const dictate = page.getByRole("menuitem", { name: "Dictate" });
   await expect(dictate).toBeFocused();
+  await expect(dictate).toHaveAttribute("aria-keyshortcuts", /^(Control|Meta)\+Shift\+D$/);
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     await axe(page);
@@ -104,13 +108,14 @@ test("Dictate from the shelf's key and the palette; a dictation left without a w
   const other = await page.context().newPage();
   await launch(other, app, "/");
   await expect(other.getByRole("heading", { level: 1, name: "Your books" })).toBeVisible();
-  await expect(other.getByRole("button", { name: "Dictate" })).toHaveCount(0);
+  await other.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(other.getByRole("menu", { name: "Add" }).getByRole("menuitem")).toHaveText(["New book", "Open a folder", "Clone from GitHub"]);
 });
 
 test("killed while dictating, Writer starts again with every settled phrase waiting on the shelf", async ({ page, app }) => {
   await asDesktop(page, { dictation: true });
   await shelf(page, app);
-  await page.getByRole("button", { name: "Dictate" }).click();
+  await shelfAdd(page, "Dictate");
   await said(page, "Listening");
   await hear(page, { kind: "settled", text: "The ford floods in spring." });
   await hear(page, { kind: "settled", text: "Nobody crosses before May." });

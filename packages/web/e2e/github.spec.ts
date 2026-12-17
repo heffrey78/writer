@@ -1,7 +1,7 @@
 import { chmodSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import type { Page } from "@playwright/test";
-import { axe, expect, launch, test, type App } from "./fixtures.ts";
+import { axe, expect, launch, shelfAdd, test, type App } from "./fixtures.ts";
 
 /** The top bar's ⋯ menu, where the account is. */
 const more = (page: Page) => page.getByRole("banner").getByRole("button", { name: /^More/ });
@@ -107,7 +107,7 @@ test("offers gh's account when the gh CLI is signed in", async ({ page, app }) =
 test("a clone GitHub refuses offers to connect, then clones and syncs with the connection", async ({ page, app }) => {
   const url = githubRepo(app);
   await launch(page, app);
-  await page.getByRole("button", { name: "Clone from GitHub" }).click();
+  await shelfAdd(page, "Clone from GitHub");
   const clone = page.getByRole("dialog", { name: "Clone from GitHub" });
   await clone.getByRole("textbox", { name: "Repository" }).fill(url);
   await clone.getByRole("button", { name: "Clone", exact: true }).click();
@@ -141,7 +141,7 @@ test("when GitHub stops accepting the sign-in, sync says so and reconnecting res
   await launch(page, app);
   await connect(page);
   await signInWithCode(page, app);
-  await page.getByRole("button", { name: "Clone from GitHub" }).click();
+  await shelfAdd(page, "Clone from GitHub");
   await page.getByRole("dialog", { name: "Clone from GitHub" }).getByRole("textbox", { name: "Repository" }).fill(url);
   await page.getByRole("dialog", { name: "Clone from GitHub" }).getByRole("button", { name: "Clone", exact: true }).click();
   await expect(badge(page)).toHaveAccessibleName("Sync: Synced");
@@ -236,7 +236,7 @@ test("clones by picking from the author's repositories", async ({ page, app }) =
     { owner: "ada", name: "dotfiles", private: false, pushedAt: "2026-09-01T00:00:00Z" },
   );
   await launch(page, app);
-  await page.getByRole("button", { name: "Clone from GitHub" }).click();
+  await shelfAdd(page, "Clone from GitHub");
   const clone = page.getByRole("dialog", { name: "Clone from GitHub" });
   await expect(clone).toContainText("Connect GitHub to pick from your repositories");
   await clone.getByRole("button", { name: "Connect GitHub" }).click();

@@ -2,7 +2,7 @@ import { appendFileSync, existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
-import { asDesktop, axe, expect, hear, launch, test, type App } from "./fixtures.ts";
+import { asDesktop, axe, expect, hear, launch, shelfAdd, test, type App } from "./fixtures.ts";
 
 /**
  * Where a dictation goes (#254, #259): every book on the shelf, then a place in its kind's own words;
@@ -31,7 +31,7 @@ async function twoBooks(page: Page, app: App): Promise<{ novel: string; journal:
 
 async function dictate(page: Page, app: App, words: string) {
   await launch(page, app, "/");
-  await page.getByRole("button", { name: "Dictate" }).click();
+  await shelfAdd(page, "Dictate");
   await expect(page.getByRole("region", { name: "Dictation" })).toContainText("Listening…");
   await hear(page, { kind: "settled", text: words });
   await expect(page.getByRole("textbox", { name: "Dictation" })).toContainText(words);

@@ -8,7 +8,9 @@ Most of it uses a novel's words: scene, chapter, story bible. [Kinds of book](#k
 
 ## Your library
 
-Your library is your shelf: the books on this computer or phone, most recently opened first. The apps open on it, and `npx writer serve` opens it in the browser. From there:
+Your library is your shelf: the books on this computer or phone, most recently opened first, and under **Today**, what's due now in each of them, to tick there. The apps open on it, and `npx writer serve` opens it in the browser.
+
+**Add**, at the foot of the window, is where everything new on the shelf starts. It opens to **Dictate** (Ctrl+Shift+D works too), a **to-do** (or a task, in your book's word) with its day and the book it goes in, and the three ways to add a book. On a phone it's the **+**, and opens as a sheet. The palette has each of them too.
 
 - **New book** asks what kind of book it is (a novel, a journal, a campaign or a non-fiction book), then starts one from that kind's template, in `~/writer/<title>` unless you choose another folder. The first time, Writer may ask who's writing: the name and email that sign your saved work.
 - **Open a folder** adds a book already on this computer. (A phone doesn't have this: see below.)

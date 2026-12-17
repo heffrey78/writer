@@ -1,12 +1,12 @@
 import { fileURLToPath } from "node:url";
 import type { Locator, Page } from "@playwright/test";
 import { THEMES, tokensOf, type Mode } from "../src/themes.ts";
-import { axe, expect, test, type App } from "./fixtures.ts";
+import { axe, expect, shelfAdd, test, type App } from "./fixtures.ts";
 
 /**
  * A text line in a box shows focus quietly (#380, #382): clicked, its box's border turns the theme's
  * focus color and the line has no ring of its own, so there's one quiet border, not two bright ones.
- * The shelf's and To do's add line, the notes' and pictures' searches, and the palette's field, in
+ * The shelf's add line (in its popover over Add) and To do's, the notes' and pictures' searches, and the palette's field, in
  * light, dark and another theme. A chip reached by Tab keeps its ring. Axe in light and dark.
  */
 
@@ -51,7 +51,9 @@ test("the add line on the shelf and on To do shows focus by one quiet border, li
 
   await page.goto(`${app.url}/`);
   await expect(page.getByRole("heading", { level: 1, name: "Your books" })).toBeVisible();
-  const shelfLine = page.getByRole("region", { name: "Today", exact: true }).getByRole("textbox", { name: /^Add a to-do/ });
+  // The shelf's line opens from Add (#384), in a popover over it.
+  await shelfAdd(page, "To-do");
+  const shelfLine = page.getByRole("dialog", { name: "Add a to-do" }).getByRole("textbox", { name: /^Add a to-do/ });
   await shelfLine.click();
   await quiet(page, shelfLine, "light");
   await quiet(page, shelfLine, "dark");

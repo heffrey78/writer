@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { OLDER_FORMAT } from "@writer/core";
-import { asOlderFormat, axe, expect, launch, test } from "./fixtures.ts";
+import { asOlderFormat, axe, expect, launch, shelfAdd, test } from "./fixtures.ts";
 
 /**
  * A novel saved in a newer format than this copy reads is never shown as an empty book to write in
@@ -34,7 +34,7 @@ test("a folder in the older format isn't put on the shelf: Writer says what to d
   const dir = asOlderFormat(app.novelRepo("varn"));
   const head = app.git(dir, "rev-parse", "HEAD");
   await launch(page, app);
-  await page.getByRole("button", { name: "Open a folder" }).click();
+  await shelfAdd(page, "Open a folder");
   await page.getByRole("dialog", { name: "Open a folder" }).getByRole("textbox", { name: "Folder" }).fill(dir);
   await page.getByRole("dialog", { name: "Open a folder" }).getByRole("button", { name: "Open", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Couldn't open that folder");

@@ -435,6 +435,18 @@ export async function openView(page: Page, view: View) {
  * rest matches (a run once typed only "ls" of "show the scene's details", and went to the library).
  * Choosing a command closes the palette.
  */
+/**
+ * Choose from the shelf's Add (#384): its speed dial in a wide window, its sheet in a narrow one.
+ */
+export async function shelfAdd(page: Page, item: string) {
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Add", exact: true });
+  const dial = page.getByRole("menu", { name: "Add", exact: true });
+  await expect(sheet.or(dial)).toBeVisible();
+  if (await sheet.isVisible()) return sheet.getByRole("button", { name: item, exact: true }).click();
+  await dial.getByRole("menuitem", { name: item, exact: true }).click();
+}
+
 export async function palette(page: Page, query: string) {
   await page.keyboard.press("ControlOrMeta+k");
   const dialog = page.getByRole("dialog", { name: "Command palette" });
