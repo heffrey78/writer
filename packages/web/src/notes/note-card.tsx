@@ -4,7 +4,7 @@ import { Link as LinkIcon, Pin } from "lucide-react";
 import { useLayoutEffect, type RefObject } from "react";
 import { Link } from "react-router";
 import { cn } from "../ui/cn.ts";
-import { colorName, NOTE_BG } from "./note-colors.tsx";
+import { colorName, NOTE_BG, TAG_CHIP } from "./note-colors.tsx";
 
 /** A note's body without the pictures it starts with: a shared video's comes before its link (#229). */
 const afterPictures = (body: string) => body.trimStart().replace(/^(?:!\[(?:[^\]\\]|\\.)*\]\([^)\s]+(?:\s+"(?:[^"\\]|\\.)*")?\)\s*)+/, "");
@@ -80,7 +80,7 @@ export function NoteCard({ novelId, novel, note, pictures }: { novelId: string; 
       {note.tags.length > 0 && (
         <span className="flex flex-wrap gap-1 pt-0.5">
           {note.tags.map((t) => (
-            <span key={t} className="rounded-full border border-ink/15 px-2 py-px text-xs text-muted">
+            <span key={t} className={TAG_CHIP}>
               {t}
             </span>
           ))}

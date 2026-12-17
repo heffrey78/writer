@@ -36,14 +36,33 @@ test("a note's page: its title, tags and prose edited in place, mentions include
     await axe(page);
   }
 
-  // Tags, by keyboard: a new one added from the list of the book's.
-  await page.getByRole("button", { name: "Edit tags" }).focus();
+  // Tags, by keyboard from the bar (#360): a new one added from the list of the book's, in the theme's colors.
+  const tagChip = page.getByRole("list", { name: "Tags" }).getByRole("listitem").first();
+  expect(await tagChip.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe("0px");
+  await page.getByRole("button", { name: "Tags: 2" }).focus();
   await page.keyboard.press("Enter");
   await page.getByRole("button", { name: /^Add a tag/ }).focus();
   await page.keyboard.press("Enter");
   await page.keyboard.type("bridge");
   await page.keyboard.press("Enter");
   await expect.poll(() => readFileSync(join(dir, IDEA), "utf8")).toContain("\ntags: [ending, ben, bridge]\n");
+  await expect(page.getByRole("button", { name: "Tags: 3" })).toBeVisible();
+  // Taken off again, from its chip.
+  await page.getByRole("button", { name: "Remove “bridge”" }).click();
+  await expect.poll(() => readFileSync(join(dir, IDEA), "utf8")).toContain("\ntags: [ending, ben]\n");
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await axe(page);
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Tags: 2" })).toBeFocused();
+  // Both from the palette too.
+  await palette(page, "note tags");
+  await expect(page.getByRole("dialog", { name: "Tags" }).getByRole("button", { name: /^Add a tag/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await palette(page, "attach the note");
+  await expect(page.getByRole("dialog", { name: "Scenes" }).getByRole("button", { name: /^Add to scenes/ })).toBeVisible();
   await page.keyboard.press("Escape");
 
   // The prose, with a mention.
@@ -153,8 +172,8 @@ test("a new note, as Keep makes one: the caret in its words, no title needed, it
   await expect(dialog.getByRole("textbox", { name: "Title" })).toHaveAttribute("placeholder", "Subject");
   await expect(dialog.getByRole("textbox", { name: "Title" })).toHaveValue("");
   expect(await prose.locator("p").first().evaluate((p) => getComputedStyle(p, "::before").content)).toMatch(/^(none|normal|""|)$/);
-  // Tags and pieces as icons, named and with a tooltip.
-  for (const name of ["Add tags", "Attach to a scene"]) await expect(dialog.getByRole("button", { name })).toHaveAttribute("title", name);
+  // Tags and pieces as icons in the bar beside Color (#360), named.
+  for (const name of ["Tags", "Attach to a scene", "Color: none"]) await expect(dialog.getByRole("button", { name, exact: true })).toBeVisible();
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     await axe(page);
