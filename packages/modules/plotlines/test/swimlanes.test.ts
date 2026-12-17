@@ -3,7 +3,7 @@ import { loadBook } from "@writer/core";
 import { gaps } from "@writer/core/diagrams";
 import { nodeSource } from "@writer/core/node";
 import { describe, expect, it } from "vitest";
-import { cellKey, plotlinesOf, swimlanes } from "../src/core/index.ts";
+import { cellKey, filteredSwimlanes, plotlinesOf, plotlinesSvg, swimlanes } from "../src/core/index.ts";
 
 const novel = await loadBook(nodeSource(fileURLToPath(new URL("../../../../examples/sample-novel/", import.meta.url))));
 
@@ -59,4 +59,22 @@ describe("gaps", () => {
     expect(early.find((g) => g.lane === "plot_h315tz")).toMatchObject({ from: "sc_1edger", to: "sc_1edger", scenes: 1, open: true });
   });
 
+});
+
+describe("swimlanes filtered by a plotline's field (#365)", () => {
+  it("keeps only the plotlines whose field holds the value, named in the export", () => {
+    const book = {
+      ...novel,
+      entityTypes: novel.entityTypes.map((t) => (t.key === "plotline" ? { ...t, fields: [{ key: "arc", holds: "choice" as const, options: ["main", "sub"] }] } : t)),
+      entities: novel.entities.map((e) => (e.type === "plotline" ? { ...e, fields: { arc: e.id === "plot_h315tz" ? "main" : "sub" } } : e)),
+    };
+    const s = swimlanes(book);
+    const main = filteredSwimlanes(book, s, [{ key: "arc", value: "main" }]);
+    expect(main.lanes.map((l) => l.id)).toEqual(["plot_h315tz"]);
+    expect(main.marks).toBe(s.marks);
+    expect(filteredSwimlanes(book, s, [])).toBe(s);
+    const svg = plotlinesSvg(book, [{ key: "arc", value: "main" }]);
+    expect(svg).toContain("Plotlines by scene (Arc: main)");
+    expect(plotlinesSvg(book, [])).toBe(plotlinesSvg(book));
+  });
 });

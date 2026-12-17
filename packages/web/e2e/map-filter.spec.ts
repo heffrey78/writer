@@ -100,3 +100,101 @@ test("a journal's Presence filtered to the people of one home: by keyboard, kept
   await expect(people(page)).toHaveText([/^Mira Hale/, /^Tomas Vey/]);
   await expect(page).not.toHaveURL(/field\.home/);
 });
+
+const campaign = fileURLToPath(new URL("../../../examples/sample-campaign", import.meta.url));
+
+test("a campaign's Timeline, its lanes the places, filtered by the faction holding them", async ({ page, app }) => {
+  const dir = app.bookRepo(campaign, "campaign");
+  // The book gives its locations a faction of their own (a campaign's locations have no fields of the kind's).
+  writeFileSync(join(dir, "book.yaml"), `${readFileSync(join(dir, "book.yaml"), "utf8")}entity_fields:\n  location:\n    - key: faction\n      holds: entry\n      type: faction\n`);
+  giveFields(dir, "codex/locations/saltmere.md", { faction: "fac_watch0" });
+  giveFields(dir, "codex/locations/belfry.md", { faction: "fac_t1de00" });
+  app.git(dir, "commit", "-qam", "Who holds where");
+  await app.restart(dir);
+  await page.goto(app.launchUrl);
+  await expect(page.getByRole("textbox", { name: "Session text" })).toBeFocused();
+  await openView(page, "Timeline");
+  const panel = page.getByRole("tabpanel", { name: "Timeline" });
+  await expect(panel).toContainText("Saltmere");
+  await expect(panel).toContainText("The Belfry");
+
+  await palette(page, "Campaign map: filter by faction");
+  const filter = page.getByRole("dialog", { name: "Filter the locations" });
+  await expect(filter.getByRole("combobox", { name: "Field" })).toHaveValue("faction");
+  await filter.getByRole("combobox", { name: "Value" }).selectOption({ label: "The Tide Choir" });
+  await filter.getByRole("button", { name: "Show only these" }).press("Enter");
+  await expect(panel).not.toContainText("Saltmere");
+  await expect(panel).toContainText("The Belfry");
+  await expect(page).toHaveURL(/[?&]field\.faction=fac_t1de00/);
+  await expect(page.getByRole("status").filter({ hasText: "of 2 locations" })).toHaveText("1 of 2 locations");
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await axe(page);
+  }
+
+  await page.getByRole("button", { name: "Export" }).click();
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "Download SVG" }).click()]);
+  expect(file.suggestedFilename()).toBe("timeline-the-tide-choir.svg");
+  expect(readFileSync((await file.path())!, "utf8")).toContain("(Faction: The Tide Choir)");
+
+  await page.reload();
+  await expect(panel).not.toContainText("Saltmere");
+  await page.getByRole("button", { name: "Remove the filter: Faction: The Tide Choir" }).click();
+  await expect(panel).toContainText("Saltmere");
+  await expect(page).not.toHaveURL(/field\./);
+});
+
+test("a novel's Plotlines filtered by a plotline's field, and its Timeline's point-of-view lanes by a character's", async ({ page, app }) => {
+  const dir = app.novelRepo("varn");
+  writeFileSync(join(dir, "book.yaml"), `${readFileSync(join(dir, "book.yaml"), "utf8")}entity_fields:\n  plotline:\n    - key: arc\n      holds: choice\n      options: [main, sub]\n`);
+  giveFields(dir, "bible/plotlines/the-sale.md", { arc: "main" });
+  giveFields(dir, "bible/plotlines/bens-debt.md", { arc: "sub" });
+  app.git(dir, "commit", "-qam", "Arcs");
+  const snapshot = readFileSync(join(dir, "diagrams/plotlines.svg"), "utf8");
+  await app.restart(dir);
+  await page.goto(app.launchUrl);
+  await expect(page.getByRole("textbox", { name: "Chapter text" })).toBeFocused();
+  await openView(page, "Plotlines");
+  const lanes = page.getByRole("grid", { name: "Plotlines by scene" }).getByRole("rowheader");
+  await expect(lanes).toHaveText(["Ben's Debt", "The Sale"]);
+
+  // By keyboard: the Filter opens from its button, its field first.
+  await page.getByRole("button", { name: "Filter", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  const filter = page.getByRole("dialog", { name: "Filter the plotlines" });
+  await expect(filter.getByRole("combobox", { name: "Field" })).toBeFocused();
+  await expect(filter.getByRole("combobox", { name: "Field" })).toHaveValue("arc");
+  await filter.getByRole("combobox", { name: "Value" }).selectOption("main");
+  await filter.getByRole("button", { name: "Show only these" }).press("Enter");
+  await expect(lanes).toHaveText(["The Sale"]);
+  await expect(page).toHaveURL(/[?&]field\.arc=main/);
+  await expect(page.getByRole("status").filter({ hasText: "of 2 plotlines" })).toHaveText("1 of 2 plotlines");
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await axe(page);
+  }
+  await page.getByRole("button", { name: "Export" }).click();
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "Download SVG" }).click()]);
+  expect(file.suggestedFilename()).toBe("plotlines-main.svg");
+  expect(readFileSync((await file.path())!, "utf8")).toContain("Plotlines by scene (Arc: main)");
+  expect(readFileSync(join(dir, "diagrams/plotlines.svg"), "utf8")).toBe(snapshot);
+  await page.getByRole("button", { name: "Clear" }).click();
+  await expect(lanes).toHaveText(["Ben's Debt", "The Sale"]);
+
+  // The Timeline by point of view: its lanes are characters.
+  await page.getByRole("tab", { name: "Timeline" }).click();
+  const timeline = page.getByRole("tabpanel", { name: "Timeline" });
+  await expect(timeline).toContainText("Ada Varn");
+  await palette(page, "Story map: filter by occupation");
+  const characters = page.getByRole("dialog", { name: "Filter the characters" });
+  await characters.getByRole("combobox", { name: "Value" }).selectOption("Toll keeper");
+  await characters.getByRole("button", { name: "Show only these" }).press("Enter");
+  await expect(timeline).toContainText("Ben Varn");
+  await expect(timeline).not.toContainText("Ada Varn");
+  await expect(timeline).not.toContainText("Off page");
+
+  // Lanes by plotline: a field of the plotlines', not the characters', is asked for.
+  await page.getByRole("combobox", { name: "Lanes" }).selectOption({ label: "Plotline" });
+  await expect(page.getByRole("button", { name: /^Remove the filter/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Filter", exact: true })).toBeVisible();
+});
