@@ -236,13 +236,24 @@ test.describe("on a phone, 412 × 915", () => {
     await expect(sheet).toBeHidden();
     const change = page.getByRole("dialog", { name: "Change the picture" });
     await expect(change.getByLabel("Description")).toHaveValue("Ben's plans");
-    await page.keyboard.press("Escape");
+    // Its own Cancel: an Escape before the focus is in it would close the note.
+    await change.getByRole("button", { name: "Cancel" }).click();
     await expect(prose.getByRole("img", { name: "Ben's plans" })).toBeVisible();
 
     await page.goto(pageOf(app, "notes"));
     const card = page.getByRole("list", { name: "Notes" }).getByRole("listitem").filter({ hasText: "What if Ben never sold the plans?" });
     await expect.poll(() => card.locator("img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBe(1200);
-    await longPress(page, (await card.locator("img").boundingBox())!);
+    // Where it settles: the grid moves as the other cards' pictures come in, and a press elsewhere opens another note.
+    await card.scrollIntoViewIfNeeded();
+    let box = await card.locator("img").boundingBox();
+    await expect
+      .poll(async () => {
+        const was = box;
+        box = await card.locator("img").boundingBox();
+        return JSON.stringify(box) === JSON.stringify(was);
+      })
+      .toBe(true);
+    await longPress(page, box!);
     await expect(sheet.getByRole("listitem")).toHaveText(["Open", "Go to where it's used", "Copy picture", "Copy to…", "Save a copy…", "Delete from the book…"]);
     // The press didn't also open the note.
     await expect(page).toHaveURL(/\/notes$/);
