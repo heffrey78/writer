@@ -3,7 +3,7 @@ import { itemsOf, loadBook, mentions } from "@writer/core";
 import { nodeSource } from "@writer/core/node";
 import { describe, expect, it } from "vitest";
 import { gaps, gridKey, presence } from "@writer/core/diagrams";
-import { listFieldOf, presenceTypes, sortRows, totals } from "../src/core/index.ts";
+import { filteredPresence, listFieldOf, presenceSvg, presenceTypes, sortRows, totals } from "../src/core/index.ts";
 
 const novel = await loadBook(nodeSource(fileURLToPath(new URL("../../../../examples/sample-novel/", import.meta.url))));
 
@@ -62,5 +62,21 @@ describe("absences", () => {
     ]);
     // Over one scene: Ben (The Workshop and Ben's Ledger) and Tomas (Ben's Ledger and The Betrayal).
     expect(gaps({ lanes: m.rows, scenes: m.scenes, marks: m.marks, words: m.words }, { scenes: 1 }).map((g) => g.lane)).toEqual(["char_b3n0vs", "char_t0ma5h"]);
+  });
+});
+
+describe("presence filtered by a field (#364)", () => {
+  it("keeps only the rows whose field holds the value, and names the filter in its export's title", () => {
+    const m = presence(novel, "character");
+    const filtered = filteredPresence(novel, m, [{ key: "occupation", value: "toll keeper" }]);
+    expect(filtered.rows.map((r) => r.name)).toEqual(["Ben Varn"]);
+    expect(filtered.marks).toBe(m.marks);
+    expect(filteredPresence(novel, m, [])).toBe(m);
+    const svg = presenceSvg(novel, "character", [{ key: "occupation", value: "Toll keeper" }]);
+    expect(svg).toContain("Characters by scene (Occupation: Toll keeper)");
+    expect(svg).toContain("Ben Varn");
+    expect(svg).not.toContain("Ada Varn");
+    // Unfiltered, the same bytes as the book's diagram.
+    expect(presenceSvg(novel, "character", [])).toBe(presenceSvg(novel, "character"));
   });
 });

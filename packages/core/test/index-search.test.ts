@@ -1,8 +1,8 @@
 import fc from "fast-check";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { journal, novel as novelKind } from "@writer/kinds";
-import { defaultEntrySort, entryPresences, filterEntries, loadBook, matchEntry, piecesInSection, piecesMatching, searchable, searchEntries, sortEntries, type Entity } from "../src/index.ts";
+import { campaign, journal, novel as novelKind } from "@writer/kinds";
+import { defaultEntrySort, entryPresences, fieldFiltersText, fieldValues, filterableFields, filterEntries, loadBook, typeFieldFilters, matchEntry, piecesInSection, piecesMatching, searchable, searchEntries, sortEntries, type Entity } from "../src/index.ts";
 import { nodeSource } from "../src/node.ts";
 
 const novel = await loadBook(nodeSource(fileURLToPath(new URL("../../../examples/sample-novel/", import.meta.url))));
@@ -85,7 +85,63 @@ describe("filterEntries", () => {
 
   it("narrows by type, tag and a field's value", () => {
     expect(names(filterEntries(novel, all, { types: ["character"], tags: ["POV"] }, presences)).sort()).toEqual(["Ada Varn", "Ben Varn"]);
-    expect(names(filterEntries(novel, all, { field: { key: "occupation", value: "toll keeper " } }, presences))).toEqual(["Ben Varn"]);
+    expect(names(filterEntries(novel, all, { fields: [{ key: "occupation", value: "toll keeper " }] }, presences))).toEqual(["Ben Varn"]);
+  });
+
+  describe("by several fields (#363)", () => {
+    const npc = (name: string, fields: Entity["fields"]): Entity => ({ id: `npc_${name.toLowerCase().padEnd(6, "0").slice(0, 6)}`, type: "npc", name, aliases: [], fields, tags: [], body: "", bodyLine: 1, file: `codex/npcs/${name}.md` });
+    const npcs = [
+      npc("Marta", { status: "alive", faction: "fac_wa7ch0", voice: "Gruff", haunts: ["loc_be1fry", "loc_sa1tme"] }),
+      npc("Voss", { status: "alive", faction: "fac_t1dec0", voice: "Sings", haunts: ["loc_be1fry"] }),
+      npc("Orla", { status: "dead", faction: "fac_wa7ch0", haunts: [] }),
+      npc("Nim", {}),
+    ];
+    const book = { ...novel, entityTypes: campaign.entityTypes.map((t) => (t.key === "npc" ? { ...t, fields: [...t.fields!, { key: "haunts", holds: "entries" as const, type: "location" }] } : t)), entities: npcs };
+    const filter = (...fields: { key: string; value: string }[]) => names(filterEntries(book, npcs, { fields }, new Map()));
+
+    it("by a choice, a text, an entry and a list's entries", () => {
+      expect(filter({ key: "status", value: "Dead" })).toEqual(["Orla"]);
+      expect(filter({ key: "voice", value: "sings" })).toEqual(["Voss"]);
+      expect(filter({ key: "faction", value: "fac_wa7ch0" })).toEqual(["Marta", "Orla"]);
+      expect(filter({ key: "haunts", value: "loc_be1fry" })).toEqual(["Marta", "Voss"]);
+    });
+
+    it("by several at once: all must hold", () => {
+      expect(filter({ key: "faction", value: "fac_wa7ch0" }, { key: "status", value: "alive" })).toEqual(["Marta"]);
+      expect(filter({ key: "faction", value: "fac_t1dec0" }, { key: "status", value: "dead" })).toEqual([]);
+    });
+
+    it("ignores a field the type doesn't have", () => {
+      const asked = [{ key: "occupation", value: "toll keeper" }, { key: "status", value: "alive" }, { key: "goal", value: "" }];
+      expect(typeFieldFilters(book, "npc", asked)).toEqual([{ key: "status", value: "alive" }]);
+      expect(names(filterEntries(book, npcs, { fields: typeFieldFilters(book, "npc", asked) }, new Map()))).toEqual(["Marta", "Voss"]);
+    });
+
+    it("offers a type's choice, text, entry and list fields, and the values its entries have", () => {
+      expect(filterableFields(book, "npc").map((f) => f.key)).toEqual(["status", "faction", "disposition", "location", "voice", "haunts"]);
+      expect(filterableFields(book, "pc").map((f) => f.key)).toEqual(["player", "class"]);
+      expect(fieldValues(book, npcs, "status")).toEqual(["alive", "dead"]);
+      expect(fieldValues(book, npcs, "haunts")).toEqual(["loc_be1fry", "loc_sa1tme"]);
+      expect(fieldValues(book, npcs, "goal")).toEqual([]);
+      const watch: Entity = { id: "fac_wa7ch0", type: "faction", name: "The Watch", aliases: [], fields: {}, tags: [], body: "", bodyLine: 1, file: "codex/factions/watch.md" };
+      expect(fieldFiltersText({ ...book, entities: [...npcs, watch] }, "npc", [{ key: "faction", value: "fac_wa7ch0" }, { key: "status", value: "alive" }])).toBe("Faction: The Watch, Status: alive");
+    });
+
+    it("keeps a subset in order, and no field filter keeps them all", () => {
+      const value = fc.constantFrom("alive", "dead", "missing", "fac_wa7ch0", "fac_t1dec0", "loc_be1fry", "Gruff", "nobody");
+      const key = fc.constantFrom("status", "faction", "voice", "haunts", "occupation");
+      fc.assert(
+        fc.property(fc.shuffledSubarray(npcs), fc.array(fc.record({ key, value }), { maxLength: 3 }), (list, fields) => {
+          expect(filterEntries(book, list, {}, new Map())).toEqual(list);
+          expect(filterEntries(book, list, { fields: [] }, new Map())).toEqual(list);
+          const out = filterEntries(book, list, { fields }, new Map());
+          // A subset, in the order given.
+          expect(out).toEqual(list.filter((e) => out.includes(e)));
+          // One at a time narrows to the same.
+          expect(fields.reduce((left, f) => filterEntries(book, left, { fields: [f] }, new Map()), list)).toEqual(out);
+        }),
+      );
+    });
   });
 
   it("narrows to the entries in a section's pieces, at any depth", () => {

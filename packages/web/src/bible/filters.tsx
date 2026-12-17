@@ -21,7 +21,7 @@ export function filtersOf(params: URLSearchParams): EntryFilters {
   return {
     ...(list("type").length ? { types: list("type") } : {}),
     ...(list("tag").length ? { tags: list("tag") } : {}),
-    ...(field ? { field: { key: field, value: params.get("value") ?? "" } } : {}),
+    ...(field ? { fields: [{ key: field, value: params.get("value") ?? "" }] } : {}),
     ...(params.get("in") ? { in: params.get("in")! } : {}),
     ...(params.get("role") ? { role: params.get("role")! } : {}),
     ...(params.get("absent") ? { absent: true } : {}),
@@ -85,7 +85,9 @@ export function FilterBar({ novel, filters, onChange, types = true }: { novel: B
     const rest = (filters.tags ?? []).filter((x) => x !== t).join(",");
     chips.push({ key: `tag:${t}`, label: `Tag: ${t}`, remove: { tag: rest || undefined } });
   }
-  if (filters.field) chips.push({ key: "field", label: `${sentence(filters.field.key.replace(/_/g, " "))}: ${fieldText(novel, filters.field.value)}`, remove: { field: undefined, value: undefined } });
+  // The index keeps one field's filter (?field=&value=).
+  const field = filters.fields?.[0];
+  if (field) chips.push({ key: "field", label: `${sentence(field.key.replace(/_/g, " "))}: ${fieldText(novel, field.value)}`, remove: { field: undefined, value: undefined } });
   if (filters.in) {
     const s = novel.allSections.find((x) => x.id === filters.in);
     chips.push({ key: "in", label: `In “${s?.title || filters.in}”`, remove: { in: undefined } });
