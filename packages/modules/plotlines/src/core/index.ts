@@ -1,4 +1,4 @@
-import { countWords, defineModule, entriesOf, itemsOf, tally, vocabulary, type Book, type BookModule, type Entity, type EntityTypeDef, type FieldDef, type Piece, type Section, type Tally } from "@writer/core";
+import { countWords, defineModule, entriesOf, fieldFiltersText, filterEntries, itemsOf, tally, vocabulary, type Book, type BookModule, type Entity, type EntityTypeDef, type EntryFieldFilter, type FieldDef, type Piece, type Section, type Tally } from "@writer/core";
 import { DEFAULT_GAP, gaps, gridKey, sceneColumns, type Gap, type GapThreshold } from "@writer/core/diagrams";
 import { gridSvg, shadedOf } from "@writer/core/snapshots";
 
@@ -80,6 +80,11 @@ export function swimlanes(book: Book, scenes: Piece[] = book.pieces): Swimlanes 
   return { lanes, scenes, chapters, parts, marks, words: scenes.map((scene) => countWords(scene.body)) };
 }
 
+/** Only the plotlines whose fields hold the values chosen (#365): the rest of the grid as it was. */
+export function filteredSwimlanes(book: Book, s: Swimlanes, fields: readonly EntryFieldFilter[]): Swimlanes {
+  return fields.length ? { ...s, lanes: filterEntries(book, s.lanes, { fields }, new Map()) } : s;
+}
+
 /** How long a plotline may go unmentioned in this book before it counts as a gap: its own setting, or the default. */
 export const plotlineGap = (book: Book): GapThreshold => book.config?.plotline_gap ?? DEFAULT_GAP;
 
@@ -116,10 +121,12 @@ export function plotlineProfile(book: Book, id: string): PlotlineProfile {
 // ——— Its diagram ———
 
 /** The plotline swimlanes: a large dot for a major beat, a small one for a minor; shaded, a plotline gone quiet past the book's threshold. */
-export function plotlinesSvg(book: Book): string {
-  const s = swimlanes(book);
+export function plotlinesSvg(book: Book, fields: readonly EntryFieldFilter[] = []): string {
+  const s = filteredSwimlanes(book, swimlanes(book), fields);
+  const title = `Plotlines by ${vocabulary(book.kind).piece.one}`;
   return gridSvg(book, {
-    title: `Plotlines by ${vocabulary(book.kind).piece.one}`,
+    // Exported filtered, the title names the filter; the book's diagram is never filtered.
+    title: fields.length ? `${title} (${fieldFiltersText(book, PLOTLINE.key, fields)})` : title,
     rows: s.lanes.map((l) => ({ id: l.id, name: l.name })),
     scenes: s.scenes,
     dot: (row, scene) => {

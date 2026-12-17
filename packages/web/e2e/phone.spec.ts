@@ -1418,3 +1418,39 @@ test("on a phone, by finger: a card dragged moves, its corner dragged resizes it
   await expect(sheet).toHaveCount(0);
   expect(read()).toContain(ENTRY_CARD);
 });
+
+test("on a phone, the Journal map's Filter by touch: its sheet, its chips and Clear fit the screen (#364)", async ({ page, app }) => {
+  const dir = app.bookRepo(fileURLToPath(new URL("../../../examples/sample-journal", import.meta.url)), "journal");
+  const mira = join(dir, "index/people/mira.md");
+  writeFileSync(mira, readFileSync(mira, "utf8").replace(/\n---\n/, "\nfields:\n  home: pl_5p1t00\n---\n"));
+  app.git(dir, "commit", "-qam", "Where Mira lives");
+  await app.restart(dir);
+  await launch(page, app);
+  await expect(page.getByRole("textbox", { name: "Write today's entry" })).toBeVisible();
+  const book = new URL(page.url()).pathname.split("/")[2];
+  await page.goto(new URL(`/novels/${book}/story-map/presence`, page.url()).href);
+  const rows = page.getByRole("grid", { name: /^People by / }).getByRole("rowheader");
+  await expect(rows).toHaveCount(2);
+
+  await page.getByRole("button", { name: "Filter", exact: true }).tap();
+  const filter = page.getByRole("dialog", { name: "Filter the people" });
+  await expect(filter).toBeVisible();
+  await fits(page);
+  const box = (await filter.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+  // Big enough for a finger.
+  expect((await filter.getByRole("button", { name: "Show only these" }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await audit(page);
+  await filter.getByRole("combobox", { name: "Value" }).selectOption({ label: "The North Spit" });
+  await filter.getByRole("button", { name: "Show only these" }).tap();
+
+  await expect(rows).toHaveText([/^Mira Hale/]);
+  await expect(page.getByRole("status").filter({ hasText: "of 2 people" })).toHaveText("1 of 2 people");
+  const chip = page.getByRole("button", { name: "Remove the filter: Home: The North Spit" });
+  expect((await chip.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await fits(page);
+  await audit(page);
+  await page.getByRole("button", { name: "Clear" }).tap();
+  await expect(rows).toHaveCount(2);
+});
