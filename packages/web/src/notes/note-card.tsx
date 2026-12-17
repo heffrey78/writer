@@ -4,7 +4,7 @@ import { Link as LinkIcon, Pin } from "lucide-react";
 import { useLayoutEffect, type RefObject } from "react";
 import { Link } from "react-router";
 import { cn } from "../ui/cn.ts";
-import { colorName, NOTE_BG } from "./note-colors.tsx";
+import { colorName, NOTE_BG, TAG_CHIP } from "./note-colors.tsx";
 
 /** A note's body without the pictures it starts with: a shared video's comes before its link (#229). */
 const afterPictures = (body: string) => body.trimStart().replace(/^(?:!\[(?:[^\]\\]|\\.)*\]\([^)\s]+(?:\s+"(?:[^"\\]|\\.)*")?\)\s*)+/, "");
@@ -80,7 +80,7 @@ export function NoteCard({ novelId, novel, note, pictures }: { novelId: string; 
       {note.tags.length > 0 && (
         <span className="flex flex-wrap gap-1 pt-0.5">
           {note.tags.map((t) => (
-            <span key={t} className="rounded-full border border-ink/15 px-2 py-px text-xs text-muted">
+            <span key={t} className={TAG_CHIP}>
               {t}
             </span>
           ))}
@@ -106,24 +106,29 @@ const GAP = 12;
  * small rows, each card spanning its height's worth, placed in order into the first column with room.
  * The DOM, reading and Tab order stay the notes' own, newest first. Each card's height is watched, as a
  * picture loads or the window's width changes it.
+ * All the heights are read before any span is written, and a span is written only when it changes: read
+ * and written card by card, each read laid the grid out again, and in WebKit the owner's 22 notes took
+ * over a second of frames to settle (#362). A resize's own entries give the heights, with no layout.
  */
 export function useMasonry(list: RefObject<HTMLElement | null>): void {
   useLayoutEffect(() => {
     const ul = list.current;
     if (!ul || typeof ResizeObserver !== "function") return;
-    const size = (card: Element) => {
-      const li = card.parentElement;
-      if (li) li.style.gridRowEnd = `span ${Math.ceil((card.getBoundingClientRect().height + GAP) / ROW)}`;
+    const place = (cards: { card: Element; height: number }[]) => {
+      for (const { card, height } of cards) {
+        const li = card.parentElement as HTMLElement | null;
+        const span = `span ${Math.ceil((height + GAP) / ROW)}`;
+        if (li && li.style.gridRowEnd !== span) li.style.gridRowEnd = span;
+      }
     };
-    const watching = new ResizeObserver((entries) => entries.forEach((e) => size(e.target)));
+    const heightOf = (e: ResizeObserverEntry) => e.borderBoxSize?.[0]?.blockSize ?? e.target.getBoundingClientRect().height;
+    const watching = new ResizeObserver((entries) => place(entries.map((e) => ({ card: e.target, height: heightOf(e) }))));
     // Sized at once, before the page is painted (or scrolled), then again as each changes.
     const watchAll = () => {
       watching.disconnect();
-      for (const li of ul.children) {
-        if (!li.firstElementChild) continue;
-        size(li.firstElementChild);
-        watching.observe(li.firstElementChild);
-      }
+      const cards = [...ul.children].flatMap((li) => (li.firstElementChild ? [li.firstElementChild] : []));
+      place(cards.map((card) => ({ card, height: card.getBoundingClientRect().height })));
+      for (const card of cards) watching.observe(card);
     };
     watchAll();
     const added = new MutationObserver(watchAll);

@@ -36,15 +36,37 @@ test("a note's page: its title, tags and prose edited in place, mentions include
     await axe(page);
   }
 
-  // Tags, by keyboard: a new one added from the list of the book's.
-  await page.getByRole("button", { name: "Edit tags" }).focus();
+  // Tags, by keyboard from the bar (#360): a new one added from the list of the book's, in the theme's colors.
+  const tagChip = page.getByRole("list", { name: "Tags" }).getByRole("listitem").first();
+  expect(await tagChip.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe("0px");
+  await page.getByRole("button", { name: "Tags: 2" }).focus();
   await page.keyboard.press("Enter");
   await page.getByRole("button", { name: /^Add a tag/ }).focus();
   await page.keyboard.press("Enter");
   await page.keyboard.type("bridge");
   await page.keyboard.press("Enter");
   await expect.poll(() => readFileSync(join(dir, IDEA), "utf8")).toContain("\ntags: [ending, ben, bridge]\n");
+  await expect(page.getByRole("button", { name: "Tags: 3" })).toBeVisible();
+  // Taken off again, from its chip.
+  await page.getByRole("button", { name: "Remove “bridge”" }).click();
+  await expect.poll(() => readFileSync(join(dir, IDEA), "utf8")).toContain("\ntags: [ending, ben]\n");
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await axe(page);
+  }
+  await page.emulateMedia({ colorScheme: "light" });
   await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Tags: 2" })).toBeFocused();
+  // Both from the palette too.
+  // Each closes back to its icon, a moment after Escape: waited for, as a person would, before moving on.
+  await palette(page, "note tags");
+  await expect(page.getByRole("dialog", { name: "Tags" }).getByRole("button", { name: /^Add a tag/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Tags: 2" })).toBeFocused();
+  await palette(page, "attach the note");
+  await expect(page.getByRole("dialog", { name: "Scenes" }).getByRole("button", { name: /^Add to scenes/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Attach to a scene" })).toBeFocused();
 
   // The prose, with a mention.
   const prose = page.getByRole("textbox", { name: "Note: What if Ben never sold the plans?" });
@@ -68,6 +90,39 @@ test("a note's page: its title, tags and prose edited in place, mentions include
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect.poll(() => existsSync(join(dir, "notes/ben-keeps-the-plans.md"))).toBe(true);
   expect(existsSync(join(dir, IDEA))).toBe(false);
+});
+
+test("a note's top bar is one row of icons, each named, its name shown on hover and focus (#359)", async ({ page, app }) => {
+  await openNovel(page, app);
+  for (const width of [1280, 1024]) {
+    await page.setViewportSize({ width, height: 800 });
+    await palette(page, "note: what if ben");
+    const dialog = page.getByRole("dialog");
+    const names = ["Add a picture", "Formatting bar", "Make it an event or a scene", "Put on a board…", "Color: none", "Delete"];
+    const tops = new Set<number>();
+    for (const name of names) {
+      const button = dialog.getByRole("button", { name, exact: true });
+      await expect(button).toBeVisible();
+      // An icon alone: no words of its own on the bar.
+      expect((await button.innerText()).trim()).toBe("");
+      tops.add(Math.round((await button.boundingBox())!.y));
+    }
+    expect(tops.size).toBe(1);
+    // The date isn't cut short.
+    const date = dialog.getByText("Note · Oct 15, 2026");
+    await expect(date).toBeVisible();
+    expect(await date.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    // Its name beside it, on keyboard focus as on hover.
+    await dialog.getByRole("button", { name: "Delete", exact: true }).focus();
+    await expect(page.getByText("Delete", { exact: true }).last()).toBeVisible();
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await axe(page);
+    }
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  }
 });
 
 test("notes are made from the palette, made into an event or a scene, and deleted", async ({ page, app }) => {
@@ -120,8 +175,8 @@ test("a new note, as Keep makes one: the caret in its words, no title needed, it
   await expect(dialog.getByRole("textbox", { name: "Title" })).toHaveAttribute("placeholder", "Subject");
   await expect(dialog.getByRole("textbox", { name: "Title" })).toHaveValue("");
   expect(await prose.locator("p").first().evaluate((p) => getComputedStyle(p, "::before").content)).toMatch(/^(none|normal|""|)$/);
-  // Tags and pieces as icons, named and with a tooltip.
-  for (const name of ["Add tags", "Attach to a scene"]) await expect(dialog.getByRole("button", { name })).toHaveAttribute("title", name);
+  // Tags and pieces as icons in the bar beside Color (#360), named.
+  for (const name of ["Tags", "Attach to a scene", "Color: none"]) await expect(dialog.getByRole("button", { name, exact: true })).toBeVisible();
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     await axe(page);

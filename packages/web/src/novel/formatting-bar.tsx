@@ -1,7 +1,7 @@
 import type { Editor } from "@tiptap/core";
 import { applyFormat, formatsAt, type Format, type Formats } from "@writer/editor";
 import { ALargeSmall, Bold, Heading, Italic, List, ListChecks, ListOrdered, TextQuote, X, type LucideIcon } from "lucide-react";
-import { useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useRef, useState, type ComponentProps, type KeyboardEvent, type MouseEvent } from "react";
 import { create } from "zustand";
 import { useCommands } from "../commands.ts";
 import { cn } from "../ui/cn.ts";
@@ -167,24 +167,25 @@ export function FormattingBar({ editor, phone = false, className }: { editor: Ed
  * Aa: shows or hides the bar. `bar`: on the bar above a phone's keyboard, a finger's size and
  * keeping the focus with the text; elsewhere, a quiet button among the words' counts.
  */
-export function FormattingToggle({ bar = false }: { bar?: boolean }) {
+export function FormattingToggle({ bar = false, icon = false, ...rest }: { bar?: boolean; /** The icon alone, at the desktop's size (a note's bar, #359): its name shows in a tip. */ icon?: boolean } & ComponentProps<"button">) {
   const { shown, toggle } = useFormattingBar();
   return (
     <button
+      {...rest}
       type="button"
       aria-label="Formatting bar"
       aria-pressed={shown}
-      title={shown ? "Hide the formatting bar" : "Show the formatting bar"}
+      title={icon ? undefined : shown ? "Hide the formatting bar" : "Show the formatting bar"}
       onMouseDown={bar ? keepFocus : undefined}
       onClick={toggle}
       className={cn(
         "inline-flex items-center justify-center rounded-md hover:bg-panel",
-        bar ? "h-12 w-12 min-w-11 shrink text-ink" : "gap-1 px-1.5 py-0.5 hover:text-ink",
+        bar ? "h-12 w-12 min-w-11 shrink text-ink" : icon ? "size-9 text-ink" : "gap-1 px-1.5 py-0.5 hover:text-ink",
         shown && "bg-accent-soft text-accent",
       )}
     >
       <ALargeSmall className={bar ? "size-5" : "size-4"} aria-hidden />
-      {!bar && "Formatting"}
+      {!bar && !icon && "Formatting"}
     </button>
   );
 }

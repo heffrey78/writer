@@ -107,7 +107,8 @@ describe("themes (#189)", () => {
   /** A mention's ground in a note of color `c`: the link color's soft tint over the note's color. */
   const mention = (t: Tokens, c: (typeof NOTE_COLORS)[number]) => mix(t[`note-${c}`], t.accent, Number(/\/ ([\d.]+)\)$/.exec(t["accent-soft"])![1]));
 
-  it("draws every note color (D24) in every theme, light and dark, with text, quiet text, links and mentions reading on it", () => {
+  // A note's tag chip (#360) is drawn as a mention is, the link color on its soft tint: `mention` holds both.
+  it("draws every note color (D24) in every theme, light and dark, with text, quiet text, links, mentions and tags reading on it", () => {
     const failures: string[] = [];
     for (const theme of THEMES) {
       for (const mode of ["light", "dark"] as const) {

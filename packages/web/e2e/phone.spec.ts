@@ -904,7 +904,7 @@ test("a picture from the phone's photos into a note, from Picture on the bar abo
   await fits(page);
 });
 
-test("on a phone, a note is its text, as Keep's is: a tap well under its words puts the caret at their end; Add tags and Attach as icons a finger's size", async ({ page, app }) => {
+test("on a phone, a note is its text, as Keep's is: a tap well under its words puts the caret at their end; Tags and Attach in its bar, a finger's size", async ({ page, app }) => {
   const dir = app.novelRepo("varn");
   await app.restart(dir);
   await page.goto(app.launchUrl);
@@ -921,11 +921,20 @@ test("on a phone, a note is its text, as Keep's is: a tap well under its words p
   await expect(prose).toBeFocused();
   await page.keyboard.type(" Ask the ferryman.");
   await expect.poll(() => readFileSync(join(dir, "notes/what-if-ben-never-sold.md"), "utf8")).toMatch(/\(#evt_9ab3kd\)\. Ask the ferryman\.\n$/);
-  // The note has tags, so the tag icon isn't there; Attach is, a finger's size, named and with a tooltip.
-  const attach = page.getByRole("dialog").getByRole("button", { name: "Attach to a scene" });
-  await expect(attach).toHaveAttribute("title", "Attach to a scene");
-  const target = (await attach.boundingBox())!;
-  expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(44);
+  // Tags and Attach in the bar beside Color (#360), each a finger's size and named.
+  for (const name of ["Tags: 2", "Attach to a scene"]) {
+    const target = (await page.getByRole("dialog").getByRole("button", { name }).boundingBox())!;
+    expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(48);
+  }
+  // Tags in a sheet, by touch.
+  await page.getByRole("dialog").getByRole("button", { name: "Tags: 2" }).tap();
+  const sheet = page.getByRole("dialog", { name: "Tags" });
+  await expect(sheet.getByRole("button", { name: /^Add a tag/ })).toBeVisible();
+  await audit(page);
+  await sheet.getByRole("button", { name: "Remove “ben”" }).tap();
+  await expect.poll(() => readFileSync(join(dir, "notes/what-if-ben-never-sold.md"), "utf8")).toContain("\ntags: [ending]\n");
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
   await expect(page.getByRole("dialog").getByRole("textbox", { name: "Title" })).toHaveAttribute("placeholder", "Subject");
   await audit(page);
   await fits(page);
