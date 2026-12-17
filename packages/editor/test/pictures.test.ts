@@ -113,6 +113,74 @@ describe("a picture in the text", () => {
   });
 });
 
+describe("a picture's menu (#371)", () => {
+  const md = "Before.\n\n![Old](/images/map.jpg)\n\nAfter.\n";
+  const figure = () => editor.view.dom.querySelector(".ghw-picture")!;
+
+  test("a right-click on a picture selects it and asks for its menu there, with the click; elsewhere it's the text's", () => {
+    const menu = vi.fn();
+    open(md, { edit: vi.fn(), menu });
+    const at = editor.state.doc.firstChild!.nodeSize;
+    const click = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 50 });
+    figure().querySelector("img")!.dispatchEvent(click);
+    expect(menu).toHaveBeenCalledWith(at, { x: 40, y: 50, event: click });
+    expect(editor.state.selection).toBeInstanceOf(NodeSelection);
+    expect(editor.state.selection.from).toBe(at);
+    // Not prevented: the app decides whether its own right-click menu takes it.
+    expect(click.defaultPrevented).toBe(false);
+    editor.view.dom.querySelector("p")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    expect(menu).toHaveBeenCalledTimes(1);
+  });
+
+  test("the Menu key and Shift+F10 on a selected picture ask for it; on text they're left alone", () => {
+    const menu = vi.fn();
+    open(md, { edit: vi.fn(), menu });
+    const at = editor.state.doc.firstChild!.nodeSize;
+    const key = (init: KeyboardEventInit) => editor.view.someProp("handleKeyDown", (f) => f(editor.view, new KeyboardEvent("keydown", init)));
+    editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, at)));
+    expect(key({ key: "ContextMenu" })).toBe(true);
+    expect(key({ key: "F10", shiftKey: true })).toBe(true);
+    expect(menu).toHaveBeenCalledTimes(2);
+    expect(menu.mock.calls[0]![0]).toBe(at);
+    expect(menu.mock.calls[0]![1]).toMatchObject({ keyboard: true });
+    editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, inText("After"))));
+    expect(key({ key: "ContextMenu" })).toBeFalsy();
+    expect(menu).toHaveBeenCalledTimes(2);
+  });
+
+  test("a finger held on a picture asks for it as a sheet, and the click after is swallowed; a short tap isn't a press", () => {
+    vi.useFakeTimers();
+    try {
+      const menu = vi.fn();
+      open(md, { edit: vi.fn(), menu });
+      const img = figure().querySelector("img")!;
+      const pointer = (type: string, x = 10) => img.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: 10 }), { pointerType: "touch", isPrimary: true }));
+      pointer("pointerdown");
+      vi.advanceTimersByTime(200);
+      pointer("pointerup");
+      vi.advanceTimersByTime(600);
+      expect(menu).not.toHaveBeenCalled();
+      pointer("pointerdown");
+      pointer("pointermove", 30);
+      vi.advanceTimersByTime(600);
+      expect(menu).not.toHaveBeenCalled();
+      pointer("pointerdown");
+      vi.advanceTimersByTime(600);
+      expect(menu).toHaveBeenCalledWith(editor.state.doc.firstChild!.nodeSize, { x: 10, y: 10, touch: true });
+      const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+      img.dispatchEvent(click);
+      expect(click.defaultPrevented).toBe(true);
+      // The browser's own right-click after it is the same press.
+      const after = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+      img.dispatchEvent(after);
+      expect(after.defaultPrevented).toBe(true);
+      expect(menu).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("moving a picture (#200)", () => {
   const md = "One.\n\n![A](/images/a.jpg)\n\n![B](/images/b.jpg)\n\nTwo.\n";
   const pos = (n: number) => {

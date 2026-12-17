@@ -2,7 +2,9 @@ import { imageUrl } from "@writer/client";
 import { proseText, type Book, type Note, type ShownPicture } from "@writer/core";
 import { Link as LinkIcon, Pin } from "lucide-react";
 import { useLayoutEffect, type RefObject } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
+import { usePictureActions } from "../pictures/actions.ts";
+import { usePictureMenuTrigger } from "../pictures/picture-menu.tsx";
 import { cn } from "../ui/cn.ts";
 import { colorName, NOTE_BG } from "./note-colors.tsx";
 
@@ -34,14 +36,21 @@ export function cardText(body: string): string {
  * A note in the gallery (#225): filled with its color or plain, its first picture and how many it has
  * (#202), the site of the link it starts with, its title (none when its first words stand for it), up to five lines of its words, its pieces
  * (pinned ones marked) and its tags. A screen reader hears the title, then the color, then the words.
+ * Its first picture has the picture menu (#371): a right-click or long press on it, or the Menu key on the card.
  */
 export function NoteCard({ novelId, novel, note, pictures }: { novelId: string; novel: Book; note: Note; pictures: readonly ShownPicture[] }) {
   const text = cardText(note.body);
   const site = leadingSite(note.body);
   const first = pictures[0];
   const sceneTitle = (id: string) => novel.allPieces.find((s) => s.id === id)?.title ?? id;
+  const common = usePictureActions(novelId);
+  const navigate = useNavigate();
+  const menu = usePictureMenuTrigger(() =>
+    first ? { place: "note-card", alt: first.alt, actions: { ...common(first), "go-to": () => void navigate(`/novels/${novelId}/note/${note.id}`, { state: { fromGallery: true } }) } } : undefined,
+  );
   return (
     <Link
+      onKeyDown={menu.onKeyDown}
       to={`/novels/${novelId}/note/${note.id}`}
       state={{ fromGallery: true }}
       className={cn(
@@ -88,7 +97,7 @@ export function NoteCard({ novelId, novel, note, pictures }: { novelId: string; 
       )}
       {/* Shown first, read last: a screen reader hears the title, then the words. */}
       {first && (
-        <span className="relative order-first -mx-3.5 -mt-3 mb-1 block aspect-[4/3] bg-panel">
+        <span ref={menu.ref} onContextMenu={menu.onContextMenu} className="relative order-first -mx-3.5 -mt-3 mb-1 block aspect-[4/3] bg-panel [-webkit-touch-callout:none]">
           <img src={imageUrl(novelId, first.path)} alt="" loading="lazy" className="size-full object-cover" />
           {pictures.length > 1 && <span className="absolute right-2 bottom-2 rounded-full bg-black/65 px-2 py-0.5 text-xs font-medium text-white">{pictures.length} pictures</span>}
         </span>

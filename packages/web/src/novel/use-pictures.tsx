@@ -1,7 +1,10 @@
 import { imageUrl } from "@writer/client";
-import { insertPicture, pictureAt, setPicture, type PictureCallbacks } from "@writer/editor";
+import { picturePath } from "@writer/core";
+import { insertPicture, pictureAt, removePicture, selectPicture, setPicture, type PictureCallbacks } from "@writer/editor";
 import type { Editor } from "@tiptap/core";
 import { useCallback, useRef, useState, type ReactNode } from "react";
+import { usePictureActions } from "../pictures/actions.ts";
+import { openPictureMenu } from "../pictures/picture-menu.tsx";
 import { PictureInTextDialog, type PictureRequest } from "./picture-in-text.tsx";
 
 export interface Pictures {
@@ -19,13 +22,14 @@ export interface Pictures {
  * The picture flow of the writing view and a note's page (heffrey78/gh-writer#203, #200): a picture
  * to add (dropped, pasted, from a button or the palette) or change (Enter, a double-click, the
  * picture's toolbar) is asked about in a dialog, saved in images/ and put in, or changed, in the
- * editor it came from.
+ * editor it came from. Its menu (#371) has those and what every place can do with a picture.
  */
 export function usePictures(novelId: string): Pictures {
   const pictureUrl = useCallback((path: string) => imageUrl(novelId, path), [novelId]);
   const [request, setRequest] = useState<PictureRequest>();
   // The editor the picture goes in: in a run, the one it was dropped on or asked for in.
   const pictureIn = useRef<Editor>(undefined);
+  const common = usePictureActions(novelId);
   const picturesFor = (get: () => Editor | undefined): PictureCallbacks => {
     const edit = (at: number, change: boolean) => {
       const editor = get();
@@ -40,6 +44,39 @@ export function usePictures(novelId: string): Pictures {
       },
       edit: (at) => edit(at, false),
       change: (at) => edit(at, true),
+      menu: (at, how) => {
+        const editor = get();
+        const picture = editor && !editor.isDestroyed ? pictureAt(editor, at) : undefined;
+        if (!editor || !picture) return;
+        const path = picturePath(picture.url);
+        // Still the same picture there when the item runs (the menu was open a while).
+        const here = () => {
+          const now = get();
+          return now && !now.isDestroyed && pictureAt(now, at)?.url === picture.url ? now : undefined;
+        };
+        // Back in the text with the picture selected, as it was: from the menu, and from the viewer.
+        const refocus = () => {
+          const now = here();
+          if (now) selectPicture(now, at);
+          else get()?.view.focus();
+        };
+        openPictureMenu(
+          {
+            place: "text",
+            alt: picture.alt,
+            actions: {
+              ...(path ? common({ path, alt: picture.alt, caption: picture.caption ?? undefined }, { refocus }) : {}),
+              describe: () => here() && edit(at, false),
+              replace: () => here() && edit(at, true),
+              remove: () => {
+                const now = here();
+                if (now) removePicture(now, at);
+              },
+            },
+          },
+          { at: { x: how.x, y: how.y }, from: editor.view.dom, ...(how.event ? { event: how.event } : {}), ...(how.touch ? { touch: true } : {}), ...(how.keyboard ? { keyboard: true } : {}), refocus },
+        );
+      },
     };
   };
   const ask = (editor: Editor | undefined, file?: File) => {

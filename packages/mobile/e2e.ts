@@ -642,6 +642,26 @@ try {
   if (!pictured) throw new Error("The picture wasn't saved in the note on the phone.");
   step("a picture chosen from the photos into a note from the bar above the keyboard, saved on the phone");
 
+  // The picture menu (#371): a finger held on the picture opens it as a sheet; Copy picture puts it on
+  // Android's clipboard as an image, which Android's own Paste then puts back into the note.
+  const sketch = noteText.getByRole("img", { name: "A sketch of the toll house" });
+  await sketch.scrollIntoViewIfNeeded();
+  const held = (await sketch.boundingBox())!;
+  const touch = await page.context().newCDPSession(page);
+  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: held.x + held.width / 2, y: held.y + held.height / 2 }] });
+  await sleep(800);
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  const pictureSheet = page.getByRole("dialog", { name: "A sketch of the toll house" });
+  await pictureSheet.getByRole("button", { name: "Copy picture" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Picture copied." })).toBeVisible();
+  await noteText.click();
+  await page.keyboard.press("Control+End");
+  adb("shell", "input", "keyevent", "KEYCODE_PASTE");
+  const pasted = page.getByRole("dialog", { name: "Insert a picture" });
+  await expect(pasted.getByLabel("Description")).toBeVisible();
+  await pasted.getByRole("button", { name: "Cancel" }).click();
+  step("a picture's menu by a long press, as a sheet; Copy picture, and Android's clipboard pastes it back as an image");
+
   // Take a photo (#282): the phone's camera app, not its photos (the webview opens the camera for
   // `capture` only when it can see a camera app). The emulator's camera takes it; Writer asks about it.
   // The caret after the words: the picture just put in is selected, and the bar has its actions then.

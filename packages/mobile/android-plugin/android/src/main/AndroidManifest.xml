@@ -26,6 +26,17 @@
         </intent>
     </queries>
     <application>
+        <!--
+          A picture copied (to the clipboard) or saved a copy of (to the share sheet) from the picture
+          menu (#371): its bytes in the app's cache, read by the app that pastes or saves it.
+        -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.pictures"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/writer_pictures" />
+        </provider>
         <service
             android:name="io.github.heffrey78.writer.android.DictationService"
             android:exported="false"

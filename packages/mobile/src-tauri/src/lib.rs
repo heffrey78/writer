@@ -143,6 +143,15 @@ async fn reminders<R: Runtime>(app: AppHandle<R>, op: String, args: Value) -> Re
     tauri::async_runtime::spawn_blocking(move || app.try_state::<writer_android::Android<R>>().map_or(Ok(Value::Null), |android| android.reminders(&op, args))).await.map_err(|e| e.to_string())?
 }
 
+/// The picture menu on the phone (#371): a picture copied to Android's clipboard, or handed to the share sheet to save.
+#[tauri::command]
+async fn pictures<R: Runtime>(app: AppHandle<R>, op: String, args: Value) -> Result<(), String> {
+    if !matches!(op.as_str(), "copyPicture" | "sharePicture") {
+        return Err(format!("No pictures operation {op}."));
+    }
+    tauri::async_runtime::spawn_blocking(move || app.try_state::<writer_android::Android<R>>().map_or(Err("There's no phone here.".into()), |android| android.pictures(&op, args))).await.map_err(|e| e.to_string())?
+}
+
 /// The page's commands: the engine's ports, what's shared with Writer, and dictation's where the phone can hear.
 fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
     #[cfg(target_os = "android")]
@@ -154,6 +163,7 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         shares,
         share_done,
         reminders,
+        pictures,
         dictation::dictation_available,
         dictation::dictate_start,
         dictation::dictate_stop,
@@ -170,7 +180,7 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         dictation::dictation_save_settings
     ];
     #[cfg(not(target_os = "android"))]
-    return tauri::generate_handler![git, listen, port, selection_actions, shares, share_done, reminders];
+    return tauri::generate_handler![git, listen, port, selection_actions, shares, share_done, reminders, pictures];
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

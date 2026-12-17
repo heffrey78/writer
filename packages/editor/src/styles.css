@@ -289,6 +289,8 @@ img.ProseMirror-separator {
   max-height: 32rem;
   margin: 0 auto;
   border-radius: 2px;
+  /* A long press is the picture's menu (#371), not the phone's own. */
+  -webkit-touch-callout: none;
 }
 
 .ghw-prose .ghw-picture figcaption {

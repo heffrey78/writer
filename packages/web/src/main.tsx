@@ -8,6 +8,8 @@ import { AboutDialog } from "./about.tsx";
 import { DictationSettingsDialog } from "./dictation/dictation-settings.tsx";
 import { queryClient } from "./api.ts";
 import { AppContextMenu } from "./context-menu.tsx";
+import { PictureMenuHost } from "./pictures/picture-menu.tsx";
+import { PictureViewer } from "./pictures/picture-viewer.tsx";
 import { DesktopBridge } from "./desktop-bridge.tsx";
 import { Reminders } from "./reminders/reminders.tsx";
 import { FirstRunIdentity, IdentityDialog } from "./identity.tsx";
@@ -86,6 +88,8 @@ void ready.then(() =>
             <ShareWatcher />
             {onAndroid && <PhoneReminders />}
             <DictateFromLauncher />
+            <PictureMenuHost />
+            <PictureViewer />
             <ErrorBoundary what="this page">
               <Routes>
                 <Route path="/" element={<LibraryPage />} />

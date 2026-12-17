@@ -242,6 +242,15 @@ impl<R: Runtime> Android<R> {
         };
     }
 
+    /// The picture menu (#371): the plugin's `op` (copyPicture, sharePicture) with `args` (the
+    /// picture's bytes, base64, and its file's name).
+    pub fn pictures(&self, op: &str, args: serde_json::Value) -> Result<(), String> {
+        #[cfg(target_os = "android")]
+        return self.0.run_mobile_plugin::<()>(op, args).map_err(|e| e.to_string());
+        #[cfg(not(target_os = "android"))]
+        return Err(format!("No {op} here: it's Android's (given {} bytes).", args.to_string().len()));
+    }
+
     /// `url` opened by the phone (its browser), from a thread of its own: the Kotlin runs on the
     /// main thread, which a navigation is decided on.
     #[cfg(target_os = "android")]
