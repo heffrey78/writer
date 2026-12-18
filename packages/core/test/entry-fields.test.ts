@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { backlinks, cardFields, changesOverBook, fieldsDifferingAt, editFrontMatter, editYaml, fieldGroups, entriesNamedBy, fieldLabel, fieldsAt, fieldsOfType, merge3, fieldText, holdsValue, kindByKey, knownKinds, loadBook, memorySource, sharedFields, validate } from "../src/index.ts";
+import { backlinks, badItems, cardFields, changesOverBook, duplicateIds, listOf, fieldsDifferingAt, editFrontMatter, editYaml, fieldGroups, entriesNamedBy, fieldLabel, fieldsAt, fieldsOfType, merge3, fieldText, holdsValue, kindByKey, knownKinds, loadBook, memorySource, sharedFields, validate } from "../src/index.ts";
 
 /** A type's fields (D18, #138): declared by the kind and the book, values in an entry's fields, checked alike everywhere. */
 
@@ -308,6 +308,218 @@ describe("a value that changes at a piece (#140, #165)", () => {
         const r = merge3(file(base), file([...base, ...ours]), file([...theirsKept, ...theirs]));
         expect(r.conflicts).toBe(0);
         expect(r.text).toBe(file([...theirsKept, ...ours, ...theirs]));
+      }),
+    );
+  });
+});
+
+describe("list fields (D28)", () => {
+  const CHOIR = "codex/factions/tide-choir.md";
+  /** NPCs with titles and moods as lists; factions with members, each with a role and when they joined, read from an NPC as "Member of". */
+  const DECLS = [
+    "entity_fields:",
+    "  npc:",
+    "    - key: titles",
+    "      holds: text",
+    "      list: true",
+    "    - key: moods",
+    "      holds: choice",
+    "      options: [calm, wary, wrathful]",
+    "      list: true",
+    "  faction:",
+    "    - key: members      # who's in it",
+    "      holds: entries",
+    "      type: npc",
+    "      reverse: Member of",
+    "      item:",
+    "        - key: role",
+    "          kind: choice",
+    "          values: [leader, spy, member]",
+    "          default: member",
+    "        - key: joined",
+    "          kind: time",
+    "",
+  ].join("\n");
+  const choir = (fields: string) => CAMPAIGN[CHOIR]!.replace("\n---\n", `\nfields:\n${fields}---\n`);
+  const lists = (changes: Record<string, string>) => campaign({ "book.yaml": CAMPAIGN["book.yaml"]! + DECLS, ...changes });
+
+  it("are declared with list, item and reverse, and read as declared", async () => {
+    const book = await loadBook(lists({}));
+    expect(fieldsOfType(book, "npc")).toEqual([
+      { key: "titles", holds: "text", list: true },
+      { key: "moods", holds: "choice", options: ["calm", "wary", "wrathful"], list: true },
+    ]);
+    expect(fieldsOfType(book, "faction")).toEqual([
+      {
+        key: "members",
+        holds: "entries",
+        type: "npc",
+        reverse: "Member of",
+        item: [
+          { key: "role", label: "Role", kind: "choice", values: ["leader", "spy", "member"], default: "member" },
+          { key: "joined", label: "Joined", kind: "time" },
+        ],
+      },
+    ]);
+    expect(await said(lists({}))).toEqual([]);
+  });
+
+  it("hold text, choices and entries with what each carries; read on the card, in text and from the entry named", async () => {
+    const source = lists({
+      [VOSS]: voss("  titles: [Choirmaster, the Drowned Voice]\n  moods: [wary, wrathful]\n"),
+      [CHOIR]: choir("  members:\n    - { id: npc_v0ss01, role: leader, joined: '1490-03-12' }\n    - npc_ma7ra1\n"),
+    });
+    expect(await said(source)).toEqual([]);
+    const book = await loadBook(source);
+    const voss_ = book.entities.find((e) => e.id === "npc_v0ss01")!;
+    const choir_ = book.entities.find((e) => e.id === "fac_t1de00")!;
+    expect(voss_.fields["titles"]).toEqual(["Choirmaster", "the Drowned Voice"]);
+    expect(fieldText(book, voss_.fields["moods"]!)).toBe("wary, wrathful");
+    const members = fieldsOfType(book, "faction")[0]!;
+    // A plain ID reads its choice's default, as a piece's plotline reads "major".
+    expect(fieldText(book, choir_.fields["members"]!, ", ", members)).toBe("Voss (leader) (1490-03-12), Marta Hollin (member)");
+    expect(cardFields(book, voss_)).toEqual(["Choirmaster, the Drowned Voice", "wary, wrathful"]);
+    expect(entriesNamedBy(book, choir_).map(({ field, ids }) => [field.key, ids])).toEqual([["members", ["npc_v0ss01", "npc_ma7ra1"]]]);
+    // From Voss's side: the Choir names him, with the item that does, under the field's reverse.
+    const naming = backlinks(book, "npc_v0ss01").entries;
+    expect(naming.map(({ entry, field, item }) => [entry.name, field.reverse, item])).toEqual([["The Tide Choir", "Member of", { id: "npc_v0ss01", role: "leader", joined: "1490-03-12" }]]);
+    expect(backlinks(book, "npc_ma7ra1").entries.map(({ item }) => item)).toEqual([undefined]);
+  });
+
+  it("read a lone value as a list of one, so a field made a list keeps what it held", async () => {
+    const source = lists({ [VOSS]: voss("  titles: Choirmaster\n  moods: calm\n") });
+    expect(await said(source)).toEqual([]);
+    const book = await loadBook(source);
+    const entry = book.entities.find((e) => e.id === "npc_v0ss01")!;
+    expect(listOf(entry.fields["titles"])).toEqual(["Choirmaster"]);
+    expect(listOf(undefined)).toEqual([]);
+  });
+
+  it("report each item that isn't what its field holds, an entry named twice, and items naming nothing or the wrong type", async () => {
+    const source = lists({
+      [VOSS]: voss("  titles: [Choirmaster, 3]\n  moods: [calm, sleepy, wary]\n"),
+      [CHOIR]: choir("  members:\n    - { id: npc_v0ss01, role: king }\n    - npc_v0ss01\n    - { id: npc_n0b0dy }\n    - { id: fac_watch0, mood: odd }\n"),
+    });
+    expect((await said(source)).map(([code, file, pointer]) => [code, file, pointer])).toEqual([
+      ["E_DANGLING_REF", CHOIR, "/fields/members/2/id"],
+      ["E_REF_TYPE", CHOIR, "/fields/members/3/id"],
+      ["W_FIELD_DUPLICATE", CHOIR, "/fields/members"],
+      ["W_FIELD_VALUE", CHOIR, "/fields/members/0"],
+      ["W_FIELD_VALUE", CHOIR, "/fields/members/3"],
+      ["W_FIELD_VALUE", VOSS, "/fields/moods/1"],
+      ["W_FIELD_VALUE", VOSS, "/fields/titles/1"],
+    ]);
+  });
+
+  it("are refused in book.yaml where D28 doesn't allow them", async () => {
+    const bad = (decl: string) => said(campaign({ "book.yaml": `${CAMPAIGN["book.yaml"]}entity_fields:\n  npc:\n${decl}` }));
+    for (const decl of [
+      "    - key: home\n      holds: entry\n      list: true\n",
+      "    - key: notes\n      holds: long-text\n      list: true\n",
+      "    - key: oath\n      holds: text\n      item:\n        - key: role\n          kind: text\n",
+      "    - key: oath\n      holds: text\n      reverse: Sworn by\n",
+      "    - key: crew\n      holds: entries\n      item:\n        - key: role\n          kind: choice\n",
+      "    - key: crew\n      holds: entries\n      item:\n        - key: rank\n          kind: scale\n          min: 1\n",
+      "    - key: crew\n      holds: entries\n      item:\n        - key: rank\n          kind: text\n          values: [a]\n",
+    ]) {
+      expect((await bad(decl)).map(([code]) => code), decl).toContain("E_SCHEMA");
+    }
+  });
+
+  it("check each holds, item by item", () => {
+    const titles = { key: "t", holds: "text", list: true } as const;
+    const moods = { key: "m", holds: "choice", options: ["calm", "wary"], list: true } as const;
+    const members = { key: "e", holds: "entries", item: [{ key: "rank", label: "Rank", kind: "scale", min: 1, max: 3, labels: {}, options: {} }] } as const;
+    expect(holdsValue(titles, ["a", "b"])).toBe(true);
+    expect(holdsValue(titles, "a")).toBe(true);
+    expect(holdsValue(titles, ["a", 1])).toBe(false);
+    expect(holdsValue({ key: "n", holds: "number", list: true }, [1, 2.5])).toBe(true);
+    expect(holdsValue(moods, ["calm", "wary"])).toBe(true);
+    expect(badItems(moods, ["calm", "glad", "wary", "odd"])).toEqual([1, 3]);
+    expect(holdsValue(members, ["npc_v0ss01", { id: "npc_ma7ra1", rank: 2 }])).toBe(true);
+    expect(badItems(members, [{ id: "npc_ma7ra1", rank: 4 }, { id: "npc_ma7ra1", rank: 1.5 }, { id: "npc_ma7ra1", other: "x" }, "Voss"])).toEqual([0, 1, 2, 3]);
+    // Without `list`, a list is no text; an entries field is never a lone ID.
+    expect(holdsValue({ key: "t", holds: "text" }, ["a"])).toBe(false);
+    expect(holdsValue(members, "npc_v0ss01")).toBe(false);
+    expect(duplicateIds(["npc_v0ss01", { id: "npc_v0ss01" }, "npc_ma7ra1", "npc_ma7ra1"])).toEqual(["npc_v0ss01", "npc_ma7ra1"]);
+  });
+
+  it("are what the shared fields start from, by what their items seem to hold (#164)", async () => {
+    const marta = "codex/npcs/marta.md";
+    const withFields = (fields: string) => CAMPAIGN[marta]!.replace(/\nname: (.*)\n/, `\nname: $1\nfields:\n${fields}`);
+    const book = await loadBook(campaign({ [VOSS]: voss("  titles: [Choirmaster]\n  scars: [2, 3]\n  rivals: [{ id: npc_ma7ra1, why: debt }]\n"), [marta]: withFields("  titles: [Widow, Smuggler]\n  scars: [1]\n  rivals: [npc_v0ss01]\n") }));
+    expect(sharedFields(book, "npc")).toEqual([
+      { key: "titles", holds: "text", list: true },
+      { key: "scars", holds: "number", list: true },
+      { key: "rivals", holds: "entries", type: "npc" },
+    ]);
+  });
+
+  it("round-trip byte for byte through edits of an item and its details, comments and layout kept", () => {
+    const text = "---\nid: fac_t1de00\nname: The Tide Choir\nfields:\n  members:   # who's in it\n    - { id: npc_v0ss01, role: leader }   # since the flood\n    - npc_ma7ra1\n  titles: [one, two]\n---\n";
+    const role = fc.constantFrom("leader", "spy", "member");
+    const word = fc.stringMatching(/^[A-Z][a-z]{0,8}$/);
+    fc.assert(
+      fc.property(role, word, (r, w) => {
+        // A detail set and put back, a detail added and taken off, a title added and taken off: back to the same bytes.
+        const set = editFrontMatter(text, [{ path: ["fields", "members", 0, "role"], value: r }]);
+        expect(editFrontMatter(set, [{ path: ["fields", "members", 0, "role"], value: "leader" }])).toBe(text);
+        const added = editFrontMatter(text, [{ path: ["fields", "members", 1], value: { id: "npc_ma7ra1", role: r } }]);
+        expect(added).toContain("# since the flood");
+        expect(editFrontMatter(added, [{ path: ["fields", "members", 1], value: "npc_ma7ra1" }])).toBe(text);
+        const titled = editFrontMatter(text, [{ path: ["fields", "titles", 2], value: w }]);
+        expect(titled).toContain(`titles: [one, two, ${w}]`);
+        expect(editFrontMatter(titled, [{ path: ["fields", "titles", 2], remove: true }])).toBe(text);
+      }),
+    );
+  });
+
+  it("declarations round-trip byte for byte as list, reverse and a detail are set and taken off, comments kept", () => {
+    const text = CAMPAIGN["book.yaml"]! + DECLS;
+    const at = ["entity_fields", "faction", 0];
+    fc.assert(
+      fc.property(fc.stringMatching(/^[A-Z][a-z]{1,8}( of)?$/), fc.constantFrom("text", "time"), (reverse, kind) => {
+        const renamed = editYaml(text, [{ path: [...at, "reverse"], value: reverse }]);
+        expect(renamed).toContain("# who's in it");
+        expect(editYaml(renamed, [{ path: [...at, "reverse"], value: "Member of" }])).toBe(text);
+        const detailed = editYaml(text, [{ path: [...at, "item", 2], value: { key: "note", kind } }]);
+        expect(editYaml(detailed, [{ path: [...at, "item", 2], remove: true }])).toBe(text);
+        const listed = editYaml(text, [{ path: ["entity_fields", "npc", 0, "list"], remove: true }]);
+        expect(editYaml(listed, [{ path: ["entity_fields", "npc", 0, "list"], value: true }])).toBe(text);
+      }),
+    );
+  });
+
+  it("merge: items added on two devices are both kept, one taken off on either is gone", () => {
+    const head = "---\nid: fac_t1de00\nname: The Tide Choir\nfields:\n  members:\n";
+    const item = (n: number) => (n % 2 ? `    - { id: npc_${String(n).padStart(6, "0")}, role: spy }\n` : `    - npc_${String(n).padStart(6, "0")}\n`);
+    const file = (ns: number[]) => `${head}${ns.map(item).join("")}---\n`;
+    // The list is there on every side (both adding the field itself is a conflict of the field, not of its items).
+    fc.assert(
+      fc.property(fc.uniqueArray(fc.integer({ min: 0, max: 20 }), { minLength: 2, maxLength: 6 }), fc.uniqueArray(fc.integer({ min: 21, max: 40 }), { maxLength: 3 }), fc.uniqueArray(fc.integer({ min: 41, max: 60 }), { maxLength: 3 }), fc.integer({ min: 0, max: 7 }), (base, ours, theirs, drop) => {
+        const theirsKept = base.filter((_, i) => i !== drop % base.length);
+        const r = merge3(file(base), file([...base, ...ours]), file([...theirsKept, ...theirs]));
+        expect(r.conflicts).toBe(0);
+        expect(r.text).toBe(file([...theirsKept, ...ours, ...theirs]));
+      }),
+    );
+  });
+
+  it("change as a whole list from a piece on, read as a brute-force reading does", () => {
+    const pieces = ["p0", "p1", "p2"].map((id) => ({ id }));
+    const list = fc.array(fc.constantFrom("a", "b", "c"), { maxLength: 3 });
+    const change = fc.record({ field: fc.constant("titles"), value: fc.oneof(fc.constant(null), list), since: fc.constantFrom("p0", "p1", "p2") });
+    fc.assert(
+      fc.property(list, fc.array(change, { maxLength: 5 }), fc.constantFrom("p0", "p1", "p2"), (start, changes, at) => {
+        const entry = { id: "npc_aaaaaa", type: "npc", name: "X", aliases: [], fields: { titles: start }, changes, tags: [], body: "", bodyLine: 1, file: "x.md" };
+        const limit = pieces.findIndex((p) => p.id === at);
+        const last = changes
+          .map((c, i) => ({ c, i, at: pieces.findIndex((p) => p.id === c.since) }))
+          .filter((x) => x.at <= limit)
+          .sort((x, y) => x.at - y.at || x.i - y.i)
+          .at(-1);
+        const want = last ? (last.c.value === null ? {} : { titles: last.c.value }) : { titles: start };
+        expect(fieldsAt({ pieces } as never, entry, at).fields).toEqual(want);
       }),
     );
   });

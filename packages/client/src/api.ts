@@ -4,7 +4,7 @@
  */
 
 import type { Comparison, ParagraphDiff } from "@writer/core/compare";
-import type { Day, EntryFieldDef, PictureUse, Noun, FieldChange, SetPlan, NoteColor, NotName, SeriesSlot, SidebarFile, Standing, Task, TaskStatus, TaskTick, WritingDay } from "@writer/core";
+import type { Day, EntryFieldDef, PictureUse, Noun, FieldChange, FieldValue, SetPlan, NoteColor, NotName, SeriesSlot, SidebarFile, Standing, Task, TaskStatus, TaskTick, WritingDay } from "@writer/core";
 
 /** GET /stats: the open version's writing days, the manuscript's words now, and book.yaml's target. */
 /** How a relationship type is drawn: a palette slot and a line. */
@@ -261,7 +261,7 @@ export interface EntityFields {
   summary?: string | null;
   image?: string | null;
   image_focus?: [number, number] | null;
-  fields?: Record<string, string | number | boolean | readonly string[]>;
+  fields?: Record<string, FieldValue>;
   /** Its fields' values from pieces on (D18, format 3), the whole list; null removes it. */
   changes?: FieldChange[] | null;
   tags?: string[];

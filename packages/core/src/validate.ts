@@ -1,10 +1,10 @@
-import { fieldLabel, holdsText, holdsValue } from "./entry-fields.ts";
+import { badItems, duplicateIds, fieldLabel, holdsText, holdsValue, isListField, itemId } from "./entry-fields.ts";
 import { idPrefix, isId, RECORD_PREFIXES, type EntryFieldDef } from "./ids.ts";
 import type { FieldDef } from "./kinds.ts";
 import { loadBook } from "./load.ts";
 import { fileTypesOf, moduleDiagnostics, recordTypesOf } from "./modules.ts";
 import { occursOn } from "./recurrence.ts";
-import { allRecords, levelLabel, mentions, pieceLevel, picturePath, pictures, sectionsAt, type Book, type Picture, type RecordRef } from "./model.ts";
+import { allRecords, levelLabel, mentions, pieceLevel, picturePath, pictures, sectionsAt, type Book, type FieldValue, type Picture, type RecordRef } from "./model.ts";
 import { DONE_FILE } from "./tasks.ts";
 import { sidebarOf, sidebarPages, type SidebarFile } from "./sidebar.ts";
 import type { FileSource } from "./source.ts";
@@ -44,6 +44,7 @@ export const RULES: Readonly<Record<string, Severity>> = {
   W_SIDEBAR_UNKNOWN: "warning",
   W_FIELD_VALUE: "warning",
   W_FIELD_CHANGE: "warning",
+  W_FIELD_DUPLICATE: "warning",
   W_ENTRY_BODY: "warning",
   W_JUDGEMENT: "warning",
   W_TASK_TICK: "warning",
@@ -189,18 +190,27 @@ export function validateBook(novel: Book): Diagnostic[] {
    * stops a book opening.
    */
   const typeLabel = (key: string) => typeByKey.get(key)?.label;
+  /**
+   * A value against its field (D18, D28): not what it holds is a warning, item by item for a list, so
+   * one stray item doesn't hide the rest; an entries list naming an entry twice is a warning; the
+   * entries it names are checked as references.
+   */
+  function fieldValue(e: (typeof novel.entities)[number], f: EntryFieldDef | undefined, value: FieldValue, at: string, name: string) {
+    if (f && !holdsValue(f, value)) {
+      if (Array.isArray(value) && isListField(f)) {
+        for (const i of badItems(f, value)) push("warning", "W_FIELD_VALUE", e.file, `${name}.${i} is ${JSON.stringify(value[i])}, but ${fieldLabel(f)} holds ${holdsText(f, typeLabel)}`, { pointer: `${at}/${i}` });
+      } else push("warning", "W_FIELD_VALUE", e.file, `${name} is ${JSON.stringify(value)}, but ${fieldLabel(f)} holds ${holdsText(f, typeLabel)}`, { pointer: at });
+    }
+    if (f?.holds === "entries") for (const id of duplicateIds(value)) push("warning", "W_FIELD_DUPLICATE", e.file, `${name} names ${id} more than once`, { pointer: at });
+    // Only what names an entry is a reference: a text list's words aren't, even ones shaped like IDs.
+    if (f && f.holds !== "entry" && f.holds !== "entries") return;
+    const allowed = f?.type ? [f.type] : ["*entity"];
+    if (Array.isArray(value)) value.forEach((x: unknown, i) => { const id = itemId(x); if (id !== undefined && isId(id)) ref(id, allowed, e.file, `${at}/${i}${typeof x === "string" ? "" : "/id"}`, name); });
+    else if (f?.holds === "entry" && typeof value === "string" && isId(value)) ref(value, allowed, e.file, at, name);
+  }
   function entryFields(e: (typeof novel.entities)[number]) {
     const decls = new Map<string, EntryFieldDef>((typeByKey.get(e.type)?.fields ?? []).map((f) => [f.key, f]));
-    for (const [key, value] of Object.entries(e.fields)) {
-      const f = decls.get(key);
-      const name = `fields.${key}`;
-      if (f && !holdsValue(f, value)) {
-        push("warning", "W_FIELD_VALUE", e.file, `${name} is ${JSON.stringify(value)}, but ${fieldLabel(f)} holds ${holdsText(f, typeLabel)}`, { pointer: `/fields/${key}` });
-      }
-      const allowed = f?.type ? [f.type] : ["*entity"];
-      if (Array.isArray(value)) value.forEach((id: string, i) => isId(id) && ref(id, allowed, e.file, `/fields/${key}/${i}`, name));
-      else if (f?.holds === "entry" && typeof value === "string" && isId(value)) ref(value, allowed, e.file, `/fields/${key}`, name);
-    }
+    for (const [key, value] of Object.entries(e.fields)) fieldValue(e, decls.get(key), value, `/fields/${key}`, `fields.${key}`);
     // Its changes at pieces (#140): from a piece there is, of a field that changes, once per piece.
     const at = new Set<string>();
     (e.changes ?? []).forEach((c, i) => {
@@ -211,10 +221,7 @@ export function validateBook(novel: Book): Diagnostic[] {
       if (at.has(`${c.field}\0${c.since}`)) push("warning", "W_FIELD_CHANGE", e.file, `${c.field} changes twice at ${c.since}: the later one is read`, { pointer: where });
       at.add(`${c.field}\0${c.since}`);
       if (c.value === null) return;
-      if (f && !holdsValue(f, c.value)) push("warning", "W_FIELD_VALUE", e.file, `changes.${i}.value is ${JSON.stringify(c.value)}, but ${fieldLabel(f)} holds ${holdsText(f, typeLabel)}`, { pointer: `${where}/value` });
-      const allowed = f?.type ? [f.type] : ["*entity"];
-      if (Array.isArray(c.value)) c.value.forEach((id: string, j) => isId(id) && ref(id, allowed, e.file, `${where}/value/${j}`, `changes.${i}.value`));
-      else if (f?.holds === "entry" && typeof c.value === "string" && isId(c.value)) ref(c.value, allowed, e.file, `${where}/value`, `changes.${i}.value`);
+      fieldValue(e, f, c.value, `${where}/value`, `changes.${i}.value`);
     });
   }
 

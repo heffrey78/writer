@@ -1,10 +1,12 @@
-import { isId, type EntryFieldDef, type FieldHolds } from "./ids.ts";
-import type { Book, Entity, FieldChange, FieldValue } from "./model.ts";
+import { isId, LISTABLE, type EntryFieldDef, type FieldHolds } from "./ids.ts";
+import type { ItemProp } from "./kinds.ts";
+import type { Book, Entity, EntryItem, FieldChange, FieldValue, ListItem } from "./model.ts";
 
 /*
  * An entry's fields as its type declares them (D18, #138): what each holds, the entries a value names,
  * and how a value reads. Fields an entry has that its type doesn't declare are read as before: a
- * string, a number or yes/no (or, in a format 3 book, a list of IDs).
+ * string, a number or yes/no (or, in a format 3 book, a list: of IDs, of entries with what each carries,
+ * or of text, numbers, choices or times, D28).
  */
 
 export type { FieldValue };
@@ -24,10 +26,55 @@ export function fieldsOfType(book: Pick<Book, "entityTypes">, type: string): rea
   return book.entityTypes.find((t) => t.key === type)?.fields ?? [];
 }
 
-/** The entries a value names, as a field holding entries reads it: one ID, or a list of them. */
+/** The entries a value names, as a field holding entries reads it: one ID, or a list of IDs and `{ id, … }` items. */
 export function idsIn(value: FieldValue | undefined): string[] {
   if (typeof value === "string") return isId(value) ? [value] : [];
-  return Array.isArray(value) ? value.filter(isId) : [];
+  return Array.isArray(value) ? value.flatMap((x: unknown) => { const id = itemId(x); return id !== undefined && isId(id) ? [id] : []; }) : [];
+}
+
+/** The entry an item of an entries list names: a plain ID, or an item's `id` (D28). */
+export function itemId(item: unknown): string | undefined {
+  if (typeof item === "string") return item;
+  return isEntryItem(item) ? item.id : undefined;
+}
+
+/** Whether an item is `{ id, … }`: an entry with what it carries (D28). */
+export function isEntryItem(item: unknown): item is EntryItem {
+  return typeof item === "object" && item !== null && !Array.isArray(item) && typeof (item as { id?: unknown }).id === "string";
+}
+
+/** Whether a field's value is a list (D28): an entries field, or one declared as a list. */
+export const isListField = (f: Pick<EntryFieldDef, "holds" | "list">) => f.holds === "entries" || (!!f.list && LISTABLE.includes(f.holds));
+
+/**
+ * A value as its field's list reads it (D28): a list as it is, a lone value as a list of one (a field
+ * made a list since it was written), nothing as none.
+ */
+export function listOf(value: FieldValue | undefined): readonly ListItem[] {
+  if (value === undefined || typeof value === "boolean") return [];
+  return Array.isArray(value) ? value : [value as string | number];
+}
+
+/**
+ * What an item carries, as it reads after its name (D28): " (leader)", " (faint)", " “since the fire”". A
+ * choice shows its default where the item has none; a plain ID carries nothing else.
+ */
+export function itemDetails(props: readonly ItemProp[] | undefined, item: unknown): string {
+  if (!props?.length) return "";
+  const fields = isEntryItem(item) ? (item as Record<string, unknown>) : {};
+  return props
+    .filter((p) => p.onCard !== false)
+    .map((p) => {
+      const v = fields[p.key];
+      if (p.kind === "choice") {
+        const value = typeof v === "string" ? v : p.default;
+        return value ? ` (${value})` : "";
+      }
+      if (p.kind === "scale") return v === undefined ? "" : ` (${p.labels[String(v)] ?? String(v)})`;
+      if (p.kind === "time") return typeof v === "string" && v ? ` (${v})` : "";
+      return typeof v === "string" && v ? ` “${v}”` : "";
+    })
+    .join("");
 }
 
 /**
@@ -43,15 +90,38 @@ export function entriesNamedBy(book: Pick<Book, "entityTypes">, entry: Entity): 
   });
 }
 
-/** The entries whose declared fields name `id`, with which field: who lives at a place, whose faction it is. */
-export function entriesNaming(book: Pick<Book, "entityTypes" | "entities">, id: string): { entry: Entity; field: EntryFieldDef }[] {
-  return book.entities.flatMap((entry) => entriesNamedBy(book, entry).flatMap(({ field, ids }) => (ids.includes(id) ? [{ entry, field }] : [])));
+/**
+ * The entries whose declared fields name `id`, with which field: who lives at a place, whose faction it
+ * is. With the item that names it, where it carries something (D28: the member's role), as the entry
+ * last has it.
+ */
+export function entriesNaming(book: Pick<Book, "entityTypes" | "entities">, id: string): { entry: Entity; field: EntryFieldDef; item?: EntryItem }[] {
+  return book.entities.flatMap((entry) =>
+    entriesNamedBy(book, entry).flatMap(({ field, ids }) => {
+      if (!ids.includes(id)) return [];
+      const item = field.item?.length ? itemNaming(entry, field.key, id) : undefined;
+      return [item ? { entry, field, item } : { entry, field }];
+    }),
+  );
 }
 
-/** How a value reads: an entry's ID as its name, a list as names joined, yes/no as Yes or No. */
-export function fieldText(book: Pick<Book, "entities">, value: FieldValue, join = ", "): string {
+/** The last `{ id, … }` item naming `id` in an entry's field, its start's value then its changes in file order. */
+function itemNaming(entry: Entity, key: string, id: string): EntryItem | undefined {
+  const values = [entry.fields[key], ...(entry.changes ?? []).filter((c) => c.field === key).map((c) => c.value ?? undefined)];
+  let found: EntryItem | undefined;
+  for (const v of values) for (const x of listOf(v)) if (isEntryItem(x) && x.id === id) found = x;
+  return found;
+}
+
+/**
+ * How a value reads: an entry's ID as its name, a list as its items joined, yes/no as Yes or No. Given
+ * its field, an entries item reads with what it carries ("Ada (leader)", D28).
+ */
+export function fieldText(book: Pick<Book, "entities">, value: FieldValue, join = ", ", field?: Pick<EntryFieldDef, "item">): string {
   const name = (v: string) => (isId(v) ? (book.entities.find((e) => e.id === v)?.name ?? v) : v);
-  if (Array.isArray(value)) return value.map(name).join(join);
+  // A plain ID carries nothing, but its details' defaults still read (a member is a "member").
+  const item = (x: ListItem) => (typeof x === "number" ? String(x) : typeof x === "string" ? name(x) + (isId(x) ? itemDetails(field?.item, x) : "") : name(x.id) + itemDetails(field?.item, x));
+  if (Array.isArray(value)) return value.map(item).join(join);
   if (typeof value === "boolean") return value ? "Yes" : "No";
   return typeof value === "string" ? name(value) : String(value);
 }
@@ -63,12 +133,53 @@ export function fieldText(book: Pick<Book, "entities">, value: FieldValue, join 
 export function cardFields(book: Pick<Book, "entities" | "entityTypes" | "pieces">, entity: Entity, at?: string): string[] {
   const fields = fieldsAt(book, entity, at).fields;
   const onCards = fieldsOfType(book, entity.type).filter((f) => f.card);
-  const values = onCards.length ? onCards.flatMap((f) => (fields[f.key] === undefined ? [] : [fields[f.key]!])) : Object.values(fields).slice(0, 2);
-  return values.flatMap((v) => (typeof v === "boolean" || v === "" || (Array.isArray(v) && !v.length) ? [] : [fieldText(book, v)])).slice(0, 2);
+  const decls = fieldsOfType(book, entity.type);
+  const values = onCards.length ? onCards.flatMap((f) => (fields[f.key] === undefined ? [] : [[f.key, fields[f.key]!] as const])) : Object.entries(fields).slice(0, 2);
+  return values
+    .flatMap(([k, v]) => (typeof v === "boolean" || v === "" || (Array.isArray(v) && !v.length) ? [] : [fieldText(book, v, ", ", decls.find((f) => f.key === k))]))
+    .slice(0, 2);
 }
 
-/** Whether a value is what its field holds; a choice's, one of its options. (Whether a named entry exists is a reference's check.) */
+/**
+ * Whether a value is what its field holds; a choice's, one of its options. A list field's (D28): a list
+ * whose every item is, or a lone item, as a list of one reads it. (Whether a named entry exists is a
+ * reference's check.)
+ */
 export function holdsValue(f: EntryFieldDef, value: FieldValue): boolean {
+  if (f.holds === "entries") return Array.isArray(value) && badItems(f, value).length === 0;
+  if (isListField(f)) return Array.isArray(value) ? badItems(f, value).length === 0 : holdsOne(f, value);
+  return holdsOne(f, value);
+}
+
+/** The positions of a list's items that aren't what its field holds (D28): an option there isn't, an item's detail of the wrong kind. */
+export function badItems(f: EntryFieldDef, value: readonly ListItem[]): number[] {
+  return value.flatMap((x, i) => (holdsItem(f, x) ? [] : [i]));
+}
+
+function holdsItem(f: EntryFieldDef, x: ListItem): boolean {
+  if (f.holds !== "entries") return holdsOne(f, x);
+  if (typeof x === "string") return isId(x);
+  if (!isEntryItem(x) || !isId(x.id)) return false;
+  const props = new Map((f.item ?? []).map((p) => [p.key, p]));
+  return Object.entries(x).every(([k, v]) => k === "id" || holdsDetail(props.get(k), v));
+}
+
+/** Whether an item's detail is what its property says: one of a choice's words, a scale's number, text or a time. */
+function holdsDetail(p: ItemProp | undefined, v: unknown): boolean {
+  if (!p) return false;
+  if (p.kind === "choice") return typeof v === "string" && p.values.includes(v);
+  if (p.kind === "scale") return typeof v === "number" && Number.isInteger(v) && v >= p.min && v <= p.max;
+  return typeof v === "string";
+}
+
+/** The IDs an entries list names more than once (D28's W_FIELD_DUPLICATE), each once, in the order first repeated. */
+export function duplicateIds(value: FieldValue | undefined): string[] {
+  const seen = new Set<string>(), twice = new Set<string>();
+  for (const id of idsIn(value)) (seen.has(id) ? twice : seen).add(id);
+  return [...twice];
+}
+
+function holdsOne(f: EntryFieldDef, value: FieldValue | ListItem): boolean {
   switch (f.holds) {
     case "number":
       return typeof value === "number";
@@ -79,7 +190,7 @@ export function holdsValue(f: EntryFieldDef, value: FieldValue): boolean {
     case "entry":
       return typeof value === "string" && isId(value);
     case "entries":
-      return Array.isArray(value) && value.every(isId);
+      return false;
     default:
       return typeof value === "string";
   }
@@ -87,6 +198,10 @@ export function holdsValue(f: EntryFieldDef, value: FieldValue): boolean {
 
 /** What a field holds, in words, for a message: "a number", "one of alive, dead, missing or unknown", "a faction". */
 export function holdsText(f: EntryFieldDef, typeLabel: (key: string) => string | undefined): string {
+  if (f.list && LISTABLE.includes(f.holds)) {
+    if (f.holds === "choice") return `a list of ${(f.options ?? []).join(", ")}`;
+    return f.holds === "number" ? "a list of numbers" : f.holds === "time" ? "a list of times, as text" : "a list of text";
+  }
   const of = f.type ? typeLabel(f.type)?.toLowerCase() : undefined;
   switch (f.holds) {
     case "number":
@@ -99,8 +214,10 @@ export function holdsText(f: EntryFieldDef, typeLabel: (key: string) => string |
     }
     case "entry":
       return of ? `the ID of ${/^[aeiou]/.test(of) ? "an" : "a"} ${of}` : "an entry's ID";
-    case "entries":
-      return of ? `a list of IDs of ${of} entries` : "a list of entries' IDs";
+    case "entries": {
+      const list = of ? `a list of IDs of ${of} entries` : "a list of entries' IDs";
+      return f.item?.length ? `${list}, each an ID or { id, ${f.item.map((p) => p.key).join(", ")} }` : list;
+    }
     case "time":
       return "a time, as text";
     default:
@@ -131,7 +248,12 @@ export function sharedFields(book: Pick<Book, "entities" | "entityTypes">, type:
     .map(([key, vs]): EntryFieldDef => {
       if (vs.every((v) => typeof v === "number")) return { key, holds: "number" };
       if (vs.every((v) => typeof v === "boolean")) return { key, holds: "yes-no" };
-      if (vs.every((v) => Array.isArray(v))) return { key, holds: "entries", ...oneType(vs.flat() as string[]) };
+      if (vs.every((v) => Array.isArray(v))) {
+        const items = vs.flat() as ListItem[];
+        if (items.every((x) => typeof x === "number")) return { key, holds: "number", list: true };
+        if (items.every((x) => (typeof x === "string" && isId(x)) || isEntryItem(x))) return { key, holds: "entries", ...oneType(idsIn(items)) };
+        return { key, holds: "text", list: true };
+      }
       if (vs.every((v) => typeof v === "string" && isId(v))) return { key, holds: "entry", ...oneType(vs as string[]) };
       if (vs.some((v) => typeof v === "string" && (v.includes("\n") || v.length > 80))) return { key, holds: "long-text" };
       return { key, holds: "text" };

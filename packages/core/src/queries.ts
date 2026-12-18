@@ -2,7 +2,7 @@ import { entriesNaming } from "./entry-fields.ts";
 import { carryingField, entryIds, roleOf } from "./fields.ts";
 import type { EntryFieldDef } from "./ids.ts";
 import { levelFields, readFields, type FieldDef } from "./kinds.ts";
-import { mentions, pieceById, pieceValues, type Note, type Book, type Entity, type ModuleRecord, type Relationship, type Piece } from "./model.ts";
+import { mentions, pieceById, pieceValues, type Note, type Book, type Entity, type EntryItem, type ModuleRecord, type Relationship, type Piece } from "./model.ts";
 import { recordType, recordTypesOf } from "./modules.ts";
 
 /** How a scene refers to an entity: by a field of its kind, by key ("pov", "characters"), or a mention in its prose. */
@@ -15,8 +15,8 @@ export interface Backlinks {
   relationships: Relationship[];
   /** The modules' records that name it in their fields: off-page events it's part of. */
   records: ModuleRecord[];
-  /** Entries whose declared fields name it (D18): the NPCs of a faction, the people living in a place. */
-  entries: { entry: Entity; field: EntryFieldDef }[];
+  /** Entries whose declared fields name it (D18): the NPCs of a faction, the people living in a place; with what the link carries (D28). */
+  entries: { entry: Entity; field: EntryFieldDef; item?: EntryItem }[];
 }
 
 /** Everywhere an entity is referred to: scene front matter, mentions in prose, relationships, the modules' records. */

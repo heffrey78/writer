@@ -1,9 +1,9 @@
-import { reservedPrefixes, type EntityTypeDef, type EntryFieldDef } from "./ids.ts";
-import { HOLDS } from "./entry-fields.ts";
-import { kindByKey, knownKind, shapeIn, startLevels, NOVEL_KIND, type BookKind, type LevelDef } from "./kinds.ts";
+import { LISTABLE, reservedPrefixes, type EntityTypeDef, type EntryFieldDef } from "./ids.ts";
+import { fieldLabel, HOLDS } from "./entry-fields.ts";
+import { kindByKey, knownKind, shapeIn, startLevels, NOVEL_KIND, type BookKind, type ItemProp, type LevelDef } from "./kinds.ts";
 import { fileTypesOf, recordTypesOf, withModules } from "./modules.ts";
 import { inOlderFormat, MANIFEST, OLDER_FORMAT, readManifest, SCHEMA_VERSION } from "./manifest.ts";
-import { isNoteColor, NOTE_COLORS, type Section, type Entity, type FieldChange, type Book, type ModuleRecord, type Relationship, type Piece, type ThemeRef } from "./model.ts";
+import { isNoteColor, NOTE_COLORS, type Section, type Entity, type ListItem, type FieldChange, type Book, type ModuleRecord, type Relationship, type Piece, type ThemeRef } from "./model.ts";
 import { judgementFiles, readDifferent, readNotNames } from "./judgements.ts";
 import { parseMarkdown, parseYaml } from "./parse.ts";
 import { checkSchema, type SchemaKind } from "./schemas.ts";
@@ -413,14 +413,14 @@ export async function loadBook(source: FileSource, kind?: BookKind): Promise<Boo
     if (isObject(d["fields"])) {
       for (const [k, v] of Object.entries(d["fields"])) {
         if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") fields[k] = v;
-        // A list of IDs (an entries field); the schema reports anything else.
-        else if (Array.isArray(v) && v.every((x) => typeof x === "string")) fields[k] = v as string[];
+        // A list (D18, D28): of IDs, `{ id, … }` items, text, numbers or times; the schema reports anything else.
+        else if (listValue(v)) fields[k] = v;
       }
     }
     // A field's changes at pieces (D18).
     const changes = objList(d["changes"]).flatMap((c): FieldChange[] => {
       const field = str(c["field"]), since = str(c["since"]), v = c["value"];
-      const value = v === null || typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? v : Array.isArray(v) && v.every((x) => typeof x === "string") ? (v as string[]) : undefined;
+      const value = v === null || typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? v : listValue(v) ? v : undefined;
       return field && since && value !== undefined ? [{ field, value, since }] : [];
     });
     novel.entities.push({
@@ -491,12 +491,46 @@ function entityTypes(raw: unknown, diagnostics: Diagnostic[], kind: BookKind, fi
 }
 
 /** A list of field declarations (D18), as far as each is well formed: the schema reports the rest. */
+/** Whether a value is a list an entry's field may hold (D28): of text, numbers and `{ id, … }` items whose details are text or numbers. */
+function listValue(v: unknown): v is ListItem[] {
+  return Array.isArray(v) && v.every((x) => typeof x === "string" || typeof x === "number" || (isObject(x) && typeof x["id"] === "string" && Object.values(x).every((d) => typeof d === "string" || typeof d === "number")));
+}
+
+/** What each item of an entries field carries (D28), as its declaration writes it: a choice's words, a scale's range, text or a time. */
+function itemProps(raw: unknown): ItemProp[] {
+  return objList(raw).flatMap((d): ItemProp[] => {
+    const key = str(d["key"]);
+    if (!key) return [];
+    const base = { key, label: str(d["label"]) ?? fieldLabel({ key }), ...(d["card"] === false ? { onCard: false } : {}) };
+    switch (d["kind"]) {
+      case "choice": {
+        const values = strList(d["values"]);
+        const def = str(d["default"]);
+        return values.length ? [{ ...base, kind: "choice", values, ...(def !== undefined ? { default: def } : {}) }] : [];
+      }
+      case "scale": {
+        const min = d["min"], max = d["max"];
+        if (typeof min !== "number" || typeof max !== "number" || !Number.isInteger(min) || !Number.isInteger(max) || min > max) return [];
+        const labels = isObject(d["labels"]) ? Object.fromEntries(Object.entries(d["labels"]).filter((e): e is [string, string] => typeof e[1] === "string")) : {};
+        const options = Object.fromEntries(Array.from({ length: max - min + 1 }, (_, i) => [String(min + i), labels[String(min + i)] ?? String(min + i)]));
+        return [{ ...base, kind: "scale", min, max, labels, options }];
+      }
+      case "text":
+      case "time":
+        return [{ ...base, kind: d["kind"] }];
+      default:
+        return [];
+    }
+  });
+}
+
 function fieldDecls(raw: unknown): EntryFieldDef[] {
   return objList(raw).flatMap((d): EntryFieldDef[] => {
     const key = str(d["key"]);
     const holds = HOLDS.find((h) => h === d["holds"]);
     if (!key || !holds) return [];
-    const label = str(d["label"]), type = str(d["type"]), heading = str(d["heading"])?.trim();
+    const label = str(d["label"]), type = str(d["type"]), heading = str(d["heading"])?.trim(), reverse = str(d["reverse"])?.trim();
+    const item = holds === "entries" ? itemProps(d["item"]) : [];
     return [
       {
         key,
@@ -507,6 +541,9 @@ function fieldDecls(raw: unknown): EntryFieldDef[] {
         ...(d["card"] === true ? { card: true } : {}),
         ...(d["changes"] === true ? { changes: true } : {}),
         ...(heading ? { heading } : {}),
+        ...(d["list"] === true && LISTABLE.includes(holds) ? { list: true } : {}),
+        ...(item.length ? { item } : {}),
+        ...(reverse && (holds === "entry" || holds === "entries") ? { reverse } : {}),
       },
     ];
   });

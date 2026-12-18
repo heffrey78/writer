@@ -89,6 +89,21 @@
     "nonEmptyText": {
       "type": "string",
       "minLength": 1
+    },
+    "fieldValues": {
+      "description": "A list in an entry's fields (D18, D28): IDs, `{ id, … }` items carrying text or numbers, or text, numbers and times. What each holds, and an ID named twice, is the validator's (W_FIELD_VALUE, W_FIELD_DUPLICATE).",
+      "type": "array",
+      "items": {
+        "anyOf": [
+          { "type": ["string", "number"] },
+          {
+            "type": "object",
+            "properties": { "id": { "$ref": "#/$defs/id" } },
+            "required": ["id"],
+            "additionalProperties": { "type": ["string", "number"] }
+          }
+        ]
+      }
     }
   }
 }
