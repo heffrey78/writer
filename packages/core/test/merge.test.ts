@@ -168,6 +168,20 @@ describe("front matter", () => {
     expect(merge3(base, ours, theirs).text).toBe(scene(FRONT.filter((l) => !l.startsWith("pov")), ["The train was very late.", ...PARAS.slice(1)]));
   });
 
+  it("merges an entry's fields key by key, and a list in them item by item; one field changed both ways conflicts (D28)", () => {
+    const entry = (fields: string[]) => `---\nid: fac_t1de00\nname: The Choir\nfields:\n${fields.map((l) => `  ${l}\n`).join("")}---\n`;
+    const b = entry(["# who leads", "leader: npc_v0ss01", "goal: wake it", "members:", "  - npc_v0ss01", "  - { id: npc_ma7ra1, role: spy }"]);
+    const ours = entry(["# who leads", "leader: npc_ma7ra1", "goal: wake it", "members:", "  - npc_v0ss01", "  - { id: npc_ma7ra1, role: spy }", "  - npc_000001"]);
+    const theirs = entry(["# who leads", "leader: npc_v0ss01", "goal: sleep", "members:", "  - { id: npc_ma7ra1, role: spy }", "  - npc_000002", "titles: [old]"]);
+    expect(merge3(b, ours, theirs)).toMatchObject({
+      conflicts: 0,
+      text: entry(["# who leads", "leader: npc_ma7ra1", "goal: sleep", "members:", "  - { id: npc_ma7ra1, role: spy }", "  - npc_000001", "  - npc_000002", "titles: [old]"]),
+    });
+    // The same field changed on both sides is a conflict of the entry's fields, as before.
+    const clash = merge3(b, b.replace("goal: wake it", "goal: drown"), b.replace("goal: wake it", "goal: sleep"));
+    expect(conflicts(clash.chunks).map((c) => c.type === "conflict" && c.field)).toEqual(["fields"]);
+  });
+
   it("keeps comments with the field they precede", () => {
     const b = "---\nid: sc_a\n# Draft status, see notes\nstatus: idea\ntitle: T\n---\nBody.\n";
     const merged = merge3(b, b.replace("title: T", "title: Tea"), b.replace("status: idea", "status: drafted"));

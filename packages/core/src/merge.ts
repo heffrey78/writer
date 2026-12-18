@@ -310,9 +310,14 @@ const KEY = /^(?:"((?:[^"\\]|\\.)*)"|'((?:[^']|'')*)'|([^\s#:'"][^:]*?))[ \t]*:(
 function splitFrontMatter(text: string): FrontMatter | undefined {
   const m = FRONT_MATTER.exec(text);
   if (!m || m.index !== 0) return undefined;
+  return { open: m[1]!, close: m[3]!, fields: splitFields(m[2]!), body: text.slice(m[0].length) };
+}
+
+/** A block map's lines as its keys, each with the comments before it and what's under it. */
+function splitFields(text: string): Field[] {
   const fields: Field[] = [];
   let pending = "";
-  for (const line of lines(m[2]!)) {
+  for (const line of lines(text)) {
     const key = /^[ \t]/.test(line) ? undefined : KEY.exec(line);
     if (key) {
       fields.push({ key: key[1] ?? key[2] ?? key[3]!, text: pending + line });
@@ -325,10 +330,42 @@ function splitFrontMatter(text: string): FrontMatter | undefined {
   }
   // Comments after the last field travel with the closing line.
   if (pending) fields.push({ key: "\0end", text: pending });
-  return { open: m[1]!, close: m[3]!, fields, body: text.slice(m[0].length) };
+  return fields;
 }
 
-function mergeFields(base: Field[], ours: Field[], theirs: Field[]): MergeChunk[] {
+/**
+ * Three-way merge of a block map's keys (`fields:`, D28), each on its own and a block list item by item,
+ * so two devices changing different fields, or adding to one list, both keep theirs. Undefined (a
+ * conflict of the whole map) when its own line changed on both sides, a side isn't a block map, or a
+ * key inside it conflicts.
+ */
+function mergeMap(base: string, ours: string, theirs: string): string | undefined {
+  const [b, o, t] = [mapField(base), mapField(ours), mapField(theirs)];
+  if (!b || !o || !t) return undefined;
+  const indent = o.indent || t.indent || b.indent;
+  if ([b, o, t].some((m) => m.indent && m.indent !== indent)) return undefined;
+  const head = o.head === t.head || t.head === b.head || !t.head ? o.head || t.head : o.head === b.head || !o.head ? t.head : undefined;
+  if (head === undefined) return undefined;
+  const chunks = mergeFields(b.fields, o.fields, t.fields, () => true);
+  if (chunks.some((c) => c.type === "conflict")) return undefined;
+  const body = chunks.map((c) => (c.type === "same" ? c.text : "")).join("");
+  return body ? head + lines(body).map((l) => (/^\s*$/.test(l) ? l : indent + l)).join("") : "";
+}
+
+/** A block map field: its key line (with what comes before it), the indent of what's under it, and that, as keys at no indent. */
+function mapField(text: string): { head: string; indent: string; fields: Field[] } | undefined {
+  if (!text) return { head: "", indent: "", fields: [] };
+  const ls = lines(text);
+  const at = ls.findIndex((l) => !/^[ \t]/.test(l) && KEY.test(l));
+  if (at < 0 || !/:[ \t]*(?:#.*)?\r?\n?$/.test(ls[at]!)) return undefined;
+  const under = ls.slice(at + 1);
+  const indent = /^([ \t]+)\S/.exec(under.find((l) => !/^\s*(?:#.*)?$/.test(l)) ?? "")?.[1] ?? "";
+  // Every line is under the key, at its indent or deeper (or blank); a list at the key's own indent isn't a map.
+  if (!indent || !under.every((l) => /^\s*$/.test(l) || l.startsWith(indent))) return undefined;
+  return { head: ls.slice(0, at + 1).join(""), indent, fields: splitFields(under.map((l) => (l.startsWith(indent) ? l.slice(indent.length) : l)).join("")) };
+}
+
+function mergeFields(base: Field[], ours: Field[], theirs: Field[], listed: (key: string) => boolean = (key) => LIST_KEYS.has(key)): MergeChunk[] {
   const [b, o, t] = [byKey(base), byKey(ours), byKey(theirs)];
   // Our order, with fields only theirs has placed after the field they follow there.
   const order = ours.map((f) => f.key);
@@ -352,8 +389,9 @@ function mergeFields(base: Field[], ours: Field[], theirs: Field[]): MergeChunk[
     else if (ot === bt) chunks.push({ type: "same", text: tt ?? "" });
     else if (tt === bt) chunks.push({ type: "same", text: ot ?? "" });
     else {
-      // An entry's changes at pieces (D18): items added or removed on either side are all kept.
-      const merged = LIST_KEYS.has(key) ? mergeList(bt ?? "", ot ?? "", tt ?? "") : undefined;
+      // An entry's changes at pieces (D18), and a list in its fields (D28): items added or removed on either side are all kept.
+      // Its fields (D28): each key merged on its own.
+      const merged = listed(key) ? mergeList(bt ?? "", ot ?? "", tt ?? "") : MAP_KEYS.has(key) ? mergeMap(bt ?? "", ot ?? "", tt ?? "") : undefined;
       chunks.push(merged !== undefined ? { type: "same", text: merged } : { type: "conflict", base: bt ?? "", ours: ot ?? "", theirs: tt ?? "", field: key === "\0end" ? "comments" : key });
     }
   }
@@ -362,6 +400,9 @@ function mergeFields(base: Field[], ours: Field[], theirs: Field[]): MergeChunk[
 
 /** Top-level keys holding a block list whose items are merged one by one: an entry's changes. */
 const LIST_KEYS = new Set(["changes"]);
+
+/** Top-level keys holding a block map whose keys are merged one by one, and its block lists item by item: an entry's fields (D28). */
+const MAP_KEYS = new Set(["fields"]);
 
 /** A block list field: its key line (with what comes before it), and its items, each a "- " line and the lines under it. */
 function listField(text: string): { head: string; items: string[] } | undefined {

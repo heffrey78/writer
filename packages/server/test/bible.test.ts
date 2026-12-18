@@ -461,6 +461,68 @@ describe("types", () => {
     clean();
   });
 
+  it("keeps a list field, an entries field's details and its reverse (D28), and leaves out what D28 doesn't allow", async () => {
+    await bible.setTypeFields("character", [
+      { key: "titles", holds: "text", list: true },
+      { key: "notes", holds: "long-text", list: true },
+      { key: "allies", holds: "entries", type: "character", reverse: " Ally of ", item: [
+        { key: "bond", label: "Bond", kind: "choice", values: ["sworn", " sworn", "uneasy"], default: "uneasy" },
+        { key: "trust", label: "Trust", kind: "scale", min: 1, max: 3, labels: { "1": "faint" }, options: { "1": "faint", "2": "2", "3": "3" } },
+        { key: "since", label: "Since", kind: "time", onCard: false },
+      ] },
+      { key: "oath", holds: "text", reverse: "Sworn by" },
+    ]);
+    expect(read("book.yaml")).toContain(
+      [
+        "entity_fields:",
+        "  character:",
+        "    - key: titles",
+        "      holds: text",
+        "      list: true",
+        "    - key: notes",
+        "      holds: long-text",
+        "    - key: allies",
+        "      holds: entries",
+        "      type: character",
+        "      reverse: Ally of",
+        "      item:",
+        "        - key: bond",
+        "          kind: choice",
+        "          values:",
+        "            - sworn",
+        "            - uneasy",
+        "          default: uneasy",
+        "        - key: trust",
+        "          kind: scale",
+        "          min: 1",
+        "          max: 3",
+        "          labels:",
+        '            "1": faint',
+        "        - key: since",
+        "          kind: time",
+        "          card: false",
+        "    - key: oath",
+        "      holds: text",
+        "",
+      ].join("\n"),
+    );
+    const allies = (await valid()).entityTypes.find((t) => t.key === "character")!.fields!.find((f) => f.key === "allies")!;
+    expect(allies).toEqual({
+      key: "allies",
+      holds: "entries",
+      type: "character",
+      reverse: "Ally of",
+      item: [
+        { key: "bond", label: "Bond", kind: "choice", values: ["sworn", "uneasy"], default: "uneasy" },
+        { key: "trust", label: "Trust", kind: "scale", min: 1, max: 3, labels: { "1": "faint" }, options: { "1": "faint", "2": "2", "3": "3" } },
+        { key: "since", label: "Since", kind: "time", onCard: false },
+      ],
+    });
+    await expect(bible.setTypeFields("character", [{ key: "a", holds: "entries", item: [{ key: "id", label: "ID", kind: "text" }] }])).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(bible.setTypeFields("character", [{ key: "a", holds: "entries", item: [{ key: "r", label: "R", kind: "scale", min: 3, max: 1, labels: {}, options: {} }] }])).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    clean();
+  });
+
   it("adds a custom entity type, then entries of it, without code changes", async () => {
     await bible.createEntityType({ key: "vehicle", prefix: "veh", label: "Vehicle", color: "17becf" });
     expect(lastCommit()).toBe("Bible: add the Vehicle type");

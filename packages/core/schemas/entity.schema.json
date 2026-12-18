@@ -17,10 +17,10 @@
       "maxItems": 2
     },
     "fields": {
-      "description": "Its fields, by key: text, a number or yes/no; in a format 3 book, a list of IDs too (an entries field).",
+      "description": "Its fields, by key: text, a number or yes/no; in a format 3 book, a list too (an entries field, or a field declared as a list, D28).",
       "type": "object",
       "additionalProperties": {
-        "anyOf": [{ "type": ["string", "number", "boolean"] }, { "$ref": "common.schema.json#/$defs/idList" }]
+        "anyOf": [{ "type": ["string", "number", "boolean"] }, { "$ref": "common.schema.json#/$defs/fieldValues" }]
       }
     },
     "changes": {
@@ -31,7 +31,7 @@
         "properties": {
           "field": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
           "value": {
-            "anyOf": [{ "type": ["string", "number", "boolean", "null"] }, { "$ref": "common.schema.json#/$defs/idList" }]
+            "anyOf": [{ "type": ["string", "number", "boolean", "null"] }, { "$ref": "common.schema.json#/$defs/fieldValues" }]
           },
           "since": { "$ref": "common.schema.json#/$defs/id" }
         },

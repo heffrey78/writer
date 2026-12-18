@@ -107,7 +107,13 @@ export interface Piece {
 }
 
 /** A value in an entry's `fields:`: text, a number, yes/no, or (format 3: an entries field) a list of IDs. */
-export type FieldValue = string | number | boolean | readonly string[];
+/** An item of an entries field that carries something (D28): its entry's ID and what it says of it ("role: leader"). */
+export type EntryItem = { readonly id: string } & { readonly [key: string]: string | number };
+
+/** One item of a list value: text, a number, a choice or a time; an entry's ID, or an entry with what it carries. */
+export type ListItem = string | number | EntryItem;
+
+export type FieldValue = string | number | boolean | readonly ListItem[];
 
 /** A field's new value from a piece on (D18, #140): `null` takes the field off from there. */
 export interface FieldChange {

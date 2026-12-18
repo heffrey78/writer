@@ -1,4 +1,4 @@
-import type { BookKind } from "./kinds.ts";
+import type { BookKind, ItemProp } from "./kinds.ts";
 import { fileTypesOf, recordTypesOf } from "./modules.ts";
 
 /** Lowercase Crockford base32: digits and letters without i, l, o, u. */
@@ -13,7 +13,10 @@ export const RECORD_PREFIXES = {
   task: "task",
 } as const;
 
-/** What an entry's field holds (D18): its value in `fields:` is text, a number, yes/no, one of its options, an entry's ID, a list of IDs or a time. */
+/**
+ * What an entry's field holds (D18): its value in `fields:` is text, a number, yes/no, one of its options, an entry's ID, a list of IDs or a time.
+ * Text, a number, a choice and a time may be a list of them (`list`, D28).
+ */
 export type FieldHolds = "text" | "long-text" | "number" | "yes-no" | "choice" | "entry" | "entries" | "time";
 
 /**
@@ -33,7 +36,16 @@ export interface EntryFieldDef {
   changes?: boolean;
   /** The heading it's shown under (D22): fields with the same heading are a group, for showing only. */
   heading?: string;
+  /** Holds a list of its values (D28): text, a number, a choice (several of its options) or a time. */
+  list?: boolean;
+  /** What each entry of an entries field may carry (D28): an item is then an ID or `{ id, <key>: … }`, as a piece's are. */
+  item?: readonly ItemProp[];
+  /** What an entry or entries field's link is called from the entry it names (D28): "Member of". Read there, never written. */
+  reverse?: string;
 }
+
+/** The holds a list may be of (D28): `entries` is a list already, and a list of entries is `entries`. */
+export const LISTABLE: readonly FieldHolds[] = ["text", "number", "choice", "time"];
 
 export interface EntityTypeDef {
   key: string;

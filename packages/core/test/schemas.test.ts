@@ -88,7 +88,7 @@ describe("format spec examples", () => {
 
   // An off-page event's is its module's, which the Novel lists.
   const cases: [string, (SchemaKind | "book" | "event")[]][] = [
-    ["The manifest: `book.yaml`", ["book"]],
+    ["The manifest: `book.yaml`", ["book", "entity"]],
     ["Order files", ["manuscript-order", "manuscript-order", "part", "chapter"]],
     ["Scenes", ["scene"]],
     ["Bible entries", ["entity"]],

@@ -87,6 +87,8 @@ export type ItemProp = { key: string; label: string; onCard?: boolean } & (
   /** A whole number from `min` to `max`: `labels` say what each means on the card, `options` how the choice lists it. */
   | { kind: "scale"; min: number; max: number; labels: Readonly<Record<string, string>>; options: Readonly<Record<string, string>> }
   | { kind: "text" }
+  /** A time in the book's calendar, written as text (D28): when a member joined. */
+  | { kind: "time" }
 );
 
 /**

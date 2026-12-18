@@ -258,8 +258,128 @@
   ],
   "additionalProperties": false,
   "$defs": {
+    "itemProp": {
+      "description": "Something each entry of an entries field may carry (D28): a choice of words, a whole number on a scale, text or a time.",
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "label": {
+          "$ref": "common.schema.json#/$defs/nonEmptyText"
+        },
+        "kind": {
+          "enum": [
+            "choice",
+            "scale",
+            "text",
+            "time"
+          ]
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/nonEmptyText"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "default": {
+          "$ref": "common.schema.json#/$defs/nonEmptyText"
+        },
+        "min": {
+          "type": "integer"
+        },
+        "max": {
+          "type": "integer"
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "card": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "key",
+        "kind"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "choice"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "values"
+            ]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "values"
+                  ]
+                },
+                {
+                  "required": [
+                    "default"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "scale"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "min",
+              "max"
+            ]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "min"
+                  ]
+                },
+                {
+                  "required": [
+                    "max"
+                  ]
+                },
+                {
+                  "required": [
+                    "labels"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
     "fieldList": {
-      "description": "A type's field declarations (D18), in order: a key, what it holds (a choice with its options), an entry type for an entry field to name, whether it shows on cards, whether it changes at a piece and the heading it's shown under (D22).",
+      "description": "A type's field declarations (D18), in order: a key, what it holds (a choice with its options), an entry type for an entry field to name, whether it shows on cards, whether it changes at a piece, the heading it's shown under (D22), and whether it's a list, what an entries field's items carry and its link's name from the other end (D28).",
       "type": "array",
       "items": {
         "type": "object",
@@ -303,6 +423,22 @@
           },
           "heading": {
             "$ref": "common.schema.json#/$defs/nonEmptyText"
+          },
+          "list": {
+            "description": "Holds a list of its values (D28): text, a number, a choice or a time.",
+            "type": "boolean"
+          },
+          "item": {
+            "description": "What each entry of an entries field may carry (D28).",
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/itemProp"
+            },
+            "minItems": 1
+          },
+          "reverse": {
+            "description": "What an entry or entries field's link is called from the entry it names (D28). Read there, never written.",
+            "$ref": "common.schema.json#/$defs/nonEmptyText"
           }
         },
         "required": [
@@ -311,6 +447,67 @@
         ],
         "additionalProperties": false,
         "allOf": [
+          {
+            "if": {
+              "properties": {
+                "list": {
+                  "const": true
+                }
+              },
+              "required": [
+                "list"
+              ]
+            },
+            "then": {
+              "properties": {
+                "holds": {
+                  "enum": [
+                    "text",
+                    "number",
+                    "choice",
+                    "time"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "holds": {
+                  "const": "entries"
+                }
+              }
+            },
+            "then": {},
+            "else": {
+              "not": {
+                "required": [
+                  "item"
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "holds": {
+                  "enum": [
+                    "entry",
+                    "entries"
+                  ]
+                }
+              }
+            },
+            "then": {},
+            "else": {
+              "not": {
+                "required": [
+                  "reverse"
+                ]
+              }
+            }
+          },
           {
             "if": {
               "properties": {
