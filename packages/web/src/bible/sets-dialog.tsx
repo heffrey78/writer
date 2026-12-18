@@ -1,4 +1,4 @@
-import { fieldLabel, typePlural, vocabulary, type Book, type EntryFieldDef, type FieldDiffers, type SetPlan } from "@writer/core";
+import { fieldLabel, LISTABLE, typePlural, vocabulary, writtenItemProp, type Book, type EntryFieldDef, type FieldDiffers, type SetPlan } from "@writer/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { create } from "zustand";
@@ -34,8 +34,9 @@ export function SetsDialog({ novelId, novel }: { novelId: string; novel: Book })
   );
 }
 
-/** What a field holds, in words, to say how two declarations differ. */
+/** What a field holds, in words, to say how two declarations differ: "several texts" where it's a list (D28). */
 function holdsWords(f: EntryFieldDef): string {
+  if (f.list && LISTABLE.includes(f.holds)) return f.holds === "choice" ? `several of ${f.options?.length ?? 0} choices` : `several ${f.holds === "number" ? "numbers" : f.holds === "time" ? "times" : "texts"}`;
   switch (f.holds) {
     case "choice":
       return `one of ${f.options?.length ?? 0} choices`;
@@ -59,12 +60,16 @@ function holdsWords(f: EntryFieldDef): string {
 /** How the set writes a field the book has, unlike the book: "yours is text, the set's one of 12 choices". */
 function difference(d: FieldDiffers): string {
   const { yours, theirs } = d;
-  if (yours.holds !== theirs.holds || (yours.holds === "choice" && (yours.options ?? []).join() !== (theirs.options ?? []).join())) return `yours is ${holdsWords(yours)}, the set's ${holdsWords(theirs)}`;
+  if (yours.holds !== theirs.holds || !!yours.list !== !!theirs.list || (yours.holds === "choice" && (yours.options ?? []).join() !== (theirs.options ?? []).join())) return `yours is ${holdsWords(yours)}, the set's ${holdsWords(theirs)}`;
   const said: string[] = [];
   if (fieldLabel(yours) !== fieldLabel(theirs)) said.push(`the set calls it ${fieldLabel(theirs)}`);
   if ((yours.heading ?? "") !== (theirs.heading ?? "")) said.push(theirs.heading ? `the set puts it under ${theirs.heading}` : "the set puts it under no heading");
   if (!!yours.card !== !!theirs.card) said.push(theirs.card ? "the set shows it on cards" : "the set leaves it off cards");
   if (!!yours.changes !== !!theirs.changes) said.push(theirs.changes ? "the set lets it change from one to another" : "the set keeps it the same throughout");
+  if ((yours.reverse ?? "") !== (theirs.reverse ?? "")) said.push(theirs.reverse ? `the set calls it “${theirs.reverse}” from the other side` : "the set gives it no name from the other side");
+  const details = (f: EntryFieldDef) => (f.item ?? []).map((p) => fieldLabel(p)).join(", ");
+  if (JSON.stringify((yours.item ?? []).map(writtenItemProp)) !== JSON.stringify((theirs.item ?? []).map(writtenItemProp)))
+    said.push(theirs.item?.length ? `the set gives each ${details(theirs).toLowerCase()}` : "the set gives each no details");
   return said.join("; ") || "the set writes it differently";
 }
 

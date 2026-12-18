@@ -1,20 +1,24 @@
-import { fieldGroups, fieldLabel, fieldsOfType, sharedFields, typePlural, vocabulary, type Book, type EntryFieldDef, type FieldHolds } from "@writer/core";
+import { fieldGroups, fieldLabel, fieldsOfType, LISTABLE, sharedFields, typePlural, vocabulary, type Book, type EntryFieldDef, type FieldHolds, type ItemProp } from "@writer/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, GripVertical, Plus, X } from "lucide-react";
 import { Fragment, useEffect, useId, useRef, useState } from "react";
+import { Link } from "react-router";
 import { create } from "zustand";
 import { api, keys } from "../api.ts";
 import { ErrorAlert } from "../ui/alert.tsx";
 import { Button } from "../ui/button.tsx";
 import { cn } from "../ui/cn.ts";
 import { Modal } from "../ui/dialog.tsx";
+import { declared, DETAIL_KINDS, detailRow, detailsProblem, keyOf, narrowed, row, type DetailRow, type Row } from "./field-rows.ts";
 
 /*
  * A type's fields for this book (#138, #164): added, renamed, moved (by keyboard or by dragging),
  * changed in what they hold and removed, saved together as the type's list in book.yaml. A field
  * renamed can take its values with it in every entry of the type. "Use the fields these entries
  * already have" offers the keys two or more of them share. Removing a field never removes a value:
- * the entries keep it, shown under Other.
+ * the entries keep it, shown under Other. A field can hold several values, an entries field's items carry
+ * details, and a link be called something from its other end (D28, #390); taking a field back to one value
+ * asks first where entries hold several, and leaves their values as written.
  */
 
 /** Which type's fields are being changed: opened from the index, a type's heading or the palette. */
@@ -44,25 +48,6 @@ const HOLDS_WORDS: Record<FieldHolds, string> = {
   entries: "Entries",
   time: "A time",
 };
-
-/** A field in the dialog: its declaration as it's being edited, with the key it had (to rename its values) and its options as typed. */
-interface Row extends EntryFieldDef {
-  id: number;
-  was?: string;
-  optionsText: string;
-  /** Its key follows its label until the key is changed by hand. */
-  keyFromLabel: boolean;
-}
-
-let next = 0;
-const row = (f: EntryFieldDef, was?: string): Row => ({ ...f, id: ++next, ...(was ? { was } : {}), label: f.label ?? fieldLabel(f), optionsText: (f.options ?? []).join(", "), keyFromLabel: !was });
-const keyOf = (label: string) =>
-  label
-    .toLowerCase()
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^[^a-z]+|_+$/g, "");
 
 /** The rows in the order they're shown: those under no heading, then each heading's (D22). */
 const grouped = (rows: Row[]): Row[] => fieldGroups(rows).flatMap((g) => g.fields);
@@ -111,6 +96,7 @@ function Editing({ novelId, novel, type, close }: { novelId: string; novel: Book
   const w = vocabulary(novel.kind);
   const plural = pluralInText(type);
   const [rows, setRows] = useState<Row[]>(() => grouped(fieldsOfType(novel, type.key).map((f) => row(f, f.key))));
+  const focusDetail = useRef<number | undefined>(undefined);
   const [said, setSaid] = useState("");
   const [renaming, setRenaming] = useState<Record<string, boolean>>({});
   const [dragging, setDragging] = useState<number>();
@@ -121,8 +107,28 @@ function Editing({ novelId, novel, type, close }: { novelId: string; novel: Book
     list.current?.querySelector<HTMLInputElement>(`[data-row="${focusLabel.current}"] input`)?.focus();
     focusLabel.current = undefined;
   });
+  useEffect(() => {
+    if (focusDetail.current === undefined) return;
+    list.current?.querySelector<HTMLInputElement>(`[data-detail="${focusDetail.current}"] input`)?.focus();
+    focusDetail.current = undefined;
+  });
 
   const entries = novel.entities.filter((e) => e.type === type.key);
+  const before = fieldsOfType(novel, type.key);
+  // Fields taken back to one value where entries hold several: asked about before saving (D28).
+  const narrowing = narrowed(before, rows, entries);
+  const [asked, setAsked] = useState(false);
+  const setDetail = (id: number, d: number, changes: Partial<DetailRow>) =>
+    setRows((rs) => rs.map((r) => (r.id === id ? { ...r, details: r.details.map((x) => (x.id === d ? { ...x, ...changes } : x)) } : r)));
+  const moveDetail = (r: Row, d: DetailRow, by: -1 | 1) => {
+    const i = r.details.indexOf(d);
+    const to = i + by;
+    if (to < 0 || to >= r.details.length) return;
+    const details = [...r.details];
+    details.splice(to, 0, ...details.splice(i, 1));
+    set(r.id, { details });
+    setSaid(`${d.label || "The detail"} moved to ${to + 1} of ${details.length}.`);
+  };
   const suggestions = sharedFields(novel, type.key, rows.map((r) => r.key));
   const set = (id: number, changes: Partial<Row>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...changes } : r)));
   const move = (id: number, by: -1 | 1) => {
@@ -158,6 +164,8 @@ function Editing({ novelId, novel, type, close }: { novelId: string; novel: Book
       if (seen.has(r.key)) return `Two fields have the key “${r.key}”.`;
       seen.add(r.key);
       if (r.holds === "choice" && !r.optionsText.split(",").some((o) => o.trim())) return `${r.label || r.key} is one of a list: give its options, separated by commas.`;
+      const details = detailsProblem(r);
+      if (details) return details;
     }
     return undefined;
   })();
@@ -167,16 +175,7 @@ function Editing({ novelId, novel, type, close }: { novelId: string; novel: Book
       api.bible.setTypeFields(
         novelId,
         type.key,
-        grouped(rows).map(({ key, label, holds, optionsText, type: of, card, changes, heading }) => ({
-          key,
-          ...(label && label !== fieldLabel({ key }) ? { label } : {}),
-          holds,
-          ...(holds === "choice" ? { options: optionsText.split(",").map((o) => o.trim()).filter(Boolean) } : {}),
-          ...((holds === "entry" || holds === "entries") && of ? { type: of } : {}),
-          ...(card ? { card } : {}),
-          ...(changes ? { changes } : {}),
-          ...(heading?.trim() ? { heading: heading.trim() } : {}),
-        })),
+        grouped(rows).map(declared),
         renamed.filter((r) => renaming[r.id] !== false).map((r) => ({ from: r.was!, to: r.key })),
       ),
     onSuccess: async () => {
@@ -187,11 +186,111 @@ function Editing({ novelId, novel, type, close }: { novelId: string; novel: Book
 
   const ids = useId();
   const control = "h-8 w-full min-w-0 rounded-md border border-rule bg-raised px-2 text-sm";
+  /** An entries field's details on each item (D28): what each link can say, as a role or since when. */
+  const details = (r: Row, name: string) => (
+    <div role="group" aria-labelledby={`${ids}-details-${r.id}`} className="grid gap-1.5 pl-6">
+      <span id={`${ids}-details-${r.id}`} className="text-xs font-medium">
+        Details on each of {name}
+      </span>
+      {r.details.map((d, i) => {
+        const label = d.label || "New detail";
+        return (
+          <div key={d.id} role="group" aria-label={label} data-detail={d.id} className="flex flex-wrap items-end gap-2 rounded-md border border-rule p-1.5">
+            <label className="grid min-w-28 flex-[2] gap-1 text-xs font-medium">
+              Detail
+              <input value={d.label} onChange={(e) => setDetail(r.id, d.id, { label: e.target.value, ...(d.keyFromLabel ? { key: keyOf(e.target.value) } : {}) })} placeholder="Role" className={control} />
+            </label>
+            <label className="grid min-w-32 flex-1 gap-1 text-xs font-medium">
+              What it is
+              <select value={d.kind} onChange={(e) => setDetail(r.id, d.id, { kind: e.target.value as ItemProp["kind"] })} className={control}>
+                {(Object.keys(DETAIL_KINDS) as ItemProp["kind"][]).map((k) => (
+                  <option key={k} value={k}>
+                    {DETAIL_KINDS[k]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {d.kind === "choice" && (
+              <>
+                <label className="grid min-w-40 flex-[2] gap-1 text-xs font-medium">
+                  Words, separated by commas
+                  <input value={d.valuesText} onChange={(e) => setDetail(r.id, d.id, { valuesText: e.target.value })} placeholder="leader, member, spy" className={control} />
+                </label>
+                <label className="grid min-w-28 flex-1 gap-1 text-xs font-medium">
+                  When none is given
+                  <select value={d.default ?? ""} onChange={(e) => setDetail(r.id, d.id, { default: e.target.value || undefined })} className={control}>
+                    <option value="">Nothing</option>
+                    {[...new Set(d.valuesText.split(",").map((v) => v.trim()).filter(Boolean))].map((v) => (
+                      <option key={v} value={v}>
+                        {v}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            )}
+            {d.kind === "scale" && (
+              <>
+                <label className="grid w-20 gap-1 text-xs font-medium">
+                  From
+                  <input type="number" step={1} value={d.min} onChange={(e) => setDetail(r.id, d.id, { min: e.target.valueAsNumber })} className={control} />
+                </label>
+                <label className="grid w-20 gap-1 text-xs font-medium">
+                  To
+                  <input type="number" step={1} value={d.max} onChange={(e) => setDetail(r.id, d.id, { max: e.target.valueAsNumber })} className={control} />
+                </label>
+              </>
+            )}
+            <label className="flex h-8 items-center gap-1.5 text-sm">
+              <input type="checkbox" checked={d.onCard} onChange={(e) => setDetail(r.id, d.id, { onCard: e.target.checked })} /> Shown with the name
+            </label>
+            <span className="flex">
+              <Button size="sm" variant="ghost" onClick={() => moveDetail(r, d, -1)} disabled={i === 0} aria-label={`Move ${label} up`}>
+                <ArrowUp className="size-4" aria-hidden />
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => moveDetail(r, d, 1)} disabled={i === r.details.length - 1} aria-label={`Move ${label} down`}>
+                <ArrowDown className="size-4" aria-hidden />
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  set(r.id, { details: r.details.filter((x) => x.id !== d.id) });
+                  setSaid(`Removed ${label}.`);
+                }}
+                aria-label={`Remove ${label}`}
+              >
+                <X className="size-4" aria-hidden />
+              </Button>
+            </span>
+          </div>
+        );
+      })}
+      <div>
+        <Button
+          size="sm"
+          onClick={() => {
+            const d = detailRow();
+            set(r.id, { details: [...r.details, d] });
+            focusDetail.current = d.id;
+            setSaid(`Added a detail to ${name}.`);
+          }}
+        >
+          <Plus className="size-4" aria-hidden /> Add a detail
+        </Button>
+      </div>
+    </div>
+  );
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (!problem) save.mutate();
+        if (problem) return;
+        if (narrowing.length && !asked) {
+          setAsked(true);
+          return;
+        }
+        save.mutate();
       }}
       className="grid gap-4"
     >
@@ -281,19 +380,31 @@ function Editing({ novelId, novel, type, close }: { novelId: string; novel: Book
                     </label>
                   )}
                   {(r.holds === "entry" || r.holds === "entries") && (
-                    <label className="grid gap-1 pl-6 text-xs font-medium">
-                      Of the type
-                      <select value={r.type ?? ""} onChange={(e) => set(r.id, { type: e.target.value || undefined })} className={control}>
-                        <option value="">Any {w.entity.one}</option>
-                        {novel.entityTypes.map((t) => (
-                          <option key={t.key} value={t.key}>
-                            {t.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                    <div className="flex flex-wrap gap-2 pl-6">
+                      <label className="grid min-w-40 flex-1 gap-1 text-xs font-medium">
+                        Of the type
+                        <select value={r.type ?? ""} onChange={(e) => set(r.id, { type: e.target.value || undefined })} className={control}>
+                          <option value="">Any {w.entity.one}</option>
+                          {novel.entityTypes.map((t) => (
+                            <option key={t.key} value={t.key}>
+                              {t.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="grid min-w-40 flex-1 gap-1 text-xs font-medium">
+                        Called from the other side
+                        <input value={r.reverse ?? ""} onChange={(e) => set(r.id, { reverse: e.target.value })} placeholder={r.holds === "entries" ? "Member of" : "Leader of"} className={control} />
+                      </label>
+                    </div>
                   )}
+                  {r.holds === "entries" && details(r, name)}
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pl-6 text-sm">
+                    {LISTABLE.includes(r.holds) && (
+                      <label className="flex items-center gap-1.5">
+                        <input type="checkbox" checked={!!r.list} onChange={(e) => set(r.id, { list: e.target.checked })} /> Holds several
+                      </label>
+                    )}
                     <label className="flex items-center gap-1.5">
                       <input type="checkbox" checked={!!r.card} onChange={(e) => set(r.id, { card: e.target.checked })} /> On cards
                     </label>
@@ -370,12 +481,35 @@ function Editing({ novelId, novel, type, close }: { novelId: string; novel: Book
         </fieldset>
       )}
 
+      {asked && narrowing.length > 0 && (
+        <section role="alert" aria-labelledby={`${ids}-narrowed`} className="grid gap-1.5 rounded-md border border-warn bg-warn-soft p-2 text-sm">
+          <h3 id={`${ids}-narrowed`} className="font-medium">
+            {narrowing.length === 1 ? `${narrowing[0]!.row.label} will hold one value` : "These fields will hold one value"}
+          </h3>
+          {narrowing.map(({ row: r, entries: holding }) => (
+            <p key={r.id}>
+              {narrowing.length > 1 && <span className="font-medium">{r.label}: </span>}
+              {holding.length === 1 ? "This holds" : `These ${holding.length} hold`} several now:{" "}
+              {holding.map((e, i) => (
+                <Fragment key={e.id}>
+                  {i > 0 && ", "}
+                  <Link to={`/novels/${novelId}/bible/${e.id}`} onClick={close} className="underline">
+                    {e.name}
+                  </Link>
+                </Fragment>
+              ))}
+              .
+            </p>
+          ))}
+          <p>Their values stay as written, and show as a problem until each holds one. Save anyway?</p>
+        </section>
+      )}
       {problem && <p className="text-sm text-danger">{problem}</p>}
       {save.isError && <ErrorAlert title="Couldn't save the fields">{save.error instanceof Error ? save.error.message : String(save.error)}</ErrorAlert>}
       <div className="flex justify-end gap-2">
         <Button onClick={close}>Cancel</Button>
         <Button type="submit" variant="primary" disabled={!!problem || save.isPending}>
-          {save.isPending ? "Saving…" : "Save the fields"}
+          {save.isPending ? "Saving…" : asked && narrowing.length ? "Save anyway" : "Save the fields"}
         </Button>
       </div>
     </form>
