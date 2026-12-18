@@ -31,6 +31,7 @@ import {
   uniqueFileName,
   uniqueId,
   vocabulary,
+  writtenItemProp,
   isNoteColor,
   NOTE_COLORS,
   type Book,
@@ -144,20 +145,19 @@ function checkItemProps(field: string, props: readonly ItemProp[]): ItemProp[] {
     if (!/^[a-z][a-z0-9_]*$/.test(p.key ?? "") || p.key === "id") throw new OperationError("BAD_REQUEST", `A detail of “${field}” is named in lowercase letters, digits and _, and isn't “id”: not “${String(p.key)}”.`);
     if (seen.has(p.key)) throw new OperationError("BAD_REQUEST", `“${field}” has two details “${p.key}”.`);
     seen.add(p.key);
-    const base = { key: p.key, ...(typeof p.label === "string" && p.label.trim() && p.label.trim() !== fieldLabel({ key: p.key }) ? { label: p.label.trim() } : {}) };
-    const card = p.onCard === false ? { card: false } : {};
+    const label = typeof p.label === "string" ? p.label.trim() : "";
     switch (p.kind) {
       case "choice": {
         const values = [...new Set(p.values.map((v) => String(v).trim()).filter(Boolean))];
         if (!values.length) throw new OperationError("BAD_REQUEST", `“${p.key}” is a choice: it needs its words.`);
-        return { ...base, kind: "choice", values, ...(p.default && values.includes(p.default) ? { default: p.default } : {}), ...card } as unknown as ItemProp;
+        return writtenItemProp({ key: p.key, label, kind: "choice", values, ...(p.default && values.includes(p.default) ? { default: p.default } : {}), onCard: p.onCard !== false }) as unknown as ItemProp;
       }
       case "scale":
         if (!Number.isInteger(p.min) || !Number.isInteger(p.max) || p.min > p.max) throw new OperationError("BAD_REQUEST", `“${p.key}” is a scale: it needs whole numbers from low to high.`);
-        return { ...base, kind: "scale", min: p.min, max: p.max, ...(Object.keys(p.labels ?? {}).length ? { labels: p.labels } : {}), ...card } as unknown as ItemProp;
+        return writtenItemProp({ key: p.key, label, kind: "scale", min: p.min, max: p.max, labels: p.labels ?? {}, options: {}, onCard: p.onCard !== false }) as unknown as ItemProp;
       case "text":
       case "time":
-        return { ...base, kind: p.kind, ...card } as unknown as ItemProp;
+        return writtenItemProp({ key: p.key, label, kind: p.kind, onCard: p.onCard !== false }) as unknown as ItemProp;
       default:
         throw new OperationError("BAD_REQUEST", `What “${String((p as { key?: unknown }).key)}” carries isn't one Writer knows.`);
     }

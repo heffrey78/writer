@@ -203,6 +203,110 @@ test("the Fields dialog: a field added and moved by keyboard, one renamed with i
   await expect(profile.getByRole("definition").filter({ hasText: "low and slow" })).toBeVisible();
 });
 
+test("the Fields dialog declares lists: Holds several, an entries field's details and its name from the other side; a list taken back asks first, naming who holds several (D28, #390)", async ({ page, app }) => {
+  const dir = app.bookRepo(sample, "campaign");
+  const voss = join(dir, "codex/npcs/voss.md");
+  writeFileSync(voss, readFileSync(voss, "utf8").replace("summary: Choirmaster of the Tide Choir.\n", "summary: Choirmaster of the Tide Choir.\nfields:\n  titles: [Choirmaster, the Bell's Voice]\n"));
+  app.git(dir, "commit", "-qam", "Voss's titles");
+  const vossBefore = readFileSync(voss, "utf8");
+  const manifest = join(dir, "book.yaml");
+  await app.restart(dir);
+  await page.goto(app.launchUrl);
+  await expect(page.getByRole("textbox", { name: "Session text" })).toBeFocused();
+  await palette(page, "codex");
+  await page.getByRole("button", { name: "Fields of NPCs" }).click();
+  const dialog = page.getByRole("dialog", { name: "Fields of NPCs" });
+
+  // Titles, a text that holds several.
+  await dialog.getByRole("button", { name: "Add a field" }).click();
+  await page.keyboard.type("Titles");
+  const titles = dialog.getByRole("listitem", { name: "Titles" });
+  await titles.getByRole("checkbox", { name: "Holds several" }).check();
+  // A long text holds one: the box isn't offered.
+  await titles.getByRole("combobox", { name: "Holds" }).selectOption({ label: "Long text" });
+  await expect(titles.getByRole("checkbox", { name: "Holds several" })).toHaveCount(0);
+  await titles.getByRole("combobox", { name: "Holds" }).selectOption({ label: "Text" });
+  await expect(titles.getByRole("checkbox", { name: "Holds several" })).toBeChecked();
+
+  // Allies, entries of NPCs, called "Ally of" from the other side, each with how far it's trusted and since when.
+  await dialog.getByRole("button", { name: "Add a field" }).click();
+  await page.keyboard.type("Allies");
+  const allies = dialog.getByRole("listitem", { name: "Allies" });
+  await allies.getByRole("combobox", { name: "Holds" }).selectOption({ label: "Entries" });
+  await expect(allies.getByRole("checkbox", { name: "Holds several" })).toHaveCount(0);
+  await allies.getByRole("combobox", { name: "Of the type" }).selectOption({ label: "NPC" });
+  await allies.getByRole("textbox", { name: "Called from the other side" }).fill("Ally of");
+  const details = allies.getByRole("group", { name: "Details on each of Allies" });
+  await details.getByRole("button", { name: "Add a detail" }).click();
+  await expect(details.getByRole("textbox", { name: "Detail" })).toBeFocused();
+  await page.keyboard.type("Trust");
+  const trust = details.getByRole("group", { name: "Trust" });
+  await trust.getByRole("textbox", { name: "Words, separated by commas" }).fill("full, wary, none");
+  await trust.getByRole("combobox", { name: "When none is given" }).selectOption("wary");
+  await details.getByRole("button", { name: "Add a detail" }).click();
+  await page.keyboard.type("Since");
+  const since = details.getByRole("group", { name: "Since" });
+  await since.getByRole("combobox", { name: "What it is" }).selectOption({ label: "A time" });
+  await since.getByRole("checkbox", { name: "Shown with the name" }).uncheck();
+  await since.getByRole("button", { name: "Move Since up" }).click();
+  await expect(dialog.getByRole("status")).toHaveText("Since moved to 1 of 2.");
+  await since.getByRole("button", { name: "Move Since down" }).click();
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await axe(page);
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+  await dialog.getByRole("button", { name: "Save the fields" }).click();
+  await expect(dialog).toHaveCount(0);
+  // Only the manifest: no entry's file is written.
+  expect(readFileSync(voss, "utf8")).toBe(vossBefore);
+  expect(app.git(dir, "show", "--name-only", "--format=", "HEAD").trim()).toBe("book.yaml");
+  const saved = readFileSync(manifest, "utf8");
+  expect(saved).toContain(
+    [
+      "    - key: titles",
+      "      holds: text",
+      "      list: true",
+      "    - key: allies",
+      "      holds: entries",
+      "      type: npc",
+      "      reverse: Ally of",
+      "      item:",
+      "        - key: trust",
+      "          kind: choice",
+      "          values:",
+      "            - full",
+      "            - wary",
+      "            - none",
+      "          default: wary",
+      "        - key: since",
+      "          kind: time",
+      "          card: false",
+      "",
+    ].join("\n"),
+  );
+
+  // Titles taken back to one value: asked first, naming Voss, who holds two; saved anyway, Voss's file as it was.
+  await page.getByRole("button", { name: "Fields of NPCs" }).click();
+  await dialog.getByRole("listitem", { name: "Titles" }).getByRole("checkbox", { name: "Holds several" }).uncheck();
+  await dialog.getByRole("button", { name: "Save the fields" }).click();
+  const asked = dialog.getByRole("alert");
+  await expect(asked).toContainText("Titles will hold one value");
+  await expect(asked).toContainText("This holds several now: Voss.");
+  await expect(asked.getByRole("link", { name: "Voss" })).toBeVisible();
+  await expect(dialog).toBeVisible();
+  expect(readFileSync(manifest, "utf8")).toBe(saved);
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await axe(page);
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+  await dialog.getByRole("button", { name: "Save anyway" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(readFileSync(manifest, "utf8")).toContain("    - key: titles\n      holds: text\n    - key: allies\n");
+  expect(readFileSync(voss, "utf8")).toBe(vossBefore);
+});
+
 test("As of says what it does: nothing of an entry changes yet and how to set a change, then as of a scene, what differs there marked (#286)", async ({ page, app }) => {
   await open(page, app);
   await palette(page, "npc: voss");

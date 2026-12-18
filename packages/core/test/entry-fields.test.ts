@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { backlinks, badItems, cardFields, changesOverBook, duplicateIds, listOf, fieldsDifferingAt, editFrontMatter, editYaml, fieldGroups, entriesNamedBy, fieldLabel, fieldsAt, fieldsOfType, merge3, fieldText, holdsValue, kindByKey, knownKinds, loadBook, memorySource, sharedFields, validate } from "../src/index.ts";
+import { backlinks, badItems, cardFields, changesOverBook, duplicateIds, listOf, fieldsDifferingAt, editFrontMatter, editYaml, fieldGroups, entriesNamedBy, fieldLabel, fieldsAt, fieldsOfType, merge3, fieldText, holdsValue, kindByKey, knownKinds, loadBook, manifestWithSet, memorySource, planSet, sharedFields, validate, type TypeSet } from "../src/index.ts";
 
 /** A type's fields (D18, #138): declared by the kind and the book, values in an entry's fields, checked alike everywhere. */
 
@@ -522,5 +522,49 @@ describe("list fields (D28)", () => {
         expect(fieldsAt({ pieces } as never, entry, at).fields).toEqual(want);
       }),
     );
+  });
+
+  it("are written by a set as declared, and a set added again finds them the same (#390)", async () => {
+    const set: TypeSet = {
+      key: "guilds",
+      label: "Guilds",
+      kind: "campaign",
+      description: "Who's in what.",
+      fields: {
+        npc: [{ key: "titles", holds: "text", list: true }],
+        faction: [
+          {
+            key: "members",
+            holds: "entries",
+            type: "npc",
+            reverse: "Member of",
+            item: [
+              { key: "role", label: "Role", kind: "choice", values: ["leader", "member"], default: "member" },
+              { key: "rank", label: "Rank", kind: "scale", min: 1, max: 3, labels: {}, options: { "1": "1", "2": "2", "3": "3" }, onCard: false },
+            ],
+          },
+        ],
+      },
+      types: [],
+    };
+    const book = await loadBook(campaign({}));
+    const builtin = (t: string) => book.entityTypes.find((x) => x.key === t)?.builtin ?? false;
+    const manifest = manifestWithSet(CAMPAIGN["book.yaml"]!, set, planSet(set, book.entityTypes), builtin);
+    expect(manifest).toContain("card: false");
+    expect(manifest).not.toMatch(/onCard|options: \{|"1"/);
+    const source = campaign({ "book.yaml": manifest });
+    expect((await validate(source)).diagnostics).toEqual([]);
+    const after = await loadBook(source);
+    expect(fieldsOfType(after, "npc").find((f) => f.key === "titles")).toMatchObject({ list: true });
+    expect(fieldsOfType(after, "faction").find((f) => f.key === "members")).toMatchObject({
+      reverse: "Member of",
+      item: [
+        { key: "role", kind: "choice", values: ["leader", "member"], default: "member" },
+        { key: "rank", kind: "scale", min: 1, max: 3, onCard: false },
+      ],
+    });
+    const again = planSet(set, after.entityTypes);
+    expect(again.types.flatMap((t) => [...t.adds, ...t.differs])).toEqual([]);
+    expect(manifestWithSet(manifest, set, again, builtin)).toBe(manifest);
   });
 });

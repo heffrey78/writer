@@ -1,5 +1,5 @@
 export * from "./ids.ts";
-export { badItems, borrowedBy, cardFields, changesOverBook, duplicateIds, fieldsDifferingAt, entriesNamedBy, isEntryItem, isListField, itemDetails, itemId, lendersTo, listOf, type Borrowed, entriesNaming, fieldGroups, fieldLabel, fieldsAt, fieldsOfType, fieldText, HOLDS, holdsText, holdsValue, idsIn, sharedFields, type FieldGroup, type FieldsAt } from "./entry-fields.ts";
+export { badItems, borrowedBy, cardFields, changesOverBook, duplicateIds, fieldsDifferingAt, entriesNamedBy, isEntryItem, isListField, itemDetails, itemId, lendersTo, writtenField, writtenItemProp, listOf, type Borrowed, entriesNaming, fieldGroups, fieldLabel, fieldsAt, fieldsOfType, fieldText, HOLDS, holdsText, holdsValue, idsIn, sharedFields, type FieldGroup, type FieldsAt } from "./entry-fields.ts";
 export * from "./types.ts";
 export * from "./model.ts";
 export { appendPicture, bookPictures, pictureMarkdown, pictureUses, removePictureFromText, replacePictureInText, type BookPicture, type PictureUse, type PictureUseKind } from "./pictures.ts";

@@ -1512,3 +1512,40 @@ test("on a phone, the Journal map's Filter by touch: its sheet, its chips and Cl
   await page.getByRole("button", { name: "Clear" }).tap();
   await expect(rows).toHaveCount(2);
 });
+
+test("on a phone, by touch: a type's field made to hold several, an entries field given a name from the other side and a detail, and it all fits (#390)", async ({ page, app }) => {
+  const dir = app.novelRepo("varn");
+  await app.restart(dir);
+  await launch(page, app);
+  await expect(page.getByRole("textbox", { name: "Chapter text" })).toContainText(/\w/);
+  await page.getByRole("banner").getByRole("button", { name: /^More/ }).tap();
+  await page.getByRole("menuitem", { name: "Commands…" }).tap();
+  const commands = page.getByRole("dialog", { name: "Command palette" });
+  await commands.getByRole("combobox").fill("fields of characters");
+  await commands.getByRole("option", { name: /^Fields of characters/ }).first().tap();
+  const dialog = page.getByRole("dialog", { name: "Fields of characters" });
+  await expect(dialog).toBeVisible();
+
+  await dialog.getByRole("button", { name: "Add a field" }).tap();
+  await page.keyboard.type("Nicknames");
+  await dialog.getByRole("listitem", { name: "Nicknames" }).getByRole("checkbox", { name: "Holds several" }).tap();
+  await dialog.getByRole("button", { name: "Add a field" }).tap();
+  await page.keyboard.type("Rivals");
+  const rivals = dialog.getByRole("listitem", { name: "Rivals" });
+  await rivals.getByRole("combobox", { name: "Holds" }).selectOption({ label: "Entries" });
+  await rivals.getByRole("textbox", { name: "Called from the other side" }).fill("Rival of");
+  await rivals.getByRole("button", { name: "Add a detail" }).tap();
+  await page.keyboard.type("Since");
+  await rivals.getByRole("group", { name: "Since" }).getByRole("combobox", { name: "What it is" }).selectOption({ label: "A time" });
+  await fits(page);
+  const box = (await dialog.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+  await audit(page);
+  await page.emulateMedia({ colorScheme: "light" });
+  await dialog.getByRole("button", { name: "Save the fields" }).tap();
+  await expect(dialog).toHaveCount(0);
+  const saved = readFileSync(join(dir, "book.yaml"), "utf8");
+  expect(saved).toContain("    - key: nicknames\n      holds: text\n      list: true\n");
+  expect(saved).toContain("      reverse: Rival of\n      item:\n        - key: since\n          kind: time\n");
+});

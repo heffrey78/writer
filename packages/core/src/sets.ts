@@ -1,5 +1,6 @@
 import { parseDocument } from "yaml";
 import { editYaml, type YamlEdit } from "./edit.ts";
+import { writtenField } from "./entry-fields.ts";
 import type { EntityTypeDef, EntryFieldDef } from "./ids.ts";
 import type { BookKind } from "./kinds.ts";
 
@@ -67,7 +68,7 @@ export interface SetPlan {
 }
 
 /** Whether two declarations say the same (their order of keys aside). */
-const same = (a: EntryFieldDef, b: EntryFieldDef) => JSON.stringify(written(a)) === JSON.stringify(written(b));
+const same = (a: EntryFieldDef, b: EntryFieldDef) => JSON.stringify(writtenField(a)) === JSON.stringify(writtenField(b));
 
 /**
  * What adding `set` to a book whose types are `types` (the book's, with their fields as it reads them)
@@ -109,18 +110,6 @@ export function readmeWithSet(readme: string, set: TypeSet): string | undefined 
   return `${readme}${lead}## ${set.label}\n\n${set.attribution}\n`;
 }
 
-/** A declaration as book.yaml writes it: only what it says, in D18's order of keys. */
-const written = (f: EntryFieldDef): EntryFieldDef => ({
-  key: f.key,
-  ...(f.label ? { label: f.label } : {}),
-  holds: f.holds,
-  ...(f.options ? { options: [...f.options] } : {}),
-  ...(f.type ? { type: f.type } : {}),
-  ...(f.card ? { card: true } : {}),
-  ...(f.changes ? { changes: true } : {}),
-  ...(f.heading ? { heading: f.heading } : {}),
-});
-
 /**
  * book.yaml with a set's plan written in (D18's keys, the author's comments and layout kept): a kind's
  * type's fields under `entity_fields`, the book's own type's under its entry in `entity_types`, and a
@@ -132,7 +121,7 @@ export function manifestWithSet(text: string, set: TypeSet, plan: SetPlan, built
   const edits: YamlEdit[] = [];
   let appended = custom.length;
   for (const t of plan.types) {
-    const fields = t.fields.map(written);
+    const fields = t.fields.map(writtenField);
     if (t.added) {
       const def = set.types.find((x) => x.key === t.type)!;
       const entry = { key: def.key, prefix: def.prefix, folder: def.folder, label: def.label, ...(def.color ? { color: def.color } : {}), fields };

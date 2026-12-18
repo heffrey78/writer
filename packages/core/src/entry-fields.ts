@@ -56,6 +56,41 @@ export function listOf(value: FieldValue | undefined): readonly ListItem[] {
 }
 
 /**
+ * An item's detail as book.yaml writes it (D28): `key`, its label where it isn't the key's, `kind`, a
+ * choice's words and default, a scale's range and any labels, and `card: false` last. A scale's options
+ * are worked out on reading, so never written.
+ */
+export function writtenItemProp(p: ItemProp): Record<string, unknown> {
+  const label = p.label && p.label !== fieldLabel({ key: p.key }) ? { label: p.label } : {};
+  const card = p.onCard === false ? { card: false } : {};
+  switch (p.kind) {
+    case "choice":
+      return { key: p.key, ...label, kind: p.kind, values: [...p.values], ...(p.default ? { default: p.default } : {}), ...card };
+    case "scale":
+      return { key: p.key, ...label, kind: p.kind, min: p.min, max: p.max, ...(Object.keys(p.labels ?? {}).length ? { labels: { ...p.labels } } : {}), ...card };
+    default:
+      return { key: p.key, ...label, kind: p.kind, ...card };
+  }
+}
+
+/** A field's declaration as book.yaml writes it: D18's keys, D22's heading and D28's list, reverse and details, each only where it says something. */
+export function writtenField(f: EntryFieldDef): Record<string, unknown> {
+  return {
+    key: f.key,
+    ...(f.label ? { label: f.label } : {}),
+    holds: f.holds,
+    ...(f.options ? { options: [...f.options] } : {}),
+    ...(f.type ? { type: f.type } : {}),
+    ...(f.card ? { card: true } : {}),
+    ...(f.changes ? { changes: true } : {}),
+    ...(f.heading ? { heading: f.heading } : {}),
+    ...(f.list ? { list: true } : {}),
+    ...(f.reverse ? { reverse: f.reverse } : {}),
+    ...(f.item?.length ? { item: f.item.map(writtenItemProp) } : {}),
+  };
+}
+
+/**
  * What an item carries, as it reads after its name (D28): " (leader)", " (faint)", " “since the fire”". A
  * choice shows its default where the item has none; a plain ID carries nothing else.
  */
