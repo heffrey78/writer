@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { backlinks, badItems, cardFields, changesOverBook, duplicateIds, listOf, fieldsDifferingAt, editFrontMatter, editYaml, fieldGroups, entriesNamedBy, fieldLabel, fieldsAt, fieldsOfType, merge3, fieldText, holdsValue, kindByKey, knownKinds, loadBook, manifestWithSet, memorySource, planSet, sharedFields, validate, type TypeSet } from "../src/index.ts";
+import { backlinks, badItems, cardEntries, cardFields, changesOverBook, duplicateIds, listOf, fieldsDifferingAt, editFrontMatter, editYaml, fieldGroups, entriesNamedBy, fieldLabel, fieldsAt, fieldsOfType, merge3, fieldText, holdsValue, kindByKey, knownKinds, loadBook, manifestWithSet, memorySource, planSet, sharedFields, validate, type TypeSet } from "../src/index.ts";
 
 /** A type's fields (D18, #138): declared by the kind and the book, values in an entry's fields, checked alike everywhere. */
 
@@ -191,6 +191,47 @@ describe("a card", () => {
   it("shows the fields its type puts on cards", async () => {
     const book = await loadBook(campaign({ [VOSS]: voss("  voice: low\n  faction: fac_t1de00\n  status: alive\n") }));
     expect(cardFields(book, book.entities.find((e) => e.id === "npc_v0ss01")!)).toEqual(["alive", "The Tide Choir"]);
+  });
+
+  /** NPCs' fields declared in the book: the kind's, then `extra`, each ticked to show on cards where `card`. */
+  const npcFields = (extra: { key: string; card?: boolean }[], kindsCard = true) =>
+    [
+      "entity_fields:",
+      "  npc:",
+      ...[{ key: "status", card: kindsCard }, { key: "faction", card: kindsCard }, { key: "disposition" }, { key: "location" }, { key: "voice" }, ...extra].flatMap((f) => [
+        `    - key: ${f.key}`,
+        `      holds: ${f.key === "status" ? "choice\n      options: [alive, dead]" : f.key === "faction" || f.key === "location" ? "entry" : "text"}`,
+        ...(f.card ? ["      card: true"] : []),
+      ]),
+      "",
+    ].join("\n");
+  const VALUES = "  voice: low\n  faction: fac_t1de00\n  status: alive\n  disposition: wary\n  oath: silence\n  rank: third\n  title: Choirmaster\n";
+
+  it("shows up to four ticked, in the type's order, with their labels, on every card (#396)", async () => {
+    const book = await loadBook(campaign({ "book.yaml": CAMPAIGN["book.yaml"]! + npcFields([{ key: "oath", card: true }, { key: "rank", card: true }, { key: "title", card: true }]), [VOSS]: voss(VALUES) }));
+    const v = book.entities.find((e) => e.id === "npc_v0ss01")!;
+    expect(cardFields(book, v)).toEqual(["alive", "The Tide Choir", "silence", "third"]);
+    expect(cardEntries(book, v).map((c) => c.label)).toEqual(["Status", "Faction", "Oath", "Rank"]);
+    // The fifth is past the card, and warned of where the book ticks it.
+    const { diagnostics } = await validate(campaign({ "book.yaml": CAMPAIGN["book.yaml"]! + npcFields([{ key: "oath", card: true }, { key: "rank", card: true }, { key: "title", card: true }]), [VOSS]: voss(VALUES) }));
+    expect(diagnostics.filter((d) => d.code === "W_CARD_FIELDS").map((d) => [d.pointer, d.message])).toEqual([
+      ["/entity_fields/npc/7/card", "NPC's card shows 4 fields at most, and “Title” comes after them, so it isn't shown"],
+    ]);
+    // Four is fine.
+    const four = await validate(campaign({ "book.yaml": CAMPAIGN["book.yaml"]! + npcFields([{ key: "oath", card: true }, { key: "rank", card: true }]), [VOSS]: voss(VALUES) }));
+    expect(four.diagnostics.filter((d) => d.code === "W_CARD_FIELDS")).toEqual([]);
+  });
+
+  it("with none ticked, shows the entry's first fields as written: two on the index's cards, as many as asked on the hover card", async () => {
+    const book = await loadBook(campaign({ "book.yaml": CAMPAIGN["book.yaml"]! + npcFields([], false), [VOSS]: voss(VALUES) }));
+    const v = book.entities.find((e) => e.id === "npc_v0ss01")!;
+    expect(cardFields(book, v)).toEqual(["low", "The Tide Choir"]);
+    expect(cardEntries(book, v, undefined, 4).map((c) => [c.label, c.value])).toEqual([
+      ["Voice", "low"],
+      ["Faction", "fac_t1de00"],
+      ["Status", "alive"],
+      ["Disposition", "wary"],
+    ]);
   });
 });
 

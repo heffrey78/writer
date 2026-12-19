@@ -1528,7 +1528,7 @@ test("on a phone, by touch: a type's field made to hold several, an entries fiel
 
   await dialog.getByRole("button", { name: "Add a field" }).tap();
   await page.keyboard.type("Nicknames");
-  await dialog.getByRole("listitem", { name: "Nicknames" }).getByRole("checkbox", { name: "Holds several" }).tap();
+  await dialog.getByRole("listitem", { name: "Nicknames" }).getByRole("checkbox", { name: "Several values" }).tap();
   await dialog.getByRole("button", { name: "Add a field" }).tap();
   await page.keyboard.type("Rivals");
   const rivals = dialog.getByRole("listitem", { name: "Rivals" });

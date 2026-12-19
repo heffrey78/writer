@@ -161,18 +161,34 @@ export function fieldText(book: Pick<Book, "entities">, value: FieldValue, join 
   return typeof value === "string" ? name(value) : String(value);
 }
 
+/** How many fields a card shows at most: those its type ticks "Show on card" (D18), in the type's order (#396). */
+export const CARD_FIELDS = 4;
+
 /**
- * What a card says of an entry's fields at a glance, as text: the values of those its type shows on
- * cards, else of its first two; none that's empty or yes/no. Read at piece `at` (#140), or at the end.
+ * The fields a card shows of an entry, with their values as it is at `at`: those its type shows on cards,
+ * in the type's order, up to CARD_FIELDS; with none ticked, the first `otherwise` it has, as written. Each
+ * with its declaration, where it has one, to read its label and its items' details.
  */
-export function cardFields(book: Pick<Book, "entities" | "entityTypes" | "pieces">, entity: Entity, at?: string): string[] {
+export function cardEntries(book: Pick<Book, "entityTypes" | "pieces">, entity: Entity, at?: string, otherwise = 2): { key: string; label: string; value: FieldValue; field?: EntryFieldDef }[] {
   const fields = fieldsAt(book, entity, at).fields;
-  const onCards = fieldsOfType(book, entity.type).filter((f) => f.card);
   const decls = fieldsOfType(book, entity.type);
-  const values = onCards.length ? onCards.flatMap((f) => (fields[f.key] === undefined ? [] : [[f.key, fields[f.key]!] as const])) : Object.entries(fields).slice(0, 2);
-  return values
-    .flatMap(([k, v]) => (typeof v === "boolean" || v === "" || (Array.isArray(v) && !v.length) ? [] : [fieldText(book, v, ", ", decls.find((f) => f.key === k))]))
-    .slice(0, 2);
+  const shown = (v: FieldValue | undefined) => v !== undefined && typeof v !== "boolean" && v !== "" && !(Array.isArray(v) && !v.length);
+  const onCards = decls.filter((f) => f.card);
+  if (onCards.length)
+    return onCards
+      .slice(0, CARD_FIELDS)
+      .flatMap((f) => (shown(fields[f.key]) ? [{ key: f.key, label: fieldLabel(f), value: fields[f.key]!, field: f }] : []));
+  return Object.entries(fields)
+    .slice(0, otherwise)
+    .flatMap(([key, value]) => {
+      const field = decls.find((f) => f.key === key);
+      return shown(value) ? [{ key, label: field ? fieldLabel(field) : fieldLabel({ key }), value, ...(field ? { field } : {}) }] : [];
+    });
+}
+
+/** What a card says of an entry's fields at a glance: each value as it reads, an entry it names by its name. */
+export function cardFields(book: Pick<Book, "entities" | "entityTypes" | "pieces">, entity: Entity, at?: string): string[] {
+  return cardEntries(book, entity, at).map((c) => fieldText(book, c.value, ", ", c.field));
 }
 
 /**

@@ -1,4 +1,4 @@
-import { fieldGroups, fieldLabel, fieldsOfType, LISTABLE, sharedFields, typePlural, vocabulary, type Book, type EntryFieldDef, type FieldHolds, type ItemProp } from "@writer/core";
+import { CARD_FIELDS, fieldGroups, fieldLabel, fieldsOfType, LISTABLE, sharedFields, typePlural, vocabulary, type Book, type EntryFieldDef, type FieldHolds, type ItemProp } from "@writer/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, GripVertical, Plus, X } from "lucide-react";
 import { Fragment, useEffect, useId, useRef, useState } from "react";
@@ -167,6 +167,8 @@ function Editing({ novelId, novel, type, close }: { novelId: string; novel: Book
       const details = detailsProblem(r);
       if (details) return details;
     }
+    const onCard = rows.filter((r) => r.card);
+    if (onCard.length > CARD_FIELDS) return `A card shows ${CARD_FIELDS} fields at most, and ${onCard.length} are ticked to show on it: untick ${onCard.length - CARD_FIELDS === 1 ? "one" : onCard.length - CARD_FIELDS}.`;
     return undefined;
   })();
 
@@ -402,11 +404,11 @@ function Editing({ novelId, novel, type, close }: { novelId: string; novel: Book
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pl-6 text-sm">
                     {LISTABLE.includes(r.holds) && (
                       <label className="flex items-center gap-1.5">
-                        <input type="checkbox" checked={!!r.list} onChange={(e) => set(r.id, { list: e.target.checked })} /> Holds several
+                        <input type="checkbox" checked={!!r.list} onChange={(e) => set(r.id, { list: e.target.checked })} /> {r.holds === "choice" ? "Pick several" : "Several values"}
                       </label>
                     )}
                     <label className="flex items-center gap-1.5">
-                      <input type="checkbox" checked={!!r.card} onChange={(e) => set(r.id, { card: e.target.checked })} /> On cards
+                      <input type="checkbox" checked={!!r.card} onChange={(e) => set(r.id, { card: e.target.checked })} /> Show on card
                     </label>
                     <label className="flex items-center gap-1.5">
                       <input type="checkbox" checked={!!r.changes} onChange={(e) => set(r.id, { changes: e.target.checked })} /> Can change from one {w.piece.one} to another
