@@ -1,4 +1,4 @@
-import { fieldsAt, relationshipsAt, vocabulary, word, type Book, type Piece } from "@writer/core";
+import { cardEntries, CARD_FIELDS, relationshipsAt, vocabulary, word, type Book, type FieldValue, type Piece } from "@writer/core";
 import type { MentionTarget } from "@writer/editor";
 import type { Editor } from "@tiptap/core";
 import { X } from "lucide-react";
@@ -62,8 +62,6 @@ function placed(mention: HTMLElement, el: HTMLElement): { left: number; top: num
     maxHeight,
   };
 }
-
-const FIELDS = 4;
 
 /**
  * What's known about a mentioned entity, by the mention: its picture, small and round, its current name, summary, a few fields,
@@ -140,7 +138,8 @@ export function MentionCard({ novelId, novel }: { novelId: string; novel: Book }
   const type = entity && typeOf(novel, entity);
   const relationships = entity && card.scene ? relationshipsAt(novel, card.scene.id).filter((r) => r.from === entity.id || r.to === entity.id) : [];
   // As the entry is at the piece the card is in (#140): never a fact from later in the book.
-  const fields = entity ? Object.entries(fieldsAt(novel, entity, card.scene?.id).fields).slice(0, FIELDS) : [];
+  // The fields its type shows on cards (#396), else its first few as written.
+  const fields = entity ? cardEntries(novel, entity, card.scene?.id, CARD_FIELDS).map((c): [string, FieldValue] => [c.label, c.value]) : [];
 
   return (
     <div

@@ -203,7 +203,7 @@ test("the Fields dialog: a field added and moved by keyboard, one renamed with i
   await expect(profile.getByRole("definition").filter({ hasText: "low and slow" })).toBeVisible();
 });
 
-test("the Fields dialog declares lists: Holds several, an entries field's details and its name from the other side; a list taken back asks first, naming who holds several (D28, #390)", async ({ page, app }) => {
+test("the Fields dialog declares lists: Several values, an entries field's details and its name from the other side; a list taken back asks first, naming who holds several (D28, #390)", async ({ page, app }) => {
   const dir = app.bookRepo(sample, "campaign");
   const voss = join(dir, "codex/npcs/voss.md");
   writeFileSync(voss, readFileSync(voss, "utf8").replace("summary: Choirmaster of the Tide Choir.\n", "summary: Choirmaster of the Tide Choir.\nfields:\n  titles: [Choirmaster, the Bell's Voice]\n"));
@@ -221,19 +221,19 @@ test("the Fields dialog declares lists: Holds several, an entries field's detail
   await dialog.getByRole("button", { name: "Add a field" }).click();
   await page.keyboard.type("Titles");
   const titles = dialog.getByRole("listitem", { name: "Titles" });
-  await titles.getByRole("checkbox", { name: "Holds several" }).check();
+  await titles.getByRole("checkbox", { name: "Several values" }).check();
   // A long text holds one: the box isn't offered.
   await titles.getByRole("combobox", { name: "Holds" }).selectOption({ label: "Long text" });
-  await expect(titles.getByRole("checkbox", { name: "Holds several" })).toHaveCount(0);
+  await expect(titles.getByRole("checkbox", { name: "Several values" })).toHaveCount(0);
   await titles.getByRole("combobox", { name: "Holds" }).selectOption({ label: "Text" });
-  await expect(titles.getByRole("checkbox", { name: "Holds several" })).toBeChecked();
+  await expect(titles.getByRole("checkbox", { name: "Several values" })).toBeChecked();
 
   // Allies, entries of NPCs, called "Ally of" from the other side, each with how far it's trusted and since when.
   await dialog.getByRole("button", { name: "Add a field" }).click();
   await page.keyboard.type("Allies");
   const allies = dialog.getByRole("listitem", { name: "Allies" });
   await allies.getByRole("combobox", { name: "Holds" }).selectOption({ label: "Entries" });
-  await expect(allies.getByRole("checkbox", { name: "Holds several" })).toHaveCount(0);
+  await expect(allies.getByRole("checkbox", { name: "Several values" })).toHaveCount(0);
   await allies.getByRole("combobox", { name: "Of the type" }).selectOption({ label: "NPC" });
   await allies.getByRole("textbox", { name: "Called from the other side" }).fill("Ally of");
   const details = allies.getByRole("group", { name: "Details on each of Allies" });
@@ -288,7 +288,7 @@ test("the Fields dialog declares lists: Holds several, an entries field's detail
 
   // Titles taken back to one value: asked first, naming Voss, who holds two; saved anyway, Voss's file as it was.
   await page.getByRole("button", { name: "Fields of NPCs" }).click();
-  await dialog.getByRole("listitem", { name: "Titles" }).getByRole("checkbox", { name: "Holds several" }).uncheck();
+  await dialog.getByRole("listitem", { name: "Titles" }).getByRole("checkbox", { name: "Several values" }).uncheck();
   await dialog.getByRole("button", { name: "Save the fields" }).click();
   const asked = dialog.getByRole("alert");
   await expect(asked).toContainText("Titles will hold one value");
@@ -393,7 +393,7 @@ test("a value that changes at a scene: set from the profile read there, read at 
     await expect(inPiece(sidebar, "Marta Hollin")).toContainText(said);
     await mention.hover();
     const card = page.getByRole("dialog", { name: "Marta Hollin" });
-    await expect(card).toContainText(`status${said}`);
+    await expect(card).toContainText(`Status${said}`);
     await page.mouse.move(5, 5);
     await expect(card).toHaveCount(0);
   }

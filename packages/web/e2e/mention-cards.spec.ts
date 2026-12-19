@@ -1,5 +1,5 @@
 import { devices, type Page } from "@playwright/test";
-import { axe, expect, launch, selectionSettled, test, type App } from "./fixtures.ts";
+import { axe, expect, launch, palette, selectionSettled, test, type App } from "./fixtures.ts";
 
 async function open(page: Page, app: App) {
   await app.restart(app.novelRepo("varn"));
@@ -22,7 +22,9 @@ test("hovering a mention shows its entry, with relationships as they stand at th
   await ada(page).hover();
   await expect(card(page)).toBeVisible();
   await expect(card(page)).toContainText("Bridge engineer who comes home");
-  await expect(card(page)).toContainText("age31");
+  // The fields characters show on cards, by their labels; Ada's eyes aren't one.
+  await expect(card(page).locator('dl[aria-label="Fields"] dt')).toHaveText(["Age", "Occupation"]);
+  await expect(card(page)).toContainText("Age31");
   const at = card(page).getByRole("region", { name: "Relationships at “The Station”" });
   await expect(at).toContainText("Allied with Ben Varn");
   await expect(at).not.toContainText("Rivals");
@@ -42,6 +44,31 @@ test("hovering a mention shows its entry, with relationships as they stand at th
   const later = card(page).getByRole("region", { name: "Relationships at “The Betrayal”" });
   await expect(later).toContainText("Rivals with Ben Varn");
   await expect(later).not.toContainText("Allied");
+});
+
+test("a field ticked Show on card is on the hover card; a fifth ticked is refused until one is unticked (#396)", async ({ page, app }) => {
+  await open(page, app);
+  await palette(page, "fields of characters");
+  const dialog = page.getByRole("dialog", { name: "Fields of characters" });
+  await dialog.getByRole("button", { name: "Add a field" }).click();
+  await page.keyboard.type("Eyes");
+  await dialog.getByRole("listitem", { name: "Eyes" }).getByRole("checkbox", { name: "Show on card" }).check();
+  for (const name of ["Appearance", "Wants"]) await dialog.getByRole("listitem", { name }).getByRole("checkbox", { name: "Show on card" }).check();
+  await expect(dialog).toContainText("A card shows 4 fields at most, and 5 are ticked to show on it: untick one.");
+  await expect(dialog.getByRole("button", { name: "Save the fields" })).toBeDisabled();
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await axe(page);
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+  await dialog.getByRole("listitem", { name: "Wants" }).getByRole("checkbox", { name: "Show on card" }).uncheck();
+  await dialog.getByRole("button", { name: "Save the fields" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await page.getByRole("textbox", { name: "Chapter text" }).focus();
+  await ada(page).hover();
+  await expect(card(page).locator('dl[aria-label="Fields"] dt')).toHaveText(["Age", "Occupation", "Eyes"]);
+  await expect(card(page)).toContainText("Eyesgrey");
 });
 
 test("Alt+Enter beside a mention opens its card; Escape and the entry panel return to the text", async ({ page, app }) => {

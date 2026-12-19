@@ -1,4 +1,4 @@
-import { badItems, duplicateIds, fieldLabel, holdsText, holdsValue, isListField, itemId } from "./entry-fields.ts";
+import { badItems, CARD_FIELDS, duplicateIds, fieldLabel, holdsText, holdsValue, isListField, itemId } from "./entry-fields.ts";
 import { idPrefix, isId, RECORD_PREFIXES, type EntryFieldDef } from "./ids.ts";
 import type { FieldDef } from "./kinds.ts";
 import { loadBook } from "./load.ts";
@@ -45,6 +45,7 @@ export const RULES: Readonly<Record<string, Severity>> = {
   W_FIELD_VALUE: "warning",
   W_FIELD_CHANGE: "warning",
   W_FIELD_DUPLICATE: "warning",
+  W_CARD_FIELDS: "warning",
   W_ENTRY_BODY: "warning",
   W_JUDGEMENT: "warning",
   W_TASK_TICK: "warning",
@@ -182,6 +183,10 @@ export function validateBook(novel: Book): Diagnostic[] {
       seen.add(f.key);
       if (f.type !== undefined && !typeByKey.has(f.type)) push("error", "E_ENTITY_TYPE", novel.manifest, `${t.label}'s field “${f.key}” names entries of a type there isn't, “${f.type}”`, { pointer: `${at}/${j}/type` });
     });
+    // A card shows four fields at most (#396): those past the fourth ticked aren't on it.
+    const onCard = (t.fields ?? []).map((f, j) => [f, j] as const).filter(([f]) => f.card);
+    for (const [f, j] of onCard.slice(CARD_FIELDS))
+      push("warning", "W_CARD_FIELDS", novel.manifest, `${t.label}'s card shows ${CARD_FIELDS} fields at most, and “${fieldLabel(f)}” comes after them, so it isn't shown`, { pointer: `${at}/${j}/card` });
   }
 
   /**
