@@ -617,6 +617,45 @@ test("an NPC on a stat block shows the monster's numbers, marked as its; the mon
   await axe(page);
 });
 
+test("a stat block ticked Show on card shows the monster's numbers on the card over the NPC's name, not only the monster's name (#214, #396)", async ({ page, app }) => {
+  const dir = app.bookRepo(sample, "campaign");
+  await app.restart(dir);
+  await page.goto(app.launchUrl);
+  await expect(page.getByRole("textbox", { name: "Session text" })).toBeFocused();
+  await palette(page, "import codex types");
+  await page.getByRole("dialog", { name: "Import codex types" }).getByRole("button", { name: "Add the D&D 5.5e set" }).click();
+  await expect(page.getByText("Added the D&D 5.5e set.")).toBeVisible();
+  const manifest = join(dir, "book.yaml");
+  writeFileSync(manifest, readFileSync(manifest, "utf8").replace(/(key: stat_block[\s\S]*?\n( *)type: monster\n)/, "$1$2card: true\n"));
+  mkdirSync(join(dir, "codex/monsters"), { recursive: true });
+  writeFileSync(join(dir, "codex/monsters/bandit-captain.md"), "---\nid: mon_bc0001\nname: Bandit Captain\nfields:\n  strength: 15\n  dexterity: 16\n  constitution: 14\n  intelligence: 14\n  wisdom: 11\n  charisma: 14\n  armor_class: 15\n  hit_points: 52\n  speed: 30 ft.\n---\n");
+  const voss = join(dir, "codex/npcs/voss.md");
+  writeFileSync(voss, readFileSync(voss, "utf8").replace("summary: Choirmaster of the Tide Choir.\n", "summary: Choirmaster of the Tide Choir.\nfields:\n  stat_block: mon_bc0001\n"));
+  app.git(dir, "add", "-A");
+  app.git(dir, "commit", "-qm", "Voss on a Bandit Captain, shown on his card");
+  await app.restart(dir);
+  await page.goto(app.launchUrl);
+  await expect(page.getByRole("textbox", { name: "Session text" })).toBeFocused();
+  // Session 2's Prep, where Voss waits in the belfry.
+  await page.getByRole("tree").getByRole("treeitem", { name: /^Prep/ }).nth(1).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Prep" })).toBeVisible();
+
+  await page.locator('.ghw-mention[data-mention="npc_v0ss01"]').first().hover();
+  const card = page.getByRole("dialog", { name: "Voss" });
+  await expect(card.locator('dl[aria-label="Fields"] dt')).toContainText(["Stat block"]);
+  await expect(card.locator('dl[aria-label="Fields"]')).toContainText("Bandit Captain");
+  const block = card.getByRole("region", { name: "From its stat block: Bandit Captain" });
+  await expect(block.locator('dl[aria-label="Abilities, from Bandit Captain"] [data-tile]')).toHaveText([/STR\s*15/, /DEX\s*16/, /CON\s*14/, /INT\s*14/, /WIS\s*11/, /CHA\s*14/]);
+  // The six share a row on the card.
+  const tops = await block.locator("[data-tile]").evaluateAll((tiles) => new Set(tiles.map((t) => Math.round(t.getBoundingClientRect().top))).size);
+  expect(tops).toBe(1);
+  await expect(block.locator('dl[aria-label="At the table, from Bandit Captain"]')).toHaveText(/Armor class\s*15\s*Hit points\s*52\s*Speed\s*30 ft\./);
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await axe(page);
+  }
+});
+
 test("a campaign written before scenes opens as it was, and moves to sessions with scenes in one change, undone as one; adding a scene asks first (D23, #216)", async ({ page, app }) => {
   const dir = app.bookRepo(fileURLToPath(new URL("../../kinds/test/fixtures/campaign-before-scenes", import.meta.url)), "campaign");
   const files = () => app.git(dir, "ls-files", "sessions").trim().split("\n").sort();

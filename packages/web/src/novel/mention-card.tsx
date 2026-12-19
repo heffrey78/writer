@@ -1,9 +1,10 @@
-import { cardEntries, CARD_FIELDS, relationshipsAt, vocabulary, word, type Book, type FieldValue, type Piece } from "@writer/core";
+import { borrowedBy, cardEntries, CARD_FIELDS, relationshipsAt, vocabulary, word, type Book, type FieldValue, type Piece } from "@writer/core";
 import type { MentionTarget } from "@writer/editor";
 import type { Editor } from "@tiptap/core";
 import { X } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { create } from "zustand";
+import { BorrowedValues } from "../bible/entry-fields.tsx";
 import { Picture, usePictureUrl } from "../bible/picture.tsx";
 import { pictureAlt, shapeForType } from "../bible/pictures.ts";
 import { FieldRows, Lead } from "../bible/profile.tsx";
@@ -139,7 +140,10 @@ export function MentionCard({ novelId, novel }: { novelId: string; novel: Book }
   const relationships = entity && card.scene ? relationshipsAt(novel, card.scene.id).filter((r) => r.from === entity.id || r.to === entity.id) : [];
   // As the entry is at the piece the card is in (#140): never a fact from later in the book.
   // The fields its type shows on cards (#396), else its first few as written.
-  const fields = entity ? cardEntries(novel, entity, card.scene?.id, CARD_FIELDS).map((c): [string, FieldValue] => [c.label, c.value]) : [];
+  const shown = entity ? cardEntries(novel, entity, card.scene?.id, CARD_FIELDS) : [];
+  const fields = shown.map((c): [string, FieldValue] => [c.label, c.value]);
+  // A field on the card whose entry lends its values (#214): the stat block's numbers, not only its name.
+  const borrowed = entity ? borrowedBy(novel, entity, card.scene?.id).filter((b) => shown.some((c) => c.key === b.field.key) && b.fields.some((f) => f.value !== undefined)) : [];
 
   return (
     <div
@@ -183,6 +187,11 @@ export function MentionCard({ novelId, novel }: { novelId: string; novel: Book }
         <>
           {entity.summary && <Lead size="card">{entity.summary}</Lead>}
           {fields.length > 0 && <FieldRows fields={fields} compact names={novel} />}
+          {borrowed.map((b) => (
+            <section key={b.field.key} aria-label={`From its ${b.label.toLowerCase()}: ${b.from.name}`} data-borrowed={b.field.key} className="grid gap-1.5">
+              <BorrowedValues novel={novel} borrowed={b} card />
+            </section>
+          ))}
           {card.scene && (
             <section aria-label={`Relationships at “${card.scene.title}”`} className="grid gap-1 border-t border-rule pt-2">
               <p className="text-xs text-muted">At “{card.scene.title}”</p>
