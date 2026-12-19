@@ -247,6 +247,39 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
 const OTHER = "\u0000other";
 
 /**
+ * The values borrowed from the entry a field names (#214), those it has, in its type's groups: the
+ * abilities as tiles. On a card (`card`), the tiles are small enough for the six to share a row.
+ */
+export function BorrowedValues({ novel, borrowed: b, compact, card }: { novel: Book; borrowed: ReturnType<typeof borrowedBy>[number]; compact?: boolean | undefined; card?: boolean }) {
+  const filled = b.fields.filter((f) => f.value !== undefined);
+  return fieldGroups(filled.map((f) => f.def)).map((g) => {
+    const tiles = isTiles(g);
+    return (
+      <dl
+        key={g.heading ?? ""}
+        aria-label={g.heading ? `${g.heading}, from ${b.from.name}` : `From ${b.from.name}`}
+        className={tiles ? cn("grid gap-1.5", card ? "grid-cols-[repeat(auto-fill,minmax(2.5rem,1fr))]" : "grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))]") : "grid gap-0.5"}
+      >
+        {g.fields.map((def) => {
+          const value = filled.find((f) => f.def === def)!.value!;
+          return tiles ? (
+            <div key={def.key} data-tile className={cn("grid justify-items-center gap-0.5 rounded-md border border-dashed border-rule px-1 text-center", card ? "py-1" : "py-1.5")}>
+              <dt className="max-w-full truncate text-xs text-muted">{fieldLabel(def)}</dt>
+              <dd className={cn("font-medium tabular-nums", card ? "text-sm" : "text-base")}>{readField(value, novel)}</dd>
+            </div>
+          ) : (
+            <div key={def.key} className={cn("-mx-1.5 flex items-baseline gap-2.5 px-1.5", compact || card ? "py-0.5" : "py-1")}>
+              <dt className={cn("shrink-0 text-[13px] text-muted", compact || card ? "w-24" : "w-32")}>{fieldLabel(def)}</dt>
+              <dd className="min-w-0 flex-1 break-words">{readField(value, novel)}</dd>
+            </div>
+          );
+        })}
+      </dl>
+    );
+  });
+}
+
+/**
  * The values an entry borrows from the entry a field names (#214): an NPC's abilities, armor class, hit
  * points and speed from its stat block, read only, marked as the monster's, edited on the monster.
  */
@@ -260,27 +293,7 @@ function BorrowedFrom({ novelId, novel, borrowed: b, compact, Sub }: { novelId: 
         From its {b.label.toLowerCase()}: {b.from.name}
       </Sub>
       {filled.length ? (
-        fieldGroups(filled.map((f) => f.def)).map((g) => {
-          const tiles = isTiles(g);
-          return (
-            <dl key={g.heading ?? ""} aria-label={g.heading ? `${g.heading}, from ${b.from.name}` : `From ${b.from.name}`} className={tiles ? "grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] gap-1.5" : "grid gap-0.5"}>
-              {g.fields.map((def) => {
-                const value = b.fields.find((f) => f.def === def)!.value!;
-                return tiles ? (
-                  <div key={def.key} data-tile className="grid justify-items-center gap-0.5 rounded-md border border-dashed border-rule px-1 py-1.5 text-center">
-                    <dt className="max-w-full truncate text-xs text-muted">{fieldLabel(def)}</dt>
-                    <dd className="text-base font-medium tabular-nums">{readField(value, novel)}</dd>
-                  </div>
-                ) : (
-                  <div key={def.key} className={cn("-mx-1.5 flex items-baseline gap-2.5 px-1.5", compact ? "py-0.5" : "py-1")}>
-                    <dt className={cn("shrink-0 text-[13px] text-muted", compact ? "w-24" : "w-32")}>{fieldLabel(def)}</dt>
-                    <dd className="min-w-0 flex-1 break-words">{readField(value, novel)}</dd>
-                  </div>
-                );
-              })}
-            </dl>
-          );
-        })
+        <BorrowedValues novel={novel} borrowed={b} compact={compact} />
       ) : (
         <p className="text-[13px] text-muted">Nothing written on it yet.</p>
       )}
