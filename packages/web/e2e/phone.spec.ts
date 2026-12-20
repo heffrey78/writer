@@ -1549,3 +1549,41 @@ test("on a phone, by touch: a type's field made to hold several, an entries fiel
   expect(saved).toContain("    - key: nicknames\n      holds: text\n      list: true\n");
   expect(saved).toContain("      reverse: Rival of\n      item:\n        - key: since\n          kind: time\n");
 });
+
+test("on a phone, by touch: a faction's member added and given a role on its row, moved and saved, and it all fits (#391)", async ({ page, app }) => {
+  const dir = app.bookRepo(fileURLToPath(new URL("../../../examples/sample-campaign", import.meta.url)), "campaign");
+  const manifest = join(dir, "book.yaml");
+  writeFileSync(
+    manifest,
+    readFileSync(manifest, "utf8") +
+      "entity_fields:\n  faction:\n    - key: members\n      holds: entries\n      type: npc\n      item:\n        - key: role\n          kind: choice\n          values: [leader, member, spy]\n          default: member\n",
+  );
+  app.git(dir, "commit", "-qam", "Members of factions");
+  await app.restart(dir);
+  await launch(page, app);
+  await expect(page.getByRole("textbox", { name: "Session text" })).toContainText(/\w/);
+  await page.getByRole("banner").getByRole("button", { name: /^More/ }).tap();
+  await page.getByRole("menuitem", { name: "Commands…" }).tap();
+  const commands = page.getByRole("dialog", { name: "Command palette" });
+  await commands.getByRole("combobox").fill("faction: the tide choir");
+  await commands.getByRole("option", { name: /The Tide Choir/ }).first().tap();
+  const profile = page.getByRole("region", { name: "The Tide Choir" });
+
+  await profile.getByRole("button", { name: "Add members" }).tap();
+  await profile.getByRole("button", { name: /^Add to members/ }).tap();
+  await page.getByRole("option", { name: "Voss" }).tap();
+  await page.getByRole("option", { name: "Marta Hollin" }).tap();
+  await page.keyboard.press("Escape");
+  const members = profile.getByRole("list", { name: "Members" });
+  await expect(members.getByRole("listitem")).toHaveCount(2);
+  await members.getByRole("combobox", { name: "Role of “Marta Hollin”" }).selectOption("spy");
+  await members.getByRole("button", { name: "Move “Marta Hollin” up" }).tap();
+  await expect(members.getByRole("listitem").nth(0)).toContainText("Marta Hollin");
+  await fits(page);
+  await audit(page);
+  await page.emulateMedia({ colorScheme: "light" });
+  await profile.getByRole("button", { name: "Save" }).tap();
+  await expect(members).toHaveCount(0);
+  await expect.poll(() => readFileSync(join(dir, "codex/factions/tide-choir.md"), "utf8")).toContain("fields:\n  members:\n    - id: npc_ma7ra1\n      role: spy\n    - npc_v0ss01\n---\n");
+  await expect(profile.locator('dl[aria-label="Fields"]')).toContainText("Marta Hollin (spy), Voss (member)");
+});

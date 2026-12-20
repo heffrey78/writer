@@ -1,4 +1,4 @@
-import { borrowedBy, changesOverBook, entriesNaming, fieldsDifferingAt, fieldGroups, lendersTo, pieceName, fieldLabel, fieldsAt, fieldsOfType, fieldText, typePlural, uniqueId, vocabulary, type Book, type Entity, type EntryFieldDef, type FieldChange, type FieldGroup, type FieldValue } from "@writer/core";
+import { borrowedBy, changesOverBook, isListField, itemDetails, itemId, listOf, entriesNaming, fieldsDifferingAt, fieldGroups, lendersTo, pieceName, fieldLabel, fieldsAt, fieldsOfType, fieldText, typePlural, uniqueId, vocabulary, type Book, type Entity, type EntryFieldDef, type FieldChange, type FieldGroup, type FieldValue } from "@writer/core";
 import { X } from "lucide-react";
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link } from "react-router";
@@ -6,6 +6,8 @@ import { api } from "../api.ts";
 import { Button } from "../ui/button.tsx";
 import { cn } from "../ui/cn.ts";
 import { Picker, type PickerItem } from "../ui/picker.tsx";
+import { ListEditor } from "./list-editor.tsx";
+import { listRows, listValue, type ListRow } from "./list-items.ts";
 import { AddButton, EditorButtons, EditorFrame, FieldRows, PencilButton, readField, type InPlace } from "./profile.tsx";
 
 /*
@@ -134,7 +136,7 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
           </div>
           {differs && place.editing !== part && (
             <p className="text-[13px] text-muted">
-              <span className="font-medium text-ink">Differs here.</span> Latest: {latest === undefined ? "nothing" : readField(latest, novel)}
+              <span className="font-medium text-ink">Differs here.</span> Latest: {latest === undefined ? "nothing" : readField(latest, novel, f)}
             </p>
           )}
           {history.length > 0 && place.editing !== part && (
@@ -142,7 +144,7 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
               {history.map((c) => (
                 <li key={`${c.since}:${String(c.value)}`} className="flex items-center gap-1">
                   <span className="min-w-0 flex-1">
-                    From “{title(c.since)}”: {c.value === null ? "nothing" : readField(c.value, novel)}
+                    From “{title(c.since)}”: {c.value === null ? "nothing" : readField(c.value, novel, f)}
                   </span>
                   <button
                     type="button"
@@ -308,16 +310,20 @@ function BorrowedFrom({ novelId, novel, borrowed: b, compact, Sub }: { novelId: 
   );
 }
 
-/** A value as the profile reads it: an entry it names as a link to it, a list as links. */
+/** A value as the profile reads it: an entry it names as a link to it, a list as links, each with its details (“ (leader)”). */
 function shown(novelId: string, novel: Book, f: EntryFieldDef, value: FieldValue): ReactNode {
-  if ((f.holds !== "entry" && f.holds !== "entries") || typeof value === "number" || typeof value === "boolean") return readField(value, novel);
-  const ids = Array.isArray(value) ? value : [value];
-  return ids.map((id, i) => (
-    <span key={id}>
-      {i > 0 && ", "}
-      <EntryLink novelId={novelId} novel={novel} id={id} />
-    </span>
-  ));
+  if ((f.holds !== "entry" && f.holds !== "entries") || typeof value === "number" || typeof value === "boolean") return readField(value, novel, f);
+  return listOf(value).map((item, i) => {
+    const id = itemId(item) ?? String(item);
+    const details = f.holds === "entries" ? itemDetails(f.item, item) : "";
+    return (
+      <span key={`${id}-${i}`}>
+        {i > 0 && ", "}
+        <EntryLink novelId={novelId} novel={novel} id={id} />
+        {details && <span className="text-muted">{details}</span>}
+      </span>
+    );
+  });
 }
 
 function EntryLink({ novelId, novel, id }: { novelId: string; novel: Book; id: string }) {
@@ -368,7 +374,10 @@ function ValueEditor({
   const id = useId();
   const label = fieldLabel(f);
   const [text, setText] = useState(value === undefined || Array.isArray(value) ? "" : String(value));
-  const [ids, setIds] = useState<string[]>(Array.isArray(value) ? [...value] : typeof value === "string" && f.holds === "entry" ? [value] : []);
+  const [ids, setIds] = useState<string[]>(typeof value === "string" && f.holds === "entry" ? [value] : []);
+  // A list's items (D28, #391): entries with their details, or values, in the author's order.
+  const listing = isListField(f);
+  const [rows, setRows] = useState<ListRow[]>(() => listRows(listOf(value)));
   const [problem, setProblem] = useState<string>();
   const [saving, setSaving] = useState(false);
   // Entries named here by New …, made when the field is saved.
@@ -380,11 +389,10 @@ function ValueEditor({
 
   const draft = (): FieldValue | undefined | Error => {
     const t = text.trim();
+    if (listing) return listValue(rows);
     switch (f.holds) {
       case "entry":
         return ids[0];
-      case "entries":
-        return ids.length ? ids : undefined;
       case "number": {
         if (!t) return undefined;
         const n = Number(t.replace(",", "."));
@@ -407,7 +415,7 @@ function ValueEditor({
     try {
       // An entry named by New … is made first, with the ID the field names it by.
       for (const [newId, name] of made.current) {
-        if (type && (v === newId || (Array.isArray(v) && v.includes(newId)))) await api.bible.createEntity(novelId, type.key, { name }, "", newId);
+        if (type && (v === newId || (Array.isArray(v) && v.some((x) => itemId(x) === newId)))) await api.bible.createEntity(novelId, type.key, { name }, "", newId);
       }
       if (f.holds === "choice" && typeof v === "string" && !(f.options ?? []).includes(v) && other !== undefined) {
         const owner = entity(self)?.type;
@@ -449,11 +457,20 @@ function ValueEditor({
           setIds(v ? [v] : []);
           void save({ v });
         }} placeholder={`Choose ${type ? `${/^[aeiou]/i.test(type.label) ? "an" : "a"} ${type.label.toLowerCase()}` : vocabulary(novel.kind).entity.a}…`} allowNone {...(create ? { create } : {})} />;
-  } else if (f.holds === "entries") {
+  } else if (listing) {
     control = (
-      <div className="grid gap-1.5">
-        <Picker label={label} items={items} value={undefined} chosen={ids} onChange={(v) => v && setIds((was) => (was.includes(v) ? was.filter((x) => x !== v) : [...was, v]))} placeholder={ids.length ? ids.map((i) => entity(i)?.name ?? made.current.get(i) ?? i).join(", ") : "Choose…"} {...(create ? { create } : {})} />
-      </div>
+      <ListEditor
+        field={f}
+        label={label}
+        rows={rows}
+        setRows={setRows}
+        nameOf={(item) => {
+          const id = itemId(item);
+          return id === undefined ? String(item) : (entity(id)?.name ?? made.current.get(id) ?? id);
+        }}
+        {...(f.holds === "entries" ? { entries: { items, ...(create ? { create } : {}) } } : {})}
+        onDone={() => void save()}
+      />
     );
   } else if (f.holds === "choice") {
     control = (
