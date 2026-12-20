@@ -15,12 +15,13 @@ import { cn } from "../ui/cn.ts";
  * editor; finishing returns it to that part's pencil (or its "+ Add").
  */
 export function useInPlace(initial?: string) {
-  const [editing, setEditing] = useState<string | null>(initial ?? null);
+  // Which part, and which opening of it: one opened again isn't the one a late save was for.
+  const [{ editing, opening }, setOpen] = useState<{ editing: string | null; opening: number }>({ editing: initial ?? null, opening: 0 });
   const triggers = useRef(new Map<string, HTMLElement | null>());
   const returnTo = useRef<string | null>(null);
   const editor = useRef<HTMLDivElement | null>(null);
-  const current = useRef(editing);
-  current.current = editing;
+  const current = useRef({ editing, opening });
+  current.current = { editing, opening };
   /** How many times a part was finished: a part left after it's done (Escape, Cancel) isn't saved again. */
   const finished = useRef(0);
   useEffect(() => {
@@ -37,17 +38,17 @@ export function useInPlace(initial?: string) {
   }, [editing]);
   return {
     editing,
-    start: (key: string) => setEditing(key),
+    start: (key: string) => setOpen((was) => ({ editing: key, opening: was.opening + 1 })),
     /**
-     * Finish the part this render was editing, unless another has been opened since (a save that
+     * Finish the part this render was editing, unless another, or it again, has been opened since (a save that
      * finishes after the author moved on doesn't close what they're in now). The focus goes back to
      * `to`'s trigger, or this part's.
      */
     done: (to?: string) => {
-      if (current.current !== editing) return;
+      if (current.current.editing !== editing || current.current.opening !== opening) return;
       finished.current++;
       returnTo.current = to ?? editing;
-      setEditing(null);
+      setOpen({ editing: null, opening });
     },
     /** Where the focus returns to when `key` is done. */
     trigger: (key: string) => (el: HTMLElement | null) => void triggers.current.set(key, el),
@@ -235,7 +236,8 @@ export function EditorButtons({ onSave, onCancel, saving, hint }: { onSave?: () 
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
       {onSave && (
-        <Button size="sm" variant="primary" onClick={onSave} disabled={saving}>
+        // Not disabled while it saves: a disabled button loses the focus, and leaving the part saves it a second time.
+        <Button size="sm" variant="primary" onClick={() => !saving && onSave()} aria-disabled={saving || undefined} className="aria-disabled:opacity-50">
           {saving ? "Saving…" : "Save"}
         </Button>
       )}

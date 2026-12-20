@@ -236,3 +236,61 @@ test("a faction changed underneath while a person is added to it: refused, then 
   await expect(links.getByRole("definition")).toHaveText("The Tide Choir (leader)");
   expect(readFileSync(choir, "utf8")).toBe(before.replace(/\n---\n$/, "\nfields:\n  members:\n    - npc_ma7ra1\n    - id: npc_v0ss01\n      role: leader\n---\n"));
 });
+
+/** The campaign with Voss leading the Tide Choir and Marta in it too, and lists on both of them. */
+async function openLinked(page: Page, app: App): Promise<string> {
+  const dir = await open(page, app);
+  const give = (file: string, fields: string) => writeFileSync(join(dir, file), readFileSync(join(dir, file), "utf8").replace(/\n---\n$/, `\nfields:\n${fields}---\n`));
+  give("codex/factions/tide-choir.md", "  members:\n    # since the flood\n    - id: npc_v0ss01\n      role: leader\n    - npc_ma7ra1\n");
+  give("codex/npcs/voss.md", "  aliases: [The Reed, Low Singer]\n  moods: [wary, calm]\n");
+  give("codex/npcs/marta.md", "  moods: [angry]\n");
+  app.git(dir, "commit", "-qam", "Who sings");
+  await app.restart(dir);
+  await page.goto(app.launchUrl);
+  await expect(page.getByRole("textbox", { name: "Session text" })).toBeFocused();
+  return dir;
+}
+
+test("Save pressed once saves once, and a field opened again while its last save is still going stays open when that save finishes (#392)", async ({ page, app }) => {
+  await openLinked(page, app);
+  await palette(page, "npc: voss");
+  const profile = page.getByRole("region", { name: "Voss", exact: true });
+  const box = profile.getByRole("textbox", { name: "Add a value" });
+  const edit = profile.getByRole("button", { name: "Edit aliases" });
+  let saves = 0;
+  // The next save held on its way, as on a slow disk.
+  let held: Promise<void> | undefined;
+  await page.route(/npc_v0ss01/, async (route) => {
+    if (route.request().method() !== "GET") {
+      saves++;
+      await held;
+    }
+    await route.continue();
+  });
+  await edit.click();
+  await box.fill("Old Salt");
+  await box.press("Enter");
+  await profile.getByRole("button", { name: "Save" }).click();
+  await expect(box).toHaveCount(0);
+  await expect(edit).toBeFocused();
+  // Long enough for a second save, if leaving the button made one.
+  await page.waitForTimeout(500);
+  expect(saves).toBe(1);
+
+  let release = () => {};
+  held = new Promise<void>((r) => (release = r));
+  await edit.click();
+  await box.fill("Brine");
+  await box.press("Enter");
+  await profile.getByRole("button", { name: "Save" }).click();
+  await expect.poll(() => saves).toBe(2);
+  await profile.getByRole("button", { name: "Cancel" }).click();
+  await expect(box).toHaveCount(0);
+  await edit.click();
+  await box.fill("Half a na");
+  const saved = page.waitForResponse((r) => r.request().method() !== "GET" && r.url().includes("npc_v0ss01"));
+  release();
+  await saved;
+  await page.waitForTimeout(500);
+  await expect(box).toHaveValue("Half a na");
+});
