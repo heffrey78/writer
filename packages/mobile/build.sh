@@ -13,6 +13,9 @@ source env.sh
 ndk_bin="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
 export RANLIB_aarch64_linux_android="$ndk_bin/llvm-ranlib" RANLIB_x86_64_linux_android="$ndk_bin/llvm-ranlib"
 (cd ../.. && npm run build)
+# sherpa-onnx's prebuilt libraries for Android, checked against their pinned SHA-256: its build takes
+# them from there (the repository's .cargo/config.toml), never from a download of its own (#420).
+../dictation/fetch-sherpa-onnx.sh android
 tauri=(node "$(realpath ../../node_modules/@tauri-apps/cli/tauri.js)")
 cd src-tauri
 [[ -d gen/android ]] || "${tauri[@]}" android init --ci
