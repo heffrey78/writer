@@ -91,7 +91,7 @@ function valueLanes(novel: Book, entity: Entity, presence: EntryPresence) {
     const spans: { start: number; span: number; text: string }[] = [];
     at.forEach((fields, i) => {
       const v = fields[f.key];
-      const text = v === undefined ? "" : fieldText(novel, v);
+      const text = v === undefined ? "" : fieldText(novel, v, ", ", f);
       const last = spans.at(-1);
       if (last && last.text === text) last.span++;
       else spans.push({ start: i, span: 1, text });

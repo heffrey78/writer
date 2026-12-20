@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
-import { axe, expect, palette, test, type App } from "./fixtures.ts";
+import { axe, expect, openView, palette, test, type App } from "./fixtures.ts";
 
 /*
  * An entry's lists edited on its page (D28, #391): values added, taken off and moved by keyboard, by
@@ -250,6 +250,140 @@ async function openLinked(page: Page, app: App): Promise<string> {
   await expect(page.getByRole("textbox", { name: "Session text" })).toBeFocused();
   return dir;
 }
+
+test("the index filtered by a list's item, by a link's detail, and by a link from its other end, and searched by an alias (#393)", async ({ page, app }) => {
+  await openLinked(page, app);
+  await palette(page, "codex");
+  const list = page.getByRole("main");
+  const entry = (name: string) => list.getByRole("link", { name: new RegExp(`^${name}`) });
+  const filter = async (field: string, value: string) => {
+    await page.getByRole("button", { name: "Filter", exact: true }).press("Enter");
+    const dialog = page.getByRole("dialog", { name: /^Filter the/ });
+    await dialog.getByRole("combobox", { name: "By" }).selectOption({ label: "A field's value" });
+    await dialog.getByRole("combobox", { name: "Field" }).selectOption({ label: field });
+    await dialog.getByRole("combobox", { name: "Value" }).selectOption({ label: value });
+    await axe(page);
+    await dialog.getByRole("button", { name: "Add the filter" }).press("Enter");
+  };
+  await filter("Moods", "calm");
+  await expect(entry("Voss")).toBeVisible();
+  await expect(entry("Marta Hollin")).toHaveCount(0);
+  await page.getByRole("button", { name: "Remove the filter: Moods: calm" }).click();
+
+  await filter("Members · Role", "leader");
+  await expect(entry("The Tide Choir")).toBeVisible();
+  await expect(entry("The Watch")).toHaveCount(0);
+  await page.getByRole("button", { name: "Remove the filter: Members · Role: leader" }).click();
+
+  await filter("Member of · Role", "member");
+  await expect(entry("Marta Hollin")).toBeVisible();
+  await expect(entry("Voss")).toHaveCount(0);
+  await page.reload();
+  await expect(entry("Marta Hollin")).toBeVisible();
+  await expect(entry("Voss")).toHaveCount(0);
+  await page.getByRole("button", { name: "Remove the filter: Member of · Role: member" }).click();
+  await expect(page).not.toHaveURL(/detail=|from=|field=/);
+
+  await page.getByRole("searchbox").first().fill("low singer");
+  await expect(entry("Voss")).toBeVisible();
+  await expect(entry("Marta Hollin")).toHaveCount(0);
+});
+
+test("the campaign map's NPCs filtered by a mood among several, and by who leads a faction, kept in the address (#393)", async ({ page, app }) => {
+  await openLinked(page, app);
+  await openView(page, "Presence");
+  const people = page.getByRole("grid", { name: /^NPCs by / }).getByRole("rowheader");
+  await expect(people).toHaveCount(2);
+  const filter = async (field: string, value: string) => {
+    await page.getByRole("button", { name: "Filter", exact: true }).press("Enter");
+    const dialog = page.getByRole("dialog", { name: /^Filter the/ });
+    await dialog.getByRole("combobox", { name: "Field" }).selectOption({ label: field });
+    await dialog.getByRole("combobox", { name: "Value" }).selectOption({ label: value });
+    await dialog.getByRole("button", { name: "Show only these" }).press("Enter");
+  };
+  await filter("Moods", "angry");
+  await expect(people).toHaveText([/^Marta Hollin/]);
+  await page.getByRole("button", { name: "Clear" }).click();
+  await filter("Member of · Role", "leader");
+  await expect(people).toHaveText([/^Voss/]);
+  await page.reload();
+  await expect(people).toHaveText([/^Voss/]);
+  await axe(page);
+  await page.getByRole("button", { name: "Remove the filter: Member of · Role: leader" }).click();
+  await expect(people).toHaveCount(2);
+});
+
+test("lists in the table: items with their details, a cell opened and left as it was, and one edited, the rest of the file kept (#393)", async ({ page, app }) => {
+  const dir = await openLinked(page, app);
+  const choir = join(dir, "codex/factions/tide-choir.md"), voss = join(dir, "codex/npcs/voss.md");
+  const before = readFileSync(choir, "utf8"), person = readFileSync(voss, "utf8");
+  await palette(page, "codex");
+  await page.getByRole("button", { name: "Table" }).click();
+  await page.getByRole("button", { name: /^Factions/ }).click();
+  const grid = page.getByRole("grid");
+  const row = (name: string) => grid.getByRole("row").filter({ has: page.getByRole("link", { name }) });
+  const cell = row("The Tide Choir").getByRole("gridcell").filter({ hasText: "leader" });
+  await expect(cell).toHaveText("Voss (leader), Marta Hollin (member)");
+
+  // Opened and saved with nothing changed: nothing is written, and no role is lost.
+  await cell.click();
+  await page.keyboard.press("Enter");
+  const members = grid.getByRole("list", { name: "Members of The Tide Choir" });
+  await expect(members.getByRole("listitem")).toHaveCount(2);
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await axe(page);
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+  await grid.getByRole("button", { name: "Save" }).click();
+  await expect(members).toHaveCount(0);
+  await expect(cell).toHaveText("Voss (leader), Marta Hollin (member)");
+  expect(readFileSync(choir, "utf8")).toBe(before);
+
+  await cell.click();
+  await page.keyboard.press("Enter");
+  await members.getByRole("combobox", { name: "Role of “Marta Hollin”" }).selectOption("spy");
+  await grid.getByRole("button", { name: "Save" }).click();
+  await expect(cell).toHaveText("Voss (leader), Marta Hollin (spy)");
+  expect(readFileSync(choir, "utf8")).toBe(before.replace("    - npc_ma7ra1\n", "    - id: npc_ma7ra1\n      role: spy\n"));
+
+  // A list of text, from the keyboard; Escape leaves it be.
+  await page.getByRole("button", { name: "Remove the filter: Factions" }).click();
+  await page.getByRole("button", { name: /^NPCs/ }).click();
+  const aliases = row("Voss").getByRole("gridcell").filter({ hasText: "The Reed" });
+  await expect(aliases).toHaveText("The Reed, Low Singer");
+  await aliases.click();
+  await page.keyboard.press("Enter");
+  const box = grid.getByRole("textbox", { name: "Add a value" });
+  await expect(box).toBeFocused();
+  await box.fill("Nobody");
+  await page.keyboard.press("Escape");
+  await expect(box).toHaveCount(0);
+  expect(readFileSync(voss, "utf8")).toBe(person);
+  await page.keyboard.press("Enter");
+  await box.fill("Old Salt");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await expect(aliases).toHaveText("The Reed, Low Singer, Old Salt");
+  expect(readFileSync(voss, "utf8")).toBe(person.replace("[The Reed, Low Singer]", "[The Reed, Low Singer, Old Salt]"));
+});
+
+test("a list set on several rows at once keeps the role of who was in it already (#393)", async ({ page, app }) => {
+  const dir = await openLinked(page, app);
+  await palette(page, "codex");
+  await page.getByRole("button", { name: "Table" }).click();
+  await page.getByRole("button", { name: /^Factions/ }).click();
+  await page.getByRole("checkbox", { name: "Select The Tide Choir" }).check();
+  await page.getByRole("checkbox", { name: "Select The Watch" }).check();
+  await page.getByRole("toolbar", { name: "The selected rows" }).getByRole("button", { name: /field/i }).click();
+  const dialog = page.getByRole("dialog", { name: /^Set a field/ });
+  await dialog.getByRole("combobox", { name: "Field" }).selectOption({ label: "Members" });
+  await dialog.getByRole("listbox", { name: "Members" }).selectOption([{ label: "Voss" }]);
+  await dialog.getByRole("button", { name: /^(Set|Save)/ }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(readFileSync(join(dir, "codex/factions/tide-choir.md"), "utf8")).toContain("  members:\n    # since the flood\n    - id: npc_v0ss01\n      role: leader\n---");
+  expect(readFileSync(join(dir, "codex/factions/watch.md"), "utf8")).toContain("npc_v0ss01");
+});
 
 test("Save pressed once saves once, and a field opened again while its last save is still going stays open when that save finishes (#392)", async ({ page, app }) => {
   await openLinked(page, app);

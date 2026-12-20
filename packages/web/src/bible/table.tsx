@@ -1,4 +1,4 @@
-import { fieldLabel, typePlural, type Book, type Entity, type EntryFieldDef, type EntryPresence, type FieldValue } from "@writer/core";
+import { fieldLabel, isListField, itemId, listOf, typePlural, type Book, type Entity, type EntryFieldDef, type EntryPresence, type FieldValue } from "@writer/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Columns3, Copy } from "lucide-react";
 import { Dialog, Popover } from "radix-ui";
@@ -9,6 +9,8 @@ import { useNotice } from "../novel/notice.tsx";
 import { Button } from "../ui/button.tsx";
 import { cn } from "../ui/cn.ts";
 import { Picker } from "../ui/picker.tsx";
+import { ListEditor } from "./list-editor.tsx";
+import { listRows, listValue, type ListRow } from "./list-items.ts";
 import { allColumns, cellText, fieldEdit, fieldValue, isGap, shownColumns, sortRows, tableText, type Column, type Direction, type TableBook } from "./table-columns.ts";
 
 /*
@@ -518,7 +520,14 @@ function CellEditor({ book, entity, column, onDone, onSave }: { book: Book; enti
   const label = field ? fieldLabel(field) : column.label;
   const initial = field ? fieldValue(book, entity, field) : entity.tags;
   const [text, setText] = useState(initial === undefined ? "" : Array.isArray(initial) ? (field ? "" : initial.join(", ")) : String(initial));
-  const [ids, setIds] = useState<string[]>(Array.isArray(initial) && field ? [...initial] : typeof initial === "string" && field?.holds === "entry" ? [initial] : []);
+  const [ids, setIds] = useState<string[]>(typeof initial === "string" && field?.holds === "entry" ? [initial] : []);
+  // A list's items (D28), edited as on the entry's page, entries with their details.
+  const listing = field !== undefined && isListField(field);
+  const [rows, setRows] = useState<ListRow[]>(() => (listing ? listRows(listOf(initial)) : []));
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (listing) box.current?.querySelector<HTMLElement>("[data-list-add] input, [data-list-add] button")?.focus();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [problem, setProblem] = useState<string>();
   const [saving, setSaving] = useState(false);
   const finished = useRef(false);
@@ -527,11 +536,11 @@ function CellEditor({ book, entity, column, onDone, onSave }: { book: Book; enti
   const draft = (): FieldValue | undefined | Error => {
     const t = text.trim();
     if (!field) return t ? [...new Set(t.split(",").map((x) => x.trim()).filter(Boolean))] : [];
+    // Untouched, it stays as written: a lone value isn't made a list by looking at it.
+    if (listing) return JSON.stringify(rows.map((r) => r.item)) === JSON.stringify(listOf(initial)) ? initial : listValue(rows);
     switch (field.holds) {
       case "entry":
         return ids[0];
-      case "entries":
-        return ids.length ? ids : undefined;
       case "number": {
         if (!t) return undefined;
         const n = Number(t.replace(",", "."));
@@ -585,7 +594,6 @@ function CellEditor({ book, entity, column, onDone, onSave }: { book: Book; enti
   };
   const common = { id, "aria-label": `${label} of ${entity.name}`, "aria-invalid": problem ? true : undefined, "aria-describedby": problem ? `${id}-problem` : undefined, autoFocus: true, "aria-busy": saving || undefined };
   const input = "h-8 w-full min-w-28 rounded border border-rule bg-raised px-2 text-sm aria-invalid:border-danger";
-  const type = field?.type ? book.entityTypes.find((t) => t.key === field.type) : undefined;
   const items = book.entities
     .filter((e) => e.id !== entity.id && (!field?.type || e.type === field.type))
     .sort((a, b) => a.name.localeCompare(b.name))
@@ -604,18 +612,24 @@ function CellEditor({ book, entity, column, onDone, onSave }: { book: Book; enti
         {ids[0] && !items.some((i) => i.value === ids[0]) && <option value={ids[0]}>{ids[0]}</option>}
       </select>
     );
-  } else if (field?.holds === "entries") {
+  } else if (field && listing) {
+    const name = (id: string) => book.entities.find((e) => e.id === id)?.name ?? id;
     control = (
-      <div onKeyDown={keys}>
-        <Picker
+      // Enter is its own controls' (a picker opened, a value added); Tab goes through them, and leaving the cell saves it.
+      <div className="grid min-w-72 gap-2 text-left whitespace-normal" onKeyDown={(e) => e.key === "Escape" && keys(e)}>
+        <ListEditor
+          field={field}
           label={`${label} of ${entity.name}`}
-          items={items}
-          value={undefined}
-          chosen={ids}
-          onChange={(v) => v && setIds((was) => (was.includes(v) ? was.filter((x) => x !== v) : [...was, v]))}
-          placeholder={ids.length ? ids.map((i) => book.entities.find((e) => e.id === i)?.name ?? i).join(", ") : `Choose ${type ? typePlural(type).toLowerCase() : "entries"}…`}
-          className="[&>span:first-child]:sr-only"
+          addLabel={`Add to ${label.toLowerCase()}`}
+          rows={rows}
+          setRows={setRows}
+          nameOf={(item) => (typeof item === "number" ? String(item) : name(itemId(item)!))}
+          {...(field.holds === "entries" ? { entries: { items } } : {})}
+          onDone={() => void save(0)}
         />
+        <Button size="sm" variant="primary" className="justify-self-start" onClick={() => void save(0)} disabled={saving}>
+          Save
+        </Button>
       </div>
     );
   } else if (field?.holds === "choice" || field?.holds === "yes-no") {
@@ -648,6 +662,7 @@ function CellEditor({ book, entity, column, onDone, onSave }: { book: Book; enti
   }
   return (
     <div
+      ref={box}
       data-part-editor=""
       className="grid gap-1"
       // Focus moving within it, or into a list it opened (React carries that focus here), stays.
@@ -766,9 +781,15 @@ function BulkDialog({ mode, novelId, novel, type, entries, columns, onClose, foc
   const fieldValueOf = (f: EntryFieldDef): FieldValue | undefined | Error => {
     if (clear) return undefined;
     const t = (value[0] ?? "").trim();
+    if (isListField(f)) {
+      if (f.holds === "entries" || f.holds === "choice") return value.length ? value : new Error("Choose at least one.");
+      const lines = t.split("\n").map((x) => x.trim()).filter(Boolean);
+      if (!lines.length) return new Error("Give it a value, or choose Clear it.");
+      if (f.holds !== "number") return lines;
+      const numbers = lines.map((x) => Number(x.replace(",", ".")));
+      return numbers.every(Number.isFinite) ? numbers : new Error(`${fieldLabel(f)} holds numbers.`);
+    }
     switch (f.holds) {
-      case "entries":
-        return value.length ? value : new Error("Choose at least one.");
       case "number": {
         const n = Number(t.replace(",", "."));
         return t && Number.isFinite(n) ? n : new Error(`${fieldLabel(f)} is a number.`);
@@ -801,7 +822,13 @@ function BulkDialog({ mode, novelId, novel, type, entries, columns, onClose, foc
         if (!field) return setProblem("Choose a field.");
         const v = fieldValueOf(field);
         if (v instanceof Error) return setProblem(v.message);
-        change = (e) => (JSON.stringify(fieldValue(novel, e, field)) === JSON.stringify(v) ? undefined : fieldEdit(novel, e, field, v));
+        // An entry it names already keeps what its link says: who leads still leads.
+        const to = (e: Entity): FieldValue | undefined => {
+          if (field.holds !== "entries" || !Array.isArray(v)) return v;
+          const has = listOf(fieldValue(novel, e, field));
+          return v.map((id) => has.find((x) => itemId(x) === id) ?? id);
+        };
+        change = (e) => (JSON.stringify(fieldValue(novel, e, field)) === JSON.stringify(to(e)) ? undefined : fieldEdit(novel, e, field, to(e)));
         said = `${v === undefined ? "Cleared" : "Set"} ${fieldLabel(field)} on ${whom(type, entries)}.`;
       }
       const changing = entries.flatMap((e) => {
@@ -856,10 +883,12 @@ function BulkDialog({ mode, novelId, novel, type, entries, columns, onClose, foc
     const v = value[0] ?? "";
     const one = (e: { target: { value: string } }) => setValue([e.target.value]);
     valueControl =
-      field.holds === "entries" ? (
+      isListField(field) && (field.holds === "entries" || field.holds === "choice") ? (
         <select id={ids.value} multiple value={value} onChange={(e) => setValue([...e.target.selectedOptions].map((o) => o.value))} className={cn(input, "h-32")}>
-          {entryOptions(field.type)}
+          {field.holds === "entries" ? entryOptions(field.type) : (field.options ?? []).map((o) => <option key={o} value={o}>{o}</option>)}
         </select>
+      ) : isListField(field) ? (
+        <textarea id={ids.value} rows={3} value={v} onChange={one} placeholder="One on each line" className={cn(input, "h-auto py-1")} />
       ) : field.holds === "entry" || field.holds === "choice" || field.holds === "yes-no" ? (
         <select id={ids.value} value={v} onChange={one} className={input}>
           <option value="">Choose…</option>

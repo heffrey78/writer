@@ -2,7 +2,7 @@ import fc from "fast-check";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { campaign, journal, novel as novelKind } from "@writer/kinds";
-import { defaultEntrySort, entryPresences, fieldFiltersText, fieldValues, filterableFields, filterEntries, loadBook, typeFieldFilters, matchEntry, piecesInSection, piecesMatching, searchable, searchEntries, sortEntries, type Entity } from "../src/index.ts";
+import { defaultEntrySort, entryPresences, facetId, facetValues, fieldFiltersText, fieldValues, filterableFields, filterEntries, filterFacets, loadBook, typeFieldFilters, matchEntry, piecesInSection, piecesMatching, searchable, searchEntries, sortEntries, type Entity } from "../src/index.ts";
 import { nodeSource } from "../src/node.ts";
 
 const novel = await loadBook(nodeSource(fileURLToPath(new URL("../../../examples/sample-novel/", import.meta.url))));
@@ -139,6 +139,88 @@ describe("filterEntries", () => {
           expect(out).toEqual(list.filter((e) => out.includes(e)));
           // One at a time narrows to the same.
           expect(fields.reduce((left, f) => filterEntries(book, left, { fields: [f] }, new Map()), list)).toEqual(out);
+        }),
+      );
+    });
+  });
+
+  describe("by lists and what their links say (D28, #393)", () => {
+    const entry = (id: string, type: string, name: string, fields: Entity["fields"]): Entity => ({ id, type, name, aliases: [], fields, tags: [], body: "", bodyLine: 1, file: `${id}.md` });
+    const item = [
+      { key: "role", label: "Role", kind: "choice" as const, values: ["leader", "member", "spy"], default: "member" },
+      { key: "since", label: "Since", kind: "time" as const },
+    ];
+    const types = campaign.entityTypes.map((t) =>
+      t.key === "faction"
+        ? { ...t, fields: [...(t.fields ?? []), { key: "members", holds: "entries" as const, type: "npc", reverse: "Member of", item }] }
+        : t.key === "npc"
+          ? { ...t, fields: [...(t.fields ?? []), { key: "moods", holds: "choice" as const, list: true, options: ["calm", "wary", "angry"] }, { key: "sayings", holds: "text" as const, list: true }] }
+          : t,
+    );
+    const voss = entry("npc_v055aa", "npc", "Voss", { moods: ["calm", "angry"], sayings: ["The tide keeps count", "Sing low"] });
+    const marta = entry("npc_ma4taa", "npc", "Marta", { moods: "wary" });
+    const orla = entry("npc_041aaa", "npc", "Orla", {});
+    const choir = entry("fac_t1dec0", "faction", "The Tide Choir", { members: [{ id: voss.id, role: "leader", since: "1490" }, marta.id] });
+    const watch = entry("fac_wa7ch0", "faction", "The Watch", { members: [{ id: marta.id, role: "spy" }] });
+    const entities = [voss, marta, orla, choir, watch];
+    const book = { ...novel, kind: campaign, entityTypes: types, entities };
+    const filter = (type: string, f: { key: string; value: string; detail?: string; from?: string }) => names(filterEntries(book, entities.filter((e) => e.type === type), { fields: [f] }, new Map()));
+
+    it("holds when any item does, a lone value as a list of one, and an entry by its ID whatever its link carries", () => {
+      expect(filter("npc", { key: "moods", value: "Angry" })).toEqual(["Voss"]);
+      expect(filter("npc", { key: "moods", value: "wary" })).toEqual(["Marta"]);
+      expect(filter("faction", { key: "members", value: voss.id })).toEqual(["The Tide Choir"]);
+      expect(filter("faction", { key: "members", value: marta.id })).toEqual(["The Tide Choir", "The Watch"]);
+      expect(fieldValues(book, entities, "members")).toEqual([marta.id, voss.id]);
+    });
+
+    it("by a detail, a plain ID saying its default", () => {
+      expect(filter("faction", { key: "members", detail: "role", value: "leader" })).toEqual(["The Tide Choir"]);
+      expect(filter("faction", { key: "members", detail: "role", value: "member" })).toEqual(["The Tide Choir"]);
+      expect(filter("faction", { key: "members", detail: "role", value: "spy" })).toEqual(["The Watch"]);
+      expect(filter("faction", { key: "members", detail: "since", value: "1490" })).toEqual(["The Tide Choir"]);
+    });
+
+    it("from the other end: who's a member of a faction, and who leads one", () => {
+      expect(filter("npc", { key: "members", from: "faction", value: choir.id })).toEqual(["Voss", "Marta"]);
+      expect(filter("npc", { key: "members", from: "faction", detail: "role", value: "leader" })).toEqual(["Voss"]);
+      expect(filter("npc", { key: "members", from: "faction", detail: "role", value: "member" })).toEqual(["Marta"]);
+    });
+
+    it("offers them by name, with the values there are, and says a filter set in the same words", () => {
+      const of = (type: string) => filterFacets(book, type).map((f) => [facetId(f), f.label]);
+      expect(of("faction")).toEqual(expect.arrayContaining([["members", "Members"], ["members.role", "Members · Role"], ["members.since", "Members · Since"]]));
+      expect(of("npc")).toEqual(expect.arrayContaining([["moods", "Moods"], ["faction~members", "Member of"], ["faction~members.role", "Member of · Role"]]));
+      const npcs = entities.filter((e) => e.type === "npc");
+      expect(facetValues(book, npcs, { key: "members", from: "faction", detail: "role" })).toEqual(["leader", "member", "spy"]);
+      expect(facetValues(book, npcs, { key: "members", from: "faction" })).toEqual([choir.id, watch.id]);
+      const asked = [{ key: "members", from: "faction", value: choir.id }, { key: "members", from: "faction", detail: "role", value: "leader" }];
+      expect(fieldFiltersText(book, "npc", asked)).toBe("Member of: The Tide Choir, Member of · Role: leader");
+      expect(typeFieldFilters(book, "npc", [...asked, { key: "members", value: voss.id }])).toEqual(asked);
+    });
+
+    it("searches each item of a list, and a link's details, read as words", () => {
+      const hit = (e: Entity, q: string) => matchEntry(e, q, { book });
+      expect(hit(voss, "sing low")?.where).toBe("field");
+      expect(hit(choir, "leader")?.text).toContain("Voss (leader");
+      expect(hit(choir, "object")).toBeUndefined();
+    });
+
+    it("agrees with reading every item one by one", () => {
+      const ids = [voss.id, marta.id, orla.id];
+      const link = fc.oneof(fc.constantFrom(...ids), fc.record({ id: fc.constantFrom(...ids), role: fc.constantFrom("leader", "member", "spy") }));
+      const lists = fc.array(fc.option(fc.array(link, { maxLength: 4 }), { nil: undefined }), { minLength: 1, maxLength: 6 });
+      fc.assert(
+        fc.property(lists, fc.constantFrom(...ids), fc.constantFrom("leader", "member", "spy"), (held, id, role) => {
+          const factions = held.map((members, i) => entry(`fac_${i}aaaaa`, "faction", `F${i}`, members ? { members } : {}));
+          const people = [voss, marta, orla];
+          const b = { ...book, entities: [...people, ...factions] };
+          const pairs = factions.flatMap((f) => ((f.fields["members"] ?? []) as (string | { id: string; role: string })[]).map((m) => (typeof m === "string" ? { f: f.id, id: m, role: "member" } : { f: f.id, ...m })));
+          const run = (list: Entity[], f: { key: string; value: string; detail?: string; from?: string }) => filterEntries(b, list, { fields: [f] }, new Map()).map((e) => e.id);
+          expect(run(factions, { key: "members", value: id })).toEqual(factions.filter((f) => pairs.some((p) => p.f === f.id && p.id === id)).map((f) => f.id));
+          expect(run(factions, { key: "members", detail: "role", value: role })).toEqual(factions.filter((f) => pairs.some((p) => p.f === f.id && p.role === role)).map((f) => f.id));
+          expect(run(people, { key: "members", from: "faction", value: factions[0]!.id })).toEqual(people.filter((e) => pairs.some((p) => p.f === factions[0]!.id && p.id === e.id)).map((e) => e.id));
+          expect(run(people, { key: "members", from: "faction", detail: "role", value: role })).toEqual(people.filter((e) => pairs.some((p) => p.id === e.id && p.role === role)).map((e) => e.id));
         }),
       );
     });

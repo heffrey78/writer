@@ -1,8 +1,8 @@
 import type { EntryPresence } from "./entry-presence.ts";
-import type { BookKind } from "./kinds.ts";
+import type { BookKind, ItemProp } from "./kinds.ts";
 import type { Book, Entity, Piece } from "./model.ts";
 import { proseText } from "./words.ts";
-import { fieldLabel, fieldsOfType, fieldText } from "./entry-fields.ts";
+import { detailValue, fieldLabel, fieldsOfType, fieldText, itemId, listOf, reverseFields } from "./entry-fields.ts";
 import type { EntryFieldDef } from "./ids.ts";
 
 /*
@@ -62,12 +62,16 @@ interface Part {
   long?: boolean;
 }
 
-function parts(entity: Entity, book: Pick<Book, "entities"> | undefined): Part[] {
+/** The book as a search reads it: entries by their names, and, given its types, each link with its details ("Voss (leader)"). */
+type SearchedBook = Pick<Book, "entities"> & Partial<Pick<Book, "entityTypes">>;
+
+function parts(entity: Entity, book: SearchedBook | undefined): Part[] {
+  const declared = book?.entityTypes?.find((t) => t.key === entity.type)?.fields;
   return [
     { where: "name", text: entity.name },
     ...entity.aliases.map((a): Part => ({ where: "alias", text: a })),
     ...(entity.summary ? [{ where: "summary", text: entity.summary, long: true } as Part] : []),
-    ...Object.entries(entity.fields).map(([k, v]): Part => ({ where: "field", text: `${k.replace(/_/g, " ")}: ${fieldText(book ?? { entities: [] }, v)}` })),
+    ...Object.entries(entity.fields).map(([k, v]): Part => ({ where: "field", text: `${k.replace(/_/g, " ")}: ${fieldText(book ?? { entities: [] }, v, ", ", declared?.find((f) => f.key === k))}` })),
     ...entity.tags.map((t): Part => ({ where: "tag", text: t })),
   ];
 }
@@ -118,7 +122,7 @@ function excerpt(text: string, [start, end]: [number, number], words = 8): { tex
 const partsCache = new WeakMap<Entity, { all: Part[]; folded: string[] }>();
 
 /** `book` reads a field naming an entry by that entry's name: an NPC is found by its faction's. */
-export function matchEntry(entity: Entity, query: string, { around = 8, book }: { around?: number; book?: Pick<Book, "entities"> } = {}): EntryMatch | undefined {
+export function matchEntry(entity: Entity, query: string, { around = 8, book }: { around?: number; book?: SearchedBook } = {}): EntryMatch | undefined {
   const terms = searchTerms(query);
   if (!terms.length) return { entity, where: "name", rank: 0 };
   let cached = partsCache.get(entity);
@@ -140,10 +144,17 @@ export function searchEntries(book: Book, query: string): EntryMatch[] {
   return book.entities.flatMap((e) => matchEntry(e, query) ?? []);
 }
 
-/** A field and the value an entry's must hold: Relationship: Family, or an NPC's faction (its ID). */
+/**
+ * A field and the value an entry's must hold: Relationship: Family, or an NPC's faction (its ID). Of a
+ * list, any item holding it will do.
+ */
 export interface EntryFieldFilter {
   key: string;
   value: string;
+  /** The detail of the field's links that must hold it instead (D28): factions with a member whose `role` is leader. */
+  detail?: string;
+  /** The type whose field it is, read from the entries it names (D28): the people a `faction`'s `members` name. */
+  from?: string;
 }
 
 /** What the index's list is narrowed to: each filter given must hold. */
@@ -186,14 +197,14 @@ export function filterEntries(book: Book, entities: readonly Entity[], filters: 
   const pieces = filters.in !== undefined ? piecesInSection(book, filters.in) : undefined;
   const inSection = pieces && new Set(pieces.map((p) => p.id));
   const tags = filters.tags?.map(searchable);
-  const wanted = filters.fields?.length ? filters.fields.map((f) => ({ key: f.key, value: searchable(f.value.trim()) })) : undefined;
+  const wanted = filters.fields?.length ? filters.fields.map((f) => ({ said: saidFor(book, f), value: searchable(f.value.trim()) })) : undefined;
   return entities.filter((e) => {
     if (filters.types?.length && !filters.types.includes(e.type)) return false;
     if (tags?.length) {
       const has = new Set(e.tags.map(searchable));
       if (!tags.every((t) => has.has(t))) return false;
     }
-    if (wanted && !wanted.every(({ key, value }) => holds(e.fields[key], value))) return false;
+    if (wanted && !wanted.every(({ said, value }) => said(e).some((x) => searchable(x) === value))) return false;
     const p = presences.get(e.id);
     if (filters.absent && (p?.count ?? 0) > 0) return false;
     if (filters.role !== undefined) {
@@ -204,10 +215,33 @@ export function filterEntries(book: Book, entities: readonly Entity[], filters: 
   });
 }
 
-/** Whether a field's value is the one wanted (folded): a list (an entries field) when any of its entries is. */
-function holds(value: unknown, wanted: string): boolean {
-  if (value === undefined || value === null) return false;
-  return (Array.isArray(value) ? value : [value]).some((x) => searchable(String(x)) === wanted);
+/**
+ * What entries say for a filter's field: its value, or each item of its list, an entry by its ID; or,
+ * of a detail, each link's. Of another type's field, the entries holding this one, or their links' detail.
+ */
+function saidFor(book: Pick<Book, "entityTypes" | "entities">, { key, detail, from }: Omit<EntryFieldFilter, "value">): (e: Entity) => string[] {
+  const prop = (type: string): ItemProp | undefined => fieldsOfType(book, type).find((f) => f.key === key)?.item?.find((p) => p.key === detail);
+  const say = (p: ItemProp | undefined, item: unknown): string[] => {
+    const v = p && detailValue(p, item);
+    return v === undefined ? [] : [v];
+  };
+  if (from === undefined)
+    return (e) => {
+      const v = e.fields[key];
+      if (detail !== undefined) return listOf(v).flatMap((x) => say(prop(e.type), x));
+      return typeof v === "boolean" ? [String(v)] : listOf(v).map((x) => itemId(x) ?? String(x));
+    };
+  // Read once for the whole list, not for each entry in it.
+  const by = new Map<string, string[]>();
+  const p = prop(from);
+  for (const holder of book.entities) {
+    if (holder.type !== from) continue;
+    for (const x of listOf(holder.fields[key])) {
+      const id = itemId(x);
+      if (id !== undefined) by.set(id, [...(by.get(id) ?? []), ...(detail === undefined ? [holder.id] : say(p, x))]);
+    }
+  }
+  return (e) => by.get(e.id) ?? [];
 }
 
 /** What the map's Filter offers (#363): a type's fields that hold a word or entries, whose values can be picked from those its entries have. */
@@ -223,31 +257,70 @@ export function filterableFields(book: Pick<Book, "entityTypes">, type: string):
  * how they read: an entry's ID by its name. Empty values aren't offered.
  */
 export function fieldValues(book: Pick<Book, "entities">, entities: readonly Entity[], key: string): string[] {
+  return distinct(entities.flatMap((e) => (typeof e.fields[key] === "boolean" ? [] : listOf(e.fields[key]).map((x) => itemId(x) ?? String(x)))), (v) => fieldText(book, v));
+}
+
+/** Values each once, as a search compares them, by how they read. */
+function distinct(values: readonly string[], read: (value: string) => string): string[] {
   const seen = new Map<string, string>();
-  for (const e of entities) {
-    const v = e.fields[key];
-    if (v === undefined || v === null || typeof v === "boolean") continue;
-    for (const x of Array.isArray(v) ? v : [v]) {
-      const s = String(x).trim();
-      if (s && !seen.has(searchable(s))) seen.set(searchable(s), s);
-    }
+  for (const v of values) {
+    const s = v.trim();
+    if (s && !seen.has(searchable(s))) seen.set(searchable(s), s);
   }
-  return [...seen.values()].sort((a, b) => fieldText(book, a).localeCompare(fieldText(book, b)));
+  return [...seen.values()].sort((a, b) => read(a).localeCompare(read(b), undefined, { numeric: true }));
+}
+
+/** Something a type's entries can be filtered by: a field, a detail of its links, or a link from its other end (D28). */
+export interface FieldFacet extends Omit<EntryFieldFilter, "value"> {
+  /** "Members", "Members · Role", "Member of", "Member of · Role". */
+  label: string;
+}
+
+/** A facet in a word, for an address or a list's option: `members`, `members.role`, `faction~members.role`. */
+export const facetId = ({ key, detail, from }: Omit<EntryFieldFilter, "value">): string => `${from === undefined ? "" : `${from}~`}${key}${detail === undefined ? "" : `.${detail}`}`;
+
+/**
+ * What a type's entries can be filtered by, in the type's order: the fields filterableFields gives,
+ * each with its links' details after it, then the links other types' fields make to it, by the name
+ * they have from this end.
+ */
+export function filterFacets(book: Pick<Book, "kind" | "entityTypes">, type: string): FieldFacet[] {
+  const withDetails = (facet: FieldFacet, field: EntryFieldDef): FieldFacet[] => [facet, ...(field.holds === "entries" ? (field.item ?? []) : []).map((p) => ({ ...facet, detail: p.key, label: `${facet.label} · ${p.label}` }))];
+  const reverses = reverseFields(book, type);
+  return [
+    ...filterableFields(book, type).flatMap((f) => withDetails({ key: f.key, label: fieldLabel(f) }, f)),
+    ...reverses.flatMap((r) => withDetails({ key: r.field.key, from: r.type.key, label: reverses.some((x) => x !== r && x.reverse === r.reverse) ? `${r.reverse} (${r.type.label})` : r.reverse }, r.field)),
+  ];
+}
+
+/** The values a facet has among some entries, each once, by how they read. Empty values aren't offered. */
+export function facetValues(book: Pick<Book, "entityTypes" | "entities">, entities: readonly Entity[], facet: Omit<EntryFieldFilter, "value">): string[] {
+  if (facet.detail === undefined && facet.from === undefined) return fieldValues(book, entities, facet.key);
+  return distinct(entities.flatMap(saidFor(book, facet)), (value) => filterValueText(book, { ...facet, value }));
+}
+
+/** A filter's value as it reads: an entry's ID as its name, a scale's number as its word. */
+export function filterValueText(book: Pick<Book, "entityTypes" | "entities">, { key, value, detail, from }: EntryFieldFilter): string {
+  if (detail === undefined) return fieldText(book, value);
+  const types = from === undefined ? book.entityTypes : book.entityTypes.filter((t) => t.key === from);
+  const prop = types.flatMap((t) => t.fields ?? []).filter((f) => f.key === key).flatMap((f) => f.item ?? []).find((p) => p.key === detail);
+  return prop?.kind === "scale" ? (prop.labels[value] ?? value) : value;
 }
 
 /**
  * The field filters that apply to a type's entries: those on fields it filters by. One it doesn't have
  * (an address kept from another type, or a field since taken out) is ignored rather than hiding them all.
  */
-export function typeFieldFilters(book: Pick<Book, "entityTypes">, type: string, fields: readonly EntryFieldFilter[]): EntryFieldFilter[] {
-  const keys = new Set(filterableFields(book, type).map((f) => f.key));
-  return fields.filter((f) => keys.has(f.key) && f.value.trim() !== "");
+export function typeFieldFilters(book: Pick<Book, "kind" | "entityTypes">, type: string, fields: readonly EntryFieldFilter[]): EntryFieldFilter[] {
+  const ids = new Set(filterFacets(book, type).map(facetId));
+  return fields.filter((f) => ids.has(facetId(f)) && f.value.trim() !== "");
 }
 
 /** Field filters in words, as a chip or an export's title names them: "Faction: The Watch, Status: alive". */
-export function fieldFiltersText(book: Pick<Book, "entityTypes" | "entities">, type: string, fields: readonly EntryFieldFilter[]): string {
+export function fieldFiltersText(book: Pick<Book, "kind" | "entityTypes" | "entities">, type: string, fields: readonly EntryFieldFilter[]): string {
+  const facets = filterFacets(book, type);
   const defs = fieldsOfType(book, type);
-  return fields.map((f) => `${fieldLabel(defs.find((d) => d.key === f.key) ?? { key: f.key })}: ${fieldText(book, f.value)}`).join(", ");
+  return fields.map((f) => `${facets.find((x) => facetId(x) === facetId(f))?.label ?? fieldLabel(defs.find((d) => d.key === f.key) ?? { key: f.key })}: ${filterValueText(book, f)}`).join(", ");
 }
 
 /** How the index's list is sorted: by where entries first or last appear, by name, or by how many pieces they're in. */

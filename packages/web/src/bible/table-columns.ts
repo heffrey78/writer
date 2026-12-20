@@ -1,4 +1,4 @@
-import { fieldLabel, fieldsAt, fieldsOfType, fieldText, vocabulary, type Book, type Entity, type EntryFieldDef, type EntryPresence, type FieldValue } from "@writer/core";
+import { fieldLabel, fieldsAt, fieldsOfType, fieldText, isEntryItem, isId, isListField, listOf, vocabulary, type Book, type Entity, type EntryFieldDef, type EntryPresence, type FieldValue } from "@writer/core";
 
 /*
  * The index's Table (#139, #168): one type's entries as rows, and as columns its name, the fields its
@@ -39,7 +39,7 @@ export function allColumns(book: Book, type: string): Column[] {
   return [
     { key: "name", kind: "name", label: "Name" },
     ...declared.map((f): Column => ({ key: fieldKey(f.key), kind: "field", label: fieldLabel(f), field: f, declared: true })),
-    ...[...own].map(([key, values]): Column => ({ key: fieldKey(key), kind: "field", label: fieldLabel({ key }), field: { key, holds: guessHolds(values) }, declared: false })),
+    ...[...own].map(([key, values]): Column => ({ key: fieldKey(key), kind: "field", label: fieldLabel({ key }), field: { key, ...guessHolds(values) }, declared: false })),
     { key: "pieces", kind: "pieces", label: w.piece.Many },
     { key: "first", kind: "first", label: "First seen" },
     { key: "last", kind: "last", label: "Last seen" },
@@ -48,12 +48,14 @@ export function allColumns(book: Book, type: string): Column[] {
   ];
 }
 
-/** What a field written by hand holds, from its values: numbers, yes or no, entries, or text. */
-function guessHolds(values: FieldValue[]): EntryFieldDef["holds"] {
-  if (values.every((v) => typeof v === "number")) return "number";
-  if (values.every((v) => typeof v === "boolean")) return "yes-no";
-  if (values.some(Array.isArray)) return "entries";
-  return "text";
+/** What a field written by hand holds, from its values: numbers, yes or no, entries, or text; or a list of numbers or text. */
+function guessHolds(values: FieldValue[]): Pick<EntryFieldDef, "holds" | "list"> {
+  if (values.every((v) => typeof v === "number")) return { holds: "number" };
+  if (values.every((v) => typeof v === "boolean")) return { holds: "yes-no" };
+  if (!values.some(Array.isArray)) return { holds: "text" };
+  const items = values.flatMap((v) => [...listOf(v)]);
+  if (items.every((x) => isEntryItem(x) || (typeof x === "string" && isId(x)))) return { holds: "entries" };
+  return { holds: items.every((x) => typeof x === "number") ? "number" : "text", list: true };
 }
 
 /** The columns shown by default: the name, the declared fields, the pieces, first seen and tags. */
@@ -94,7 +96,7 @@ export function cellText({ book, presences }: TableBook, entity: Entity, column:
       return entity.name;
     case "field": {
       const v = fieldValue(book, entity, column.field);
-      return v === undefined ? "" : fieldText(book, v);
+      return v === undefined ? "" : fieldText(book, v, ", ", column.field);
     }
     case "pieces":
       return presence?.count ? String(presence.count) : "";
@@ -118,7 +120,7 @@ export type Direction = "ascending" | "descending";
 
 /**
  * The rows sorted by a column: numbers as numbers, choices in their options' order, yes before no,
- * entries by name, pieces by their place in the book. Empty cells go last either way; ties keep the
+ * entries by name, pieces by their place in the book, a list by its first item. Empty cells go last either way; ties keep the
  * order they came in.
  */
 export function sortRows(table: TableBook, rows: readonly Entity[], column: Column, direction: Direction): Entity[] {
@@ -134,15 +136,16 @@ export function sortRows(table: TableBook, rows: readonly Entity[], column: Colu
         return piece ? position.get(piece.id) : undefined;
       }
       case "field": {
-        const v = fieldValue(book, e, column.field);
-        if (v === undefined || (Array.isArray(v) && !v.length)) return undefined;
+        const value = fieldValue(book, e, column.field);
+        const v = isListField(column.field) || Array.isArray(value) ? listOf(value)[0] : (value as string | number | boolean | undefined);
+        if (v === undefined) return undefined;
         if (typeof v === "number") return v;
         if (typeof v === "boolean") return v ? 0 : 1;
         if (column.field.holds === "choice" && typeof v === "string") {
           const at = column.field.options?.indexOf(v) ?? -1;
           return at < 0 ? (column.field.options?.length ?? 0) : at;
         }
-        return fieldText(book, v);
+        return fieldText(book, typeof v === "object" ? v.id : v);
       }
       default:
         return cellText(table, e, column) || undefined;

@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,6 +8,7 @@ import { parse } from "yaml";
 import { nodeSource } from "@writer/core/node";
 import { knownSet, loadBook, manifestWithSet, planSet, readmeWithSet, validate } from "@writer/core";
 import { runCompile } from "../src/compile-command.ts";
+import { runSnapshots } from "../src/snapshots-command.ts";
 
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
 const template = join(repo, "templates/novel");
@@ -110,6 +111,44 @@ describe("novel template", () => {
     expect(after).not.toContain(">Allied with<");
     expect(after).toContain(">Rivals with<");
   });
+
+  it("a book with lists, and links with details, compiles and draws the same in the app and its Action, in two time zones (#393)", async () => {
+    const made = [undefined, "Pacific/Kiritimati", "Pacific/Pago_Pago"].map((TZ, i) => {
+      const book = join(tmp, `lists-${i}`);
+      cpSync(join(repo, "examples/sample-campaign"), book, { recursive: true });
+      appendFileSync(join(book, "book.yaml"), "entity_fields:\n  faction:\n    - key: members\n      holds: entries\n      type: npc\n      reverse: Member of\n      item:\n        - { key: role, kind: choice, values: [leader, member], default: member }\n        - { key: since, kind: time }\n  npc:\n    - { key: aliases, holds: text, list: true }\n");
+      const give = (file: string, fields: string) => writeFileSync(join(book, file), readFileSync(join(book, file), "utf8").replace(/\n---\n$/, `\nfields:\n${fields}---\n`));
+      give("codex/factions/tide-choir.md", "  members: [{ id: npc_v0ss01, role: leader, since: 1490-03-12 }, npc_ma7ra1]\n");
+      give("codex/npcs/voss.md", "  aliases: [The Reed, Low Singer]\n");
+      const git = (args: string[], env = {}) => spawnSync("git", ["-C", book, ...args], { env: { ...process.env, ...env } });
+      git(["init", "-q"]);
+      git(["add", "-A"]);
+      git(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "Draft"], { GIT_AUTHOR_DATE: "2026-01-01T23:30:00Z", GIT_COMMITTER_DATE: "2026-01-01T23:30:00Z" });
+      return { book, TZ };
+    });
+    const outs: string[] = [];
+    for (const [i, { book, TZ }] of made.entries()) {
+      const out = join(tmp, `lists-out-${i}`);
+      if (TZ) {
+        const tools = join(repo, "templates/campaign/.github/writer");
+        for (const args of [[join(tools, "compile.mjs"), book, "--out", out], [join(tools, "snapshots.mjs"), book]]) {
+          const run = node(args, repo, { TZ });
+          expect(run.status, run.stdout + run.stderr).toBe(0);
+        }
+      } else {
+        expect(await runCompile(book, { out }, () => {})).toBe(0);
+        expect(await runSnapshots(book, {}, () => {})).toBe(0);
+      }
+      outs.push(out);
+    }
+    const same = (dirs: string[]) => {
+      const files = readdirSync(dirs[0]!).filter((f) => statSync(join(dirs[0]!, f)).isFile()).sort();
+      expect(files.length).toBeGreaterThan(0);
+      for (const d of dirs.slice(1)) for (const f of files) expect(readFileSync(join(d, f)).equals(readFileSync(join(dirs[0]!, f))), `${d}/${f}`).toBe(true);
+    };
+    same(outs);
+    same(made.map(({ book }) => join(book, "diagrams")));
+  }, 60_000);
 
   it("runs the snapshot writer on pushes that change the story, and commits only diagrams/", () => {
     const wf = parse(readFileSync(join(template, ".github/workflows/diagrams.yml"), "utf8")) as {

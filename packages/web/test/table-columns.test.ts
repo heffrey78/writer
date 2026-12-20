@@ -38,6 +38,34 @@ describe("the index's table (#168)", () => {
     expect(sortRows(table, rows, status, "ascending").map((e) => e.fields["status"])).toEqual(["alive", "alive", "missing", "dead"]);
   });
 
+  it("shows a list's items with their details, and sorts by the first (#393)", () => {
+    const item = [{ key: "role", label: "Role", kind: "choice" as const, values: ["mentor", "friend"], default: "friend" }];
+    const knows = { key: "field:knows", kind: "field" as const, label: "Knows", declared: true, field: { key: "knows", holds: "entries" as const, item } };
+    const id = (name: string) => characters.find((e) => e.name === name)!.id;
+    const [a, b, c, d] = characters;
+    const rows: typeof characters = [
+      { ...a!, fields: { knows: [{ id: id("Tomas Hale"), role: "mentor" }, id("Ada Varn")] } },
+      { ...b!, fields: {} },
+      { ...c!, fields: { knows: [id("Ben Varn")] } },
+      { ...d!, fields: { knows: [] } },
+    ];
+    expect(cellText(table, rows[0]!, knows)).toBe("Tomas Hale (mentor), Ada Varn (friend)");
+    expect(sortRows(table, rows, knows, "ascending").map((e) => e.id)).toEqual([c!.id, a!.id, b!.id, d!.id]);
+    const ages = { key: "field:ages", kind: "field" as const, label: "Ages", declared: true, field: { key: "ages", holds: "number" as const, list: true } };
+    const numbered = characters.map((e, i) => ({ ...e, fields: { ages: [[10, 1], [9, 99], [2], 100][i]! } }));
+    expect(sortRows(table, numbered, ages, "ascending").map((e) => e.id)).toEqual([c!.id, b!.id, a!.id, d!.id]);
+  });
+
+  it("takes a list written by hand for what its items are: entries, numbers or text", () => {
+    const own = (v: (string | number)[]) => {
+      const entities = book.entities.map((e) => (e.id === characters[0]!.id ? { ...e, fields: { ...e.fields, extra: v } } : e));
+      return allColumns({ ...book, entities }, "character").find((c) => c.key === "field:extra");
+    };
+    expect(own([characters[1]!.id])).toMatchObject({ field: { holds: "entries" } });
+    expect(own(["a", "b"])).toMatchObject({ field: { holds: "text", list: true } });
+    expect(own([1, 2])).toMatchObject({ field: { holds: "number", list: true } });
+  });
+
   it("says a gap only of a declared field left empty", () => {
     const tomas = characters.find((e) => e.name === "Tomas Hale")!;
     expect(isGap(book, tomas, column("field:occupation"))).toBe(true);
