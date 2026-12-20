@@ -92,11 +92,15 @@ jobs:
         with:
           path: packages/dictation/models
           key: dictation-models-${{ hashFiles('packages/dictation/src/model.rs') }}
-      - run: ./fetch-models.sh && rm -rf models/downloads
-        working-directory: packages/dictation
       # sherpa-onnx's build keeps its download in target/, which the cache brings back emptied: a
-      # build script that runs again (the microphone's features) would take it as there.
-      - run: rm -rf target/sherpa-onnx-prebuilt
+      # build script that runs again (fetch-models.sh's build, or the microphone's features) would take
+      # it as there. Gone before the first build, and its build script made to run again, to unpack it
+      # afresh from the checked archive (#420).
+      - run: |
+          rm -rf target/sherpa-onnx-prebuilt
+          cargo clean --release -p sherpa-onnx-sys
+        working-directory: packages/dictation
+      - run: ./fetch-models.sh && rm -rf models/downloads
         working-directory: packages/dictation
       - run: cargo test --release
         working-directory: packages/dictation
@@ -169,8 +173,9 @@ jobs:
           retention-days: 7
 
   # Writer for Android (#105): the phone's APK, built as packages/mobile/build.sh builds it here, on
-  # the runner's Android SDK and NDK. Signed with the owner's debug key (the ANDROID_DEBUG_KEYSTORE
-  # secret, base64), so it installs over the app on the phone and keeps its books.
+  # the runner's Android SDK and NDK. Gradle signs it with a debug key of its own: the owner's key
+  # never reaches this job, where npm, Gradle and cargo run thousands of other people's code (D33,
+  # #419). android-sign signs it with the owner's key on main.
   android:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -202,18 +207,9 @@ jobs:
           [ -d "$ndk" ] || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" > /dev/null
           echo "NDK_HOME=$ndk" >> "$GITHUB_ENV"
       - run: npm ci
-      - name: The owner's debug key, where Gradle signs a debug build with it
-        env:
-          KEYSTORE: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
-        run: |
-          [ -n "$KEYSTORE" ] || { echo "::warning::No ANDROID_DEBUG_KEYSTORE: the APK is signed with a new key, and won't install over the phone's app."; exit 0; }
-          mkdir -p ~/.android
-          echo "$KEYSTORE" | base64 -d > ~/.android/debug.keystore
-          # Named to Gradle (build.sh): on the runner its default place for the key isn't ~/.android.
-          echo "WRITER_ANDROID_DEBUG_KEYSTORE=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
       # sherpa-onnx's build keeps its download in target/, which the cache brings back emptied (as in
       # the dictation job), and the cache says its build script has run: it's made to run again, to
-      # download it afresh.
+      # take it afresh from the archive build.sh fetches and checks (#420).
       - run: |
           rm -rf packages/mobile/src-tauri/target/sherpa-onnx-prebuilt
           cargo clean --manifest-path packages/mobile/src-tauri/Cargo.toml --target aarch64-linux-android -p sherpa-onnx-sys
@@ -233,39 +229,70 @@ jobs:
             [ "$wait" = 0 ] || { echo "::warning::A download failed: trying the build again in $wait seconds."; sleep "$wait"; }
           done
           exit 1
-      - name: Signed with the owner's key, or it isn't published
-        id: signer
+      # Signed with Gradle's own debug key: it installs on the emulator, not over the phone's app.
+      - run: cp "$(find packages/mobile/src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -n 1)" writer-android-unsigned.apk
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-apk-unsigned
+          path: writer-android-unsigned.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  # Once everything else on main has passed: the APK signed with the owner's debug key, so it installs
+  # over the app on the phone and keeps its books (D33, #419). The key (ANDROID_DEBUG_KEYSTORE, base64)
+  # is a secret of the android-signing environment, which only main can use. This job checks nothing
+  # out and runs no code of the project's or its packages': GitHub's artifact actions and the runner's
+  # apksigner alone see the key, and its token can do nothing.
+  android-sign:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [check, git2-port, dictation, e2e, e2e-editor-and-benchmarks, android]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: android-signing
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: android-apk-unsigned
+      # apksigner replaces Gradle's signature with the owner's. The key is the debug keystore Gradle
+      # signs with locally, so its store, alias and password are Gradle's debug defaults.
+      - name: Signed with the owner's key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
         run: |
-          apk=$(find packages/mobile/src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -n 1)
-          cp "$apk" writer-android.apk
-          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/apksigner
-          digest=$("$apksigner" verify --print-certs writer-android.apk | sed -n 's/.*certificate SHA-256 digest: //p' | head -n 1)
-          echo "Signed by $digest"
-          [ "$digest" = b51ee4d85ea649d5907f59743726c6a3365369c6e28319ca737f4eae37616fb2 ] && echo "owner=true" >> "$GITHUB_OUTPUT" || echo "owner=false" >> "$GITHUB_OUTPUT"
+          [ -n "$KEYSTORE" ] || { echo "::error::The android-signing environment has no ANDROID_DEBUG_KEYSTORE: the APK can't be signed with the owner's key."; exit 1; }
+          key="$RUNNER_TEMP/owner-debug.keystore"
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && printf '%s' "$KEYSTORE" | base64 -d > "$key")
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          "$tools/apksigner" sign --ks "$key" --ks-pass pass:android --ks-key-alias AndroidDebugKey --key-pass pass:android \
+            --out writer-android.apk writer-android-unsigned.apk
+      - name: The owner's certificate, or it isn't published
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          "$tools/apksigner" verify --print-certs writer-android.apk > certs.txt
+          digests=$(sed -n 's/.*certificate SHA-256 digest: //p' certs.txt | sort -u)
+          echo "Signed by $digests"
+          [ "$digests" = b51ee4d85ea649d5907f59743726c6a3365369c6e28319ca737f4eae37616fb2 ] || {
+            echo "::error::The APK isn't signed by the owner's debug key alone: it wouldn't install over the phone's app."
+            exit 1
+          }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: android-apk
           path: writer-android.apk
           if-no-files-found: error
           retention-days: 14
-    outputs:
-      owner: ${{ steps.signer.outputs.owner }}
 
-  # Once everything else on main has passed: the APK at a fixed address, in the "Android (latest)"
-  # pre-release, for the phone's browser to download. A pre-release, so the desktop app's update
-  # check doesn't offer it.
+  # The signed APK at a fixed address, in the "Android (latest)" pre-release, for the phone's browser
+  # to download. A pre-release, so the desktop app's update check doesn't offer it.
   android-latest:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [check, git2-port, dictation, e2e, e2e-editor-and-benchmarks, android]
+    needs: [android-sign]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - name: Signed with the owner's key
-        if: needs.android.outputs.owner != 'true'
-        run: |
-          echo "::error::The APK isn't signed with the owner's debug key (ANDROID_DEBUG_KEYSTORE): it wouldn't install over the phone's app."
-          exit 1
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: android-apk
