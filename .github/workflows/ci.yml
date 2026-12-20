@@ -212,7 +212,7 @@ jobs:
           echo "WRITER_ANDROID_DEBUG_KEYSTORE=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
       # sherpa-onnx's build keeps its download in target/, which the cache brings back emptied (as in
       # the dictation job), and the cache says its build script has run: it's made to run again, to
-      # download it afresh.
+      # take it afresh from the archive build.sh fetches and checks (#420).
       - run: |
           rm -rf packages/mobile/src-tauri/target/sherpa-onnx-prebuilt
           cargo clean --manifest-path packages/mobile/src-tauri/Cargo.toml --target aarch64-linux-android -p sherpa-onnx-sys
