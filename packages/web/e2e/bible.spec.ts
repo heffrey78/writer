@@ -281,7 +281,7 @@ test("an entry's profile lists every passage naming it, by scene and role; chips
 
   // The strip of the profile's parts jumps to one, and marks it.
   const strip = page.getByRole("navigation", { name: "Parts of the entry" });
-  await expect(strip.getByRole("button")).toHaveText(["Profile", "In your notes · 1", "In the story", "Appears in · 6", "Relationships · 5"]);
+  await expect(strip.getByRole("button")).toHaveText(["Profile", "Links · 5", "In your notes · 1", "In the story", "Appears in · 6"]);
   await strip.getByRole("button", { name: "Appears in · 6" }).click();
   await expect(part.getByRole("heading", { name: "Appears in · 6" })).toBeFocused();
   await expect(strip.getByRole("button", { name: "Appears in · 6" })).toHaveAttribute("aria-current", "true");
