@@ -12,7 +12,7 @@ import { cn } from "../ui/cn.ts";
  */
 
 /** The address's keys the filters are kept under. */
-export const FILTER_KEYS = ["type", "tag", "field", "detail", "from", "value", "in", "role", "absent"] as const;
+export const FILTER_KEYS = ["type", "tag", "field", "detail", "from", "rel", "value", "in", "role", "absent"] as const;
 
 /** The filters an address holds. */
 export function filtersOf(params: URLSearchParams): EntryFilters {
@@ -21,7 +21,7 @@ export function filtersOf(params: URLSearchParams): EntryFilters {
   return {
     ...(list("type").length ? { types: list("type") } : {}),
     ...(list("tag").length ? { tags: list("tag") } : {}),
-    ...(field ? { fields: [{ key: field, value: params.get("value") ?? "", ...(params.get("detail") ? { detail: params.get("detail")! } : {}), ...(params.get("from") ? { from: params.get("from")! } : {}) }] } : {}),
+    ...(field ? { fields: [{ key: field, value: params.get("value") ?? "", ...(params.get("detail") ? { detail: params.get("detail")! } : {}), ...(params.get("from") ? { from: params.get("from")! } : {}), ...(params.get("rel") === "from" || params.get("rel") === "to" ? { relationship: params.get("rel") as "from" | "to" } : {}) }] } : {}),
     ...(params.get("in") ? { in: params.get("in")! } : {}),
     ...(params.get("role") ? { role: params.get("role")! } : {}),
     ...(params.get("absent") ? { absent: true } : {}),
@@ -36,9 +36,9 @@ type Kind = "type" | "tag" | "field" | "in" | "role" | "absent";
 const roleFields = (novel: Book) => readFields(novel.kind).filter((f) => f.type.kind === "entity" || f.type.kind === "entities" || f.type.kind === "own-entities");
 const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** What links say that entries can be filtered by (D28): their details, and who makes them, among some types or all; each once. */
+/** What links say that entries can be filtered by (D28): their details, who makes them, and relationships (#403), among some types or all; each once. */
 function linkFacets(novel: Book, types: readonly string[] | undefined): FieldFacet[] {
-  const all = novel.entityTypes.filter((t) => !types?.length || types.includes(t.key)).flatMap((t) => filterFacets(novel, t.key).filter((f) => f.detail !== undefined || f.from !== undefined));
+  const all = novel.entityTypes.filter((t) => !types?.length || types.includes(t.key)).flatMap((t) => filterFacets(novel, t.key).filter((f) => f.detail !== undefined || f.from !== undefined || f.relationship !== undefined));
   return [...new Map(all.map((f) => [facetId(f), f])).values()];
 }
 
@@ -95,7 +95,7 @@ export function FilterBar({ novel, filters, onChange, types = true }: { novel: B
   const field = filters.fields?.[0];
   if (field) {
     const label = linkFacets(novel, filters.types).find((f) => facetId(f) === facetId(field))?.label ?? sentence(field.key.replace(/_/g, " "));
-    chips.push({ key: "field", label: `${label}: ${filterValueText(novel, field)}`, remove: { field: undefined, detail: undefined, from: undefined, value: undefined } });
+    chips.push({ key: "field", label: `${label}: ${filterValueText(novel, field)}`, remove: { field: undefined, detail: undefined, from: undefined, rel: undefined, value: undefined } });
   }
   if (filters.in) {
     const s = novel.allSections.find((x) => x.id === filters.in);
@@ -172,7 +172,7 @@ function AddFilter({ novel, filters, onAdd, types }: { novel: Book; filters: Ent
     const join = (list: readonly string[] | undefined, v: string) => [...(list ?? []), v].join(",");
     if (current.key === "type") onAdd({ type: join(filters.types, chosen) });
     else if (current.key === "tag") onAdd({ tag: join(filters.tags, chosen) });
-    else if (current.key === "field") onAdd({ field: facet?.facet.key ?? chosen, detail: facet?.facet.detail, from: facet?.facet.from, value: chosenValue });
+    else if (current.key === "field") onAdd({ field: facet?.facet.key ?? chosen, detail: facet?.facet.detail, from: facet?.facet.from, rel: facet?.facet.relationship, value: chosenValue });
     else if (current.key === "in") onAdd({ in: chosen });
     else if (current.key === "role") onAdd({ role: chosen });
     else onAdd({ absent: "1" });

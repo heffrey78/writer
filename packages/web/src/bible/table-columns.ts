@@ -1,4 +1,4 @@
-import { fieldLabel, fieldsAt, fieldsOfType, fieldText, isEntryItem, isId, isListField, listOf, vocabulary, type Book, type Entity, type EntryFieldDef, type EntryPresence, type FieldValue } from "@writer/core";
+import { fieldLabel, fieldsAt, fieldsOfType, fieldText, isEntryItem, isId, isListField, linksOf, listOf, vocabulary, type Book, type Entity, type EntryFieldDef, type EntryPresence, type FieldValue } from "@writer/core";
 
 /*
  * The index's Table (#139, #168): one type's entries as rows, and as columns its name, the fields its
@@ -82,10 +82,10 @@ export function fieldValue(book: Book, entity: Entity, field: EntryFieldDef): Fi
   return fieldsAt(book, entity).fields[field.key];
 }
 
-/** The other ends of an entry's relationships of a type, by name. */
+/** The other ends of an entry's relationships of a type at the end of the book, as its fields are read (#403), by name. */
 function related(book: Book, entity: Entity, type: string): string[] {
   const name = (id: string) => book.entities.find((e) => e.id === id)?.name ?? id;
-  return book.relationships.filter((r) => r.type === type && (r.from === entity.id || r.to === entity.id)).map((r) => name(r.from === entity.id ? r.to : r.from));
+  return linksOf(book, entity.id, { end: true }).filter((x) => x.link.relationship?.type === type).map((x) => name(x.other));
 }
 
 /** A cell as the table shows it (and Copy as a table copies it); empty for a gap. */

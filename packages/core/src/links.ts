@@ -196,11 +196,30 @@ export function linksAt(book: LinkedBook, at: LinksAt): Link[] {
 
 /** An entry's links, at `at` (every span, without it), each from the entry's side: who it's with and what it's called from here. */
 export function linksOf(book: LinkedBook, id: string, at?: LinksAt): { link: Link; other: string; label: string }[] {
-  return (at === undefined ? bookLinks(book) : linksAt(book, at)).flatMap((link) => {
-    if (link.from === id) return [{ link, other: link.to, label: link.label }];
-    if (link.to === id) return [{ link, other: link.from, label: link.reverse }];
-    return [];
-  });
+  const mine = byEntry(book).get(id) ?? [];
+  if (at === undefined) return mine;
+  const holding = new Set(linksAt(book, at));
+  return mine.filter((x) => holding.has(x.link));
+}
+
+const entryCache = new WeakMap<object, Map<string, { link: Link; other: string; label: string }[]>>();
+
+/** Each entry's links from its side, in the book's order, worked out once per book: a search reads every entry's. */
+function byEntry(book: LinkedBook): Map<string, { link: Link; other: string; label: string }[]> {
+  const known = entryCache.get(book);
+  if (known) return known;
+  const out = new Map<string, { link: Link; other: string; label: string }[]>();
+  const add = (id: string, x: { link: Link; other: string; label: string }) => {
+    const list = out.get(id);
+    if (list) list.push(x);
+    else out.set(id, [x]);
+  };
+  for (const link of bookLinks(book)) {
+    add(link.from, { link, other: link.to, label: link.label });
+    if (link.to !== link.from) add(link.to, { link, other: link.from, label: link.reverse });
+  }
+  entryCache.set(book, out);
+  return out;
 }
 
 /** A link as a sentence from one end: "Voss: Member of the Tide Choir (leader)". */

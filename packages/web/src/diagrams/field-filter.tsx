@@ -1,4 +1,4 @@
-import { facetId, facetValues, fieldFiltersText, filterFacets, filterValueText, typePlural, vocabulary, word, type Book, type Entity, type EntryFieldFilter } from "@writer/core";
+import { facetFromId, facetId, facetValues, fieldFiltersText, filterFacets, filterValueText, typePlural, vocabulary, word, type Book, type Entity, type EntryFieldFilter } from "@writer/core";
 import { Plus, X } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useId, useState, type KeyboardEvent } from "react";
@@ -10,19 +10,17 @@ import { Button } from "../ui/button.tsx";
  * as a journal's people whose home is the Spit, or a campaign's NPCs of one faction. It offers the
  * shown type's choice, text, entry and list fields, with the values its entries have; each filter set
  * is a chip that removes it, and all must hold. A link's details are offered too (a faction's members'
- * role), and links from their other end (the people who are Member of it, D28). They're kept in the
- * address as `field.<key>=<value>` (`field.members.role`, `field.faction~members`),
+ * role), links from their other end (the people who are Member of it, D28), and relationships from
+ * either end (#403). They're kept in the address as `field.<key>=<value>` (`field.members.role`,
+ * `field.faction~members`, `field.rel:member-of`),
  * beside the tab's other choices, so a filtered map can be bookmarked and survives a reload. The
  * filtering itself is core's, the index's too.
  */
 
 const PREFIX = "field.";
 
-/** A filter from its facet's ID in the address: a declared field's key, so no "." or "~" of its own. */
-function filterFrom(id: string, value: string): EntryFieldFilter {
-  const [, from, key, detail] = /^(?:([^~.]+)~)?([^~.]+)(?:\.([^~.]+))?$/.exec(id) ?? [];
-  return key ? { key, value, ...(detail ? { detail } : {}), ...(from ? { from } : {}) } : { key: id, value };
-}
+/** A filter from its facet's ID in the address: a declared field's key, so no "." or "~" of its own; or a relationship's, `rel:<type>`. */
+const filterFrom = (id: string, value: string): EntryFieldFilter => ({ ...facetFromId(id), value });
 
 /** The field filters an address holds, in its order. */
 export function fieldFiltersOf(params: URLSearchParams): EntryFieldFilter[] {

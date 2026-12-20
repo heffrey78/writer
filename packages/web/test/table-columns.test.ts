@@ -90,3 +90,15 @@ describe("the index's table (#168)", () => {
     expect(fieldEdit(book, changing, { key: "status", holds: "text", changes: true }, "dead")).toEqual({ changes: [{ field: "status", value: "dead", since: second!.id }, { field: "status", value: "alive", since: first!.id }] });
   });
 });
+
+describe("the table's relationship columns (#403)", async () => {
+  const campaign = await loadBook(nodeSource(new URL("../../../examples/sample-campaign", import.meta.url).pathname));
+  const npc = (name: string) => campaign.entities.find((e) => e.name === name)!;
+  const memberOf = allColumns(campaign, "npc").find((c) => c.key === "rel:member-of")!;
+
+  it("read at the end of the book, as its fields are: Marta is in the Tide Choir, not the Watch she left", () => {
+    const at = { book: campaign, presences: entryPresences(campaign) };
+    expect(cellText(at, npc("Marta Hollin"), memberOf)).toBe("The Tide Choir");
+    expect(cellText(at, npc("Voss"), memberOf)).toBe("The Tide Choir");
+  });
+});

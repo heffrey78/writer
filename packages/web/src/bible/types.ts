@@ -1,4 +1,4 @@
-import { cardFields, matchEntry, mentionTargets, type Entity, type Book } from "@writer/core";
+import { cardFields, linksOf, matchEntry, mentionTargets, type Entity, type Book } from "@writer/core";
 import type { MentionEntity } from "@writer/editor";
 
 /** A type's name for a list of its entries: "Characters". */
@@ -36,9 +36,13 @@ export function initials(name: string): string {
 
 /**
  * What a card says of an entry at a glance: the values of the fields its type shows on cards (D18), up to
- * four (#396), else its first two fields', or its other names. An entry it names reads as that entry's name.
+ * four (#396), else its first two fields'; with room left, its links not written in its own fields
+ * (#403: "Member of The Tide Choir"), then its other names. An entry it names reads as that entry's name.
  */
-export function cardFacts(entity: Entity, book: Pick<Book, "entities" | "entityTypes" | "pieces">, at?: string): string[] {
+export function cardFacts(entity: Entity, book: Book, at?: string): string[] {
   const fields = cardFields(book, entity, at);
-  return [...fields, ...(entity.aliases.length ? [`also ${entity.aliases.join(", ")}`] : [])].slice(0, Math.max(2, fields.length));
+  const room = Math.max(2, fields.length) - fields.length;
+  const name = (id: string) => book.entities.find((e) => e.id === id)?.name ?? id;
+  const links = room ? [...new Set(linksOf(book, entity.id, at ?? { end: true }).filter(({ link }) => !(link.field && link.from === entity.id)).map(({ link, other, label }) => `${label} ${name(other)}${link.details}`))] : [];
+  return [...fields, ...links, ...(entity.aliases.length ? [`also ${entity.aliases.join(", ")}`] : [])].slice(0, Math.max(2, fields.length));
 }
