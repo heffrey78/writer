@@ -60,6 +60,9 @@ jobs:
       # sherpa-onnx's build keeps its download in target/, which the cache brings back emptied.
       - run: rm -rf packages/desktop/src-tauri/target/sherpa-onnx-prebuilt
         shell: bash
+      # Its prebuilt libraries, checked against their pinned SHA-256: the build takes them from here (#420).
+      - run: packages/dictation/fetch-sherpa-onnx.sh
+        shell: bash
       - uses: actions/cache@v4
         with:
           path: node_modules/.cache/writer-runtime
@@ -179,6 +182,9 @@ jobs:
       # sherpa-onnx's build keeps its download in target/, which the cache brings back emptied.
       - run: rm -rf packages/desktop/src-tauri/target/sherpa-onnx-prebuilt
         shell: bash
+      # Its prebuilt libraries, checked against their pinned SHA-256: the build takes them from here (#420).
+      - run: packages/dictation/fetch-sherpa-onnx.sh
+        shell: bash
       - uses: actions/cache@v4
         with:
           path: node_modules/.cache/writer-runtime
@@ -239,6 +245,9 @@ jobs:
       - run: npm ci
       # sherpa-onnx's build keeps its download in target/, which the cache brings back emptied.
       - run: rm -rf packages/desktop/src-tauri/target/sherpa-onnx-prebuilt
+        shell: bash
+      # Its prebuilt libraries, checked against their pinned SHA-256: the build takes them from here (#420).
+      - run: packages/dictation/fetch-sherpa-onnx.sh
         shell: bash
       - uses: actions/cache@v4
         with:
