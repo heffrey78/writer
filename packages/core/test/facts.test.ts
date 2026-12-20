@@ -68,6 +68,15 @@ describe("sceneFacts", () => {
     expect(sceneFacts(book, "sc_0ffer5")).toEqual(["15 h 45 min after “The Betrayal”.", "Mirela Kost is back after 5 scenes away."]);
   });
 
+  it("says the fields that change at a scene: the later of two, and one taken off (#403)", async () => {
+    const changes = "changes:\n  - { field: occupation, value: Bridge keeper, since: sc_0d9wm4 }\n  - { field: occupation, value: Ferry keeper, since: sc_0d9wm4 }\n  - { field: age, value: null, since: sc_0d9wm4 }\ntags:";
+    const book = await novel(edit("bible/characters/ada.md", "tags:", changes));
+    const facts = sceneFacts(book, "sc_0d9wm4");
+    expect(facts).toContain("Changes here: Ada Varn: occupation Ferry keeper.");
+    expect(facts).toContain("Changes here: Ada Varn: no age.");
+    expect(facts.filter((f) => f.startsWith("Changes here"))).toHaveLength(2);
+  });
+
   it("names the off-page event a scene was written from", async () => {
     const book = await novel(edit("bible/events/the-plans-are-stolen.md", "---\n\nOff page", "scene: sc_1edger\n---\n\nOff page"));
     expect(sceneFacts(book, "sc_1edger")).toContain("Dramatizes the off-page event “The plans are stolen”.");

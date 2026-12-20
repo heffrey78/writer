@@ -1,4 +1,5 @@
 import { DEFAULT_GAP, presentIn } from "./diagrams.ts";
+import { fieldLabel, fieldsOfType, fieldText } from "./entry-fields.ts";
 import { entryIds, typesThatAre } from "./fields.ts";
 import { pieceValues, type Book, type Piece, type Relationship } from "./model.ts";
 import { readFields } from "./kinds.ts";
@@ -8,8 +9,8 @@ import { vocabulary } from "./vocabulary.ts";
 /**
  * What the rest of the book says about a scene, worked out from the model (heffrey78/gh-writer#154): where it stands
  * in the book, what its kind's modules say of it (how it sits in story time), who appears for the
- * first time or comes back after a long absence, the plotlines that begin or end in it, and the relationships
- * that start or end there. Only what holds and is worth saying; nothing for a scene that isn't in
+ * first time or comes back after a long absence, the plotlines that begin or end in it, the relationships
+ * that start or end there, and the entries' fields that change there (#403). Only what holds and is worth saying; nothing for a scene that isn't in
  * the reading order.
  */
 export function sceneFacts(novel: Book, sceneId: string): string[] {
@@ -64,6 +65,16 @@ export function sceneFacts(novel: Book, sceneId: string): string[] {
   for (const r of novel.relationships) {
     if (r.since === sceneId) facts.push(`Starts here: ${said(r)}.`);
     if (r.until === sceneId) facts.push(`Ends here: ${said(r)}.`);
+  }
+
+  // Fields that change here: a faction joined, a status become dead. Two changes of one field here, the later.
+  for (const e of novel.entities) {
+    const here = new Map((e.changes ?? []).filter((c) => c.since === sceneId).map((c) => [c.field, c.value]));
+    for (const [key, value] of here) {
+      const def = fieldsOfType(novel, e.type).find((f) => f.key === key);
+      const label = fieldLabel(def ?? { key }).toLowerCase();
+      facts.push(value === null ? `Changes here: ${e.name}: no ${label}.` : `Changes here: ${e.name}: ${label} ${fieldText(novel, value, ", ", def)}.`);
+    }
   }
   return facts;
 }

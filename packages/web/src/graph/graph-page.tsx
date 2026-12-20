@@ -1,6 +1,6 @@
 import { backlinks, graphTypes, pieceSections, readFields, roleOf, typesInSentence, vocabulary, type Book } from "@writer/core";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { api } from "../api.ts";
 import { sceneItems } from "../bible/pickers.ts";
 import { NewEntryDialog } from "../bible/new-entry.tsx";
@@ -16,7 +16,7 @@ import { relationshipMermaid, relationshipSvg } from "@writer/core/snapshots";
 import { ExportMenu } from "../diagrams/export-menu.tsx";
 import { EdgeDialog } from "./edge-dialog.tsx";
 import { GraphCanvas } from "./graph-canvas.tsx";
-import { graphAt, RELATIONSHIP_GRAPH, type GraphFilter } from "@writer/core/diagrams";
+import { graphAt, graphKinds, RELATIONSHIP_GRAPH, type GraphFilter } from "@writer/core/diagrams";
 import { PAGE } from "../ui/page.ts";
 import { cn } from "../ui/cn.ts";
 
@@ -66,7 +66,17 @@ export function GraphPage({ novelId, novel }: { novelId: string; novel: Book }) 
 
   const shown = graphTypes(novel);
   const types = filter.types ?? shown;
-  const relTypes = filter.relationshipTypes ?? novel.relationshipTypes.map((t) => t.key);
+  // Kinds of link: relationship types and the fields that link entries (#403).
+  const kinds = useMemo(() => graphKinds(novel), [novel]);
+  const kindKeys = kinds.map((k) => k.key);
+  const relTypes = filter.relationshipTypes ?? kindKeys;
+  const navigate = useNavigate();
+  /** A link written in an entry's field is changed on that entry's page; a relationship in its dialog. */
+  const openEdge = (edgeId: string) => {
+    const holder = view.edges.find((e) => e.id === edgeId)?.holder;
+    if (holder) void navigate(`/novels/${novelId}/bible/${holder}`);
+    else setEditing({ kind: "edge", id: edgeId });
+  };
   const toggle = (key: "types" | "rel", all: string[], current: string[], value: string, defaults: string[]) => {
     const next = current.includes(value) ? current.filter((v) => v !== value) : [...current, value];
     const ordered = all.filter((v) => next.includes(v));
@@ -200,23 +210,11 @@ export function GraphPage({ novelId, novel }: { novelId: string; novel: Book }) 
               ))}
             </fieldset>
             <fieldset className="grid gap-1">
-              <legend className="mb-1 text-xs font-semibold text-muted">Relationships</legend>
-              {novel.relationshipTypes.map((t) => (
-                <label key={t.key} className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={relTypes.includes(t.key)}
-                    onChange={() =>
-                      toggle(
-                        "rel",
-                        novel.relationshipTypes.map((x) => x.key),
-                        relTypes,
-                        t.key,
-                        novel.relationshipTypes.map((x) => x.key),
-                      )
-                    }
-                  />
-                  {t.label ?? t.key}
+              <legend className="mb-1 text-xs font-semibold text-muted">Links</legend>
+              {kinds.map((k) => (
+                <label key={k.key} className="flex items-center gap-2">
+                  <input type="checkbox" checked={relTypes.includes(k.key)} onChange={() => toggle("rel", kindKeys, relTypes, k.key, kindKeys)} />
+                  {k.relationship ? k.label : k.title}
                 </label>
               ))}
             </fieldset>
@@ -261,7 +259,7 @@ export function GraphPage({ novelId, novel }: { novelId: string; novel: Book }) 
               selected={selected?.id}
               onSelect={(sel) => set({ sel })}
               onConnect={(from, to) => setEditing({ kind: "add", from, to })}
-              onEdgeOpen={(relId) => setEditing({ kind: "edge", id: relId })}
+              onEdgeOpen={openEdge}
             />
           ) : (
             <p className="p-6 text-muted">{filtered ? "Nothing matches these filters." : `No ${typesInSentence(novel.entityTypes.filter((t) => shown.includes(t.key)))} yet. Add some in the ${w.codex.one} to see how they relate.`}</p>
@@ -281,14 +279,23 @@ export function GraphPage({ novelId, novel }: { novelId: string; novel: Book }) 
           )}
           {shownList.length ? (
             <ul className="grid gap-1.5" aria-label="Relationships">
-              {shownList.map((r) => (
-                <li key={r.id} className="flex items-start justify-between gap-2">
-                  <span>{r.text}</span>
-                  <button type="button" onClick={() => setEditing({ kind: "edge", id: r.id })} aria-label={`Edit “${r.text}”`} className="shrink-0 text-xs text-accent underline underline-offset-2">
-                    Edit
-                  </button>
-                </li>
-              ))}
+              {shownList.map((r) => {
+                const holder = view.edges.find((e) => e.id === r.id)?.holder;
+                return (
+                  <li key={r.id} className="flex items-start justify-between gap-2">
+                    <span>{r.text}</span>
+                    {holder ? (
+                      <Link to={`/novels/${novelId}/bible/${holder}`} aria-label={`Change “${r.text}” on ${entityOf(holder)?.name ?? "its entry"}'s page`} className="shrink-0 text-xs text-accent underline underline-offset-2">
+                        Change
+                      </Link>
+                    ) : (
+                      <button type="button" onClick={() => setEditing({ kind: "edge", id: r.id })} aria-label={`Edit “${r.text}”`} className="shrink-0 text-xs text-accent underline underline-offset-2">
+                        Edit
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           ) : (
             <p className="text-muted">No relationships here.</p>

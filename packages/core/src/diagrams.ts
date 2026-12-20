@@ -1,5 +1,6 @@
-import { relationshipStyle, type SeriesSlot } from "./palette.ts";
-import { carrierOf, countWords, entriesOf, entryIds, itemsOf, mentions, relationshipsAt, levelLabel, sectionById, sectionsAt, graphTypes, type Section, type Entity, type Book, type ItemProp, type Relationship, type Piece } from "./index.ts";
+import { bookLinks, linkKinds, linksAt, linkStyle, type Link } from "./links.ts";
+import { type SeriesSlot } from "./palette.ts";
+import { carrierOf, countWords, entriesOf, entryIds, itemsOf, mentions, levelLabel, sectionById, sectionsAt, graphTypes, type Section, type Entity, type Book, type ItemProp, type Relationship, type Piece } from "./index.ts";
 
 /*
  * The data behind the base's diagrams: the relationship graph, how each entry is in each piece
@@ -22,6 +23,15 @@ export function describeRelationship(novel: Book, id: string, r: Relationship): 
   return `${label} ${other}${when ? `, ${when}` : ""}${r.note ? ` (${r.note})` : ""}`;
 }
 
+/** A link as a sentence from its start, as the graph's list says it: "Marta Hollin: Faction The Watch, until “Session 2”". */
+export function describeLink(novel: Book, link: Link): string {
+  if (link.relationship) return `${novel.entities.find((e) => e.id === link.from)?.name ?? link.from}: ${describeRelationship(novel, link.from, link.relationship)}`;
+  const name = (id: string) => novel.entities.find((e) => e.id === id)?.name ?? id;
+  const scene = (sceneId?: string) => novel.allPieces.find((s) => s.id === sceneId)?.title;
+  const when = [link.since && `from “${scene(link.since) ?? link.since}”`, link.until && `until “${scene(link.until) ?? link.until}”`].filter(Boolean).join(", ");
+  return `${name(link.from)}: ${link.label} ${name(link.to)}${link.details}${when ? `, ${when}` : ""}`;
+}
+
 /** An entity on the relationship graph, where it's drawn. */
 export interface GraphNode {
   id: string;
@@ -32,9 +42,11 @@ export interface GraphNode {
   y: number;
 }
 
-/** A relationship on the graph, styled by its type. */
+/** A link on the graph (#403): a relationship, or an entry's field naming another, styled by its kind. */
 export interface GraphEdge {
   id: string;
+  /** For a field's link, the entry whose field it is: opened to change it, where a relationship opens its own dialog. */
+  holder?: string;
   source: string;
   target: string;
   label: string;
@@ -89,7 +101,7 @@ export interface GraphView {
 export interface GraphFilter {
   /** Entity types shown as nodes (default: characters). */
   types?: string[];
-  /** Relationship types shown as edges (default: all). */
+  /** Kinds of link shown as edges (linkKinds' keys: relationship types and link fields; default: all). */
   relationshipTypes?: string[];
   /** Only entities present in a scene that names this entry: a thread, such as a plotline. */
   thread?: string;
@@ -132,28 +144,34 @@ export function graphAt(novel: Book, sceneId: string | undefined, filter: GraphF
   const positions = layout(entities.map((e) => e.id), saved);
   const nodes: GraphNode[] = entities.map((e) => ({ id: e.id, label: e.name, type: typeLabel.get(e.type) ?? e.type, ...positions.get(e.id)! }));
 
-  const holding = sceneId ? relationshipsAt(novel, sceneId) : novel.relationships.filter((r) => !r.since);
-  const rels = holding.filter((r) => shown.has(r.from) && shown.has(r.to) && r.from !== r.to && (!filter.relationshipTypes || filter.relationshipTypes.includes(r.type)));
+  const holding = linksAt(novel, sceneId ?? { start: true });
+  const links = holding.filter((l) => shown.has(l.from) && shown.has(l.to) && l.from !== l.to && (!filter.relationshipTypes || filter.relationshipTypes.includes(l.kind)));
   const name = (id: string) => novel.entities.find((e) => e.id === id)?.name ?? id;
-  const edges = rels.map((r) => {
-    const e = edgeOf(novel, r);
-    return { ...e, ariaLabel: `${name(r.from)}, ${e.label}, ${name(r.to)}` };
+  const edges = links.map((l) => {
+    const e = edgeOf(novel, l);
+    return { ...e, ariaLabel: `${name(l.from)}, ${e.label}, ${name(l.to)}` };
   });
-  const list = rels.map((r) => ({ id: r.id, text: `${name(r.from)}: ${describeRelationship(novel, r.from, r)}` })).sort((a, b) => a.text.localeCompare(b.text));
+  const list = links.map((l) => ({ id: l.id, text: describeLink(novel, l) })).sort((a, b) => a.text.localeCompare(b.text));
   return { nodes, edges, list };
 }
 
-function edgeOf(novel: Book, r: Relationship): GraphEdge {
-  const type = novel.relationshipTypes.find((t) => t.key === r.type);
-  const { slot, line } = relationshipStyle(novel, r.type);
+/** The kinds of link the graph can filter by: every relationship type, and each link field that links some entry. */
+export function graphKinds(novel: Book): ReturnType<typeof linkKinds> {
+  const used = new Set(bookLinks(novel).map((l) => l.kind));
+  return linkKinds(novel).filter((k) => k.relationship || used.has(k.key));
+}
+
+function edgeOf(novel: Book, l: Link): GraphEdge {
+  const { slot, line } = linkStyle(novel, l.kind);
   return {
-    id: r.id,
-    source: r.from,
-    target: r.to,
-    label: type?.label ?? r.type,
+    id: l.id,
+    ...(l.field ? { holder: l.from } : {}),
+    source: l.from,
+    target: l.to,
+    label: l.label + l.details,
     tone: slot,
     line,
-    directed: !type?.symmetric,
+    directed: !l.symmetric,
   };
 }
 
