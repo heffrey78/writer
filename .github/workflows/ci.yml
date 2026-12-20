@@ -51,6 +51,8 @@ jobs:
         run: |
           node scripts/compile-sample.ts dist/sample
           curl -sSfL -o epubcheck.zip https://github.com/w3c/epubcheck/releases/download/v5.4.0/epubcheck-5.4.0.zip
+          # GitHub's digest of the release asset: a changed file is never run.
+          echo "33350c61038e71dfb3d45a76aed04bf5481e6d5500cb780f6e98db8bbd15a28c  epubcheck.zip" | sha256sum -c -
           unzip -q epubcheck.zip
           java -jar epubcheck-5.4.0/epubcheck.jar dist/sample/the-bridge-at-varn.epub
 

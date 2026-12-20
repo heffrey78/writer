@@ -4,6 +4,10 @@ on:
   push:
   pull_request:
 
+# It only reads the book: its token can do nothing else.
+permissions:
+  contents: read
+
 jobs:
   validate:
     runs-on: ubuntu-latest
