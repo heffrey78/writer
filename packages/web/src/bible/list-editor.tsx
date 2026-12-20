@@ -22,6 +22,12 @@ interface Props {
   nameOf: (item: ListItem) => string;
   /** For entries: those it may name, and New … for one not yet made. */
   entries?: { items: PickerItem[]; create?: { noun: string; create: (name: string) => string | undefined } };
+  /** What the Add control is called, where the field's label doesn't say it: "Add a faction". */
+  addLabel?: string;
+  /** Whether its order is the author's to set. Not for links edited from their other end (#392): each is in its own entry's list. */
+  ordered?: boolean;
+  /** Said beside an item's name: what adding it would replace. */
+  noteOf?: (item: ListItem) => string | undefined;
   /** Enter in an empty Add box: the field is saved. */
   onDone: () => void;
 }
@@ -29,7 +35,7 @@ interface Props {
 const icon = "rounded p-1 text-muted hover:bg-paper hover:text-ink disabled:opacity-40 disabled:hover:bg-transparent";
 const input = "h-8 w-full min-w-0 rounded-md border border-rule bg-raised px-2 text-sm font-normal aria-invalid:border-danger";
 
-export function ListEditor({ field: f, label, rows, setRows, nameOf, entries, onDone }: Props) {
+export function ListEditor({ field: f, label, rows, setRows, nameOf, entries, addLabel, ordered = true, noteOf, onDone }: Props) {
   const id = useId();
   const [said, setSaid] = useState("");
   const [typed, setTyped] = useState("");
@@ -94,7 +100,7 @@ export function ListEditor({ field: f, label, rows, setRows, nameOf, entries, on
   if (f.holds === "entries" && entries) {
     adding = (
       <Picker
-        label={`Add to ${label.toLowerCase()}`}
+        label={addLabel ?? `Add to ${label.toLowerCase()}`}
         items={entries.items}
         value={undefined}
         chosen={values}
@@ -216,9 +222,10 @@ export function ListEditor({ field: f, label, rows, setRows, nameOf, entries, on
         <ul ref={list} aria-label={label} className="grid gap-1">
           {rows.map((r, i) => {
             const name = nameOf(r.item);
+            const note = noteOf?.(r.item);
             const key = (e: KeyboardEvent) => {
               // Alt+Up and Alt+Down move the row, wherever in it the focus is.
-              if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+              if (!ordered || !e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
               e.preventDefault();
               const part = (e.target as HTMLElement).closest<HTMLElement>("[data-part]")?.dataset.part;
               const by = e.key === "ArrowUp" ? -1 : 1;
@@ -234,7 +241,7 @@ export function ListEditor({ field: f, label, rows, setRows, nameOf, entries, on
                 data-row={r.key}
                 // Pressed to drag it, the row takes focus: focus that left the field would save and close it.
                 tabIndex={-1}
-                draggable
+                draggable={ordered}
                 onDragStart={(e) => {
                   setDragging(r.key);
                   e.dataTransfer.effectAllowed = "move";
@@ -251,16 +258,23 @@ export function ListEditor({ field: f, label, rows, setRows, nameOf, entries, on
                 onKeyDown={key}
                 className={cn("flex flex-wrap items-center gap-1.5 rounded-md border border-rule bg-raised py-1 pr-1 pl-1.5 outline-none", dragging === r.key && "opacity-50")}
               >
-                <GripVertical className="size-4 shrink-0 cursor-grab text-muted" aria-hidden />
-                <span className="min-w-0 flex-1 text-sm break-words">{name}</span>
+                {ordered && <GripVertical className="size-4 shrink-0 cursor-grab text-muted" aria-hidden />}
+                <span className="min-w-0 flex-1 text-sm break-words">
+                  {name}
+                  {note && <span className="text-[13px] text-muted"> · {note}</span>}
+                </span>
                 {props.map((p) => detail(p, i, name, r.item))}
                 <span className="flex shrink-0 items-center">
-                  <button type="button" data-part="up" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`Move “${name}” up`} title="Move up (Alt+Up)" className={icon}>
-                    <ChevronUp className="size-4" aria-hidden />
-                  </button>
-                  <button type="button" data-part="down" onClick={() => move(i, 1)} disabled={i === rows.length - 1} aria-label={`Move “${name}” down`} title="Move down (Alt+Down)" className={icon}>
-                    <ChevronDown className="size-4" aria-hidden />
-                  </button>
+                  {ordered && (
+                    <>
+                      <button type="button" data-part="up" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`Move “${name}” up`} title="Move up (Alt+Up)" className={icon}>
+                        <ChevronUp className="size-4" aria-hidden />
+                      </button>
+                      <button type="button" data-part="down" onClick={() => move(i, 1)} disabled={i === rows.length - 1} aria-label={`Move “${name}” down`} title="Move down (Alt+Down)" className={icon}>
+                        <ChevronDown className="size-4" aria-hidden />
+                      </button>
+                    </>
+                  )}
                   <button type="button" data-part="remove" onClick={() => remove(i)} aria-label={`Remove “${name}”`} className={icon}>
                     <X className="size-4" aria-hidden />
                   </button>

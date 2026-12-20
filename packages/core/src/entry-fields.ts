@@ -1,4 +1,4 @@
-import { isId, LISTABLE, type EntryFieldDef, type FieldHolds } from "./ids.ts";
+import { isId, LISTABLE, type EntityTypeDef, type EntryFieldDef, type FieldHolds } from "./ids.ts";
 import type { ItemProp } from "./kinds.ts";
 import type { Book, Entity, EntryItem, FieldChange, FieldValue, ListItem } from "./model.ts";
 
@@ -137,6 +137,20 @@ export function entriesNaming(book: Pick<Book, "entityTypes" | "entities">, id: 
       const item = field.item?.length ? itemNaming(entry, field.key, id) : undefined;
       return [item ? { entry, field, item } : { entry, field }];
     }),
+  );
+}
+
+/**
+ * The fields that name entries of `type` and say what the link is called from their end (D28): a
+ * faction's `members`, "Member of" on a person's page. Not a field whose entry lends its values
+ * (#214): the named entry lists those under its kind's own words.
+ */
+export function reverseFields(book: Pick<Book, "kind" | "entityTypes">, type: string): { type: EntityTypeDef; field: EntryFieldDef; reverse: string }[] {
+  const lent = new Set((book.kind.borrows ?? []).map((b) => b.field));
+  return book.entityTypes.flatMap((t) =>
+    (t.fields ?? []).flatMap((field) =>
+      field.reverse && (field.holds === "entries" || (field.holds === "entry" && !lent.has(field.key))) && (!field.type || field.type === type) ? [{ type: t, field, reverse: field.reverse }] : [],
+    ),
   );
 }
 

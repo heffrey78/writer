@@ -155,3 +155,84 @@ test("an NPC's aliases typed, taken off and moved by keyboard, and its moods tic
   await expect.poll(() => readFileSync(file, "utf8")).toContain("  moods:\n    - wary\n    - calm\n---\n");
   await expect(profile.locator('dl[aria-label="Fields"]')).toContainText("wary, calm");
 });
+
+const fields = (page: Page, name: string) => page.getByRole("region", { name, exact: true }).getByRole("region", { name: "Links" });
+
+test("from a person's page: added to a faction with a role, the role changed, and taken off, each written in the faction's file alone (#392)", async ({ page, app }) => {
+  const dir = await open(page, app);
+  const choir = join(dir, "codex/factions/tide-choir.md"), voss = join(dir, "codex/npcs/voss.md");
+  writeFileSync(choir, readFileSync(choir, "utf8").replace(/\n---\n$/, "\nfields:\n  members:\n    # sings at low tide\n    - npc_ma7ra1 # in secret\n---\n"));
+  app.git(dir, "commit", "-qam", "Marta sings");
+  await app.restart(dir);
+  await page.goto(app.launchUrl);
+  await expect(page.getByRole("textbox", { name: "Session text" })).toBeFocused();
+  const before = readFileSync(choir, "utf8"), person = readFileSync(voss, "utf8");
+  await palette(page, "npc: voss");
+  const links = fields(page, "Voss");
+  await expect(links.getByRole("term")).toHaveText(["Member of"]);
+
+  // By keyboard alone.
+  await links.getByRole("button", { name: "Add to “Member of”" }).press("Enter");
+  await expect(links.getByRole("button", { name: /^Add a faction/ })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Tide Choir");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  const rows = links.getByRole("list", { name: "Member of" });
+  await expect(rows.getByRole("listitem")).toHaveCount(1);
+  await expect(links.getByRole("status")).toHaveText("The Tide Choir added.");
+  // Its place in the faction's list is the faction's to say.
+  await expect(rows.getByRole("button")).toHaveCount(1);
+  await rows.getByRole("combobox", { name: "Role of “The Tide Choir”" }).selectOption("spy");
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await axe(page);
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+  await links.getByRole("button", { name: "Save" }).click();
+  await expect(links.getByRole("definition")).toHaveText("The Tide Choir (spy)");
+  const added = before.replace("# in secret\n", "# in secret\n    - id: npc_v0ss01\n      role: spy\n");
+  expect(readFileSync(choir, "utf8")).toBe(added);
+  expect(readFileSync(voss, "utf8")).toBe(person);
+
+  await links.getByRole("button", { name: "Edit “Member of”" }).click();
+  await rows.getByRole("combobox", { name: "Role of “The Tide Choir”" }).selectOption("leader");
+  await links.getByRole("button", { name: "Save" }).click();
+  await expect(links.getByRole("definition")).toHaveText("The Tide Choir (leader)");
+  expect(readFileSync(choir, "utf8")).toBe(added.replace("spy", "leader"));
+
+  await links.getByRole("button", { name: "Edit “Member of”" }).click();
+  await rows.getByRole("button", { name: "Remove “The Tide Choir”" }).click();
+  await links.getByRole("button", { name: "Save" }).click();
+  await expect(links.getByRole("button", { name: "Add to “Member of”" })).toBeFocused();
+  expect(readFileSync(choir, "utf8")).toBe(before);
+  expect(readFileSync(voss, "utf8")).toBe(person);
+});
+
+test("a faction changed underneath while a person is added to it: refused, then shown as it is with the change on top, and saved with both kept (#392)", async ({ page, app }) => {
+  const dir = await open(page, app);
+  const choir = join(dir, "codex/factions/tide-choir.md");
+  const before = readFileSync(choir, "utf8");
+  await palette(page, "npc: voss");
+  const links = fields(page, "Voss");
+  await links.getByRole("button", { name: "Add to “Member of”" }).click();
+  // The faction's file is read as it's picked: wait for that, so the change comes after it.
+  const read = page.waitForResponse((r) => decodeURIComponent(r.url()).includes("tide-choir.md") && r.ok());
+  await links.getByRole("button", { name: /^Add a faction/ }).click();
+  await page.keyboard.type("Tide Choir");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  await read;
+  const rows = links.getByRole("list", { name: "Member of" });
+  await rows.getByRole("combobox", { name: "Role of “The Tide Choir”" }).selectOption("leader");
+  writeFileSync(choir, before.replace(/\n---\n$/, "\nfields:\n  members:\n    - npc_ma7ra1\n---\n"));
+
+  await links.getByRole("button", { name: "Save" }).click();
+  await expect(links.getByRole("alert")).toContainText("“The Tide Choir” changed since it was read.");
+  expect(readFileSync(choir, "utf8")).not.toContain("npc_v0ss01");
+  await expect(rows.getByRole("combobox", { name: "Role of “The Tide Choir”" })).toHaveValue("leader");
+  await axe(page);
+  await links.getByRole("button", { name: "Save" }).click();
+  await expect(links.getByRole("definition")).toHaveText("The Tide Choir (leader)");
+  expect(readFileSync(choir, "utf8")).toBe(before.replace(/\n---\n$/, "\nfields:\n  members:\n    - npc_ma7ra1\n    - id: npc_v0ss01\n      role: leader\n---\n"));
+});

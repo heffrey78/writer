@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { backlinks, badItems, cardEntries, cardFields, changesOverBook, duplicateIds, listOf, fieldsDifferingAt, editFrontMatter, editYaml, fieldGroups, entriesNamedBy, fieldLabel, fieldsAt, fieldsOfType, merge3, fieldText, holdsValue, kindByKey, knownKinds, loadBook, manifestWithSet, memorySource, planSet, sharedFields, validate, type TypeSet } from "../src/index.ts";
+import { backlinks, badItems, cardEntries, cardFields, changesOverBook, duplicateIds, listOf, fieldsDifferingAt, editFrontMatter, editYaml, fieldGroups, entriesNamedBy, fieldLabel, fieldsAt, fieldsOfType, reverseFields, merge3, fieldText, holdsValue, kindByKey, knownKinds, loadBook, manifestWithSet, memorySource, planSet, sharedFields, validate, type TypeSet } from "../src/index.ts";
 
 /** A type's fields (D18, #138): declared by the kind and the book, values in an entry's fields, checked alike everywhere. */
 
@@ -134,6 +134,18 @@ describe("declarations in book.yaml", () => {
     const edited = editFrontMatter(text, [{ path: ["fields", "allies"], value: ["npc_ma7ra1"] }]);
     expect(edited).toBe("---\nid: npc_v0ss01\nname: Voss\nfields:\n  # who he answers to\n  faction: fac_t1de00\n  allies:\n    - npc_ma7ra1\n---\n");
     expect(editFrontMatter(edited, [{ path: ["fields", "allies"], remove: true }])).toBe(text);
+  });
+});
+
+describe("a link's name from its other end (D28, #392)", () => {
+  it("is offered to the entries its field names: of its type, or of any when it names none, but not for a lent stat block", async () => {
+    const book = await loadBook(
+      campaign({
+        "book.yaml": `${CAMPAIGN["book.yaml"]}entity_fields:\n  faction:\n    - key: members\n      holds: entries\n      type: npc\n      reverse: Member of\n    - key: goal\n      holds: text\n  item:\n    - key: held_by\n      holds: entry\n      reverse: Holds\n  npc:\n    - key: stat_block\n      holds: entry\n      reverse: Lends to\n`,
+      }),
+    );
+    expect(reverseFields(book, "npc").map((r) => [r.type.key, r.field.key, r.reverse])).toEqual([["faction", "members", "Member of"], ["item", "held_by", "Holds"]]);
+    expect(reverseFields(book, "quest").map((r) => r.reverse)).toEqual(["Holds"]);
   });
 });
 

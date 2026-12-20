@@ -171,9 +171,10 @@ export function tableText(table: TableBook, rows: readonly Entity[], columns: re
 /**
  * The change that gives an entry's field a new value (undefined takes it off), as the profile read over
  * the whole book makes it: a field that changes over the book gets its latest change's value; any
- * other, its value in `fields:`.
+ * other, its value in `fields:`. Read at piece `at`, a field that changes holds it from there on.
  */
-export function fieldEdit(book: Pick<Book, "pieces">, entity: Entity, field: EntryFieldDef, value: FieldValue | undefined): { fields: Record<string, FieldValue> } | { changes: NonNullable<Entity["changes"]> } {
+export function fieldEdit(book: Pick<Book, "pieces">, entity: Entity, field: EntryFieldDef, value: FieldValue | undefined, at?: string): { fields: Record<string, FieldValue> } | { changes: NonNullable<Entity["changes"]> } {
+  if (at !== undefined && field.changes) return { changes: [...(entity.changes ?? []).filter((c) => !(c.field === field.key && c.since === at)), { field: field.key, value: value ?? null, since: at }] };
   const order = new Map(book.pieces.map((p, i) => [p.id, i]));
   const last = (entity.changes ?? []).filter((c) => c.field === field.key).sort((a, b) => (order.get(a.since) ?? Infinity) - (order.get(b.since) ?? Infinity)).at(-1);
   if (last) return { changes: entity.changes!.map((c) => (c === last ? { ...c, value: value ?? null } : c)) };

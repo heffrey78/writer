@@ -19,7 +19,7 @@ import { cn } from "../ui/cn.ts";
 import { Picture, PictureSlot, usePictureUrl } from "./picture.tsx";
 import { pictureAlt, shapeForType } from "./pictures.ts";
 import { AddButton, Lead, PencilButton, TextEditor, useInPlace } from "./profile.tsx";
-import { EntryFields, NamedBy } from "./entry-fields.tsx";
+import { EntryFields, NamedBy, type LinkEdit } from "./entry-fields.tsx";
 import { useMergeDialog } from "./merge-dialog.tsx";
 import { useCommands } from "../commands.ts";
 import { useCurrentScene } from "../novel/current.ts";
@@ -127,6 +127,18 @@ export function EntryPage({
     return run;
   };
   const change = (changes: EntityFields) => save((b) => api.bible.updateEntity(novelId, entity.id, b, changes));
+  /** Save links this entry has from other entries' fields (#392): their files, in one commit, this one's untouched. */
+  const saveLinks = (edits: LinkEdit[]) => {
+    const run = queue.current.then(async () => {
+      await workspace.autosave.flush();
+      await api.bible.editEntries(novelId, edits.map(({ id, base, changes }) => ({ id, base, changes })));
+      const open = workspace.store.getState().files;
+      await Promise.all(edits.filter((e) => open[e.file]).map((e) => workspace.fileChanged({ type: "change", path: e.file, hash: null })));
+      await refresh();
+    });
+    queue.current = run.catch(() => undefined);
+    return run;
+  };
   const list = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
 
   const [references, setReferences] = useState<Reference[]>();
@@ -273,7 +285,7 @@ export function EntryPage({
       )}
 
       <EntryFields novelId={novelId} novel={novel} entity={entity} place={place} save={change} compact={tab} at={readAt} onAt={setReadAt} heading={Heading === "h1" ? "h2" : "h3"} />
-      <NamedBy novelId={novelId} novel={novel} entity={entity} compact={tab} />
+      <NamedBy novelId={novelId} novel={novel} entity={entity} place={place} at={readAt} saveLinks={saveLinks} compact={tab} />
 
       {rest && !tab && (
         <PartsStrip
