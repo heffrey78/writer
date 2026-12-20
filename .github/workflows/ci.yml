@@ -92,11 +92,15 @@ jobs:
         with:
           path: packages/dictation/models
           key: dictation-models-${{ hashFiles('packages/dictation/src/model.rs') }}
-      - run: ./fetch-models.sh && rm -rf models/downloads
-        working-directory: packages/dictation
       # sherpa-onnx's build keeps its download in target/, which the cache brings back emptied: a
-      # build script that runs again (the microphone's features) would take it as there.
-      - run: rm -rf target/sherpa-onnx-prebuilt
+      # build script that runs again (fetch-models.sh's build after a dependency changed, or the
+      # microphone's features) would take it as there. Gone before the first build, and its build
+      # script made to run again, to unpack it afresh.
+      - run: |
+          rm -rf target/sherpa-onnx-prebuilt
+          cargo clean --release -p sherpa-onnx-sys
+        working-directory: packages/dictation
+      - run: ./fetch-models.sh && rm -rf models/downloads
         working-directory: packages/dictation
       - run: cargo test --release
         working-directory: packages/dictation
