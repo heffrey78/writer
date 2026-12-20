@@ -171,6 +171,12 @@ const camp = fake.repoPath("ada", "camp");
 execFileSync("git", ["init", "--quiet", "--bare", "--initial-branch=main", camp]);
 const campSeed = join(tmp, "camp");
 execFileSync("cp", ["-r", join(repo, "examples/sample-campaign"), campSeed]);
+// A faction's members, each with a role (#391): edited by touch on the faction's page.
+writeFileSync(
+  join(campSeed, "book.yaml"),
+  readFileSync(join(campSeed, "book.yaml"), "utf8") +
+    "entity_fields:\n  faction:\n    - key: members\n      holds: entries\n      type: npc\n      item:\n        - key: role\n          kind: choice\n          values: [leader, member, spy]\n          default: member\n",
+);
 git(campSeed, "init", "-q", "-b", "main");
 git(campSeed, "add", "-A");
 git(campSeed, "commit", "-q", "-m", "The Drowned Bell");
@@ -1081,6 +1087,23 @@ try {
   if (!pushedAsk) throw new Error("The to-do added offline didn't reach GitHub.");
   await back.keyboard.press("Escape");
   step("quick add offline on the phone's To do: by touch, its day from its word, the line kept; synced to GitHub once back online");
+
+  // A list on an entry's page (#391): the faction's members, one added by touch and given a role on its row.
+  await back.goto(`http://tauri.localhost${campPath}/bible/fac_t1de00`);
+  const choir = back.getByRole("region", { name: "The Tide Choir" });
+  await choir.getByRole("button", { name: "Add members" }).click();
+  await choir.getByRole("button", { name: /^Add to members/ }).click();
+  await back.getByRole("option", { name: "Voss" }).click();
+  await back.keyboard.press("Escape");
+  const members = choir.getByRole("list", { name: "Members" });
+  await members.getByRole("combobox", { name: "Role of “Voss”" }).selectOption("leader");
+  if (await back.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error("The members' rows scroll sideways.");
+  await choir.getByRole("button", { name: "Save" }).click();
+  await expect(choir.locator('dl[aria-label="Fields"]')).toContainText("Voss (leader)");
+  let joined = "";
+  for (let i = 0; i < 40 && !joined.includes("role: leader"); i++, await sleep(250)) joined = inApp("cat books/*/codex/factions/tide-choir.md 2>/dev/null || true");
+  if (!joined.includes("fields:\n  members:\n    - id: npc_v0ss01\n      role: leader\n")) throw new Error(`The member and role weren't written to the faction: ${joined}`);
+  step("a faction's member added by touch on its page and given a role on its row, written to the faction's file");
 
   // Reminders (#313): a task in the campaign reminds at its time with the app killed; Done there
   // keeps the tick on the phone, and the next open writes it into the book. Snooze arms it again in

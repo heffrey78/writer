@@ -1,4 +1,4 @@
-import { fieldText, type Book, type FieldValue } from "@writer/core";
+import { fieldText, type Book, type EntryFieldDef, type FieldValue } from "@writer/core";
 import { Pencil, Plus } from "lucide-react";
 import { createContext, useContext, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Button } from "../ui/button.tsx";
@@ -282,5 +282,5 @@ export function FieldRows({ fields, value, compact, names }: { fields: [string, 
   );
 }
 
-/** A field's value as it reads: Yes or No, and, given the book, an entry's ID (or a list of them) as names. */
-export const readField = (v: FieldValue, names?: Pick<Book, "entities">) => fieldText(names ?? { entities: [] }, v);
+/** A field's value as it reads: Yes or No, and, given the book, an entry's ID (or a list of them) as names, with, given the field, each item's details. */
+export const readField = (v: FieldValue, names?: Pick<Book, "entities">, field?: Pick<EntryFieldDef, "item">) => fieldText(names ?? { entities: [] }, v, ", ", field);
