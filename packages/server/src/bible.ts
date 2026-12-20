@@ -63,6 +63,7 @@ import {
   type SeriesSlot,
   type SidebarFile,
   type YamlEdit,
+  type YamlPath,
 } from "@writer/core";
 import { parse, stringify } from "yaml";
 import { GITATTRIBUTES, hashText, IMAGES_DIR, MAX_IMAGE_BYTES, sniffImage } from "./files.ts";
@@ -90,7 +91,7 @@ async function listWrites(root: string, novel: Book, fields: EntityFields["field
  * rest of `fields:` (its comments, its layout, its order) stays byte for byte. Fields renamed or
  * reordered are written whole, in their new order.
  */
-function fieldEdits(before: Record<string, unknown>, after: Record<string, unknown>): YamlEdit[] {
+export function fieldEdits(before: Record<string, unknown>, after: Record<string, unknown>): YamlEdit[] {
   const was = Object.keys(before), now = Object.keys(after);
   if (!now.length) return was.length ? [{ path: ["fields"], remove: true }] : [];
   const kept = now.filter((k) => was.includes(k));
@@ -99,9 +100,36 @@ function fieldEdits(before: Record<string, unknown>, after: Record<string, unkno
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
   // Set before removed, so fields: never empties on the way (it would be left as {} in flow style).
   return [
-    ...now.filter((k) => !same(before[k], after[k])).map((k): YamlEdit => ({ path: ["fields", k], value: after[k] })),
+    ...now.filter((k) => !same(before[k], after[k])).flatMap((k) => listEdits(["fields", k], before[k], after[k]) ?? [{ path: ["fields", k], value: after[k] }]),
     ...was.filter((k) => !now.includes(k)).map((k): YamlEdit => ({ path: ["fields", k], remove: true })),
   ];
+}
+
+/**
+ * A list changed item by item, so the comments and layout of the items that stay are kept: details
+ * set or taken off, items added at its end, and items taken out. None (it's written whole) where its
+ * items were put in another order, one is there twice, or it wasn't a list, or isn't one now.
+ */
+function listEdits(path: YamlPath, before: unknown, after: unknown): YamlEdit[] | undefined {
+  if (!Array.isArray(before) || !Array.isArray(after) || !before.length || !after.length) return undefined;
+  const isItem = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null;
+  const key = (x: unknown) => JSON.stringify(isItem(x) ? x["id"] : x);
+  const was = before.map(key), now = after.map(key);
+  if (new Set(was).size !== was.length || new Set(now).size !== now.length) return undefined;
+  const kept = was.filter((k) => now.includes(k));
+  if (!kept.every((k, i) => k === now[i])) return undefined;
+  const changed = kept.flatMap((k, j): YamlEdit[] => {
+    const i = was.indexOf(k), from: unknown = before[i], to: unknown = after[j];
+    if (JSON.stringify(from) === JSON.stringify(to)) return [];
+    if (!isItem(from) || !isItem(to)) return [{ path: [...path, i], value: to }];
+    return [...new Set([...Object.keys(from), ...Object.keys(to)])]
+      .filter((p) => JSON.stringify(from[p]) !== JSON.stringify(to[p]))
+      .map((p): YamlEdit => (to[p] === undefined ? { path: [...path, i, p], remove: true } : { path: [...path, i, p], value: to[p] }));
+  });
+  // Added before any is taken out, so the list never empties on the way; taken out from its end, so the places before hold.
+  const added = after.slice(kept.length).map((value: unknown, i): YamlEdit => ({ path: [...path, before.length + i], value }));
+  const removed = was.flatMap((k, i) => (now.includes(k) ? [] : [i])).reverse().map((i): YamlEdit => ({ path: [...path, i], remove: true }));
+  return [...changed, ...added, ...removed];
 }
 
 /** A type's field declarations as the app sends them, checked and written plainly: only what each says. */

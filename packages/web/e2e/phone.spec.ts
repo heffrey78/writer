@@ -1587,3 +1587,34 @@ test("on a phone, by touch: a faction's member added and given a role on its row
   await expect.poll(() => readFileSync(join(dir, "codex/factions/tide-choir.md"), "utf8")).toContain("fields:\n  members:\n    - id: npc_ma7ra1\n      role: spy\n    - npc_v0ss01\n---\n");
   await expect(profile.locator('dl[aria-label="Fields"]')).toContainText("Marta Hollin (spy), Voss (member)");
 });
+
+test("on a phone, by touch: a person added to a faction from their own page, with a role, and it all fits (#392)", async ({ page, app }) => {
+  const dir = app.bookRepo(fileURLToPath(new URL("../../../examples/sample-campaign", import.meta.url)), "campaign");
+  const manifest = join(dir, "book.yaml");
+  writeFileSync(
+    manifest,
+    readFileSync(manifest, "utf8") +
+      "entity_fields:\n  faction:\n    - key: members\n      holds: entries\n      type: npc\n      reverse: Member of\n      item:\n        - key: role\n          kind: choice\n          values: [leader, member, spy]\n          default: member\n",
+  );
+  app.git(dir, "commit", "-qam", "Members of factions");
+  await app.restart(dir);
+  await launch(page, app);
+  await expect(page.getByRole("textbox", { name: "Session text" })).toContainText(/\w/);
+  await page.getByRole("banner").getByRole("button", { name: /^More/ }).tap();
+  await page.getByRole("menuitem", { name: "Commands…" }).tap();
+  const commands = page.getByRole("dialog", { name: "Command palette" });
+  await commands.getByRole("combobox").fill("npc: voss");
+  await commands.getByRole("option", { name: /Voss/ }).first().tap();
+  const links = page.getByRole("region", { name: "Voss", exact: true }).getByRole("region", { name: "Links" });
+  await links.getByRole("button", { name: "Add to “Member of”" }).tap();
+  await links.getByRole("button", { name: /^Add a faction/ }).tap();
+  await page.getByRole("option", { name: "The Tide Choir" }).tap();
+  await page.keyboard.press("Escape");
+  await links.getByRole("combobox", { name: "Role of “The Tide Choir”" }).selectOption("spy");
+  await fits(page);
+  await audit(page);
+  await page.emulateMedia({ colorScheme: "light" });
+  await links.getByRole("button", { name: "Save" }).tap();
+  await expect(links.getByRole("definition")).toHaveText("The Tide Choir (spy)");
+  expect(readFileSync(join(dir, "codex/factions/tide-choir.md"), "utf8")).toContain("fields:\n  members:\n    - id: npc_v0ss01\n      role: spy\n---\n");
+});

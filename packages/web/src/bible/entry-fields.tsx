@@ -1,12 +1,15 @@
-import { borrowedBy, changesOverBook, isListField, itemDetails, itemId, listOf, entriesNaming, fieldsDifferingAt, fieldGroups, lendersTo, pieceName, fieldLabel, fieldsAt, fieldsOfType, fieldText, typePlural, uniqueId, vocabulary, type Book, type Entity, type EntryFieldDef, type FieldChange, type FieldGroup, type FieldValue } from "@writer/core";
+import { borrowedBy, changesOverBook, idsIn, isEntryItem, isListField, itemDetails, itemId, listOf, entriesNaming, fieldsDifferingAt, fieldGroups, lendersTo, pieceName, readFrontMatter, reverseFields, fieldLabel, fieldsAt, fieldsOfType, fieldText, typePlural, uniqueId, vocabulary, type Book, type Entity, type EntryFieldDef, type FieldChange, type FieldGroup, type FieldValue, type ListItem } from "@writer/core";
 import { X } from "lucide-react";
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { ApiError } from "@writer/client";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 import { api } from "../api.ts";
 import { Button } from "../ui/button.tsx";
 import { cn } from "../ui/cn.ts";
 import { Picker, type PickerItem } from "../ui/picker.tsx";
 import { ListEditor } from "./list-editor.tsx";
+import { rebased, relinked } from "./reverse-links.ts";
+import { fieldEdit } from "./table-columns.ts";
 import { listRows, listValue, type ListRow } from "./list-items.ts";
 import { AddButton, EditorButtons, EditorFrame, FieldRows, PencilButton, readField, type InPlace } from "./profile.tsx";
 
@@ -631,16 +634,47 @@ export function FieldEditor({
   );
 }
 
+/** An entry of another type that holds the field whose link is edited here, as its file has it, and the file's hash. */
+interface Holder {
+  entry: Entity;
+  hash: string;
+}
+
+/** A change to another entry, made from this one's page: checked against its file's hash. */
+export interface LinkEdit {
+  id: string;
+  file: string;
+  base: string;
+  changes: Parameters<typeof api.bible.updateEntity>[3];
+}
+
+type Reverse = ReturnType<typeof reverseFields>[number];
+
+/** The links a field makes to `id` at piece `at`, from this end: each entry holding one, as an item with its details. */
+function linksFrom(novel: Book, { type, field: f }: Reverse, id: string, at: string | undefined, entries: readonly Entity[] = novel.entities): ListItem[] {
+  return entries
+    .filter((e) => e.type === type.key)
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .flatMap((e): ListItem[] => {
+      const item = listOf(fieldsAt(novel, e, at).fields[f.key]).find((x) => itemId(x) === id);
+      return item === undefined ? [] : [isEntryItem(item) ? { ...item, id: e.id } : e.id];
+    });
+}
+
 /**
  * Links: the entries whose fields name this one (#138, so called since #180): a faction's NPCs, a
- * place's people, a person's books, each under its type and the field ("NPCs · Faction").
+ * place's people, a person's books, each under its type and the field ("NPCs · Faction"). A field that
+ * names its link from this end (D28, #392) has a row of its own, "Member of", with each link's details,
+ * edited here and written in the other entry's file.
  */
-export function NamedBy({ novelId, novel, entity, compact }: { novelId: string; novel: Book; entity: Entity; compact?: boolean }) {
+export function NamedBy({ novelId, novel, entity, place, at, saveLinks, compact }: { novelId: string; novel: Book; entity: Entity; place: InPlace; at: string | undefined; saveLinks: (edits: LinkEdit[]) => Promise<unknown>; compact?: boolean }) {
   const heading = useId();
+  const reverses = reverseFields(novel, entity.type).map((r) => ({ ...r, part: `reverse:${r.type.key}:${r.field.key}`, links: linksFrom(novel, r, entity.id, at) }));
+  const shownAbove = new Set(reverses.flatMap((r) => r.links.map((x) => `${r.field.key}:${itemId(x)}`)));
   const lent = new Set((novel.kind.borrows ?? []).map((b) => b.field));
-  const naming = entriesNaming(novel, entity.id).filter((x) => !(lent.has(x.field.key) && x.field.holds === "entry"));
+  const naming = entriesNaming(novel, entity.id).filter((x) => !(lent.has(x.field.key) && x.field.holds === "entry") && !shownAbove.has(`${x.field.key}:${x.entry.id}`));
   const lenders = lendersTo(novel, entity);
-  if (!naming.length && !lenders.length) return null;
+  if (!naming.length && !lenders.length && !reverses.length) return null;
   const groups = new Map<string, { title: string; entries: Entity[] }>();
   for (const { entry, field } of naming) {
     const type = novel.entityTypes.find((t) => t.key === entry.type);
@@ -649,36 +683,182 @@ export function NamedBy({ novelId, novel, entity, compact }: { novelId: string; 
     group.entries.push(entry);
     groups.set(key, group);
   }
+  const row = cn("flex items-baseline gap-2.5", compact ? "py-0.5" : "py-1");
+  const term = cn("shrink-0 text-[13px] text-muted", compact ? "w-24" : "w-32");
   return (
     <>
       {lenders.map((l) => (
         <LentTo key={l.field} novelId={novelId} novel={novel} of={l.of} entries={l.entries} />
       ))}
-      {naming.length > 0 && (
-    <section aria-labelledby={heading} className="grid gap-1 border-t border-rule pt-4">
-      <h2 id={heading} className="text-xs font-semibold tracking-wide text-muted uppercase">
-        Links
-      </h2>
-      <dl className="grid gap-0.5">
-        {[...groups.values()].map((g) => (
-          <div key={g.title} className={cn("flex items-baseline gap-2.5", compact ? "py-0.5" : "py-1")}>
-            <dt className={cn("shrink-0 text-[13px] text-muted", compact ? "w-24" : "w-32")}>{g.title}</dt>
-            <dd className="min-w-0 flex-1">
-              {g.entries
-                .sort((a, b) => a.name.localeCompare(b.name))
-                .map((e, i) => (
-                  <span key={e.id}>
-                    {i > 0 && ", "}
-                    <EntryLink novelId={novelId} novel={novel} id={e.id} />
-                  </span>
-                ))}
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </section>
+      {(naming.length > 0 || reverses.length > 0) && (
+        <section aria-labelledby={heading} className="grid gap-1 border-t border-rule pt-4">
+          <h2 id={heading} className="text-xs font-semibold tracking-wide text-muted uppercase">
+            Links
+          </h2>
+          <dl className="grid gap-0.5">
+            {reverses.map((r) => {
+              // Two fields may call it the same (a guild's members, a ship's crew): then with whose it is.
+              const label = reverses.some((x) => x !== r && x.reverse === r.reverse) ? `${r.reverse} · ${typePlural(r.type)}` : r.reverse;
+              return (
+                <div key={r.part} className={cn("group", row)}>
+                  <dt className={term}>{label}</dt>
+                  <dd className="flex min-w-0 flex-1 items-baseline gap-1">
+                    {place.editing === r.part ? (
+                      <ReverseEditor novelId={novelId} novel={novel} entity={entity} place={place} link={r} label={label} at={r.field.changes ? at : undefined} saveLinks={saveLinks} />
+                    ) : r.links.length ? (
+                      <>
+                        <span className="min-w-0 flex-1 break-words">
+                          {r.links.map((x, i) => {
+                            const details = itemDetails(r.field.item, x);
+                            return (
+                              <span key={itemId(x)}>
+                                {i > 0 && ", "}
+                                <EntryLink novelId={novelId} novel={novel} id={itemId(x)!} />
+                                {details && <span className="text-muted">{details}</span>}
+                              </span>
+                            );
+                          })}
+                        </span>
+                        <PencilButton place={place} part={r.part} label={`“${label}”`} />
+                      </>
+                    ) : (
+                      <button ref={place.trigger(r.part)} type="button" onClick={() => place.start(r.part)} aria-label={`Add to “${label}”`} className="rounded px-1 text-[13px] text-muted hover:bg-paper hover:text-ink">
+                        Add…
+                      </button>
+                    )}
+                  </dd>
+                </div>
+              );
+            })}
+            {[...groups.values()].map((g) => (
+              <div key={g.title} className={row}>
+                <dt className={term}>{g.title}</dt>
+                <dd className="min-w-0 flex-1">
+                  {g.entries
+                    .sort((a, b) => a.name.localeCompare(b.name))
+                    .map((e, i) => (
+                      <span key={e.id}>
+                        {i > 0 && ", "}
+                        <EntryLink novelId={novelId} novel={novel} id={e.id} />
+                      </span>
+                    ))}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
       )}
     </>
+  );
+}
+
+/**
+ * A link's other end edited (D28, #392): the entries holding it added, taken off, and each given its
+ * details, saved together in their own files. Each file is read as it's opened here, and one changed
+ * since is refused: its links are then shown as they are now with what was changed here on top, to be
+ * looked at and saved again.
+ */
+function ReverseEditor({ novelId, novel, entity, place, link, label, at, saveLinks }: { novelId: string; novel: Book; entity: Entity; place: InPlace; link: Reverse; label: string; at: string | undefined; saveLinks: (edits: LinkEdit[]) => Promise<unknown> }) {
+  const { type, field: f } = link;
+  const [was, setWas] = useState(() => linksFrom(novel, link, entity.id, at));
+  const [rows, setRows] = useState<ListRow[]>(() => listRows(was));
+  const [problem, setProblem] = useState<string>();
+  const [saving, setSaving] = useState(false);
+  const holders = useRef(new Map<string, Promise<Holder>>());
+  const holder = (id: string): Promise<Holder> => {
+    const known = holders.current.get(id);
+    if (known) return known;
+    const entry = novel.entities.find((e) => e.id === id)!;
+    const read = api.readFile(novelId, entry.file).then(({ content, hash }): Holder => {
+      const data = readFrontMatter(content) ?? {};
+      const fields = Object.fromEntries(Object.entries((data["fields"] ?? {}) as Fields).filter(([, v]) => typeof v !== "object" || Array.isArray(v)));
+      const { changes: _, ...rest } = entry;
+      return { entry: { ...rest, fields, ...(Array.isArray(data["changes"]) ? { changes: data["changes"] as FieldChange[] } : {}) }, hash };
+    });
+    holders.current.set(id, read);
+    // Read again by the save, which says why it couldn't be.
+    read.catch(() => holders.current.delete(id));
+    return read;
+  };
+  useEffect(() => {
+    for (const x of was) void holder(itemId(x)!).catch(() => undefined);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const name = (id: string) => novel.entities.find((e) => e.id === id)?.name ?? id;
+  const save = async () => {
+    const mine = rows.map((r) => r.item);
+    const find = (items: readonly ListItem[], id: string) => items.find((x) => itemId(x) === id);
+    const touched = [...new Set([...was, ...mine].map((x) => itemId(x)!))].filter((id) => JSON.stringify(find(was, id)) !== JSON.stringify(find(mine, id)));
+    if (!touched.length) return (place.done(), true);
+    setSaving(true);
+    setProblem(undefined);
+    try {
+      const edits: LinkEdit[] = [];
+      for (const id of touched) {
+        const { entry, hash } = await holder(id);
+        const value = fieldsAt(novel, entry, at).fields[f.key];
+        const next = relinked(value, f, entity.id, find(was, id), find(mine, id));
+        if (JSON.stringify(next) !== JSON.stringify(value)) edits.push({ id, file: entry.file, base: hash, changes: fieldEdit(novel, entry, f, next, at) });
+      }
+      if (edits.length) await saveLinks(edits);
+      place.done();
+      return true;
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.code !== "STALE") return (setProblem(e instanceof Error ? e.message : String(e)), false);
+      try {
+        const ids = [...new Set([...holders.current.keys(), ...touched])];
+        holders.current.clear();
+        const now = await Promise.all(ids.map(async (id) => (await holder(id)).entry));
+        const theirs = linksFrom(novel, link, entity.id, at, now);
+        setWas(theirs);
+        setRows(listRows(rebased(was, mine, theirs)));
+        setProblem(`${e.message} It's shown as it is now, with your changes: look it over, then save again.`);
+      } catch (again) {
+        setProblem(again instanceof Error ? again.message : String(again));
+      }
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  };
+  const piece = at === undefined ? undefined : novel.allPieces.find((p) => p.id === at);
+  const noun = type.label.toLowerCase();
+  return (
+    <EditorFrame place={place} className="flex-1" save={save}>
+      <ListEditor
+        field={{ ...f, holds: "entries" }}
+        label={label}
+        addLabel={`Add ${/^[aeiou]/i.test(noun) ? "an" : "a"} ${noun}`}
+        rows={rows}
+        setRows={(next) => {
+          for (const r of next) void holder(itemId(r.item)!).catch(() => undefined);
+          setRows(next);
+        }}
+        nameOf={(item) => name(itemId(item)!)}
+        ordered={false}
+        // A field holding one entry: adding it here takes the one it has.
+        noteOf={(item) => {
+          if (f.holds !== "entry") return undefined;
+          const holding = novel.entities.find((e) => e.id === itemId(item));
+          const [other] = holding ? idsIn(fieldsAt(novel, holding, at).fields[f.key]) : [];
+          return other && other !== entity.id ? `instead of ${name(other)}` : undefined;
+        }}
+        entries={{ items: entryItems(novel, { key: f.key, holds: "entry", type: type.key }, entity.id) }}
+        onDone={() => void save()}
+      />
+      <p className="text-xs text-muted">
+        Written on each {noun}, under {fieldLabel(f)}
+        {piece ? `, from “${pieceName(novel, piece)}” on` : ""}.
+      </p>
+      {problem && (
+        <p role="alert" className="text-xs text-danger">
+          {problem}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <EditorButtons onSave={() => void save()} onCancel={() => place.done()} saving={saving} hint="Esc cancels" />
+      </div>
+    </EditorFrame>
   );
 }
 

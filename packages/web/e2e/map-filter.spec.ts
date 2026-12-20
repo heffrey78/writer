@@ -85,7 +85,9 @@ test("a journal's Presence filtered to the people of one home: by keyboard, kept
   expect(svg).not.toContain("Tomas Vey");
   expect(readFileSync(join(dir, "diagrams/presence-people.svg"), "utf8")).toBe(snapshot);
 
-  // A chip goes by Backspace; then both are back, and the address forgets it.
+  // A chip goes by Backspace; then both are back, and the address forgets it. (The menu closing gives
+  // Export its focus back: wait for that, or it takes it from the chip.)
+  await expect(page.getByRole("button", { name: "Export" })).toBeFocused();
   await chip.focus();
   await page.keyboard.press("Backspace");
   await expect(people(page)).toHaveText([/^Mira Hale/, /^Tomas Vey/]);
