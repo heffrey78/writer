@@ -13,6 +13,9 @@ source env.sh
 ndk_bin="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
 export RANLIB_aarch64_linux_android="$ndk_bin/llvm-ranlib" RANLIB_x86_64_linux_android="$ndk_bin/llvm-ranlib"
 (cd ../.. && npm run build)
+# sherpa-onnx's prebuilt libraries for Android, checked against their pinned SHA-256: its build takes
+# them from there (the repository's .cargo/config.toml), never from a download of its own (#420).
+../dictation/fetch-sherpa-onnx.sh android
 tauri=(node "$(realpath ../../node_modules/@tauri-apps/cli/tauri.js)")
 cd src-tauri
 [[ -d gen/android ]] || "${tauri[@]}" android init --ci
@@ -26,9 +29,9 @@ grep -q 'libsherpa-onnx-jni.so' gen/android/app/build.gradle.kts || cat >> gen/a
 
 android { packaging { jniLibs { excludes += listOf("**/libsherpa-onnx-jni.so", "**/libsherpa-onnx-cxx-api.so") } } }
 GRADLE
-# The debug key from WRITER_ANDROID_DEBUG_KEYSTORE where it's set (CI, #105), so the APK installs over
-# the phone's app: Gradle's default place for it isn't ~/.android on every machine (on GitHub's
-# runners it signed with a key of its own). Unset, Gradle's own debug key, as here.
+# The debug key from WRITER_ANDROID_DEBUG_KEYSTORE where it's set (a copy of the owner's key on this
+# machine), so the APK installs over the phone's app. Unset, Gradle's own debug key, as on CI, which
+# signs with the owner's key in a job of its own (D33).
 grep -q 'WRITER_ANDROID_DEBUG_KEYSTORE' gen/android/app/build.gradle.kts || cat >> gen/android/app/build.gradle.kts <<'GRADLE'
 
 android { signingConfigs { getByName("debug") { System.getenv("WRITER_ANDROID_DEBUG_KEYSTORE")?.let { storeFile = file(it) } } } }

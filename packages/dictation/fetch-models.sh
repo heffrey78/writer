@@ -3,6 +3,8 @@
 # models/downloads/, then installed by the crate's own `install`, as a host would.
 set -euo pipefail
 cd "$(dirname "$0")"
+# The crate builds against sherpa-onnx's prebuilt libraries, checked here first.
+./fetch-sherpa-onnx.sh
 dir="${1:-models}"
 # Already whole (CI's cache): nothing to fetch.
 cargo run -q --release --example install -- "$dir" 2> /dev/null && exit 0
