@@ -3,34 +3,42 @@ name: CI
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - README.md
-      - CLAUDE.md
-      - LICENSE.md
-      - USER.md
-      - DEVELOPER.md
-      - "packages/*/README.md"
-      - docs/architecture/**
-      - docs/screenshots/**
   pull_request:
-    paths-ignore:
-      - README.md
-      - CLAUDE.md
-      - LICENSE.md
-      - USER.md
-      - DEVELOPER.md
-      - "packages/*/README.md"
-      - docs/architecture/**
-      - docs/screenshots/**
 
 # A newer push makes a run for an older commit on the same branch moot: it includes that commit.
-# Cancelling it saves Actions minutes, which a private repository on the free plan has 2,000 of a month.
+# Cancelling it frees the runners for the newer one.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # Whether anything but the docs changed. Every run starts, so "CI passed" below reports on every PR
+  # and main can require it (#421); when only the docs changed, the jobs that test the code are
+  # skipped. Anything it can't tell counts as code.
+  changes:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      code: ${{ steps.files.outputs.code }}
+    steps:
+      - id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: |
+          docs='^(README\.md|CLAUDE\.md|LICENSE\.md|USER\.md|DEVELOPER\.md|packages/[^/]+/README\.md|docs/architecture/.+|docs/screenshots/.+)$'
+          # The comparison lists 300 files at most: more counts as code.
+          files=$(gh api "repos/$GH_REPO/compare/$BASE...$HEAD" --jq '.files[].filename') || files=
+          if [ -z "$files" ] || [ "$(wc -l <<< "$files")" -ge 300 ] || grep -qvE "$docs" <<< "$files"; then code=true; else code=false; fi
+          echo "Code changed: $code"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
   check:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -57,6 +65,8 @@ jobs:
   # The git port over libgit2 (D16), as Android runs it: built, and held to the same contract as git;
   # and the Android app's other ports (files, the sealed token, templates), which need no Tauri to test.
   git2-port:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -80,6 +90,8 @@ jobs:
         working-directory: packages/mobile/ports
 
   dictation:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -110,6 +122,8 @@ jobs:
   # project but the benchmarks, which run in a job of their own.
   e2e:
     name: e2e (${{ matrix.shard }}/4)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     # A part takes 16 to 22 minutes (12 to 18 of tests, by runner); one that hangs stops here, not at GitHub's six hours.
     timeout-minutes: 40
@@ -143,6 +157,8 @@ jobs:
   # The editor's playground, then the benchmarks: the web app's (#170) and the editor's latency, each
   # alone on its runner with nothing else competing for the CPU, held to their budgets.
   e2e-editor-and-benchmarks:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -172,6 +188,8 @@ jobs:
   # the runner's Android SDK and NDK. Signed with the owner's debug key (the ANDROID_DEBUG_KEYSTORE
   # secret, base64), so it installs over the app on the phone and keeps its books.
   android:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -249,6 +267,23 @@ jobs:
           retention-days: 14
     outputs:
       owner: ${{ steps.signer.outputs.owner }}
+
+  # The one check main requires (#421): it passes when every job above passed, or was skipped because
+  # only the docs changed, and fails when any failed or was cancelled.
+  ci-passed:
+    name: CI passed
+    if: always()
+    needs: [changes, check, git2-port, dictation, e2e, e2e-editor-and-benchmarks, android]
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "The jobs: $RESULTS"
+          for result in $RESULTS; do
+            case "$result" in success | skipped) ;; *) exit 1 ;; esac
+          done
 
   # Once everything else on main has passed: the APK at a fixed address, in the "Android (latest)"
   # pre-release, for the phone's browser to download. A pre-release, so the desktop app's update
