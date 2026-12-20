@@ -10,6 +10,8 @@
 // checks that node and the git run with nothing else on PATH.
 // Usage: node scripts/fetch-runtime.ts [target] [--out <dir>]   (targets below; default: this machine's)
 //        node scripts/fetch-runtime.ts --versions                 (the pinned versions, as JSON)
+//        node scripts/fetch-runtime.ts --check                    (fails if a newer Node of the pinned line,
+//                                                                  or a newer dugite-native, is out)
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
@@ -22,25 +24,25 @@ import { unzipSync } from "fflate";
 // Node 26 until it's LTS (late October 2026), then that line. To bump: the version and the four
 // checksums from https://nodejs.org/dist/v<version>/SHASUMS256.txt.
 const NODE = {
-  version: "26.11.1",
+  version: "26.15.1",
   files: {
-    "linux-x64": ["node-v26.11.1-linux-x64.tar.xz", "3883bfc73f9a680ca4eab04b196068aaaab1373ffa77d8fc1a4408222495b651"],
-    "darwin-arm64": ["node-v26.11.1-darwin-arm64.tar.gz", "d916511b55965e91be7a88e17f88d895b6793ceaba3e6c9b194aefe51c2c65ac"],
-    "darwin-x64": ["node-v26.11.1-darwin-x64.tar.gz", "9a8129bd9ab08039793dd1143a7aedee6b5d60ac06592ad938d8bddf36142f3a"],
-    "win32-x64": ["node-v26.11.1-win-x64.zip", "97f36a8a9684ff0d3e35758b4610fef5b628a5880e96f2ccc11240e5daf9934e"],
+    "linux-x64": ["node-v26.15.1-linux-x64.tar.xz", "382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae"],
+    "darwin-arm64": ["node-v26.15.1-darwin-arm64.tar.gz", "61736b6519adcc3142aba5a7cffe0763cd750f96b58a27ea4c95f109d9fe6515"],
+    "darwin-x64": ["node-v26.15.1-darwin-x64.tar.gz", "e03baed9ebdf74d98987bff133984d3546458ace517fe6669c6e995ff0c61a32"],
+    "win32-x64": ["node-v26.15.1-win-x64.zip", "d2547f11d5f9b9d227c73ae32ce7c47ea9acfdf1fe77421268909c5e0c37de1e"],
   },
 } as const;
 
 // To bump: the release tag, git's version, and each asset's .sha256 from
 // https://github.com/desktop/dugite-native/releases (and COPYING's, if it changed).
 const GIT = {
-  tag: "v2.53.0-4",
-  version: "2.53.0",
+  tag: "v2.56.1-1",
+  version: "2.56.1",
   files: {
-    "linux-x64": ["dugite-native-v2.53.0-4098283-ubuntu-x64.tar.gz", "cca76aa31ad9e835e771ee7f55b73934777fbd8d16757a10d307ba06de860901"],
-    "darwin-arm64": ["dugite-native-v2.53.0-4098283-macOS-arm64.tar.gz", "f9dc64635a5b62fbd7ad95db73268bbb8912255ac516d65d37bf7af22fcb8ffe"],
-    "darwin-x64": ["dugite-native-v2.53.0-4098283-macOS-x64.tar.gz", "ae6686718aa34f4140424db16b92a47dcffd6d1f312eb8b5f3b267f7404e2680"],
-    "win32-x64": ["dugite-native-v2.53.0-4098283-windows-x64.tar.gz", "7b76bc5c32c0d7c5984efdc2a8a32697cf1e8a43bc55176fbf9869c0ee995130"],
+    "linux-x64": ["dugite-native-v2.56.1-43cd244-ubuntu-x64.tar.gz", "ec5d29407d0cf0a0cbd00bbd89b79a91a8213c03581893fcc5e3709387c9ca19"],
+    "darwin-arm64": ["dugite-native-v2.56.1-43cd244-macOS-arm64.tar.gz", "50d3cc0c2370304a137f52083912607b458fd05b2e1fed323379a8d264b5582a"],
+    "darwin-x64": ["dugite-native-v2.56.1-43cd244-macOS-x64.tar.gz", "4522e2bdcc52c8f205f5fe561d337a24fa0a16d190ac47eb85fcc09a5fdb9da4"],
+    "win32-x64": ["dugite-native-v2.56.1-43cd244-windows-x64.tar.gz", "1f5d4b9bea63233fdf76edd66b5b9555da12e5ca6769fc5bed2937a7d9bd4725"],
   },
   copying: "5b2198d1645f767585e8a88ac0499b04472164c0d2da22e75ecf97ef443ab32e",
 } as const;
@@ -67,11 +69,35 @@ const UNUSED = {
 };
 
 const repo = fileURLToPath(new URL("..", import.meta.url));
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { out: { type: "string" }, versions: { type: "boolean" } } });
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { out: { type: "string" }, versions: { type: "boolean" }, check: { type: "boolean" } } });
 // --versions: what's pinned, for the release (git's source goes with every release, GPL-2.0).
 if (values.versions) {
   console.log(JSON.stringify({ node: NODE.version, git: GIT.version, gitTag: GIT.tag }));
   process.exit(0);
+}
+// --check: whether a newer release is out (the weekly runtime-pins workflow). Node's are compared within
+// the pinned major line, where its security fixes land; dugite-native's by its latest release, which
+// is where a patched git appears. Exits 1, saying what's newer, so the workflow can open an issue.
+if (values.check) {
+  const releases = (await (await fetch("https://nodejs.org/dist/index.json")).json()) as { version: string; security: boolean }[];
+  const major = NODE.version.split(".")[0];
+  const latestNode = releases.find((r) => r.version.startsWith(`v${major}.`));
+  const dugite = (await (await fetch("https://api.github.com/repos/desktop/dugite-native/releases/latest")).json()) as { tag_name: string };
+  const behind: string[] = [];
+  if (latestNode && latestNode.version !== `v${NODE.version}`) {
+    const security = releases.filter((r) => r.version.startsWith(`v${major}.`) && r.security && newer(r.version.slice(1), NODE.version));
+    behind.push(`Node ${latestNode.version.slice(1)} is out (pinned: ${NODE.version}${security.length ? `; security releases since: ${security.map((r) => r.version.slice(1)).join(", ")}` : ""}).`);
+  }
+  if (dugite.tag_name && dugite.tag_name !== GIT.tag) behind.push(`dugite-native ${dugite.tag_name} is out (pinned: ${GIT.tag}, git ${GIT.version}).`);
+  console.log(behind.length ? behind.join("\n") : `Up to date: Node ${NODE.version}, git ${GIT.version} (${GIT.tag}).`);
+  process.exit(behind.length ? 1 : 0);
+}
+
+/** Whether version a (1.2.3) comes after b. */
+function newer(a: string, b: string): boolean {
+  const [x, y] = [a, b].map((v) => v.split(".").map(Number));
+  for (let i = 0; i < 3; i++) if ((x![i] ?? 0) !== (y![i] ?? 0)) return (x![i] ?? 0) > (y![i] ?? 0);
+  return false;
 }
 const host = `${process.platform}-${process.arch}`;
 const target = (positionals[0] ?? host) as Target;

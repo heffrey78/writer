@@ -1,3 +1,5 @@
 target/
 # The models, fetched by fetch-models.sh for the tests: never committed.
 models/
+# sherpa-onnx's prebuilt libraries, fetched and checked by fetch-sherpa-onnx.sh: never committed.
+sherpa-onnx/
