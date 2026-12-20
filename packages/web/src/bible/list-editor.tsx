@@ -286,7 +286,7 @@ export function ListEditor({ field: f, label, rows, setRows, nameOf, entries, ad
       ) : (
         <p className="text-[13px] text-muted">None yet.</p>
       )}
-      <div ref={adder}>{adding}</div>
+      <div ref={adder} data-list-add="">{adding}</div>
       <p role="status" aria-live="polite" className="sr-only">
         {said}
       </p>

@@ -1,4 +1,4 @@
-import { fieldFiltersText, fieldLabel, fieldText, fieldValues, filterableFields, typePlural, vocabulary, word, type Book, type Entity, type EntryFieldFilter } from "@writer/core";
+import { facetId, facetValues, fieldFiltersText, filterFacets, filterValueText, typePlural, vocabulary, word, type Book, type Entity, type EntryFieldFilter } from "@writer/core";
 import { Plus, X } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useId, useState, type KeyboardEvent } from "react";
@@ -9,19 +9,27 @@ import { Button } from "../ui/button.tsx";
  * The map's Filter (#363): its rows or lanes cut to the entries whose fields hold chosen values, such
  * as a journal's people whose home is the Spit, or a campaign's NPCs of one faction. It offers the
  * shown type's choice, text, entry and list fields, with the values its entries have; each filter set
- * is a chip that removes it, and all must hold. They're kept in the address as `field.<key>=<value>`,
+ * is a chip that removes it, and all must hold. A link's details are offered too (a faction's members'
+ * role), and links from their other end (the people who are Member of it, D28). They're kept in the
+ * address as `field.<key>=<value>` (`field.members.role`, `field.faction~members`),
  * beside the tab's other choices, so a filtered map can be bookmarked and survives a reload. The
  * filtering itself is core's, the index's too.
  */
 
 const PREFIX = "field.";
 
-/** The field filters an address holds, in its order. */
-export function fieldFiltersOf(params: URLSearchParams): EntryFieldFilter[] {
-  return [...params].flatMap(([k, value]) => (k.startsWith(PREFIX) && k.length > PREFIX.length && value ? [{ key: k.slice(PREFIX.length), value }] : []));
+/** A filter from its facet's ID in the address: a declared field's key, so no "." or "~" of its own. */
+function filterFrom(id: string, value: string): EntryFieldFilter {
+  const [, from, key, detail] = /^(?:([^~.]+)~)?([^~.]+)(?:\.([^~.]+))?$/.exec(id) ?? [];
+  return key ? { key, value, ...(detail ? { detail } : {}), ...(from ? { from } : {}) } : { key: id, value };
 }
 
-/** The address's changes that set (or, with no value, take off) a field's filter. */
+/** The field filters an address holds, in its order. */
+export function fieldFiltersOf(params: URLSearchParams): EntryFieldFilter[] {
+  return [...params].flatMap(([k, value]) => (k.startsWith(PREFIX) && k.length > PREFIX.length && value ? [filterFrom(k.slice(PREFIX.length), value)] : []));
+}
+
+/** The address's changes that set (or, with no value, take off) a filter, by its facet's ID. */
 export const fieldFilterChange = (key: string, value?: string): Record<string, string | undefined> => ({ [`${PREFIX}${key}`]: value });
 
 /** An export's file name with its filters in it: "presence-people-home-the-spit". */
@@ -33,7 +41,7 @@ export function filteredName(name: string, book: Book, filters: readonly EntryFi
       .toLowerCase()
       .replace(/[^\p{L}\p{N}]+/gu, "-")
       .replace(/^-|-$/g, "");
-  return [name, ...filters.map((f) => slug(fieldText(book, f.value)))].filter(Boolean).join("-");
+  return [name, ...filters.map((f) => slug(filterValueText(book, f)))].filter(Boolean).join("-");
 }
 
 /**
@@ -59,14 +67,14 @@ export function FieldFilter({
   const w = vocabulary(book.kind);
   const def = book.entityTypes.find((t) => t.key === type);
   const many = def ? word({ label: def.label, plural: typePlural(def) }).many : type;
-  const fields = filterableFields(book, type)
-    .map((f) => ({ key: f.key, label: fieldLabel(f), values: fieldValues(book, entries, f.key) }))
+  const fields = filterFacets(book, type)
+    .map((f) => ({ key: facetId(f), label: f.label, values: facetValues(book, entries, f), facet: f }))
     .filter((f) => f.values.length > 0);
   const [open, setOpen] = useState(false);
   const [field, setField] = useState("");
   const [value, setValue] = useState("");
   const ids = { field: useId(), value: useId(), heading: useId() };
-  const clear = () => onChange(Object.fromEntries(filters.map((f) => [`${PREFIX}${f.key}`, undefined])));
+  const clear = () => onChange(Object.fromEntries(filters.map((f) => [`${PREFIX}${facetId(f)}`, undefined])));
   const choose = (key?: string) => {
     if (key) setField(key);
     setValue("");
@@ -83,7 +91,7 @@ export function FieldFilter({
 
   if (!fields.length && !filters.length) return null;
   const current = fields.find((f) => f.key === field) ?? fields[0];
-  const chosen = current?.values.includes(value) ? value : (current?.values.find((v) => !filters.some((f) => f.key === current.key && f.value === v)) ?? current?.values[0] ?? "");
+  const chosen = current?.values.includes(value) ? value : (current?.values.find((v) => !filters.some((f) => facetId(f) === current.key && f.value === v)) ?? current?.values[0] ?? "");
 
   const onChipKey = (e: KeyboardEvent<HTMLButtonElement>, key: string) => {
     if (e.key !== "Backspace" && e.key !== "Delete") return;
@@ -102,10 +110,10 @@ export function FieldFilter({
           const label = fieldFiltersText(book, type, [f]);
           return (
             <button
-              key={f.key}
+              key={facetId(f)}
               type="button"
-              onClick={() => onChange(fieldFilterChange(f.key))}
-              onKeyDown={(e) => onChipKey(e, f.key)}
+              onClick={() => onChange(fieldFilterChange(facetId(f)))}
+              onKeyDown={(e) => onChipKey(e, facetId(f))}
               aria-label={`Remove the filter: ${label}`}
               title="Remove the filter (Backspace)"
               className={`${chip} border-accent bg-accent-soft text-accent hover:bg-accent/20`}
@@ -156,7 +164,7 @@ export function FieldFilter({
                     <select id={ids.value} value={chosen} onChange={(e) => setValue(e.target.value)} className={select}>
                       {current?.values.map((v) => (
                         <option key={v} value={v}>
-                          {fieldText(book, v)}
+                          {filterValueText(book, { ...current.facet, value: v })}
                         </option>
                       ))}
                     </select>

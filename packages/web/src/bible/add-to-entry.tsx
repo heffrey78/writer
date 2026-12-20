@@ -1,6 +1,6 @@
 import type { Editor } from "@tiptap/core";
 import { useQueryClient } from "@tanstack/react-query";
-import { appendQuote, entriesInPiece, mentionOf, noteAbout, vocabulary, type Book, type Entity } from "@writer/core";
+import { appendQuote, entriesInPiece, fieldLabel, fieldsOfType, isId, isListField, listOf, mentionOf, noteAbout, vocabulary, type Book, type Entity } from "@writer/core";
 import { joinSceneFile } from "@writer/editor";
 import { Command as Cmdk } from "cmdk";
 import { Dialog } from "radix-ui";
@@ -158,16 +158,22 @@ function Into({ novelId, novel, workspace, passage, entity, onBack, onDone }: { 
   const toField = async () => {
     const key = field.trim();
     if (!key) return setProblem("A field needs a name.");
+    const had = entity.fields[key];
+    const def = fieldsOfType(novel, entity.type).find((f) => f.key === key);
+    const listing = def ? isListField(def) : Array.isArray(had);
+    // Words go on a list of words' end; a list of anything else has no place for them.
+    if (listing && (def ? def.holds !== "text" : !listOf(had).every((x) => typeof x === "string" && !isId(x)))) return setProblem(`${fieldLabel(def ?? { key })} holds a list of something else: edit it on ${entity.name}'s page.`);
+    if (listing && listOf(had).includes(value)) return setProblem(`${fieldLabel(def ?? { key })} has that already.`);
     setSaving(true);
     try {
       await workspace.autosave.flush();
       const before = await api.readFile(novelId, path);
-      await api.bible.updateEntity(novelId, entity.id, before.hash, { fields: { ...entity.fields, [key]: value } });
+      await api.bible.updateEntity(novelId, entity.id, before.hash, { fields: { ...entity.fields, [key]: listing ? [...listOf(had), value] : value } });
       await workspace.fileChanged({ type: "change", path, hash: null });
       await refresh();
       onDone();
       show({
-        message: `Set ${entity.name}'s ${key.replace(/_/g, " ")} to “${value.length > 40 ? `${value.slice(0, 39)}…` : value}”.`,
+        message: `${listing ? "Added to" : "Set"} ${entity.name}'s ${key.replace(/_/g, " ")}${listing ? ":" : " to"} “${value.length > 40 ? `${value.slice(0, 39)}…` : value}”.`,
         action: {
           label: "Undo",
           run: () =>

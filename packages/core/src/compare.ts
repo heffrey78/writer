@@ -5,7 +5,7 @@ import { toString } from "mdast-util-to-string";
 import { gfm } from "micromark-extension-gfm";
 import { chapterTitle, describeRelationship } from "./diagrams.ts";
 import { entryIds, fieldName, itemsOf, itemText } from "./fields.ts";
-import { fieldText } from "./entry-fields.ts";
+import { fieldsOfType, fieldText } from "./entry-fields.ts";
 import type { FieldDef } from "./kinds.ts";
 import { pieceSections, sectionById, type Section, type Entity, type Book, type ModuleRecord, type Relationship, type Piece } from "./model.ts";
 import { recordTypesOf } from "./modules.ts";
@@ -299,6 +299,9 @@ function typeLabel(novel: Book, entity: Entity): string {
   return novel.entityTypes.find((t) => t.key === entity.type)?.label ?? entity.type;
 }
 
+/** An entry's field as its type declares it, so a link's details read with it: "Voss (leader)". */
+const declared = (book: Book, entity: Entity, key: string) => fieldsOfType(book, entity.type).find((f) => f.key === key);
+
 function compareEntries(before: Book, after: Book): EntryComparison[] {
   const a = new Map(before.entities.map((e) => [e.id, e]));
   const out: EntryComparison[] = [];
@@ -309,7 +312,7 @@ function compareEntries(before: Book, after: Book): EntryComparison[] {
       field("Name", x?.name, y?.name, both),
       field("Other names", x?.aliases.join(", "), y?.aliases.join(", "), both),
       field("Summary", x?.summary, y?.summary, both),
-      ...keys.map((k) => field(k, x?.fields[k] === undefined ? undefined : fieldText(before, x.fields[k]), y?.fields[k] === undefined ? undefined : fieldText(after, y.fields[k]), both)),
+      ...keys.map((k) => field(k, x?.fields[k] === undefined ? undefined : fieldText(before, x.fields[k], ", ", declared(before, x, k)), y?.fields[k] === undefined ? undefined : fieldText(after, y.fields[k], ", ", declared(after, y, k)), both)),
       field("Tags", x?.tags.join(", "), y?.tags.join(", "), both),
       field("Image", x?.image, y?.image, both),
       field("Notes", x?.body.trim(), y?.body.trim(), both),

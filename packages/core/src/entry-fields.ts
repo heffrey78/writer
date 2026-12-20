@@ -141,6 +141,16 @@ export function entriesNaming(book: Pick<Book, "entityTypes" | "entities">, id: 
 }
 
 /**
+ * What an entries item says for one of its details, as text (D28): its own value, or a choice's
+ * default, which a plain ID means; none where it says nothing.
+ */
+export function detailValue(prop: ItemProp, item: unknown): string | undefined {
+  const v = isEntryItem(item) ? (item as Record<string, unknown>)[prop.key] : undefined;
+  if (v === undefined || v === null || v === "") return prop.kind === "choice" ? prop.default : undefined;
+  return String(v);
+}
+
+/**
  * The fields that name entries of `type` and say what the link is called from their end (D28): a
  * faction's `members`, "Member of" on a person's page. Not a field whose entry lends its values
  * (#214): the named entry lists those under its kind's own words.
