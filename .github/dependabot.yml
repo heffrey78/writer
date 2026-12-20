@@ -1,0 +1,16 @@
+# The actions CI runs are pinned to commits (#422): Dependabot moves the pins, and their version
+# comments, when a new release is out. One PR a week for all of them. npm's and cargo's packages get
+# security updates only, which are turned on in the repository's settings, not here.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/*
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "CI's actions"
