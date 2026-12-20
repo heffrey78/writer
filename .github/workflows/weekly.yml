@@ -1,0 +1,49 @@
+name: Weekly checks
+
+# What Dependabot can't see: the Node and git the desktop app bundles are pinned in
+# scripts/fetch-runtime.ts. When a newer one is out, one issue says so, and is updated each week
+# until the pins are bumped (#418).
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runtime-pins:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      # The script imports fflate; nothing else of the project runs, and no package's install script.
+      - run: npm ci --ignore-scripts
+      - name: The pins against the latest releases, and an issue when they're behind
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          title="The desktop app's bundled Node or git is behind"
+          existing=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
+          if report=$(node scripts/fetch-runtime.ts --check); then
+            echo "$report"
+            exit 0
+          fi
+          body=$(printf '%s\n\n%s\n\n%s' "$report" \
+            "To bump: the version and its checksums at the top of scripts/fetch-runtime.ts, from https://nodejs.org/dist/v<version>/SHASUMS256.txt and each dugite-native asset's .sha256 (https://github.com/desktop/dugite-native/releases); then the desktop workflow's smoke tests." \
+            "Checked $(date -u +'%-d %B %Y') by the Weekly checks workflow.")
+          if [ -n "$existing" ]; then
+            gh issue edit "$existing" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
+          echo "::warning::$report"
