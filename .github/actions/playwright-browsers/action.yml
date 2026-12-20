@@ -6,7 +6,7 @@ runs:
     # From the cache: Ubuntu's mirror has taken 47 minutes to hand over the packages. Saved as soon as
     # they're in, whatever the tests do after. Each e2e job asks; the first to miss saves.
     - id: browsers
-      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           ~/.cache/ms-playwright
@@ -25,7 +25,7 @@ runs:
         cp /var/cache/apt/archives/*.deb ~/apt-debs/ 2> /dev/null || true
     # Two jobs missing at once both try to save; the second is told the key is taken, and goes on.
     - if: steps.browsers.outputs.cache-hit != 'true'
-      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       continue-on-error: true
       with:
         path: |
