@@ -1,6 +1,6 @@
 # The index as a world model: a review and a proposal
 
-Status: a proposal for the owner, 2026-12-20. Nothing here is decided. No issue or decision has been made in the tracker; the candidate decisions and requirements below are drafts in its shape, to create once the owner has chosen.
+Status: a proposal for the owner, 2026-12-20. Nothing here is decided. In the tracker: requirements [#403](https://github.com/heffrey78/writer/issues/403) (R1, phase 1), [#404](https://github.com/heffrey78/writer/issues/404) (R2), [#405](https://github.com/heffrey78/writer/issues/405) (R3), [#406](https://github.com/heffrey78/writer/issues/406) (R4) and [#407](https://github.com/heffrey78/writer/issues/407) (R5); proposed decisions D-L as [D29](https://github.com/heffrey78/writer/issues/408), D-N as [D30](https://github.com/heffrey78/writer/issues/409), D-H as [D31](https://github.com/heffrey78/writer/issues/410) and D-T as [D32](https://github.com/heffrey78/writer/issues/411).
 
 ## In short
 
