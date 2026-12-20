@@ -74,6 +74,10 @@ test("a cell puts someone in a scene, or takes them out, through the scene's met
   await expect(mirela).toBeFocused();
   // Out of the list and no longer the point of view: back to the file as it was, but for the point of view.
   await expect.poll(() => novel.read(STATION)).toBe(before.replace("pov: char_7f3k2q\n", ""));
+  // Its notice dismissed: themes have a Filter now (by their relationships, #403), so their grid sits lower, under it.
+  const notice = page.getByRole("status").filter({ hasText: "Took Mirela Kost out of “The Station”." });
+  await notice.getByRole("button", { name: "Dismiss" }).click();
+  await expect(notice).toHaveCount(0);
 
   // A theme's strength.
   await page.getByRole("combobox", { name: "Rows" }).selectOption({ label: "Themes" });
