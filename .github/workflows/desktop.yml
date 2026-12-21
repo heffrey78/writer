@@ -37,8 +37,8 @@ jobs:
     # The oldest Ubuntu Tauri builds for: the .deb then runs on it and everything newer.
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 24
           cache: npm
@@ -49,10 +49,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev libasound2-dev
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
       # A release (a v* tag) builds from nothing: what it ships isn't taken from a cache an earlier
       # build left.
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         with:
           workspaces: packages/desktop/src-tauri
@@ -63,7 +65,7 @@ jobs:
       # Its prebuilt libraries, checked against their pinned SHA-256: the build takes them from here (#420).
       - run: packages/dictation/fetch-sherpa-onnx.sh
         shell: bash
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: node_modules/.cache/writer-runtime
           key: runtime-${{ hashFiles('scripts/fetch-runtime.ts') }}
@@ -78,12 +80,12 @@ jobs:
         run: |
           node scripts/build-smoke.ts dist/smoke
           node scripts/fetch-runtime.ts --versions > dist/smoke/versions.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: deb
           path: packages/desktop/src-tauri/target/release/bundle/deb/*.deb
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: smoke
           path: dist/smoke
@@ -94,8 +96,8 @@ jobs:
     runs-on: ubuntu-latest
     container: archlinux:base-devel
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: deb
           path: dist/deb
@@ -105,7 +107,7 @@ jobs:
           chown -R builder .
           deb=$(ls "$PWD"/dist/deb/*.deb)
           su builder -c "WRITER_DEB='$deb' packages/desktop/arch/build.sh"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: arch
           path: packages/desktop/arch/*.pkg.tar.zst
@@ -117,11 +119,11 @@ jobs:
     runs-on: ubuntu-latest
     container: ubuntu:24.04
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: deb
           path: deb
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: smoke
           path: smoke
@@ -142,11 +144,11 @@ jobs:
     runs-on: ubuntu-latest
     container: archlinux:base
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: arch
           path: arch
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: smoke
           path: smoke
@@ -166,15 +168,17 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 24
           cache: npm
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
       # A release (a v* tag) builds from nothing: what it ships isn't taken from a cache an earlier
       # build left.
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         with:
           workspaces: packages/desktop/src-tauri
@@ -185,7 +189,7 @@ jobs:
       # Its prebuilt libraries, checked against their pinned SHA-256: the build takes them from here (#420).
       - run: packages/dictation/fetch-sherpa-onnx.sh
         shell: bash
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: node_modules/.cache/writer-runtime
           key: runtime-win32-${{ hashFiles('scripts/fetch-runtime.ts') }}
@@ -214,12 +218,12 @@ jobs:
           # The test shows the screen there if the app doesn't start: a Windows app says nothing on a console.
           WRITER_SMOKE_SCREEN: ${{ runner.temp }}\screen.png
         run: '& "$env:WRITER_ROOT\runtime\node\node.exe" dist/smoke/smoke-desktop.mjs --root "$env:WRITER_ROOT" --app "$env:WRITER_EXE" --sample dist/smoke/sample-novel --gui'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
           name: windows-screen
           path: ${{ runner.temp }}/screen.png
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows
           path: packages/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
@@ -230,15 +234,17 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 24
           cache: npm
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
       # A release (a v* tag) builds from nothing: what it ships isn't taken from a cache an earlier
       # build left.
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         with:
           workspaces: packages/desktop/src-tauri
@@ -249,7 +255,7 @@ jobs:
       # Its prebuilt libraries, checked against their pinned SHA-256: the build takes them from here (#420).
       - run: packages/dictation/fetch-sherpa-onnx.sh
         shell: bash
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: node_modules/.cache/writer-runtime
           key: runtime-darwin-${{ hashFiles('scripts/fetch-runtime.ts') }}
@@ -275,7 +281,7 @@ jobs:
         env:
           WRITER_SMOKE_ALLOW_GIT: "1"
         run: '"$WRITER_ROOT/runtime/node/node" dist/smoke/smoke-desktop.mjs --root "$WRITER_ROOT" --app "$WRITER_EXE" --sample dist/smoke/sample-novel --gui'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: macos
           path: packages/desktop/src-tauri/target/release/bundle/dmg/*.dmg
@@ -289,7 +295,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: artifacts
       - name: At this commit, with the installers under names that stay the same
@@ -331,7 +337,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: artifacts
       - name: git's complete source (GPL-2.0), as the app's licenses/git-SOURCE.txt promises
