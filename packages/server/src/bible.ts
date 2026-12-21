@@ -15,6 +15,17 @@ import {
   type EntryFieldDef,
   type FieldChange,
   editYaml,
+  addLinkEdits,
+  bookLinks,
+  changeLinkEdits,
+  linkKinds,
+  linkText,
+  linkThere,
+  linkWhere,
+  pieceName,
+  type Link,
+  type LinkChanges,
+  type LinkRequest,
   mentionsOf,
   proseText,
   firstWords,
@@ -565,6 +576,98 @@ export class BibleOperations {
       const content = editYaml(await this.#read(relationshipsFile(novel)), [{ path: ["relationships", index], remove: true }]);
       return transaction(this.root, [{ path: relationshipsFile(novel), content }], `${codex(novel)}: remove ${this.#describe(novel, relationship)}`);
     });
+  }
+
+  /**
+   * Add a link by its kind, between two entries in the kind's own direction (D29, #437): written once,
+   * where the kind of link lives. A field's in its holding entry's file (a two-way field's in the file of
+   * the end it was added from, where that end's type has it); a relationship type's in relationships.yaml.
+   * Refused, writing nothing, where the same link is there already over a shared span, from either end.
+   */
+  addLink(req: LinkRequest): Promise<OperationResult & { file: string }> {
+    return this.#run(async (novel) => {
+      const where = linkWhere(novel, req);
+      if ("problem" in where) throw new OperationError("BAD_REQUEST", where.problem);
+      for (const at of [req.since, req.until]) if (at && !novel.pieces.some((p) => p.id === at)) throw new OperationError("BAD_REQUEST", `No ${vocabulary(novel.kind).piece.one} “${at}”.`);
+      this.#checkSpan(novel, req.since, req.until, "A link ends after it begins.");
+      const there = linkThere(novel, req);
+      if (there) throw new OperationError("BAD_REQUEST", `That's there already: ${linkText(novel, there, req.from)}.`);
+      const said = `${codex(novel)}: ${this.#linkWords(novel, req)}`;
+      if ("relationship" in where) {
+        const fields = { from: where.from, to: where.to, type: where.relationship, ...(req.since ? { since: req.since } : {}), ...(req.until ? { until: req.until } : {}), ...(req.note?.trim() ? { note: req.note.trim() } : {}) };
+        this.#checkRelationship(novel, fields);
+        const id = uniqueId(RECORD_PREFIXES.relationship, new Set(indexById(novel).keys()));
+        const content = await this.#appendRelationship(novel, { id, ...fields });
+        return { ...(await transaction(this.root, [{ path: relationshipsFile(novel), content }], said)), file: relationshipsFile(novel) };
+      }
+      const edits = addLinkEdits(where.entry, where.field, req, where.other);
+      if ("problem" in edits) throw new OperationError("BAD_REQUEST", edits.problem);
+      const text = await this.#read(where.entry.file);
+      return { ...(await transaction(this.root, [{ path: where.entry.file, content: editFrontMatter(text, edits), base: hashText(text) }], said)), file: where.entry.file };
+    });
+  }
+
+  /**
+   * Change a link where it's written (#437): its begin and end, its note, its item's details; null takes
+   * one off. `base` is the hash of the file it's written in, where the caller read it: refused if that
+   * file changed since.
+   */
+  changeLink(id: string, changes: LinkChanges, base?: string): Promise<OperationResult> {
+    return this.#linkEdit(id, base, (novel, link) => {
+      for (const at of [changes.since, changes.until]) if (at && !novel.pieces.some((p) => p.id === at)) throw new OperationError("BAD_REQUEST", `No ${vocabulary(novel.kind).piece.one} “${at}”.`);
+      this.#checkSpan(novel, changes.since === undefined ? link.since : changes.since, changes.until === undefined ? link.until : changes.until, "A link ends after it begins.");
+      return { changes, words: `edit ${linkText(novel, link).replace(": ", " ")}` };
+    });
+  }
+
+  /** End a link at piece `at` (#437): it no longer holds from there. */
+  endLink(id: string, at: string, base?: string): Promise<OperationResult> {
+    return this.#linkEdit(id, base, (novel, link) => {
+      const piece = novel.pieces.find((p) => p.id === at);
+      if (!piece) throw new OperationError("BAD_REQUEST", `No ${vocabulary(novel.kind).piece.one} “${at}”.`);
+      this.#checkSpan(novel, link.since, at, "The end must come after the link begins.");
+      return { changes: { until: at }, words: `${linkText(novel, link).replace(": ", " ")} ends at “${pieceName(novel, piece)}”` };
+    });
+  }
+
+  /** Take a link out where it's written (#437). */
+  removeLink(id: string, base?: string): Promise<OperationResult> {
+    return this.#linkEdit(id, base, (novel, link) => ({ changes: "remove", words: `remove ${linkText(novel, link).replace(": ", " ")}` }));
+  }
+
+  /** A link found by its ID, changed (or taken out) in the file it's written in, as one commit. */
+  #linkEdit(id: string, base: string | undefined, plan: (novel: Book, link: Link) => { changes: LinkChanges | "remove"; words: string }): Promise<OperationResult> {
+    return this.#run(async (novel) => {
+      const link = bookLinks(novel).find((l) => l.id === id);
+      if (!link) throw new OperationError("NOT_FOUND", "That link isn't there any more.");
+      const { changes, words } = plan(novel, link);
+      const message = `${codex(novel)}: ${words}`;
+      if (link.relationship) {
+        const path = relationshipsFile(novel);
+        const text = await this.#read(path);
+        if (base !== undefined && hashText(text) !== base) throw new OperationError("STALE", `“${path}” changed since it was read.`, { path });
+        const at = ["relationships", link.relationship.index];
+        const edits: YamlEdit[] =
+          changes === "remove"
+            ? [{ path: at, remove: true }]
+            : (["since", "until", "note"] as const).flatMap((k): YamlEdit[] => (changes[k] === undefined ? [] : changes[k] === null || changes[k] === "" ? [{ path: [...at, k], remove: true }] : [{ path: [...at, k], value: changes[k] }]));
+        return transaction(this.root, [{ path, content: editYaml(text, edits), base: hashText(text) }], message);
+      }
+      const entry = novel.entities.find((e) => e.id === link.from)!;
+      const text = await this.#read(entry.file);
+      if (base !== undefined && hashText(text) !== base) throw new OperationError("STALE", `“${entry.name}” changed since it was read.`, { path: entry.file });
+      const edits = changeLinkEdits(entry, link, changes);
+      if ("problem" in edits) throw new OperationError("BAD_REQUEST", edits.problem);
+      if (!edits.length) return { commit: null, files: [] };
+      return transaction(this.root, [{ path: entry.file, content: editFrontMatter(text, edits), base: hashText(text) }], message);
+    });
+  }
+
+  /** A link to add, as a commit says it: "Voss Member of The Tide Choir". */
+  #linkWords(novel: Book, req: Pick<LinkRequest, "kind" | "from" | "to">): string {
+    const name = (id: string) => novel.entities.find((e) => e.id === id)?.name ?? id;
+    const label = linkKinds(novel).find((k) => k.key === req.kind)?.label ?? req.kind;
+    return `${name(req.from)} ${label} ${name(req.to)}`;
   }
 
   /**

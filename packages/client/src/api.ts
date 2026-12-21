@@ -4,7 +4,7 @@
  */
 
 import type { Comparison, ParagraphDiff } from "@writer/core/compare";
-import type { Day, EntryFieldDef, PictureUse, Noun, FieldChange, FieldValue, SetPlan, NoteColor, NotName, SeriesSlot, SidebarFile, Standing, Task, TaskStatus, TaskTick, WritingDay } from "@writer/core";
+import type { LinkChanges, LinkRequest, Day, EntryFieldDef, PictureUse, Noun, FieldChange, FieldValue, SetPlan, NoteColor, NotName, SeriesSlot, SidebarFile, Standing, Task, TaskStatus, TaskTick, WritingDay } from "@writer/core";
 
 /** GET /stats: the open version's writing days, the manuscript's words now, and book.yaml's target. */
 /** How a relationship type is drawn: a palette slot and a line. */
@@ -1057,6 +1057,12 @@ function bibleApi(root: (novelId: string) => string, request: Request, upload: <
       call<OperationResult & { id: string }>("POST", novelId, `/relationships/${encodeURIComponent(id)}/change`, { at, ...changes }),
     endRelationship: (novelId: string, id: string, at: string) => call<OperationResult>("POST", novelId, `/relationships/${encodeURIComponent(id)}/end`, { at }),
     deleteRelationship: (novelId: string, id: string) => call<OperationResult>("POST", novelId, `/relationships/${encodeURIComponent(id)}/delete`),
+    /** A link of a kind between two entries, in the kind's own direction, written where the kind lives (D29): one file. */
+    addLink: (novelId: string, link: LinkRequest) => call<OperationResult & { file: string }>("POST", novelId, "/links", link),
+    /** A link's begin, end, note or details changed where it's written; null takes one off. */
+    changeLink: (novelId: string, id: string, changes: LinkChanges, base?: string) => call<OperationResult>("POST", novelId, "/links/change", { id, changes, ...(base ? { base } : {}) }),
+    endLink: (novelId: string, id: string, at: string, base?: string) => call<OperationResult>("POST", novelId, "/links/end", { id, at, ...(base ? { base } : {}) }),
+    removeLink: (novelId: string, id: string, base?: string) => call<OperationResult>("POST", novelId, "/links/delete", { id, ...(base ? { base } : {}) }),
     createEntityType: (novelId: string, fields: { key: string; prefix: string; label: string; folder?: string; color?: string }) =>
       call<OperationResult>("POST", novelId, "/entity-types", fields),
     updateEntityType: (novelId: string, key: string, changes: { label?: string; color?: string | null }) =>

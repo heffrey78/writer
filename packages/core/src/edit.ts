@@ -7,7 +7,7 @@
  * result is parsed and compared with the intended data; if a case isn't handled surgically, the
  * document is re-serialised instead, which is still correct but may reformat it.
  */
-import { isMap, isScalar, isSeq, parseDocument, Scalar, stringify, type Document, type Node, type Pair, type YAMLMap } from "yaml";
+import { isMap, isScalar, isSeq, parseDocument, Scalar, stringify, type Document, type Node, type Pair, type YAMLMap, type YAMLSeq } from "yaml";
 import { ID_ALPHABET, ID_LENGTH } from "./ids.ts";
 
 export type YamlPath = (string | number)[];
@@ -129,13 +129,25 @@ function edited(text: string, doc: Document, edit: YamlEdit, eol: string): strin
         if (replacement !== undefined) return splice(text, item.range![0], item.range![1], replacement);
       }
       const start = lineStart(text, item.range![0]);
+      // A one-line item stays on its line, its comment kept: a plain ID made `{ id, … }`, or back.
+      const oneLine = isScalar(item) || (isMap(item) && item.flow && !text.slice(item.range![0], item.range![1]).includes("\n"));
+      const like = oneLineItems(text, parent, value);
+      if (oneLine && like !== undefined) return splice(text, item.range![0], item.range![1], flowText(value as object, like));
+      if (oneLine && isPlainValue(value)) {
+        const plain = stringify(value, STRINGIFY).replace(/\n$/, "");
+        if (!plain.includes("\n")) return splice(text, item.range![0], item.range![1], plain);
+      }
       return splice(text, start, lineEnd(text, item.range![1] - 1), block([value], column(text, start), eol));
     }
     if (key === parent.items.length && parent.items.length) {
       const last = parent.items.at(-1) as Node;
       const at = lineEnd(text, last.range![1] - 1);
       const before = text[at - 1] !== "\n" ? eol : "";
-      return splice(text, at, at, before + block([value], column(text, lineStart(text, last.range![0])), eol));
+      const indent = column(text, lineStart(text, last.range![0]));
+      // Written like the items before it: one line each (IDs, `{ id, role }`), so it's one line too.
+      const like = oneLineItems(text, parent, value);
+      if (like !== undefined) return splice(text, at, at, `${before}${" ".repeat(indent)}- ${flowText(value as object, like)}${eol}`);
+      return splice(text, at, at, before + block([value], indent, eol));
     }
     return undefined;
   }
@@ -227,6 +239,18 @@ function flowSiblings(parent: YAMLMap, value: unknown): Node | undefined {
   const values = parent.items.map((p) => p.value as Node | null);
   const flow = values.every((v) => (list ? isSeq(v) : isMap(v)) && (v as YAMLMap).flow && (v as YAMLMap).items.length > 0);
   return flow ? (values[0] as Node) : undefined;
+}
+
+/**
+ * Whether a list's items are each on one line (scalars, or flow maps of scalars) and `value` a map of
+ * scalars: a new item is then written as a one-line flow map, padded inside its braces as the list's
+ * flow maps are (or, with none, as the format's examples write them). Undefined where it isn't.
+ */
+function oneLineItems(text: string, parent: YAMLSeq, value: unknown): boolean | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value) || Object.values(value).some((v) => typeof v === "object" && v !== null)) return undefined;
+  const maps = parent.items.filter((i): i is YAMLMap => isMap(i));
+  if (!parent.items.every((i) => isScalar(i) || (isMap(i) && i.flow && i.items.every((p) => isScalar(p.value))))) return undefined;
+  return maps.length ? padded(text, maps[0] as Node) : true;
 }
 
 const isPlainValue = (v: unknown) => v === null || ["string", "number", "boolean"].includes(typeof v);
