@@ -51,7 +51,8 @@ test("a kind with a reverse and a two-way kind made from the palette, each one f
   await expect(dialog(page)).toHaveCount(0);
   await expect(kinds(page)).toContainText("Singers / Sings in · on Factions, 0 links");
   await expect.poll(yaml).toContain("entity_fields:\n  faction:\n");
-  expect(yaml()).toMatch(/- key: singers\n\s+label: Singers\n\s+holds: entries\n\s+type: npc\n\s+reverse: Sings in\n/);
+  // Its label is its key's, so it isn't written; the faction's own fields are kept before it.
+  expect(yaml()).toMatch(/ {2}faction:\n {4}- key: leader\n[\s\S]*\n {4}- key: singers\n {6}holds: entries\n {6}type: npc\n {6}reverse: Sings in\n/);
 
   // Allied: two-way, across NPCs and factions, declared on each.
   await kinds(page).getByRole("button", { name: "New kind of link…" }).click();
@@ -128,6 +129,6 @@ test("a kind of link in use isn't removed, saying how many; edited, it's renamed
   await palette(page, "codex");
   await kinds(page).getByRole("button", { name: "Remove “Oath-bound to”" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
-  await expect(kinds(page)).toContainText("None yet");
+  await expect(kinds(page).getByRole("button", { name: "Remove “Oath-bound to”" })).toHaveCount(0);
   expect(yaml()).not.toContain("sworn_to");
 });

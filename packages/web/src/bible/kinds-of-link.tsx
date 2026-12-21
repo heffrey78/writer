@@ -105,7 +105,7 @@ export function KindsOfLink({ novelId, novel }: { novelId: string; novel: Book }
                   <LineSample color={style.slot} line={style.line} />
                   <span className="min-w-0">
                     {k.label}
-                    {k.symmetric ? <span className="text-muted"> (both ways)</span> : k.reverse !== k.label && <span className="text-muted"> / {k.reverse}</span>}
+                    {k.symmetric ? <span className="text-muted"> (both ways)</span> : f?.reverse && <span className="text-muted"> / {f.reverse}</span>}
                     <span className="text-muted">
                       {" "}
                       · {k.symmetric ? "" : `on ${typeName(novel, k.field!.type)}, `}
