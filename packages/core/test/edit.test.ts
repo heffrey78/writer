@@ -232,4 +232,12 @@ describe("a list of one-line items (D29, #437)", () => {
       }),
     );
   });
+
+  it("leaves a list written in blocks in blocks: an item added, or a plain ID given details, is a block like the others", () => {
+    const text = "---\nid: fac_t1de00\nfields:\n  members:\n    - id: npc_v0ss01\n      role: leader\n    - npc_ma7ra1 # in secret\n---\n";
+    const added = editFrontMatter(text, [{ path: ["fields", "members", 2], value: { id: "pc_k1th00", role: "spy" } }]);
+    expect(added).toBe(text.replace("# in secret\n", "# in secret\n    - id: pc_k1th00\n      role: spy\n"));
+    const given = editFrontMatter(text, [{ path: ["fields", "members", 1], value: { id: "npc_ma7ra1", role: "spy" } }]);
+    expect(given).toBe(text.replace("    - npc_ma7ra1 # in secret\n", "    - id: npc_ma7ra1\n      role: spy\n"));
+  });
 });
