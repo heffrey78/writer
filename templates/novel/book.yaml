@@ -11,41 +11,19 @@ author: ""
 #     prefix: fac
 #     folder: factions
 #     label: Faction
-relationship_types:
-  - key: family
-    label: Family of
-    symmetric: true
-  - key: parent
-    label: Parent of
-    inverse_label: Child of
-    from_types: [character]
-    to_types: [character]
-  - key: partner
-    label: Partner of
-    symmetric: true
-  - key: friend
-    label: Friend of
-    symmetric: true
-  - key: ally
-    label: Allied with
-    symmetric: true
-  - key: rival
-    label: Rival of
-    symmetric: true
-  - key: mentor
-    label: Mentor of
-    inverse_label: Mentee of
-    from_types: [character]
-    to_types: [character]
-  - key: loves
-    label: Loves
-    inverse_label: Loved by
-  - key: located_in
-    label: Located in
-    inverse_label: Contains
-    to_types: [location]
-  - key: explores
-    label: Explores
-    inverse_label: Explored by
-    from_types: [plotline]
-    to_types: [theme]
+# Each kind of link is written once, in the entry it says most about (D29): a mentor in the
+# character who teaches, read back from the other as Mentee of.
+entity_fields:
+  character:
+    - { key: age, holds: number, card: true }
+    - { key: occupation, holds: text, card: true }
+    - { key: appearance, holds: long-text }
+    - { key: wants, holds: long-text }
+    - { key: fears, holds: long-text }
+    - { key: family, label: Family of, holds: entries, type: [character], symmetric: true }
+    - { key: partner, label: Partner of, holds: entries, type: [character], symmetric: true }
+    - { key: friend, label: Friend of, holds: entries, type: [character], symmetric: true }
+    - { key: ally, label: Allied with, holds: entries, type: [character], symmetric: true }
+    - { key: rival, label: Rival of, holds: entries, type: [character], symmetric: true }
+    - { key: mentor, label: Mentor of, holds: entries, type: character, reverse: Mentee of }
+    - { key: loves, holds: entries, type: character, reverse: Loved by }

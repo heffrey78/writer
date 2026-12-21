@@ -104,24 +104,24 @@ test("a new campaign: two sessions prepped and played, an NPC turning on a facti
   await page.keyboard.type("Aya swore she'd see Marta hanged.");
   await expect.poll(() => read("notes/at-the-table-prep-in-session-2.md"), { timeout: 10_000 }).toMatch(new RegExp(`pinned:\\n {2}- ${ses2}\\n[\\s\\S]*Aya swore she'd see Marta hanged\\.\\n$`));
 
-  // Marta stands with the Tide Choir, until Session 2, when she turns on it.
+  // Marta stands with the Tide Choir until Session 2, when she turns on it: two links, by their kind (D29, #440).
   await palette(page, "npc: marta");
-  const relationships = page.getByRole("region", { name: "Relationships" });
-  await relationships.getByRole("button", { name: "Add a relationship" }).click();
-  await dialog(page).getByRole("combobox", { name: "Relationship" }).selectOption({ label: "Allied with" });
-  await pick(page, "With", "tide");
-  await dialog(page).getByRole("button", { name: "Add relationship" }).click();
-  await expect(relationships.getByRole("list", { name: "All relationships" })).toContainText("Allied with The Tide Choir");
-  await relationships.getByRole("button", { name: /^Allied with The Tide Choir/ }).click();
-  await page.getByRole("menuitem", { name: "Change at…" }).click();
-  await pick(page, "It changes at", "session 2");
-  await dialog(page).getByRole("combobox", { name: "From then on" }).selectOption({ label: "Rival of" });
-  await dialog(page).getByRole("button", { name: "Change it" }).click();
-  await expect.poll(() => read("codex/relationships.yaml")).toMatch(new RegExp(`type: rival\\n {4}since: ${ses2}\\n`));
+  const links = page.getByRole("dialog", { name: "Marta Hollin" }).getByRole("region", { name: "Links" });
+  for (const [kind, span] of [["Allied with", "Until"], ["Rival of", "From"]] as const) {
+    await links.getByRole("button", { name: "Add a link…" }).click();
+    await dialog(page).getByRole("combobox", { name: "Kind of link" }).selectOption({ label: kind });
+    await pick(page, "With", "tide");
+    await pick(page, span, "session 2");
+    await dialog(page).getByRole("button", { name: "Add link" }).click();
+    await expect(page.getByRole("dialog", { name: /^Add a link/ })).toHaveCount(0);
+  }
+  await expect(links.getByRole("list", { name: "Each link" })).toContainText("Allied with The Tide Choir · until Prep, in Session 2");
+  await expect.poll(() => read("codex/npcs/marta-hollin.md")).toMatch(new RegExp(`rival:\\n {4}- id: fac_\\w{6}\\n {6}since: ${ses2}\\n`));
+  expect(read("codex/npcs/marta-hollin.md")).toMatch(new RegExp(`allied:\\n {4}- id: fac_\\w{6}\\n {6}until: ${ses2}\\n`));
 
   // The graph, as of each session (Marta's entry, opened over the session, closed first).
-  // Focus came back to her relationships, so Escape closes it.
-  await expect(relationships.locator(":focus")).toHaveCount(1);
+  // Focus came back to her Links, so Escape closes it.
+  await expect(links.locator(":focus")).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "Marta Hollin" })).toHaveCount(0);
   await openView(page, "Relationships");
@@ -144,6 +144,6 @@ test("a new campaign: two sessions prepped and played, an NPC turning on a facti
   expect(app.git(remote, "show", "main:book.yaml")).toMatch(/^kind: campaign$/m);
   expect(app.git(remote, "show", `main:${second}`)).toContain("rang the bell herself.");
   expect(app.git(remote, "show", "main:codex/npcs/marta-hollin.md")).toContain(`id: ${marta}\n`);
-  expect(app.git(remote, "show", "main:codex/relationships.yaml")).toContain(`since: ${ses2}`);
+  expect(app.git(remote, "show", "main:codex/npcs/marta-hollin.md")).toContain(`since: ${ses2}`);
   expect(app.git(remote, "show", "main:notes/at-the-table-prep-in-session-2.md")).toContain("see Marta hanged.");
 });
