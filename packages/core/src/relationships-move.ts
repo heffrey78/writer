@@ -1,0 +1,214 @@
+import { editFrontMatter, editYaml, type YamlEdit } from "./edit.ts";
+import { writtenField } from "./entry-fields.ts";
+import type { EntryFieldDef } from "./ids.ts";
+import { loadBook } from "./load.ts";
+import { MANIFEST } from "./manifest.ts";
+import type { Book } from "./model.ts";
+import { parseYaml } from "./parse.ts";
+import type { FileSource } from "./source.ts";
+
+/*
+ * D29 (#441): a link is a field of the entry it says most about. The move, once: each relationship
+ * type becomes a link field on the types that hold it, keeping its name, its reverse, whether it's the
+ * same both ways and its look; each relationship becomes an item of that field in its holding entry's
+ * file, with its span and note. relationships.yaml and relationship_types go, and the book is raised to
+ * format 4, which older copies of Writer refuse rather than misread. A relationship's ID retires with
+ * its prefix: nothing in a format 4 book makes one again. Entry files keep every byte but the links
+ * moved into them.
+ */
+
+/** The format a moved book is in: its links are its entries' fields, and it has no relationships.yaml. */
+export const LINKS_FORMAT = 4;
+
+/** Which entry of a relationship type's relationships holds the link: its `from` (the default, unless the kind says otherwise), or its `to`. */
+export type LinkSide = "from" | "to";
+
+export interface RelationshipsMoveOptions {
+  /** A kind of link (a relationship type's key) to write in the other end's entries, under its reverse. */
+  sides?: Readonly<Record<string, LinkSide>>;
+}
+
+/** A file to write, or to remove (content null). */
+interface Write {
+  path: string;
+  content: string | null;
+}
+
+/** Where something names a relationship by its ID (an anchor, a task, a note): the move can't keep it pointing anywhere. */
+export interface RelationshipReference {
+  path: string;
+  ids: string[];
+}
+
+export type RelationshipsMove =
+  | { moved: false; references?: RelationshipReference[] }
+  | { moved: true; writes: Write[]; message: string; links: number; fields: { type: string; field: EntryFieldDef }[] };
+
+/** A field key from a relationship type's (`member-of` → `member_of`), unique among the type's fields. */
+function fieldKey(type: string, taken: ReadonlySet<string>): string {
+  const base = (type.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^[^a-z]+|_+$/g, "") || "link").slice(0, 40);
+  if (!taken.has(base)) return base;
+  for (let n = 2; ; n++) if (!taken.has(`${base}_${n}`)) return `${base}_${n}`;
+}
+
+const uniq = <T>(xs: Iterable<T>) => [...new Set(xs)];
+const oneOrList = (types: readonly string[]): string | string[] | undefined => (types.length === 0 ? undefined : types.length === 1 ? types[0]! : [...types]);
+
+/** Every text file in the book, but its git and tool folders. */
+async function textFiles(source: FileSource, dir = ""): Promise<string[]> {
+  const out: string[] = [];
+  for (const e of await source.list(dir)) {
+    if (e.name.startsWith(".")) continue;
+    const path = dir ? `${dir}/${e.name}` : e.name;
+    if (e.dir) out.push(...(await textFiles(source, path)));
+    else if (/\.(md|ya?ml|txt)$/.test(e.name)) out.push(path);
+  }
+  return out;
+}
+
+/**
+ * What moving the book's relationships into its entries writes, as one change: nothing for a book with
+ * neither relationship types nor relationships; nothing, and what names a relationship's ID, where
+ * something does (it would point nowhere once moved). `source` is the book as it'll be when it's made.
+ */
+export async function relationshipsMove(source: FileSource, { sides = {} }: RelationshipsMoveOptions = {}): Promise<RelationshipsMove> {
+  const book = await loadBook(source);
+  if (!book.relationshipTypes.length && !book.relationships.length) return { moved: false };
+  const store = `${book.kind.folders.codex}/relationships.yaml`;
+
+  // Anything naming a relationship: reported, and nothing written.
+  const ids = new Set(book.relationships.map((r) => r.id));
+  const references: RelationshipReference[] = [];
+  for (const path of await textFiles(source)) {
+    if (path === store) continue;
+    const named = uniq(((await source.read(path)) ?? "").match(/\brel_[a-z0-9]{6}\b/g) ?? []).filter((id) => ids.has(id));
+    if (named.length) references.push({ path, ids: named });
+  }
+  if (references.length) return { moved: false, references };
+
+  const typeOf = new Map(book.entities.map((e) => [e.id, e.type]));
+  const allTypes = book.entityTypes.map((t) => t.key);
+  const fields: { type: string; field: EntryFieldDef }[] = [];
+  /** Per relationship type: its field's key on each holding type, and which end holds it. */
+  const placed = new Map<string, { side: LinkSide; key: Map<string, string> }>();
+  const taken = new Map(book.entityTypes.map((t) => [t.key, new Set((t.fields ?? []).map((f) => f.key))]));
+
+  for (const t of book.relationshipTypes) {
+    const mine = book.relationships.filter((r) => r.type === t.key);
+    // The types an end may be: those declared, and any written outside them; none (any type) where none are declared.
+    const ends = (end: "from" | "to", declared: string[] | undefined) => (declared?.length ? uniq([...declared, ...mine.map((r) => typeOf.get(r[end])).filter((x): x is string => !!x)]) : []);
+    const label = t.label ?? t.key;
+    const style = t.style && Object.keys(t.style).length ? { style: t.style } : {};
+    if (t.symmetric) {
+      const from = ends("from", t.from_types), to = ends("to", t.to_types);
+      const both = from.length && to.length ? uniq([...from, ...to]) : [];
+      // The types it links, as declared (and written); where an end says none, any.
+      const holders = both.length ? both : allTypes;
+      const key = fieldKey(t.key, new Set(holders.flatMap((h) => [...(taken.get(h) ?? [])])));
+      const type = oneOrList(both);
+      const field: EntryFieldDef = { key, label, holds: "entries", ...(type ? { type } : {}), symmetric: true, ...style };
+      for (const h of holders) {
+        fields.push({ type: h, field });
+        taken.get(h)?.add(key);
+      }
+      placed.set(t.key, { side: "from", key: new Map(holders.map((h) => [h, key])) });
+      continue;
+    }
+    const side = sides[t.key] ?? book.kind.linkSides?.[t.key] ?? "from";
+    const near = side === "from" ? ends("from", t.from_types) : ends("to", t.to_types);
+    const far = side === "from" ? ends("to", t.to_types) : ends("from", t.from_types);
+    // A type it may start from (or end at), or, where it says none and none is written, any.
+    const holders = near.length ? near : allTypes;
+    const there = t.inverse_label ?? label;
+    const keys = new Map<string, string>();
+    for (const h of holders) {
+      const key = fieldKey(side === "from" ? t.key : there, taken.get(h) ?? new Set());
+      taken.get(h)?.add(key);
+      keys.set(h, key);
+      const type = oneOrList(far);
+      fields.push({ type: h, field: { key, label: side === "from" ? label : there, holds: "entries", ...(type ? { type } : {}), reverse: side === "from" ? there : label, ...style } });
+    }
+    placed.set(t.key, { side, key: keys });
+  }
+
+  // Each relationship an item of its holder's field, in the order they're written. The same pair
+  // twice over spans that share a piece, which a field can't hold, is one item over both, its notes joined.
+  const order = new Map(book.pieces.map((p, i) => [p.id, i]));
+  const at = (piece: string | undefined, none: number) => (piece === undefined ? none : (order.get(piece) ?? none));
+  const sharing = (list: Span[], l: Span) => list.find((x) => x.id === l.id && at(x.since, -Infinity) < at(l.until, Infinity) && at(l.since, -Infinity) < at(x.until, Infinity));
+  const items = new Map<string, Map<string, Span[]>>();
+  for (const r of book.relationships) {
+    const where = placed.get(r.type);
+    if (!where) continue;
+    const holder = where.side === "from" ? r.from : r.to;
+    const other = where.side === "from" ? r.to : r.from;
+    const key = where.key.get(typeOf.get(holder) ?? "");
+    if (!key) continue;
+    const byKey = items.get(holder) ?? new Map<string, Span[]>();
+    const list = byKey.get(key) ?? [];
+    let span: Span = { id: other, since: r.since, until: r.until, notes: r.note ? [r.note] : [] };
+    // Absorbing one can make it meet another: until it meets none.
+    for (let same = sharing(list, span); same; same = sharing(list, span)) {
+      list.splice(list.indexOf(same), 1);
+      span = {
+        id: other,
+        since: at(span.since, -Infinity) < at(same.since, -Infinity) ? span.since : same.since,
+        until: at(span.until, Infinity) > at(same.until, Infinity) ? span.until : same.until,
+        notes: uniq([...same.notes, ...span.notes]),
+      };
+    }
+    list.push(span);
+    byKey.set(key, list);
+    items.set(holder, byKey);
+  }
+
+  const writes: Write[] = [];
+  for (const [id, byKey] of items) {
+    const entry = book.entities.find((e) => e.id === id)!;
+    const text = (await source.read(entry.file))!;
+    const edits: YamlEdit[] = [...byKey].map(([key, list]) => ({ path: ["fields", key], value: list.map(itemOf) }));
+    writes.push({ path: entry.file, content: editFrontMatter(text, edits) });
+  }
+  writes.push({ path: MANIFEST, content: movedManifest(book, (await source.read(MANIFEST))!, fields) });
+  if ((await source.read(store)) !== undefined) writes.push({ path: store, content: null });
+  const links = book.relationships.filter((r) => placed.has(r.type)).length;
+  // (Merged pairs still count each relationship moved.)
+  const message = `${links === 1 ? "1 relationship" : `${links} relationships`} moved into ${items.size === 1 ? "1 entry" : `${items.size} entries`} as links`;
+  return { moved: true, writes, message, links, fields };
+}
+
+/** A link to be written: the other end, its span, and its notes (more than one where relationships merged). */
+interface Span {
+  id: string;
+  since: string | undefined;
+  until: string | undefined;
+  notes: string[];
+}
+
+/** A link as its holder's item: the other end's ID, alone or with its span and note. */
+function itemOf(l: Span): unknown {
+  const note = l.notes.join(" ");
+  const extra = { ...(l.since ? { since: l.since } : {}), ...(l.until ? { until: l.until } : {}), ...(note ? { note } : {}) };
+  return Object.keys(extra).length ? { id: l.id, ...extra } : l.id;
+}
+
+/**
+ * book.yaml moved: format 4, no relationship_types, and each new field on its type, after the type's
+ * own. A kind's type the book doesn't declare fields for gets its kind's fields written out with it, as
+ * the book's declaration stands in place of the kind's.
+ */
+function movedManifest(book: Book, text: string, fields: readonly { type: string; field: EntryFieldDef }[]): string {
+  const data = (parseYaml(text, MANIFEST).data ?? {}) as { entity_types?: { key?: unknown; fields?: unknown }[]; entity_fields?: Record<string, unknown> };
+  const custom = Array.isArray(data.entity_types) ? data.entity_types : [];
+  const edits: YamlEdit[] = [{ path: ["schema_version"], value: LINKS_FORMAT }];
+  if ((data as Record<string, unknown>)["relationship_types"] !== undefined) edits.push({ path: ["relationship_types"], remove: true });
+  for (const type of uniq(fields.map((f) => f.type))) {
+    const added = fields.filter((f) => f.type === type).map((f) => writtenField(f.field));
+    const def = book.entityTypes.find((t) => t.key === type)!;
+    const at = def.builtin ? ["entity_fields", type] : ["entity_types", custom.findIndex((x) => x?.key === type), "fields"];
+    const declared = def.builtin ? data.entity_fields?.[type] : custom.find((x) => x?.key === type)?.fields;
+    if (Array.isArray(declared) && declared.length) added.forEach((f, i) => edits.push({ path: [...at, declared.length + i], value: f }));
+    else edits.push({ path: at, value: [...(def.fields ?? []).map(writtenField), ...added] });
+  }
+  return editYaml(text, edits);
+}

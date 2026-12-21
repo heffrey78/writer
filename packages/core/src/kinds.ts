@@ -181,6 +181,12 @@ export interface BookKind extends Noun {
    * the piece and each entry type may name its former prefixes too. New IDs never use them.
    */
   formerPrefixes?: readonly string[];
+  /**
+   * Where the move to links (D29, #441) writes a kind of link by default, by its relationship type's
+   * key: "to" puts it in the entry it ends at, under its reverse (a quest is given by someone). Any
+   * other type is written where it starts. The writer may choose otherwise for each.
+   */
+  linkSides?: Readonly<Record<string, "from" | "to">>;
   /** The levels of sections, outermost first. */
   levels: readonly LevelDef[];
   /** The writing unit: one file of prose (formerPrefixes as a level's). */
