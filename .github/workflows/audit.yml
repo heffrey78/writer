@@ -1,0 +1,39 @@
+name: Audit
+
+# Published advisories against what Writer ships: npm's packages and each app's Rust crates (#423).
+# Weekly, and on demand: a failure means something has a fix to take. Dependabot's security updates
+# (a repository setting) open PRs for npm and cargo when they can.
+
+on:
+  schedule:
+    - cron: "41 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  npm:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      # From the lockfile alone: nothing is installed, and no package's code runs.
+      - run: npm audit --package-lock-only --audit-level=moderate
+
+  cargo:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        crate: [packages/desktop/src-tauri, packages/mobile/src-tauri, packages/dictation, packages/git2-port, packages/mobile/ports]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - run: cargo install cargo-audit --locked --version 0.23.0
+      # Left out, with no fix Writer can take yet: quick-xml's (fixed in 0.41) reaches the desktop app only
+      # through tauri-utils' plist, at build time, until Tauri moves to it.
+      - run: cargo audit --ignore RUSTSEC-2026-0194 --ignore RUSTSEC-2026-0195
+        working-directory: ${{ matrix.crate }}

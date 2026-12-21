@@ -22,8 +22,8 @@
     "test:e2e": "npm run test:e2e -w @writer/editor && npm run test:e2e -w @writer/web",
     "build:server": "npm run build && node scripts/build-server.ts",
     "fetch:runtime": "node scripts/fetch-runtime.ts",
-    "desktop": "npm run build:server && npm run fetch:runtime && npm run dev -w @writer/desktop",
-    "desktop:arch": "npm run build:server && npm run fetch:runtime && packages/desktop/arch/build.sh",
+    "desktop": "npm run build:server && npm run fetch:runtime && packages/dictation/fetch-sherpa-onnx.sh && npm run dev -w @writer/desktop",
+    "desktop:arch": "npm run build:server && npm run fetch:runtime && packages/dictation/fetch-sherpa-onnx.sh && packages/desktop/arch/build.sh",
     "android": "packages/mobile/build.sh aarch64",
     "android:emulator": "packages/mobile/build.sh x86_64",
     "android:install": "packages/mobile/install.sh"
