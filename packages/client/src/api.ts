@@ -1063,6 +1063,12 @@ function bibleApi(root: (novelId: string) => string, request: Request, upload: <
     changeLink: (novelId: string, id: string, changes: LinkChanges, base?: string) => call<OperationResult>("POST", novelId, "/links/change", { id, changes, ...(base ? { base } : {}) }),
     endLink: (novelId: string, id: string, at: string, base?: string) => call<OperationResult>("POST", novelId, "/links/end", { id, at, ...(base ? { base } : {}) }),
     removeLink: (novelId: string, id: string, base?: string) => call<OperationResult>("POST", novelId, "/links/delete", { id, ...(base ? { base } : {}) }),
+    /** A new kind of link (D29, #439): `field` declared on each of `holders`, in one commit. */
+    addLinkKind: (novelId: string, holders: string[], field: EntryFieldDef) => call<OperationResult & { kind: string }>("POST", novelId, "/link-kinds", { holders, field }),
+    changeLinkKind: (novelId: string, kind: string, changes: { label?: string | null; reverse?: string | null; style?: EntryFieldDef["style"] | null; graph?: boolean; reverseCard?: boolean }) =>
+      call<OperationResult>("POST", novelId, "/link-kinds/change", { kind, changes }),
+    /** Refused while links of it are written, saying how many. */
+    removeLinkKind: (novelId: string, kind: string) => call<OperationResult>("POST", novelId, "/link-kinds/delete", { kind }),
     createEntityType: (novelId: string, fields: { key: string; prefix: string; label: string; folder?: string; color?: string }) =>
       call<OperationResult>("POST", novelId, "/entity-types", fields),
     updateEntityType: (novelId: string, key: string, changes: { label?: string; color?: string | null }) =>
