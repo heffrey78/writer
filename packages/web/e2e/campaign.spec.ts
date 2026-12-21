@@ -106,7 +106,7 @@ test("a new campaign: two sessions prepped and played, an NPC turning on a facti
 
   // Marta stands with the Tide Choir until Session 2, when she turns on it: two links, by their kind (D29, #440).
   await palette(page, "npc: marta");
-  const links = page.getByRole("dialog", { name: "Marta Hollin" }).getByRole("region", { name: "Links" });
+  const links = page.getByRole("region", { name: "Links" });
   for (const [kind, span] of [["Allied with", "Until"], ["Rival of", "From"]] as const) {
     await links.getByRole("button", { name: "Add a link…" }).click();
     await dialog(page).getByRole("combobox", { name: "Kind of link" }).selectOption({ label: kind });
