@@ -1,5 +1,5 @@
-import { badItems, CARD_FIELDS, duplicateIds, fieldLabel, holdsText, holdsValue, isListField, itemId } from "./entry-fields.ts";
-import { idPrefix, isId, RECORD_PREFIXES, type EntryFieldDef } from "./ids.ts";
+import { badItems, CARD_FIELDS, duplicateIds, fieldLabel, holdsText, holdsValue, isEntryItem, isListField, itemId, itemSpan, spansOverlap } from "./entry-fields.ts";
+import { fieldTypes, idPrefix, isId, RECORD_PREFIXES, type EntryFieldDef } from "./ids.ts";
 import type { FieldDef } from "./kinds.ts";
 import { loadBook } from "./load.ts";
 import { fileTypesOf, moduleDiagnostics, recordTypesOf } from "./modules.ts";
@@ -45,6 +45,7 @@ export const RULES: Readonly<Record<string, Severity>> = {
   W_FIELD_VALUE: "warning",
   W_FIELD_CHANGE: "warning",
   W_FIELD_DUPLICATE: "warning",
+  W_LINK_RANGE: "warning",
   W_CARD_FIELDS: "warning",
   W_ENTRY_BODY: "warning",
   W_JUDGEMENT: "warning",
@@ -181,7 +182,9 @@ export function validateBook(novel: Book): Diagnostic[] {
     (t.fields ?? []).forEach((f, j) => {
       if (seen.has(f.key)) push("error", "E_SCHEMA", novel.manifest, `${t.label} has two fields “${f.key}”`, { pointer: `${at}/${j}` });
       seen.add(f.key);
-      if (f.type !== undefined && !typeByKey.has(f.type)) push("error", "E_ENTITY_TYPE", novel.manifest, `${t.label}'s field “${f.key}” names entries of a type there isn't, “${f.type}”`, { pointer: `${at}/${j}/type` });
+      (fieldTypes(f) ?? []).forEach((type, k) => {
+        if (!typeByKey.has(type)) push("error", "E_ENTITY_TYPE", novel.manifest, `${t.label}'s field “${f.key}” names entries of a type there isn't, “${type}”`, { pointer: `${at}/${j}/type${typeof f.type === "string" ? "" : `/${k}`}` });
+      });
     });
     // A card shows four fields at most (#396): those past the fourth ticked aren't on it.
     const onCard = (t.fields ?? []).map((f, j) => [f, j] as const).filter(([f]) => f.card);
@@ -195,6 +198,7 @@ export function validateBook(novel: Book): Diagnostic[] {
    * stops a book opening.
    */
   const typeLabel = (key: string) => typeByKey.get(key)?.label;
+  const pieceOrder = new Map(novel.pieces.map((p, i) => [p.id, i]));
   /**
    * A value against its field (D18, D28): not what it holds is a warning, item by item for a list, so
    * one stray item doesn't hide the rest; an entries list naming an entry twice is a warning; the
@@ -206,10 +210,20 @@ export function validateBook(novel: Book): Diagnostic[] {
         for (const i of badItems(f, value)) push("warning", "W_FIELD_VALUE", e.file, `${name}.${i} is ${JSON.stringify(value[i])}, but ${fieldLabel(f)} holds ${holdsText(f, typeLabel)}`, { pointer: `${at}/${i}` });
       } else push("warning", "W_FIELD_VALUE", e.file, `${name} is ${JSON.stringify(value)}, but ${fieldLabel(f)} holds ${holdsText(f, typeLabel)}`, { pointer: at });
     }
-    if (f?.holds === "entries") for (const id of duplicateIds(value)) push("warning", "W_FIELD_DUPLICATE", e.file, `${name} names ${id} more than once`, { pointer: at });
+    if (f?.holds === "entries") for (const id of duplicateIds(value, pieceOrder, f.item)) push("warning", "W_FIELD_DUPLICATE", e.file, `${name} names ${id} more than once`, { pointer: at });
     // Only what names an entry is a reference: a text list's words aren't, even ones shaped like IDs.
     if (f && f.holds !== "entry" && f.holds !== "entries") return;
-    const allowed = f?.type ? [f.type] : ["*entity"];
+    // A list link's items' own spans (D29): from a piece there is, ending after they start.
+    if (f?.holds === "entries" && Array.isArray(value))
+      value.forEach((x: unknown, i) => {
+        if (!isEntryItem(x)) return;
+        const { since, until } = itemSpan(x, f.item);
+        ref(since, [kind.piece.key], e.file, `${at}/${i}/since`, `${name}.${i}.since`);
+        ref(until, [kind.piece.key], e.file, `${at}/${i}/until`, `${name}.${i}.until`);
+        const s = since === undefined ? undefined : pieceOrder.get(since), u = until === undefined ? undefined : pieceOrder.get(until);
+        if (s !== undefined && u !== undefined && u <= s) push("warning", "W_LINK_RANGE", e.file, `${name}.${i} ends (until ${until}) at or before it starts (since ${since})`, { pointer: `${at}/${i}` });
+      });
+    const allowed = f ? [...(fieldTypes(f) ?? ["*entity"])] : ["*entity"];
     if (Array.isArray(value)) value.forEach((x: unknown, i) => { const id = itemId(x); if (id !== undefined && isId(id)) ref(id, allowed, e.file, `${at}/${i}${typeof x === "string" ? "" : "/id"}`, name); });
     else if (f?.holds === "entry" && typeof value === "string" && isId(value)) ref(value, allowed, e.file, at, name);
   }
@@ -238,6 +252,21 @@ export function validateBook(novel: Book): Diagnostic[] {
     for (const m of mentions(e.body)) ref(m.id, MENTIONABLE, e.file, "", `Mention "${m.text}"`, e.bodyLine + m.line - 1);
     for (const p of pictures(e.body)) outsideImages(p, e.file, e.bodyLine);
   }
+
+  // A two-way link (D29) is written in one end's file: the same pair written at both, over a shared span, is said twice.
+  const byId = new Map(novel.entities.map((e) => [e.id, e]));
+  for (const e of novel.entities)
+    for (const f of typeByKey.get(e.type)?.fields ?? []) {
+      if (!f.symmetric || f.holds !== "entries" || !Array.isArray(e.fields[f.key])) continue;
+      (e.fields[f.key] as readonly unknown[]).forEach((x, i) => {
+        const other = byId.get(itemId(x) ?? "");
+        if (!other || other.id === e.id || other.id < e.id) return;
+        const back = other.fields[f.key];
+        const theirs = typeByKey.get(other.type)?.fields?.find((g) => g.key === f.key)?.symmetric && Array.isArray(back) ? back : [];
+        if (theirs.some((y) => itemId(y) === e.id && spansOverlap(itemSpan(x, f.item), itemSpan(y, f.item), pieceOrder)))
+          push("warning", "W_FIELD_DUPLICATE", e.file, `${e.name} and ${other.name} each say they're ${fieldLabel(f)} the other: a two-way link is written in one of their files`, { pointer: `/fields/${f.key}/${i}` });
+      });
+    }
 
   // The modules' records: files of their own with prose.
   for (const r of novel.moduleRecords) {

@@ -45,7 +45,7 @@ function holdsWords(f: EntryFieldDef): string {
     case "yes-no":
       return "yes or no";
     case "entry":
-      return f.type ? `a ${f.type.replace(/_/g, " ")}` : "an entry";
+      return f.type ? `a ${[f.type].flat().join(" or ").replace(/_/g, " ")}` : "an entry";
     case "entries":
       return "entries";
     case "number":

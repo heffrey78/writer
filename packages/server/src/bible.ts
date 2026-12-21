@@ -8,6 +8,7 @@ import {
   type SetPlan,
   editFrontMatter,
   fieldLabel,
+  fieldTypes,
   HOLDS,
   LISTABLE,
   typePlural,
@@ -146,18 +147,25 @@ function checkFieldList(novel: Book, fields: unknown): EntryFieldDef[] {
     const options = f.holds === "choice" ? [...new Set((f.options ?? []).map((o) => String(o).trim()).filter(Boolean))] : [];
     if (f.holds === "choice" && !options.length) throw new OperationError("BAD_REQUEST", `“${key}” is a choice: it needs its options.`);
     const entry = f.holds === "entry" || f.holds === "entries";
-    if (entry && f.type !== undefined && !novel.entityTypes.some((t) => t.key === f.type)) throw new OperationError("BAD_REQUEST", `No entity type “${f.type}”.`);
+    const types = entry ? [...new Set(fieldTypes(f) ?? [])] : [];
+    for (const type of types) if (!novel.entityTypes.some((t) => t.key === type)) throw new OperationError("BAD_REQUEST", `No entity type “${type}”.`);
+    const style = entry && f.style ? { ...(f.style.color ? { color: f.style.color } : {}), ...(f.style.line ? { line: f.style.line } : {}) } : {};
     return {
       key,
       ...(typeof f.label === "string" && f.label.trim() && f.label.trim() !== fieldLabel({ key }) ? { label: f.label.trim() } : {}),
       holds: f.holds,
       ...(options.length ? { options } : {}),
-      ...(entry && f.type ? { type: f.type } : {}),
+      ...(types.length ? { type: types.length === 1 ? types[0]! : types } : {}),
       ...(f.card ? { card: true } : {}),
       ...(f.changes ? { changes: true } : {}),
       ...(typeof f.heading === "string" && f.heading.trim() ? { heading: f.heading.trim() } : {}),
       ...(f.list && LISTABLE.includes(f.holds) ? { list: true } : {}),
-      ...(entry && typeof f.reverse === "string" && f.reverse.trim() ? { reverse: f.reverse.trim() } : {}),
+      ...(entry && !f.symmetric && typeof f.reverse === "string" && f.reverse.trim() ? { reverse: f.reverse.trim() } : {}),
+      // D29, as book.yaml writes it: two-way, the reverse on cards, the graph's say and its style.
+      ...(entry && f.symmetric ? { symmetric: true } : {}),
+      ...((entry && !f.symmetric && f.reverseCard ? { reverse_card: true } : {}) as object),
+      ...(entry && f.graph === false ? { graph: false } : {}),
+      ...(Object.keys(style).length ? { style } : {}),
       ...(f.holds === "entries" && f.item?.length ? { item: checkItemProps(key, f.item) } : {}),
     };
   });

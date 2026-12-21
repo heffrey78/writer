@@ -144,8 +144,10 @@ export function graphAt(novel: Book, sceneId: string | undefined, filter: GraphF
   const positions = layout(entities.map((e) => e.id), saved);
   const nodes: GraphNode[] = entities.map((e) => ({ id: e.id, label: e.name, type: typeLabel.get(e.type) ?? e.type, ...positions.get(e.id)! }));
 
+  // Kinds of link the book keeps off the graph (D29: a field's `graph: false`).
+  const off = new Set(linkKinds(novel).filter((k) => !k.graph).map((k) => k.key));
   const holding = linksAt(novel, sceneId ?? { start: true });
-  const links = holding.filter((l) => shown.has(l.from) && shown.has(l.to) && l.from !== l.to && (!filter.relationshipTypes || filter.relationshipTypes.includes(l.kind)));
+  const links = holding.filter((l) => !off.has(l.kind) && shown.has(l.from) && shown.has(l.to) && l.from !== l.to && (!filter.relationshipTypes || filter.relationshipTypes.includes(l.kind)));
   const name = (id: string) => novel.entities.find((e) => e.id === id)?.name ?? id;
   const edges = links.map((l) => {
     const e = edgeOf(novel, l);
@@ -155,10 +157,10 @@ export function graphAt(novel: Book, sceneId: string | undefined, filter: GraphF
   return { nodes, edges, list };
 }
 
-/** The kinds of link the graph can filter by: every relationship type, and each link field that links some entry. */
+/** The kinds of link the graph can filter by: every relationship type, and each link field that links some entry and that the graph draws. */
 export function graphKinds(novel: Book): ReturnType<typeof linkKinds> {
   const used = new Set(bookLinks(novel).map((l) => l.kind));
-  return linkKinds(novel).filter((k) => k.relationship || used.has(k.key));
+  return linkKinds(novel).filter((k) => k.relationship || (k.graph && used.has(k.key)));
 }
 
 function edgeOf(novel: Book, l: Link): GraphEdge {

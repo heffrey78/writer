@@ -1,4 +1,4 @@
-import { borrowedBy, changesOverBook, idsIn, isEntryItem, isListField, itemDetails, itemId, listOf, entriesNaming, fieldsDifferingAt, fieldGroups, lendersTo, pieceName, readFrontMatter, reverseFields, fieldLabel, fieldsAt, fieldsOfType, fieldText, typePlural, uniqueId, vocabulary, type Book, type Entity, type EntryFieldDef, type FieldChange, type FieldGroup, type FieldValue, type ListItem } from "@writer/core";
+import { borrowedBy, changesOverBook, namesType, idsIn, isEntryItem, isListField, itemDetails, itemId, listOf, entriesNaming, fieldsDifferingAt, fieldGroups, lendersTo, pieceName, readFrontMatter, reverseFields, fieldLabel, fieldsAt, fieldsOfType, fieldText, typePlural, uniqueId, vocabulary, type Book, type Entity, type EntryFieldDef, type FieldChange, type FieldGroup, type FieldValue, type ListItem } from "@writer/core";
 import { X } from "lucide-react";
 import { ApiError } from "@writer/client";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
@@ -340,12 +340,13 @@ function EntryLink({ novelId, novel, id }: { novelId: string; novel: Book; id: s
   );
 }
 
-/** The entries a field may name: those of its type, or (no type) every entry, grouped by type. */
+/** The entries a field may name: those of its type, or (several types, or none: every entry) grouped by type. */
 function entryItems(novel: Book, f: EntryFieldDef, except: string): PickerItem[] {
+  const one = typeof f.type === "string";
   return novel.entities
-    .filter((e) => e.id !== except && (!f.type || e.type === f.type))
+    .filter((e) => e.id !== except && namesType(f, e.type))
     .sort((a, b) => a.name.localeCompare(b.name))
-    .map((e) => ({ value: e.id, label: e.name, keywords: e.aliases, ...(f.type ? {} : { group: typePlural(novel.entityTypes.find((t) => t.key === e.type) ?? { label: e.type }) }) }));
+    .map((e) => ({ value: e.id, label: e.name, keywords: e.aliases, ...(one ? {} : { group: typePlural(novel.entityTypes.find((t) => t.key === e.type) ?? { label: e.type }) }) }));
 }
 
 /**
@@ -385,7 +386,8 @@ function ValueEditor({
   const [saving, setSaving] = useState(false);
   // Entries named here by New …, made when the field is saved.
   const made = useRef(new Map<string, string>());
-  const type = f.type ? novel.entityTypes.find((t) => t.key === f.type) : undefined;
+  // New … makes an entry of the field's type: one it names alone (D29: of several, the writer picks one from the list).
+  const type = typeof f.type === "string" ? novel.entityTypes.find((t) => t.key === f.type) : undefined;
   const entity = (id: string) => novel.entities.find((e) => e.id === id);
   // A choice's Other…: a new option, added to the type's list in book.yaml as it's saved (#213).
   const [other, setOther] = useState<string>();

@@ -529,8 +529,13 @@ function fieldDecls(raw: unknown): EntryFieldDef[] {
     const key = str(d["key"]);
     const holds = HOLDS.find((h) => h === d["holds"]);
     if (!key || !holds) return [];
-    const label = str(d["label"]), type = str(d["type"]), heading = str(d["heading"])?.trim(), reverse = str(d["reverse"])?.trim();
+    const label = str(d["label"]), heading = str(d["heading"])?.trim(), reverse = str(d["reverse"])?.trim();
     const item = holds === "entries" ? itemProps(d["item"]) : [];
+    const link = holds === "entry" || holds === "entries";
+    // One type, or several (D29); a list of one reads as that one.
+    const types = Array.isArray(d["type"]) ? [...new Set(strList(d["type"]))] : [];
+    const type = str(d["type"]) ?? (types.length > 1 ? types : types[0]);
+    const style = isObject(d["style"]) ? { ...(str(d["style"]["color"]) ? { color: str(d["style"]["color"]) } : {}), ...(str(d["style"]["line"]) ? { line: str(d["style"]["line"]) } : {}) } : {};
     return [
       {
         key,
@@ -543,7 +548,12 @@ function fieldDecls(raw: unknown): EntryFieldDef[] {
         ...(heading ? { heading } : {}),
         ...(d["list"] === true && LISTABLE.includes(holds) ? { list: true } : {}),
         ...(item.length ? { item } : {}),
-        ...(reverse && (holds === "entry" || holds === "entries") ? { reverse } : {}),
+        ...(reverse && link && d["symmetric"] !== true ? { reverse } : {}),
+        // D29: a two-way link, whether and how the graph draws it, and its reverse on cards.
+        ...(link && d["symmetric"] === true ? { symmetric: true } : {}),
+        ...(link && d["graph"] === false ? { graph: false } : {}),
+        ...(link && Object.keys(style).length ? { style: style as EntryFieldDef["style"] & object } : {}),
+        ...(link && !d["symmetric"] && d["reverse_card"] === true ? { reverseCard: true } : {}),
       },
     ];
   });

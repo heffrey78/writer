@@ -127,36 +127,7 @@
             "uniqueItems": true
           },
           "style": {
-            "description": "How diagrams draw this relationship: a colour from the chart palette (series-1 to series-8; the older names accent, danger, ok, warn, ink and muted read as their nearest slot) and a line style.",
-            "type": "object",
-            "properties": {
-              "color": {
-                "enum": [
-                  "series-1",
-                  "series-2",
-                  "series-3",
-                  "series-4",
-                  "series-5",
-                  "series-6",
-                  "series-7",
-                  "series-8",
-                  "accent",
-                  "danger",
-                  "ok",
-                  "warn",
-                  "ink",
-                  "muted"
-                ]
-              },
-              "line": {
-                "enum": [
-                  "solid",
-                  "dashed",
-                  "dotted"
-                ]
-              }
-            },
-            "additionalProperties": false
+            "$ref": "#/$defs/linkStyle"
           }
         },
         "required": [
@@ -379,7 +350,7 @@
       ]
     },
     "fieldList": {
-      "description": "A type's field declarations (D18), in order: a key, what it holds (a choice with its options), an entry type for an entry field to name, whether it shows on cards, whether it changes at a piece, the heading it's shown under (D22), and whether it's a list, what an entries field's items carry and its link's name from the other end (D28).",
+      "description": "A type's field declarations (D18), in order: a key, what it holds (a choice with its options), an entry type for an entry field to name, whether it shows on cards, whether it changes at a piece, the heading it's shown under (D22), and whether it's a list, what an entries field's items carry and its link's name from the other end (D28), and whether it's two-way, whether and how the graph draws it, and whether its reverse shows on cards (D29).",
       "type": "array",
       "items": {
         "type": "object",
@@ -412,8 +383,22 @@
             "uniqueItems": true
           },
           "type": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9_]*$"
+            "description": "The entry type an entry or entries field names, or a list of types (D29).",
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*$"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*$"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              }
+            ]
           },
           "card": {
             "type": "boolean"
@@ -439,6 +424,22 @@
           "reverse": {
             "description": "What an entry or entries field's link is called from the entry it names (D28). Read there, never written.",
             "$ref": "common.schema.json#/$defs/nonEmptyText"
+          },
+          "symmetric": {
+            "description": "A two-way link (D29): read the same, under its label, from both ends, written in one end's file. It has no reverse.",
+            "type": "boolean"
+          },
+          "graph": {
+            "description": "Whether the graph draws its links (D29). Default true.",
+            "type": "boolean"
+          },
+          "style": {
+            "description": "How the graph draws its links (D29), as a relationship type's style.",
+            "$ref": "#/$defs/linkStyle"
+          },
+          "reverse_card": {
+            "description": "Its reverse is shown on the named entry's card (D29).",
+            "type": "boolean"
           }
         },
         "required": [
@@ -548,9 +549,108 @@
                 ]
               }
             }
+          },
+          {
+            "if": {
+              "properties": {
+                "holds": {
+                  "enum": [
+                    "entry",
+                    "entries"
+                  ]
+                }
+              }
+            },
+            "then": {},
+            "else": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "symmetric"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "graph"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "style"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "reverse_card"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "symmetric": {
+                  "const": true
+                }
+              },
+              "required": [
+                "symmetric"
+              ]
+            },
+            "then": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "reverse"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "reverse_card"
+                    ]
+                  }
+                ]
+              }
+            }
           }
         ]
       }
+    },
+    "linkStyle": {
+      "description": "How diagrams draw this relationship: a colour from the chart palette (series-1 to series-8; the older names accent, danger, ok, warn, ink and muted read as their nearest slot) and a line style.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "enum": [
+            "series-1",
+            "series-2",
+            "series-3",
+            "series-4",
+            "series-5",
+            "series-6",
+            "series-7",
+            "series-8",
+            "accent",
+            "danger",
+            "ok",
+            "warn",
+            "ink",
+            "muted"
+          ]
+        },
+        "line": {
+          "enum": [
+            "solid",
+            "dashed",
+            "dotted"
+          ]
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

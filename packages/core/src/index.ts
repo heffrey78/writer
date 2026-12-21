@@ -1,8 +1,8 @@
 export * from "./ids.ts";
-export { badItems, borrowedBy, CARD_FIELDS, cardEntries, cardFields, changesOverBook, duplicateIds, fieldsDifferingAt, entriesNamedBy, isEntryItem, isListField, itemDetails, itemId, detailValue, lendersTo, reverseFields, writtenField, writtenItemProp, listOf, type Borrowed, entriesNaming, fieldGroups, fieldLabel, fieldsAt, fieldsOfType, fieldText, HOLDS, holdsText, holdsValue, idsIn, sharedFields, type FieldGroup, type FieldsAt } from "./entry-fields.ts";
+export { badItems, borrowedBy, CARD_FIELDS, cardEntries, cardFields, changesOverBook, duplicateIds, heldValue, itemHoldsAt, itemNote, itemSpan, SPAN_KEYS, spansOverlap, fieldsDifferingAt, entriesNamedBy, isEntryItem, isListField, itemDetails, itemId, detailValue, lendersTo, reverseFields, writtenField, writtenItemProp, listOf, type Borrowed, entriesNaming, fieldGroups, fieldLabel, fieldsAt, fieldsOfType, fieldText, HOLDS, holdsText, holdsValue, idsIn, sharedFields, type FieldGroup, type FieldsAt } from "./entry-fields.ts";
 export * from "./types.ts";
 export * from "./model.ts";
-export { bookLinks, linkKinds, linksAt, linksOf, linkStyle, linkText, type Link, type LinkKind, type LinksAt } from "./links.ts";
+export { bookLinks, fieldKindKey, linkKinds, linksAt, linksOf, linkStyle, linkText, type Link, type LinkKind, type LinksAt } from "./links.ts";
 export { appendPicture, bookPictures, pictureMarkdown, pictureUses, removePictureFromText, replacePictureInText, type BookPicture, type PictureUse, type PictureUseKind } from "./pictures.ts";
 export { kindOf, loadBook } from "./load.ts";
 export { carrierOf, carryingField, entriesOf, entryIds, fieldName, itemsOf, itemText, recordEntries, roleOf, storyTimeField, storyTimeValue, graphTypes, typesThatAre } from "./fields.ts";

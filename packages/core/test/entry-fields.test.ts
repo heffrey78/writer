@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { backlinks, badItems, cardEntries, cardFields, changesOverBook, duplicateIds, listOf, fieldsDifferingAt, editFrontMatter, editYaml, fieldGroups, entriesNamedBy, fieldLabel, fieldsAt, fieldsOfType, reverseFields, merge3, fieldText, holdsValue, kindByKey, knownKinds, loadBook, manifestWithSet, memorySource, planSet, sharedFields, validate, type TypeSet } from "../src/index.ts";
+import { backlinks, badItems, cardEntries, cardFields, changesOverBook, duplicateIds, fieldTypes, listOf, fieldsDifferingAt, editFrontMatter, editYaml, fieldGroups, entriesNamedBy, fieldLabel, fieldsAt, fieldsOfType, reverseFields, merge3, fieldText, holdsValue, kindByKey, knownKinds, loadBook, manifestWithSet, memorySource, planSet, sharedFields, validate, type TypeSet } from "../src/index.ts";
 
 /** A type's fields (D18, #138): declared by the kind and the book, values in an entry's fields, checked alike everywhere. */
 
@@ -34,7 +34,7 @@ describe("each kind's fields", () => {
         expect(new Set(keys).size, `${kind.key} ${t.key}`).toBe(keys.length);
         for (const f of t.fields ?? []) {
           expect(f.key).toMatch(/^[a-z][a-z0-9_]*$/);
-          if (f.type) expect(types.has(f.type), `${kind.key} ${t.key}.${f.key}`).toBe(true);
+          for (const type of fieldTypes(f) ?? []) expect(types.has(type), `${kind.key} ${t.key}.${f.key}`).toBe(true);
           expect(f.holds === "choice", `${t.key}.${f.key}`).toBe(!!f.options?.length);
         }
       }
