@@ -51,8 +51,8 @@ export function writeBigNovel(dir: string, { total = 150_000, parts = 3, chapter
   mkdirSync(dir, { recursive: true });
   cpSync(join(sample, "bible"), join(dir, "bible"), { recursive: true });
   cpSync(join(sample, "diagrams"), join(dir, "diagrams"), { recursive: true });
-  // The sample's relationships point at its own scenes; its events are left out.
-  cpSync(join(sample, "../../templates/novel/bible/relationships.yaml"), join(dir, "bible/relationships.yaml"));
+  // The sample's relationships point at its own scenes, so it has none; its events are left out.
+  writeFileSync(join(dir, "bible/relationships.yaml"), "relationships: []\n");
   rmSync(join(dir, "bible/events"), { recursive: true, force: true });
   writeFileSync(join(dir, "book.yaml"), readFileSync(join(sample, "book.yaml"), "utf8").replace(/^title: .*$/m, "title: The Long Crossing").replace(/^id: .*$/m, "id: nv_b1gb1g"));
   for (let i = 0; i < extraCharacters; i++) {
