@@ -1618,3 +1618,37 @@ test("on a phone, by touch: a person added to a faction from their own page, wit
   await expect(links.getByRole("definition")).toHaveText("The Tide Choir (spy)");
   expect(readFileSync(join(dir, "codex/factions/tide-choir.md"), "utf8")).toContain("fields:\n  members:\n    - id: npc_v0ss01\n      role: spy\n---\n");
 });
+
+test("on a phone, by touch: Add a link… from a person's page, the link written in the faction's file, and it all fits (#438)", async ({ page, app }) => {
+  const dir = app.bookRepo(fileURLToPath(new URL("../../../examples/sample-campaign", import.meta.url)), "campaign");
+  const manifest = join(dir, "book.yaml");
+  writeFileSync(
+    manifest,
+    readFileSync(manifest, "utf8") +
+      "entity_fields:\n  faction:\n    - key: singers\n      label: Singers\n      holds: entries\n      type: npc\n      reverse: Sings in\n      item:\n        - key: role\n          kind: choice\n          values: [leader, member, spy]\n",
+  );
+  app.git(dir, "commit", "-qam", "Singers in factions");
+  await app.restart(dir);
+  await launch(page, app);
+  await expect(page.getByRole("textbox", { name: "Session text" })).toContainText(/\w/);
+  await page.getByRole("banner").getByRole("button", { name: /^More/ }).tap();
+  await page.getByRole("menuitem", { name: "Commands…" }).tap();
+  const commands = page.getByRole("dialog", { name: "Command palette" });
+  await commands.getByRole("combobox").fill("npc: voss");
+  await commands.getByRole("option", { name: /Voss/ }).first().tap();
+  const links = page.getByRole("region", { name: "Voss", exact: true }).getByRole("region", { name: "Links" });
+  await links.getByRole("button", { name: "Add a link…" }).tap();
+  const dialog = page.getByRole("dialog", { name: "Add a link to Voss" });
+  await dialog.getByRole("combobox", { name: "Kind of link" }).selectOption({ label: "Sings in" });
+  await dialog.getByRole("button", { name: /^With/ }).tap();
+  await page.getByRole("option", { name: "The Tide Choir" }).tap();
+  await dialog.getByRole("combobox", { name: "role" }).selectOption("leader");
+  await fits(page);
+  await audit(page);
+  await page.emulateMedia({ colorScheme: "light" });
+  await dialog.getByRole("button", { name: "Add link" }).tap();
+  await expect(dialog).toBeHidden();
+  await expect(links.getByRole("list", { name: "Each link" })).toContainText("Sings in The Tide Choir (leader)");
+  expect(readFileSync(join(dir, "codex/factions/tide-choir.md"), "utf8")).toContain("fields:\n  singers:\n    - id: npc_v0ss01\n      role: leader\n---\n");
+  await fits(page);
+});
