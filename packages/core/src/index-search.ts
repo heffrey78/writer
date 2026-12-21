@@ -1,3 +1,4 @@
+import { linksOf } from "./links.ts";
 import type { EntryPresence } from "./entry-presence.ts";
 import type { BookKind, ItemProp } from "./kinds.ts";
 import type { Book, Entity, Piece } from "./model.ts";
@@ -62,8 +63,21 @@ interface Part {
   long?: boolean;
 }
 
-/** The book as a search reads it: entries by their names, and, given its types, each link with its details ("Voss (leader)"). */
-type SearchedBook = Pick<Book, "entities"> & Partial<Pick<Book, "entityTypes">>;
+/**
+ * The book as a search reads it: entries by their names, and, given its types, each link with its
+ * details ("Voss (leader)"); given the whole book, the links other entries make to it and its
+ * relationships, by what they're called from its end ("Member of: The Tide Choir", #403).
+ */
+type SearchedBook = Pick<Book, "entities"> & Partial<Pick<Book, "entityTypes" | "kind" | "relationships" | "relationshipTypes" | "pieces">>;
+
+/** An entry's links not written in its own fields, as a search reads them, each once. */
+function linkParts(entity: Entity, book: SearchedBook | undefined): Part[] {
+  if (!book?.kind || !book.entityTypes || !book.relationships || !book.relationshipTypes || !book.pieces) return [];
+  const whole = book as Parameters<typeof linksOf>[0];
+  const name = (id: string) => book.entities.find((e) => e.id === id)?.name ?? id;
+  const said = linksOf(whole, entity.id).filter(({ link }) => !(link.field && link.from === entity.id)).map(({ link, other, label }) => `${label}: ${name(other)}${link.details}`);
+  return [...new Set(said)].map((text): Part => ({ where: "field", text }));
+}
 
 function parts(entity: Entity, book: SearchedBook | undefined): Part[] {
   const declared = book?.entityTypes?.find((t) => t.key === entity.type)?.fields;
@@ -72,6 +86,7 @@ function parts(entity: Entity, book: SearchedBook | undefined): Part[] {
     ...entity.aliases.map((a): Part => ({ where: "alias", text: a })),
     ...(entity.summary ? [{ where: "summary", text: entity.summary, long: true } as Part] : []),
     ...Object.entries(entity.fields).map(([k, v]): Part => ({ where: "field", text: `${k.replace(/_/g, " ")}: ${fieldText(book ?? { entities: [] }, v, ", ", declared?.find((f) => f.key === k))}` })),
+    ...linkParts(entity, book),
     ...entity.tags.map((t): Part => ({ where: "tag", text: t })),
   ];
 }
@@ -155,6 +170,12 @@ export interface EntryFieldFilter {
   detail?: string;
   /** The type whose field it is, read from the entries it names (D28): the people a `faction`'s `members` name. */
   from?: string;
+  /**
+   * A relationship of type `key` instead of a field (#403), read from this end: `from`, the entries it
+   * starts from (Marta, Member of the Watch); `to`, those it goes to (the Watch, Has member Marta). A
+   * symmetric type's is read from either end. `value` is the entry at its other end, at any time in the book.
+   */
+  relationship?: "from" | "to";
 }
 
 /** What the index's list is narrowed to: each filter given must hold. */
@@ -219,7 +240,18 @@ export function filterEntries(book: Book, entities: readonly Entity[], filters: 
  * What entries say for a filter's field: its value, or each item of its list, an entry by its ID; or,
  * of a detail, each link's. Of another type's field, the entries holding this one, or their links' detail.
  */
-function saidFor(book: Pick<Book, "entityTypes" | "entities">, { key, detail, from }: Omit<EntryFieldFilter, "value">): (e: Entity) => string[] {
+function saidFor(book: FacetBook, { key, detail, from, relationship }: Omit<EntryFieldFilter, "value">): (e: Entity) => string[] {
+  if (relationship !== undefined) {
+    const symmetric = !!book.relationshipTypes?.find((t) => t.key === key)?.symmetric;
+    const others = new Map<string, string[]>();
+    const add = (id: string, other: string) => others.set(id, [...(others.get(id) ?? []), other]);
+    for (const r of book.relationships ?? []) {
+      if (r.type !== key) continue;
+      if (relationship === "from" || symmetric) add(r.from, r.to);
+      if (relationship === "to" || symmetric) add(r.to, r.from);
+    }
+    return (e) => others.get(e.id) ?? [];
+  }
   const prop = (type: string): ItemProp | undefined => fieldsOfType(book, type).find((f) => f.key === key)?.item?.find((p) => p.key === detail);
   const say = (p: ItemProp | undefined, item: unknown): string[] => {
     const v = p && detailValue(p, item);
@@ -270,32 +302,54 @@ function distinct(values: readonly string[], read: (value: string) => string): s
   return [...seen.values()].sort((a, b) => read(a).localeCompare(read(b), undefined, { numeric: true }));
 }
 
-/** Something a type's entries can be filtered by: a field, a detail of its links, or a link from its other end (D28). */
+/** The book as filters read it: relationships are read where it has them (#403). */
+type FacetBook = Pick<Book, "entityTypes" | "entities"> & Partial<Pick<Book, "relationships" | "relationshipTypes">>;
+
+/** Something a type's entries can be filtered by: a field, a detail of its links, a link from its other end (D28), or a relationship (#403). */
 export interface FieldFacet extends Omit<EntryFieldFilter, "value"> {
   /** "Members", "Members · Role", "Member of", "Member of · Role". */
   label: string;
 }
 
 /** A facet in a word, for an address or a list's option: `members`, `members.role`, `faction~members.role`. */
-export const facetId = ({ key, detail, from }: Omit<EntryFieldFilter, "value">): string => `${from === undefined ? "" : `${from}~`}${key}${detail === undefined ? "" : `.${detail}`}`;
+export const facetId = ({ key, detail, from, relationship }: Omit<EntryFieldFilter, "value">): string =>
+  relationship !== undefined ? `rel:${key}${relationship === "to" ? ":to" : ""}` : `${from === undefined ? "" : `${from}~`}${key}${detail === undefined ? "" : `.${detail}`}`;
+
+/** A facet from its ID, as facetId writes it: `members`, `members.role`, `faction~members.role`, `rel:member-of:to`. */
+export function facetFromId(id: string): Omit<EntryFieldFilter, "value"> {
+  const rel = /^rel:(.+?)(:to)?$/.exec(id);
+  if (rel) return { key: rel[1]!, relationship: rel[2] ? "to" : "from" };
+  const [, from, key, detail] = /^(?:([^~.]+)~)?([^~.]+)(?:\.([^~.]+))?$/.exec(id) ?? [];
+  return key ? { key, ...(detail ? { detail } : {}), ...(from ? { from } : {}) } : { key: id };
+}
 
 /**
  * What a type's entries can be filtered by, in the type's order: the fields filterableFields gives,
  * each with its links' details after it, then the links other types' fields make to it, by the name
  * they have from this end.
  */
-export function filterFacets(book: Pick<Book, "kind" | "entityTypes">, type: string): FieldFacet[] {
+export function filterFacets(book: Pick<Book, "kind" | "entityTypes"> & Partial<Pick<Book, "relationshipTypes">>, type: string): FieldFacet[] {
   const withDetails = (facet: FieldFacet, field: EntryFieldDef): FieldFacet[] => [facet, ...(field.holds === "entries" ? (field.item ?? []) : []).map((p) => ({ ...facet, detail: p.key, label: `${facet.label} · ${p.label}` }))];
   const reverses = reverseFields(book, type);
+  const fits = (types: readonly string[] | undefined) => !types?.length || types.includes(type);
   return [
     ...filterableFields(book, type).flatMap((f) => withDetails({ key: f.key, label: fieldLabel(f) }, f)),
     ...reverses.flatMap((r) => withDetails({ key: r.field.key, from: r.type.key, label: reverses.some((x) => x !== r && x.reverse === r.reverse) ? `${r.reverse} (${r.type.label})` : r.reverse }, r.field)),
+    // Relationships, by what they're called from this end (#403): "Member of" from an NPC, "Has member" from a faction.
+    ...(book.relationshipTypes ?? []).flatMap((t): FieldFacet[] => {
+      const label = t.label ?? t.key;
+      if (t.symmetric) return fits(t.from_types) || fits(t.to_types) ? [{ key: t.key, relationship: "from", label }] : [];
+      return [
+        ...(fits(t.from_types) ? [{ key: t.key, relationship: "from" as const, label }] : []),
+        ...(fits(t.to_types) ? [{ key: t.key, relationship: "to" as const, label: t.inverse_label ?? `${label} (the other way)` }] : []),
+      ];
+    }),
   ];
 }
 
 /** The values a facet has among some entries, each once, by how they read. Empty values aren't offered. */
-export function facetValues(book: Pick<Book, "entityTypes" | "entities">, entities: readonly Entity[], facet: Omit<EntryFieldFilter, "value">): string[] {
-  if (facet.detail === undefined && facet.from === undefined) return fieldValues(book, entities, facet.key);
+export function facetValues(book: FacetBook, entities: readonly Entity[], facet: Omit<EntryFieldFilter, "value">): string[] {
+  if (facet.detail === undefined && facet.from === undefined && facet.relationship === undefined) return fieldValues(book, entities, facet.key);
   return distinct(entities.flatMap(saidFor(book, facet)), (value) => filterValueText(book, { ...facet, value }));
 }
 
@@ -311,13 +365,13 @@ export function filterValueText(book: Pick<Book, "entityTypes" | "entities">, { 
  * The field filters that apply to a type's entries: those on fields it filters by. One it doesn't have
  * (an address kept from another type, or a field since taken out) is ignored rather than hiding them all.
  */
-export function typeFieldFilters(book: Pick<Book, "kind" | "entityTypes">, type: string, fields: readonly EntryFieldFilter[]): EntryFieldFilter[] {
+export function typeFieldFilters(book: Pick<Book, "kind" | "entityTypes"> & Partial<Pick<Book, "relationshipTypes">>, type: string, fields: readonly EntryFieldFilter[]): EntryFieldFilter[] {
   const ids = new Set(filterFacets(book, type).map(facetId));
   return fields.filter((f) => ids.has(facetId(f)) && f.value.trim() !== "");
 }
 
 /** Field filters in words, as a chip or an export's title names them: "Faction: The Watch, Status: alive". */
-export function fieldFiltersText(book: Pick<Book, "kind" | "entityTypes" | "entities">, type: string, fields: readonly EntryFieldFilter[]): string {
+export function fieldFiltersText(book: Pick<Book, "kind" | "entityTypes" | "entities"> & Partial<Pick<Book, "relationshipTypes">>, type: string, fields: readonly EntryFieldFilter[]): string {
   const facets = filterFacets(book, type);
   const defs = fieldsOfType(book, type);
   return fields.map((f) => `${facets.find((x) => facetId(x) === facetId(f))?.label ?? fieldLabel(defs.find((d) => d.key === f.key) ?? { key: f.key })}: ${filterValueText(book, f)}`).join(", ");

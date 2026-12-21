@@ -1,4 +1,4 @@
-import { nextSeriesSlot, relationshipStyle, SERIES, slugify, type Book, type Relationship, type RelationshipLine, type SeriesSlot } from "@writer/core";
+import { linksOf, linkStyle, nextSeriesSlot, relationshipStyle, SERIES, slugify, type Book, type Relationship, type RelationshipLine, type SeriesSlot } from "@writer/core";
 import { describeRelationship as describe } from "@writer/core/diagrams";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Dialog } from "radix-ui";
@@ -155,6 +155,28 @@ export function RelationshipTypes({ novelId, novel }: { novelId: string; novel: 
 }
 
 /** Relationships as sentences from `entityId`'s side, each beside its kind's line: the same look as the arcs and the graph. */
+/**
+ * An entry's links from its side (#403), each in its kind's colour and line: a relationship as a
+ * sentence, as RelationshipLines says it; a link another entry's field makes, by what it's called from
+ * here ("Member of The Tide Choir (leader)").
+ */
+export function LinkLines({ novel, entityId, links }: { novel: Book; entityId: string; links: ReturnType<typeof linksOf> }) {
+  const name = (id: string) => novel.entities.find((e) => e.id === id)?.name ?? id;
+  return (
+    <ul className="grid gap-0.5">
+      {links.map(({ link, other, label }) => {
+        const { slot, line } = linkStyle(novel, link.kind);
+        return (
+          <li key={link.id} className="flex items-center gap-2">
+            <LineSample color={slot} line={line} className="h-2 w-5 shrink-0" />
+            <span>{link.relationship ? describe(novel, entityId, link.relationship) : `${label} ${name(other)}${link.details}`}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 export function RelationshipLines({ novel, entityId, relationships }: { novel: Book; entityId: string; relationships: Relationship[] }) {
   return (
     <ul className="grid gap-0.5">

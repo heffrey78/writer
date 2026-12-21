@@ -613,7 +613,8 @@ test("an NPC on a stat block shows the monster's numbers, marked as its; the mon
   const monster = page.getByRole("region", { name: "Bandit Captain" });
   const lent = monster.getByRole("region", { name: "The stat block of" });
   await expect(lent.getByRole("link")).toHaveText(["Voss"]);
-  await expect(monster.getByRole("region", { name: "Links" })).toHaveCount(0);
+  // Its Links has no row for Voss: only its relationships (#403).
+  await expect(monster.getByRole("region", { name: "Links" }).getByRole("term")).toHaveCount(0);
   await axe(page);
 });
 

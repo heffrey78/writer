@@ -2,7 +2,7 @@ import fc from "fast-check";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { campaign, journal, novel as novelKind } from "@writer/kinds";
-import { defaultEntrySort, entryPresences, facetId, facetValues, fieldFiltersText, fieldValues, filterableFields, filterEntries, filterFacets, loadBook, typeFieldFilters, matchEntry, piecesInSection, piecesMatching, searchable, searchEntries, sortEntries, type Entity } from "../src/index.ts";
+import { defaultEntrySort, entryPresences, facetFromId, facetId, facetValues, fieldFiltersText, fieldValues, filterableFields, filterEntries, filterFacets, loadBook, typeFieldFilters, matchEntry, piecesInSection, piecesMatching, searchable, searchEntries, sortEntries, type Entity } from "../src/index.ts";
 import { nodeSource } from "../src/node.ts";
 
 const novel = await loadBook(nodeSource(fileURLToPath(new URL("../../../examples/sample-novel/", import.meta.url))));
@@ -285,5 +285,44 @@ describe("piecesMatching", () => {
     // A mention's words count, its target doesn't.
     expect(piecesMatching(novel, "char_7f3k2q")).toEqual([]);
     expect(piecesMatching(novel, "  ")).toEqual([]);
+  });
+});
+
+describe("relationships in the index's filters and search (#403)", async () => {
+  const book = await loadBook(nodeSource(fileURLToPath(new URL("../../../examples/sample-campaign/", import.meta.url))));
+  const presencesHere = entryPresences(book);
+  const npcs = book.entities.filter((e) => e.type === "npc");
+  const factions = book.entities.filter((e) => e.type === "faction");
+
+  it("offers each relationship type that fits a type, by what it's called from that end", () => {
+    expect(filterFacets(book, "npc").filter((f) => f.relationship).map((f) => [facetId(f), f.label])).toEqual([
+      ["rel:allied", "Allied with"],
+      ["rel:rival", "Rival of"],
+      ["rel:member-of", "Member of"],
+    ]);
+    expect(filterFacets(book, "faction").filter((f) => f.relationship).map((f) => [facetId(f), f.label])).toEqual([
+      ["rel:allied", "Allied with"],
+      ["rel:rival", "Rival of"],
+      ["rel:member-of:to", "Has member"],
+    ]);
+    expect(facetFromId("rel:member-of:to")).toEqual({ key: "member-of", relationship: "to" });
+    expect(facetFromId("faction~members.role")).toEqual({ key: "members", from: "faction", detail: "role" });
+  });
+
+  it("filters by the entry at a relationship's other end, from either end, at any time in the book", () => {
+    const memberOf = { key: "member-of", relationship: "from" as const };
+    expect(facetValues(book, npcs, memberOf).map((v) => book.entities.find((e) => e.id === v)?.name)).toEqual(["The Tide Choir", "The Watch"]);
+    expect(names(filterEntries(book, npcs, { fields: [{ ...memberOf, value: "fac_watch0" }] }, presencesHere))).toEqual(["Marta Hollin"]);
+    expect(names(filterEntries(book, npcs, { fields: [{ ...memberOf, value: "fac_t1de00" }] }, presencesHere)).sort()).toEqual(["Marta Hollin", "Voss"]);
+    const hasMember = { key: "member-of", relationship: "to" as const, value: "npc_v0ss01" };
+    expect(names(filterEntries(book, factions, { fields: [hasMember] }, presencesHere))).toEqual(["The Tide Choir"]);
+    expect(fieldFiltersText(book, "faction", [hasMember])).toBe("Has member: Voss");
+    expect(typeFieldFilters(book, "faction", [hasMember])).toEqual([hasMember]);
+  });
+
+  it("finds an entry by an entry it's linked to, by the link's name from its end", () => {
+    const match = matchEntry(book.entities.find((e) => e.name === "Marta Hollin")!, "tide choir", { book });
+    expect(match).toMatchObject({ where: "field", text: "Member of: The Tide Choir" });
+    expect(matchEntry(book.entities.find((e) => e.name === "The Watch")!, "marta", { book })).toMatchObject({ text: "Has member: Marta Hollin" });
   });
 });

@@ -1,4 +1,4 @@
-import { borrowedBy, cardEntries, CARD_FIELDS, relationshipsAt, vocabulary, word, type Book, type FieldValue, type Piece } from "@writer/core";
+import { borrowedBy, cardEntries, CARD_FIELDS, linksOf, vocabulary, word, type Book, type FieldValue, type Piece } from "@writer/core";
 import type { MentionTarget } from "@writer/editor";
 import type { Editor } from "@tiptap/core";
 import { X } from "lucide-react";
@@ -8,7 +8,7 @@ import { BorrowedValues } from "../bible/entry-fields.tsx";
 import { Picture, usePictureUrl } from "../bible/picture.tsx";
 import { pictureAlt, shapeForType } from "../bible/pictures.ts";
 import { FieldRows, Lead } from "../bible/profile.tsx";
-import { RelationshipLines } from "../bible/relationship-types.tsx";
+import { LinkLines } from "../bible/relationship-types.tsx";
 import { typeOf } from "../bible/types.ts";
 import { moduleRecordType, moduleRecordTypes } from "../modules.tsx";
 import { Button } from "../ui/button.tsx";
@@ -137,7 +137,8 @@ export function MentionCard({ novelId, novel }: { novelId: string; novel: Book }
 
   if (!card) return null;
   const type = entity && typeOf(novel, entity);
-  const relationships = entity && card.scene ? relationshipsAt(novel, card.scene.id).filter((r) => r.from === entity.id || r.to === entity.id) : [];
+  // Its links at the scene (#403): relationships, and other entries' fields naming it; its own fields are shown above.
+  const links = entity && card.scene ? linksOf(novel, entity.id, card.scene.id).filter(({ link }) => !(link.field && link.from === entity.id)) : [];
   // As the entry is at the piece the card is in (#140): never a fact from later in the book.
   // The fields its type shows on cards (#396), else its first few as written.
   const shown = entity ? cardEntries(novel, entity, card.scene?.id, CARD_FIELDS) : [];
@@ -193,13 +194,9 @@ export function MentionCard({ novelId, novel }: { novelId: string; novel: Book }
             </section>
           ))}
           {card.scene && (
-            <section aria-label={`Relationships at “${card.scene.title}”`} className="grid gap-1 border-t border-rule pt-2">
+            <section aria-label={`Links at “${card.scene.title}”`} className="grid gap-1 border-t border-rule pt-2">
               <p className="text-xs text-muted">At “{card.scene.title}”</p>
-              {relationships.length ? (
-                <RelationshipLines novel={novel} entityId={entity.id} relationships={relationships} />
-              ) : (
-                <p className="text-muted">No relationships here.</p>
-              )}
+              {links.length ? <LinkLines novel={novel} entityId={entity.id} links={links} /> : <p className="text-muted">No links here.</p>}
             </section>
           )}
           <div>

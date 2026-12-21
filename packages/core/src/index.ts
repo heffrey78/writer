@@ -2,6 +2,7 @@ export * from "./ids.ts";
 export { badItems, borrowedBy, CARD_FIELDS, cardEntries, cardFields, changesOverBook, duplicateIds, fieldsDifferingAt, entriesNamedBy, isEntryItem, isListField, itemDetails, itemId, detailValue, lendersTo, reverseFields, writtenField, writtenItemProp, listOf, type Borrowed, entriesNaming, fieldGroups, fieldLabel, fieldsAt, fieldsOfType, fieldText, HOLDS, holdsText, holdsValue, idsIn, sharedFields, type FieldGroup, type FieldsAt } from "./entry-fields.ts";
 export * from "./types.ts";
 export * from "./model.ts";
+export { bookLinks, linkKinds, linksAt, linksOf, linkStyle, linkText, type Link, type LinkKind, type LinksAt } from "./links.ts";
 export { appendPicture, bookPictures, pictureMarkdown, pictureUses, removePictureFromText, replacePictureInText, type BookPicture, type PictureUse, type PictureUseKind } from "./pictures.ts";
 export { kindOf, loadBook } from "./load.ts";
 export { carrierOf, carryingField, entriesOf, entryIds, fieldName, itemsOf, itemText, recordEntries, roleOf, storyTimeField, storyTimeValue, graphTypes, typesThatAre } from "./fields.ts";
@@ -29,7 +30,7 @@ export { bookImages, compileBook, CompileError, flatBlocks, layoutOf, PLAIN_LAYO
 export { sceneFacts } from "./facts.ts";
 export { LEGACY_COLOURS, nextSeriesSlot, relationshipStyle, SERIES, seriesHex, seriesSlot, type RelationshipLine, type SeriesColour, type SeriesSlot } from "./palette.ts";
 export { entryPresence, entryPresences, type EntryPresence, type PresenceMark } from "./entry-presence.ts";
-export { defaultEntrySort, fieldFiltersText, fieldNames, facetId, facetValues, fieldValues, filterableFields, filterEntries, filterFacets, filterValueText, typeFieldFilters, matchEntry, piecesInSection, piecesMatching, searchable, searchEntries, searchTerms, sortEntries, type EntryFilters, type EntryMatch, type EntryFieldFilter, type FieldFacet, type EntryMatchWhere, type EntrySort } from "./index-search.ts";
+export { defaultEntrySort, fieldFiltersText, fieldNames, facetFromId, facetId, facetValues, fieldValues, filterableFields, filterEntries, filterFacets, filterValueText, typeFieldFilters, matchEntry, piecesInSection, piecesMatching, searchable, searchEntries, searchTerms, sortEntries, type EntryFilters, type EntryMatch, type EntryFieldFilter, type FieldFacet, type EntryMatchWhere, type EntrySort } from "./index-search.ts";
 export { bookNameMatcher, dismissedIn, mentionTargets, notNameHolds, nameMatcher, namesInBlock, namesNotLinkedIn, passagesOf, plainSentences, proseBlocks, sentenceAround, sentenceStarts, type NameHit, type NameMatcher, type NameTarget, type Passage, type PlainName } from "./passages.ts";
 export { dayNumber, dayOf, daysInMonth, formatRule, isLeap, lastOnOrBefore, MISSED_CAP, nextOnOrAfter, occurrences, occursOn, parseRule, standing, todayOf, weekdayIndex, WEEKDAYS, type Day, type Rule, type Standing, type Weekday } from "./recurrence.ts";
 export { formatAt, formatRemind, formatTime, isZone, offsetAt, parseAt, parseRemind, parseTime, reminderWall, toInstant, upcoming, wallOf, type At, type Remind, type Reminder, type Time, type Timed, type Wall } from "./reminders.ts";

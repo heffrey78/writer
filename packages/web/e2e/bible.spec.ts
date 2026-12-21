@@ -211,13 +211,14 @@ test("searches the bible by anything an entry says: names, other names, summarie
   await expect(page.getByText(/entr(y|ies) match(es)? “GREY”/)).toBeVisible();
   await expect(results.getByRole("link")).toHaveCount(1);
   await expect(results.getByRole("link", { name: /^Ada Varn/ })).toBeVisible();
-  // Another name, in any case; and a summary: Ben is “Ada's younger brother”. Not the notes about an entry, which are the book's (D20): Tomas's “taught Ada to read a gauge”.
+  // Another name, in any case; and a summary: Ben is “Ada's younger brother”. Not the notes about an entry, which are the book's (D20): Tomas's “taught Ada to read a gauge”;
+  // but Tomas by his link to her (#403): he's her mentor.
   await search.fill("m. k.");
   await expect(results.getByRole("link", { name: /^Mirela Kost/ })).toBeVisible();
   await search.fill("ada");
   await expect(results.getByRole("link", { name: /^Ada Varn/ })).toBeVisible();
   await expect(results.getByRole("link", { name: /^Ben Varn/ })).toBeVisible();
-  await expect(results.getByRole("link", { name: /^Tomas Hale/ })).toHaveCount(0);
+  await expect(results.getByRole("link", { name: /^Tomas Hale/ })).toContainText("Mentor of: Ada Varn");
   await expect(results.getByRole("link", { name: /^Mirela/ })).toHaveCount(0);
   await axe(page);
   await page.emulateMedia({ colorScheme: "dark" });
@@ -281,7 +282,7 @@ test("an entry's profile lists every passage naming it, by scene and role; chips
 
   // The strip of the profile's parts jumps to one, and marks it.
   const strip = page.getByRole("navigation", { name: "Parts of the entry" });
-  await expect(strip.getByRole("button")).toHaveText(["Profile", "In your notes · 1", "In the story", "Appears in · 6", "Relationships · 5"]);
+  await expect(strip.getByRole("button")).toHaveText(["Profile", "Links · 5", "In your notes · 1", "In the story", "Appears in · 6"]);
   await strip.getByRole("button", { name: "Appears in · 6" }).click();
   await expect(part.getByRole("heading", { name: "Appears in · 6" })).toBeFocused();
   await expect(strip.getByRole("button", { name: "Appears in · 6" })).toHaveAttribute("aria-current", "true");
@@ -338,14 +339,17 @@ test("the bible as a gallery: cards with a summary, facts, a strip and a count; 
   const cards = characters.getByRole("listitem").getByRole("link");
   // By first appearance: Ada at the station, Ben on the span, Tomas in his workshop, Mirela at her offer.
   await expect(cards.locator("span.font-semibold:not([aria-hidden])")).toHaveText(["Ada Varn", "Ben Varn", "Tomas Hale", "Mirela Kost"]);
-  const ada = cards.filter({ hasText: "Ada Varn" });
+  const card = (name: string) => cards.filter({ has: page.locator("span.font-semibold:not([aria-hidden])", { hasText: name }) });
+  const ada = card("Ada Varn");
   await expect(ada).toContainText("Bridge engineer who comes home after twelve years");
+  // Room left by its fields shows its links (#403): Tomas's card says he's Ada's mentor.
+  await expect(card("Tomas Hale")).toContainText("Mentor of Ada Varn");
   await expect(ada).toContainText("31 · Structural engineer");
   // Counts as the backlinks have them: every scene file that names the entry, front matter or prose.
   const naming = (id: string) => readdirSync(join(novel.dir, "manuscript"), { recursive: true }).filter((f) => String(f).endsWith(".md") && novel.read(join("manuscript", String(f))).includes(id)).length;
   for (const [name, id] of [["Ada Varn", ADA], ["Ben Varn", "char_b3n0vs"], ["Tomas Hale", "char_t0ma5h"], ["Mirela Kost", "char_m1re1a"]] as const) {
     const n = naming(id);
-    await expect(cards.filter({ hasText: name })).toContainText(`${n} ${n === 1 ? "scene" : "scenes"}`);
+    await expect(card(name)).toContainText(`${n} ${n === 1 ? "scene" : "scenes"}`);
   }
   await axe(page);
   await page.emulateMedia({ colorScheme: "dark" });
@@ -376,7 +380,7 @@ test("the bible as a gallery: cards with a summary, facts, a strip and a count; 
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { level: 2, name: "Ilse Varn" })).toBeVisible();
   await page.goBack();
-  await expect(cards.filter({ hasText: "Ilse Varn" })).toContainText("Not in the manuscript yet");
+  await expect(card("Ilse Varn")).toContainText("Not in the manuscript yet");
 });
 
 test("an entry opens beside the list: stepped through in the list's order, the list kept where it was; Open as page; one pane at a time when narrow (#134)", async ({ page, app }) => {

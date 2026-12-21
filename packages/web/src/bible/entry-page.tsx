@@ -1,6 +1,6 @@
 import type { EntityFields, Reference } from "@writer/client";
 import { referenceText } from "./references.ts";
-import { entityOfLabel, fieldsOfType, notesMentioning, readFields, roleOf, vocabulary, type Entity, type Book, type Relationship } from "@writer/core";
+import { entityOfLabel, fieldsOfType, linksOf, notesMentioning, readFields, roleOf, vocabulary, type Entity, type Book, type Relationship } from "@writer/core";
 import { useGitHubRepo } from "../github/repo.ts";
 import { EntryTasks } from "../tasks/about.tsx";
 import { useIssueList } from "../issues/use-issues.ts";
@@ -36,8 +36,8 @@ import { useEntryNotesMove } from "../novel/new-format.tsx";
 
 /**
  * A bible entry as a profile (heffrey78/gh-writer#158), read first: its type, tags, name and other names, a portrait,
- * the summary as a lead, its fields as rows, what names it in theirs (Links), then the notes that
- * mention it, tasks, scenes and relationships. Each part edits in place from its pencil (or "+ Add…"
+ * the summary as a lead, its fields as rows, its links (Links: what names it in theirs, and its
+ * relationships over the book, #403), then the notes that mention it, tasks and scenes. Each part edits in place from its pencil (or "+ Add…"
  * while empty), saved to the entry's file at once. An entry has no notes of its own (D20): what's said
  * about it is in the book's notes that mention it.
  */
@@ -85,7 +85,8 @@ export function EntryPage({
     return () => clearTimeout(t);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const passages = usePassages(novel, rest ? entity.id : undefined);
-  const relationships = novel.relationships.filter((r) => r.from === entity.id || r.to === entity.id).length;
+  // Its links not written in its own fields (#403): other entries' fields naming it, and its relationships.
+  const links = linksOf(novel, entity.id).filter(({ link }) => !(link.field && link.from === entity.id)).length;
   const notes = useMemo(() => notesMentioning(novel, entity.id), [novel, entity.id]);
   const place = useInPlace(startEditing);
   // Read at one piece (#140): its fields and its relationships as they are there. Beside the text, the
@@ -285,17 +286,19 @@ export function EntryPage({
       )}
 
       <EntryFields novelId={novelId} novel={novel} entity={entity} place={place} save={change} compact={tab} at={readAt} onAt={setReadAt} heading={Heading === "h1" ? "h2" : "h3"} />
-      <NamedBy novelId={novelId} novel={novel} entity={entity} place={place} at={readAt} saveLinks={saveLinks} compact={tab} />
+      <NamedBy novelId={novelId} novel={novel} entity={entity} place={place} at={readAt} saveLinks={saveLinks} compact={tab} id={part("links")}>
+        {rest && <RelationshipArcs novelId={novelId} novel={novel} entity={entity} compact={tab} readAt={readAt} onReadAt={setReadAt} within />}
+      </NamedBy>
 
       {rest && !tab && (
         <PartsStrip
           label={`Parts of the ${vocabulary(novel.kind).entity.one}`}
           parts={[
             { id: part("profile"), label: "Profile" },
+            { id: part("links"), label: `Links · ${links}` },
             ...(notes.length ? [{ id: part("notes"), label: `In your notes · ${notes.length}` }] : []),
             { id: part("story"), label: `In the ${vocabulary(novel.kind).subject}` },
             { id: part("passages"), label: `Appears in · ${passages.length}` },
-            { id: part("relationships"), label: `Relationships · ${relationships}` },
           ]}
         />
       )}
@@ -326,7 +329,6 @@ export function EntryPage({
       <AppearsIn novelId={novelId} novel={novel} entity={entity} workspace={workspace} passages={passages} compact={tab} id={part("passages")} />
       {!tab && <TypeSections novelId={novelId} novel={novel} entity={entity} workspace={workspace} />}
 
-      <RelationshipArcs novelId={novelId} novel={novel} entity={entity} compact={tab} id={part("relationships")} readAt={readAt} onReadAt={setReadAt} />
       </>}
       {tab && (
         <Link to={`/novels/${novelId}/bible/${entity.id}`} className="justify-self-start text-sm text-accent underline decoration-accent/35 underline-offset-[3px] hover:decoration-accent">

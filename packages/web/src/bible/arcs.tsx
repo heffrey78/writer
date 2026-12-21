@@ -36,12 +36,15 @@ export function RelationshipArcs({
   id,
   readAt,
   onReadAt,
+  within,
 }: {
   novelId: string;
   novel: Book;
   entity: Entity;
   compact?: boolean;
   id?: string;
+  /** Drawn inside the page's Links section (#403), under a heading of its own level below it, rather than as a section of the profile. */
+  within?: boolean;
   /** The piece the whole profile is read at (#140): the marker follows it, and moving the marker reads the profile there. */
   readAt?: string | undefined;
   onReadAt?: (piece: string) => void;
@@ -72,6 +75,7 @@ export function RelationshipArcs({
     requestAnimationFrame(() => (opener.current?.isConnected ? opener.current : addButton.current)?.focus());
   };
   const markerName = useId();
+  const headingId = useId();
   const refresh = () => queryClient.invalidateQueries({ queryKey: keys.novel(novelId) });
   const remove = useMutation({ mutationFn: (id: string) => api.bible.deleteRelationship(novelId, id), onSuccess: refresh });
 
@@ -103,11 +107,7 @@ export function RelationshipArcs({
     return (r.from === entity.id || type?.symmetric ? type?.label : (type?.inverse_label ?? type?.label)) ?? r.type;
   };
 
-  return (
-    <ProfileSection
-      title="Relationships"
-      {...(id ? { id } : {})}
-      action={
+  const add = (
         <Button
           ref={addButton}
           size="sm"
@@ -119,8 +119,9 @@ export function RelationshipArcs({
         >
           <Plus className="size-4" aria-hidden /> Add a relationship
         </Button>
-      }
-    >
+  );
+  const body = (
+    <>
       {groups.length === 0 ? (
         <p className="text-sm text-muted">No relationships yet.</p>
       ) : (
@@ -231,6 +232,21 @@ export function RelationshipArcs({
         danger
         onConfirm={() => dialog?.kind === "remove" && remove.mutate(dialog.relationship.id)}
       />
+    </>
+  );
+  return within ? (
+    <section aria-labelledby={headingId} {...(id ? { id } : {})} className="grid gap-2 pt-2">
+      <div className="flex items-center gap-2">
+        <h3 id={headingId} className="flex-1 text-[13px] text-muted">
+          Relationships
+        </h3>
+        {add}
+      </div>
+      {body}
+    </section>
+  ) : (
+    <ProfileSection title="Relationships" {...(id ? { id } : {})} action={add}>
+      {body}
     </ProfileSection>
   );
 }

@@ -25,7 +25,7 @@ test("hovering a mention shows its entry, with relationships as they stand at th
   // The fields characters show on cards, by their labels; Ada's eyes aren't one.
   await expect(card(page).locator('dl[aria-label="Fields"] dt')).toHaveText(["Age", "Occupation"]);
   await expect(card(page)).toContainText("Age31");
-  const at = card(page).getByRole("region", { name: "Relationships at “The Station”" });
+  const at = card(page).getByRole("region", { name: "Links at “The Station”" });
   await expect(at).toContainText("Allied with Ben Varn");
   await expect(at).not.toContainText("Rivals");
   await axe(page);
@@ -41,7 +41,7 @@ test("hovering a mention shows its entry, with relationships as they stand at th
   // After the betrayal, they're rivals.
   await page.getByRole("tree", { name: "Manuscript" }).getByRole("treeitem", { name: /^The Betrayal,/ }).click();
   await ada(page).hover();
-  const later = card(page).getByRole("region", { name: "Relationships at “The Betrayal”" });
+  const later = card(page).getByRole("region", { name: "Links at “The Betrayal”" });
   await expect(later).toContainText("Rivals with Ben Varn");
   await expect(later).not.toContainText("Allied");
 });

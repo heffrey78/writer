@@ -3,7 +3,7 @@ import { loadBook } from "../src/index.ts";
 import { nodeSource } from "../src/node.ts";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { graphAt, layout } from "../src/diagrams.ts";
+import { graphAt, graphKinds, layout } from "../src/diagrams.ts";
 
 const novel = await loadBook(nodeSource(fileURLToPath(new URL("../../../examples/sample-novel/", import.meta.url))));
 const ADA = "char_7f3k2q";
@@ -64,5 +64,28 @@ describe("laying out nodes without saved positions", () => {
         expect(layout(ids, saved)).toEqual(out);
       }),
     );
+  });
+});
+
+describe("links written in fields on the graph (#403)", async () => {
+  const campaign = await loadBook(nodeSource(fileURLToPath(new URL("../../../examples/sample-campaign/", import.meta.url))));
+  const [MARTA, WATCH, CHOIR, S2] = ["npc_ma7ra1", "fac_watch0", "fac_t1de00", "scn_tw0002"];
+  const book = {
+    ...campaign,
+    entities: campaign.entities.map((e) => (e.id === MARTA ? { ...e, fields: { faction: WATCH }, changes: [{ field: "faction", value: CHOIR, since: S2 }] } : e)),
+  };
+  const fieldEdges = (view: ReturnType<typeof graphAt>) => view.edges.filter((e) => e.holder).map((e) => [e.source, e.label, e.target, e.holder]);
+
+  it("draws an entry's field naming another as an edge, held by that entry, following its changes", () => {
+    expect(fieldEdges(graphAt(book, book.pieces[0]!.id))).toEqual([[MARTA, "Faction", WATCH, MARTA]]);
+    expect(fieldEdges(graphAt(book, S2))).toEqual([[MARTA, "Faction", CHOIR, MARTA]]);
+    expect(graphAt(book, S2).list.map((l) => l.text)).toContain("Marta Hollin: Faction The Tide Choir, from “Prep”");
+  });
+
+  it("filters by kind of link: a relationship type or a field, which the graph offers once some entry uses it", () => {
+    expect(graphKinds(campaign).some((k) => k.key === "npc.faction")).toBe(false);
+    expect(graphKinds(book).find((k) => k.key === "npc.faction")).toMatchObject({ title: "NPC · Faction" });
+    expect(graphAt(book, S2, { relationshipTypes: ["npc.faction"] }).edges.map((e) => e.label)).toEqual(["Faction"]);
+    expect(fieldEdges(graphAt(book, S2, { relationshipTypes: ["member-of"] }))).toEqual([]);
   });
 });
