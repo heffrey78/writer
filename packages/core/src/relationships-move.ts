@@ -42,7 +42,15 @@ export interface RelationshipReference {
 
 export type RelationshipsMove =
   | { moved: false; references?: RelationshipReference[] }
-  | { moved: true; writes: Write[]; message: string; links: number; fields: { type: string; field: EntryFieldDef }[] };
+  | {
+      moved: true;
+      writes: Write[];
+      message: string;
+      links: number;
+      fields: { type: string; field: EntryFieldDef }[];
+      /** Kinds of relationship with no relationships and no types to go on: not kept, and said so in the message. */
+      unplaced: string[];
+    };
 
 /** A field key from a relationship type's (`member-of` → `member_of`), unique among the type's fields. */
 function fieldKey(type: string, taken: ReadonlySet<string>): string {
@@ -93,19 +101,26 @@ export async function relationshipsMove(source: FileSource, { sides = {} }: Rela
   const placed = new Map<string, { side: LinkSide; key: Map<string, string> }>();
   const taken = new Map(book.entityTypes.map((t) => [t.key, new Set((t.fields ?? []).map((f) => f.key))]));
 
+  // Where a kind that names no types, and has no relationships, is put: the types the graph shows (its people, by default).
+  const suggested = (book.kind.graphTypes ?? book.entityTypes.filter((t) => t.is === "person").map((t) => t.key)).filter((k) => allTypes.includes(k));
+  const unplaced: string[] = [];
   for (const t of book.relationshipTypes) {
     const mine = book.relationships.filter((r) => r.type === t.key);
-    // The types an end may be: those declared, and any written outside them; none (any type) where none are declared.
-    const ends = (end: "from" | "to", declared: string[] | undefined) => (declared?.length ? uniq([...declared, ...mine.map((r) => typeOf.get(r[end])).filter((x): x is string => !!x)]) : []);
+    const written = (end: "from" | "to") => uniq(mine.map((r) => typeOf.get(r[end])).filter((x): x is string => !!x));
+    // The types an end may be: those declared, and any written outside them; where none are declared, those written.
+    const ends = (end: "from" | "to", declared: string[] | undefined) => uniq([...(declared ?? []), ...written(end)]);
     const label = t.label ?? t.key;
     const style = t.style && Object.keys(t.style).length ? { style: t.style } : {};
     if (t.symmetric) {
-      const from = ends("from", t.from_types), to = ends("to", t.to_types);
-      const both = from.length && to.length ? uniq([...from, ...to]) : [];
-      // The types it links, as declared (and written); where an end says none, any.
-      const holders = both.length ? both : allTypes;
+      // The types it links, as declared and written; with neither, those the kind suggests.
+      const both = uniq([...ends("from", t.from_types), ...ends("to", t.to_types)]);
+      const holders = both.length ? both : suggested;
+      if (!holders.length) {
+        unplaced.push(t.key);
+        continue;
+      }
       const key = fieldKey(t.key, new Set(holders.flatMap((h) => [...(taken.get(h) ?? [])])));
-      const type = oneOrList(both);
+      const type = oneOrList(holders);
       const field: EntryFieldDef = { key, label, holds: "entries", ...(type ? { type } : {}), symmetric: true, ...style };
       for (const h of holders) {
         fields.push({ type: h, field });
@@ -116,9 +131,15 @@ export async function relationshipsMove(source: FileSource, { sides = {} }: Rela
     }
     const side = sides[t.key] ?? book.kind.linkSides?.[t.key] ?? "from";
     const near = side === "from" ? ends("from", t.from_types) : ends("to", t.to_types);
-    const far = side === "from" ? ends("to", t.to_types) : ends("from", t.from_types);
-    // A type it may start from (or end at), or, where it says none and none is written, any.
-    const holders = near.length ? near : allTypes;
+    // The end it names: as declared (and written outside it); where none is declared, any entry.
+    const farDeclared = side === "from" ? t.to_types : t.from_types;
+    const far = farDeclared?.length ? (side === "from" ? ends("to", t.to_types) : ends("from", t.from_types)) : [];
+    // The types it starts from (or ends at), as declared and written; with neither, those the kind suggests.
+    const holders = near.length ? near : suggested;
+    if (!holders.length) {
+      unplaced.push(t.key);
+      continue;
+    }
     const there = t.inverse_label ?? label;
     const keys = new Map<string, string>();
     for (const h of holders) {
@@ -174,7 +195,8 @@ export async function relationshipsMove(source: FileSource, { sides = {} }: Rela
   const links = book.relationships.filter((r) => placed.has(r.type)).length;
   // (Merged pairs still count each relationship moved.)
   const message = `${links === 1 ? "1 relationship" : `${links} relationships`} moved into ${items.size === 1 ? "1 entry" : `${items.size} entries`} as links`;
-  return { moved: true, writes, message, links, fields };
+  const lost = unplaced.length ? `; ${unplaced.length === 1 ? "a kind of relationship" : `${unplaced.length} kinds of relationship`} with none written and no types named, not kept: ${unplaced.map((k) => book.relationshipTypes.find((t) => t.key === k)!.label ?? k).join(", ")}` : "";
+  return { moved: true, writes, message: message + lost, links, fields, unplaced };
 }
 
 /** A link to be written: the other end, its span, and its notes (more than one where relationships merged). */

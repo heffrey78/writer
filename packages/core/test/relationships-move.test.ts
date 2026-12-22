@@ -128,13 +128,26 @@ describe("the move", () => {
     expect(everywhere(book)).toEqual(everywhere(before));
   });
 
-  it("a two-way kind across types is one field, declared on each type it links", async () => {
+  it("a two-way kind across types is one field, declared on each type it's written between; one naming no types and written nowhere goes where the kind's graph looks", async () => {
     const files = filesOf(join(examples, "sample-campaign"));
-    const { book } = await move(files);
-    const allied = book.entityTypes.filter((t) => (t.fields ?? []).some((f) => f.key === "allied"));
-    // Allied with names no types, so any entry may be: one field on every type, naming none.
-    expect(allied.map((t) => t.key)).toEqual(book.entityTypes.map((t) => t.key));
-    for (const t of allied) expect(t.fields!.find((f) => f.key === "allied")).toEqual({ key: "allied", label: "Allied with", holds: "entries", symmetric: true });
+    files["codex/relationships.yaml"] += "  - {id: rel_a1l1ed, from: npc_v0ss01, to: fac_watch0, type: allied}\n";
+    const { before, book } = await move(files);
+    const declared = (key: string) => book.entityTypes.filter((t) => (t.fields ?? []).some((f) => f.key === key));
+    // Allied with names no types: it's written between player characters, and an NPC and a faction.
+    expect(declared("allied").map((t) => t.key)).toEqual(["npc", "pc", "faction"]);
+    for (const t of declared("allied")) expect(t.fields!.find((f) => f.key === "allied")).toEqual({ key: "allied", label: "Allied with", holds: "entries", type: ["pc", "npc", "faction"], symmetric: true });
+    // Rival of names no types and none is written: on the types a campaign's graph shows.
+    expect(declared("rival").map((t) => t.key)).toEqual(["npc", "pc", "faction"]);
+    expect(everywhere(book)).toEqual(everywhere(before));
+  });
+
+  it("puts a kind of relationship naming no types, with none written, on the kind's people where its graph names no types", async () => {
+    const files = filesOf(join(examples, "sample-journal"));
+    files["book.yaml"] = files["book.yaml"]!.replace("relationship_types:\n", "relationship_types:\n  - key: knows-of\n    label: Knows of\n");
+    const moved = await relationshipsMove(memorySource(files));
+    if (!moved.moved) throw new Error("not moved");
+    expect(moved.unplaced).toEqual([]);
+    expect(moved.fields.filter((f) => f.field.label === "Knows of").map((f) => f.type)).toEqual(["person"]);
   });
 
   it("writes the same pair twice over spans that share a scene as one item over both, keeping both notes", async () => {
