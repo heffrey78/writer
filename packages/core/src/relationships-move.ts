@@ -3,7 +3,9 @@ import { writtenField } from "./entry-fields.ts";
 import type { EntryFieldDef } from "./ids.ts";
 import { foldLinks, type Disagreement, type FoldChoice, type LabelFold, type SameLabel } from "./link-folds.ts";
 import { loadBook } from "./load.ts";
-import { MANIFEST } from "./manifest.ts";
+import { LINKS_FORMAT, MANIFEST } from "./manifest.ts";
+
+export { LINKS_FORMAT };
 import type { Book } from "./model.ts";
 import { parseYaml } from "./parse.ts";
 import { bookLinks, fieldKindKey, linkKinds, linkStyle } from "./links.ts";
@@ -19,8 +21,6 @@ import { overlaySource, type FileSource } from "./source.ts";
  * moved into them.
  */
 
-/** The format a moved book is in: its links are its entries' fields, and it has no relationships.yaml. */
-export const LINKS_FORMAT = 4;
 
 /** Which entry of a relationship type's relationships holds the link: its `from` (the default, unless the kind says otherwise), or its `to`. */
 export type LinkSide = "from" | "to";
@@ -55,10 +55,21 @@ export type RelationshipsMove =
       links: number;
       fields: { type: string; field: EntryFieldDef }[];
       disagreements: Disagreement[];
+      sideable: SideableKind[];
       sameLabel: SameLabel[];
       /** Kinds of relationship with no relationships and no types to go on: not kept, and said so in the message. */
       unplaced: string[];
     };
+
+/** A kind of link moved as a field of its own, one way: the writer may have it written at its other end. */
+export interface SideableKind {
+  /** The relationship type's key. */
+  key: string;
+  label: string;
+  reverse: string;
+  /** Where it's written: in the entries it starts from, or ends at. */
+  side: LinkSide;
+}
 
 /** A field key from a relationship type's (`member-of` → `member_of`), unique among the type's fields. */
 function fieldKey(type: string, taken: ReadonlySet<string>): string {
@@ -113,6 +124,7 @@ export async function relationshipsMove(source: FileSource, { sides = {}, choice
   const fields: { type: string; field: EntryFieldDef }[] = [];
   /** Per relationship type: its field's key on each holding type, and which end holds it. */
   const placed = new Map<string, { side: LinkSide; key: Map<string, string> }>();
+  const sideable: SideableKind[] = [];
   const taken = new Map(book.entityTypes.map((t) => [t.key, new Set([...(folded.types.get(t.key) ?? t.fields ?? []).map((f) => f.key), ...folded.keys])]));
   const rest = book.relationships.filter((r) => !folded.relationships.has(r.id));
 
@@ -159,6 +171,7 @@ export async function relationshipsMove(source: FileSource, { sides = {}, choice
       continue;
     }
     const there = t.inverse_label ?? label;
+    sideable.push({ key: t.key, label, reverse: there, side });
     const keys = new Map<string, string>();
     for (const h of holders) {
       const key = fieldKey(side === "from" ? t.key : there, taken.get(h) ?? new Set());
@@ -217,7 +230,7 @@ export async function relationshipsMove(source: FileSource, { sides = {}, choice
   const entries = edits.size;
   const message = `${links === 1 ? "1 relationship" : `${links} relationships`} moved into ${entries === 1 ? "1 entry" : `${entries} entries`} as links`;
   const lost = unplaced.length ? `; ${unplaced.length === 1 ? "a kind of relationship" : `${unplaced.length} kinds of relationship`} with none written and no types named, not kept: ${unplaced.map((k) => book.relationshipTypes.find((t) => t.key === k)!.label ?? k).join(", ")}` : "";
-  return { moved: true, writes, message: message + lost, links, fields, disagreements: folded.disagreements, sameLabel: folded.sameLabel, unplaced };
+  return { moved: true, writes, message: message + lost, links, fields, disagreements: folded.disagreements, sideable, sameLabel: folded.sameLabel, unplaced };
 }
 
 /** A link to be written: the other end, its span, and its notes (more than one where relationships merged). */
@@ -301,4 +314,34 @@ function keptColours(before: Book, after: Book, text: string): string {
     }
   }
   return edits.length ? editYaml(text, edits) : text;
+}
+
+/** What the move would do, for the writer to see before it's made (#443). */
+export interface RelationshipsMovePlan {
+  /** Relationships it moves. */
+  links: number;
+  /** The entries whose files it writes, by ID. */
+  entries: string[];
+  /** Kinds of link the writer may have written at their other end. */
+  sideable: SideableKind[];
+  /** What names a relationship's ID: the move waits until it's gone. */
+  references: RelationshipReference[];
+  /** Every place an entry's field and its relationships disagree, each with its choice key. */
+  disagreements: Disagreement[];
+}
+
+/**
+ * The move as `options` would make it, without writing: what moves where, what the writer may choose,
+ * and what stops it. Where a disagreement has no choice yet, it's counted as if the relationships hold.
+ */
+export async function relationshipsMovePlan(source: FileSource, options: RelationshipsMoveOptions = {}): Promise<RelationshipsMovePlan | undefined> {
+  const first = await relationshipsMove(source, options);
+  if (!first.moved && first.references) return { links: 0, entries: [], sideable: [], references: first.references, disagreements: [] };
+  const choices = { ...Object.fromEntries((first.moved ? [] : (first.disagreements ?? [])).map((d) => [d.choice, "links" as const])), ...options.choices };
+  const move = first.moved ? first : await relationshipsMove(source, { ...options, choices });
+  if (!move.moved) return undefined;
+  const book = await loadBook(source);
+  const byFile = new Map(book.entities.map((e) => [e.file, e.id]));
+  const entries = move.writes.flatMap((w) => (byFile.has(w.path) ? [byFile.get(w.path)!] : []));
+  return { links: move.links, entries, sideable: move.sideable, references: [], disagreements: move.disagreements };
 }

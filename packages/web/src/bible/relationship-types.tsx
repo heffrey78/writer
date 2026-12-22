@@ -1,4 +1,4 @@
-import { linksOf, linkStyle, nextSeriesSlot, relationshipStyle, SERIES, slugify, type Book, type Relationship, type RelationshipLine, type SeriesSlot } from "@writer/core";
+import { linksOf, linkStyle, nextSeriesSlot, relationshipStyle, SERIES, slugify, vocabulary, type Book, type Relationship, type RelationshipLine, type SeriesSlot } from "@writer/core";
 import { describeRelationship as describe } from "@writer/core/diagrams";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Dialog } from "radix-ui";
@@ -7,6 +7,7 @@ import { api, keys } from "../api.ts";
 import { ErrorAlert } from "../ui/alert.tsx";
 import { Button } from "../ui/button.tsx";
 import { Field } from "../ui/field.tsx";
+import { useLinksMove } from "../novel/move-links.tsx";
 
 type Editing = { key?: string; label: string; inverse: string; symmetric: boolean; color: SeriesSlot; line: RelationshipLine };
 
@@ -30,6 +31,7 @@ export function LineSample({ color, line, className }: { color: SeriesSlot; line
 export function RelationshipTypes({ novelId, novel }: { novelId: string; novel: Book }) {
   const queryClient = useQueryClient();
   const headingId = useId();
+  const askMove = useLinksMove((m) => m.ask);
   const [editing, setEditing] = useState<Editing>();
   const save = useMutation({
     mutationFn: (e: Editing) =>
@@ -68,9 +70,14 @@ export function RelationshipTypes({ novelId, novel }: { novelId: string; novel: 
         <h2 id={headingId} className="font-semibold">
           Kinds of relationship <span className="text-sm font-normal text-muted">· not yet moved</span>
         </h2>
-        <Button size="sm" variant="ghost" onClick={() => setEditing({ label: "", inverse: "", symmetric: true, color: nextSeriesSlot(novel), line: "solid" })}>
-          New kind
-        </Button>
+        <span className="flex flex-wrap gap-1">
+          <Button size="sm" variant="ghost" onClick={() => setEditing({ label: "", inverse: "", symmetric: true, color: nextSeriesSlot(novel), line: "solid" })}>
+            New kind
+          </Button>
+          <Button size="sm" onClick={askMove}>
+            Move them into their {vocabulary(novel.kind).entity.many}…
+          </Button>
+        </span>
       </div>
       <ul className="grid gap-1 text-sm">
         {novel.relationshipTypes.map((t) => (

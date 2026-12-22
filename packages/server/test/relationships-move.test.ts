@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadBook } from "@writer/core";
@@ -37,4 +37,37 @@ describe("moving a book's relationships into its entries", () => {
     expect(readFileSync(join(dir, "book.yaml"), "utf8")).toMatch(/^schema_version: 3$/m);
     expect(existsSync(join(dir, "codex/relationships.yaml"))).toBe(true);
   });
+
+  it("is planned, then moved by the app in one commit with this version's tools, and Undo takes the book's files back byte for byte, format 3 included", async () => {
+    const dir = bookRepo(fresh("campaign-undo"), CAMPAIGN);
+    // Its tools from before: brought up to date in the move's own commit.
+    cpSync(fileURLToPath(new URL("../../../templates/campaign/.github", import.meta.url)), join(dir, ".github"), { recursive: true });
+    writeFileSync(join(dir, ".github/writer/validate.mjs"), "// an older validator\n");
+    gitIn(dir, "add", "-A");
+    gitIn(dir, "commit", "-qm", "Tools");
+    const files = (at = ""): Record<string, string> =>
+      Object.assign(
+        {},
+        ...readdirSync(join(dir, at))
+          .filter((n) => n !== ".git" && n !== ".github")
+          .map((n) => {
+            const path = at ? `${at}/${n}` : n;
+            return statSync(join(dir, path)).isDirectory() ? files(path) : { [path]: readFileSync(join(dir, path), "utf8") };
+          }),
+      );
+    const before = files();
+    const bible = new BibleOperations(dir, (fn) => fn());
+    const plan = await bible.linksMove();
+    expect(plan).toMatchObject({ links: 4, entries: ["npc_ma7ra1", "npc_v0ss01", "pc_k1th00"], references: [], disagreements: [] });
+    expect(plan!.sideable).toEqual([]);
+    const done = await bible.migrate({ links: true });
+    expect(done.migrated).toBe(true);
+    expect(readFileSync(join(dir, "book.yaml"), "utf8")).toMatch(/^schema_version: 4$/m);
+    expect(readFileSync(join(dir, ".github/writer/validate.mjs")).equals(readFileSync(fileURLToPath(new URL("../../../templates/campaign/.github/writer/validate.mjs", import.meta.url))))).toBe(true);
+    expect(await bible.linksMove()).toBeUndefined();
+    // Undone as the app does it: the book's own files; its tools, which read format 3 too, stay.
+    await bible.undo(done.commit!, done.files.filter((f) => !f.startsWith(".github/")));
+    expect(files()).toEqual(before);
+  });
 });
+

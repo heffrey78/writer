@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { create } from "zustand";
 import { api, keys } from "../api.ts";
 import { Confirm } from "../ui/confirm.tsx";
+import { hasLinksToMove, MoveLinksDialog, useLinksMove } from "./move-links.tsx";
 import { useNotice } from "./notice.tsx";
 
 /** What moving entries' notes into the book's notes means (D20), said where the writer is asked. */
@@ -38,7 +39,11 @@ export function useNewFormat(novelId: string, novel: Book | undefined) {
   const shape = useShapeMove();
   const moveOn = novel?.kind.moveOn;
   const theirs = pluralPossessive(novel ? vocabulary(novel.kind).entity.many : "entries");
+  const links = useLinksMove();
   const commands = [
+    ...(hasLinksToMove(novel)
+      ? [{ id: "novel.linksMove", title: `Move the relationships into their ${vocabulary(novel!.kind).entity.many}…`, group: "Book", keywords: ["links", "format", "relationships"], run: links.ask }]
+      : []),
     ...(notesLeft ? [{ id: "novel.entryNotes", title: `Move ${theirs} notes into your notes…`, group: "Book", run: notes.ask }] : []),
     ...(moveOn
       ? [
@@ -74,6 +79,7 @@ export function useNewFormat(novelId: string, novel: Book | undefined) {
   };
   const dialog = (
     <>
+      {novel && hasLinksToMove(novel) && <MoveLinksDialog novelId={novelId} novel={novel} />}
       {moveOn && (
         <Confirm
           open={shape.asking !== false}
