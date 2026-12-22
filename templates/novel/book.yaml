@@ -25,5 +25,9 @@ entity_fields:
     - { key: friend, label: Friend of, holds: entries, type: [character], symmetric: true }
     - { key: ally, label: Allied with, holds: entries, type: [character], symmetric: true }
     - { key: rival, label: Rival of, holds: entries, type: [character], symmetric: true }
+    - { key: parent, label: Parent of, holds: entries, type: character, reverse: Child of }
     - { key: mentor, label: Mentor of, holds: entries, type: character, reverse: Mentee of }
     - { key: loves, holds: entries, type: character, reverse: Loved by }
+    - { key: explores, holds: entries, type: theme, reverse: Explored by }
+  plotline:
+    - { key: explores, holds: entries, type: theme, reverse: Explored by }

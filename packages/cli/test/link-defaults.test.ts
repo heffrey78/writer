@@ -47,7 +47,7 @@ describe("a new book's kinds of link", () => {
     expect((await links("journal")).kinds).toEqual(["*.family: Family of (both ways)", "*.friend: Friend of (both ways)", "*.works_with: Works with (both ways)", "person.home: Home / Home of"]);
   });
 
-  it("Novel: family, partner, friend, ally and rival both ways, mentor and loves; a location's region still text, no located-in", async () => {
+  it("Novel: family, partner, friend, ally and rival both ways, parent, mentor and loves; explores from a character or a plotline; a location's region still text, no located-in", async () => {
     const { book, kinds } = await links("novel");
     expect(kinds).toEqual([
       "*.ally: Allied with (both ways)",
@@ -55,20 +55,25 @@ describe("a new book's kinds of link", () => {
       "*.friend: Friend of (both ways)",
       "*.partner: Partner of (both ways)",
       "*.rival: Rival of (both ways)",
+      "character.explores: Explores / Explored by",
       "character.loves: Loves / Loved by",
       "character.mentor: Mentor of / Mentee of",
+      "character.parent: Parent of / Child of",
+      "plotline.explores: Explores / Explored by",
     ]);
     expect(book.entityTypes.find((t) => t.key === "location")!.fields!.find((f) => f.key === "region")!.holds).toBe("text");
   });
 
-  it("Non-fiction: a source's authors, a person's coined and argues, a claim's supports and contradicts, a concept's builds on", async () => {
+  it("Non-fiction: a source's authors, a person's coined and argues, influenced from a person or a source, a claim's supports and contradicts, a concept's builds on", async () => {
     expect((await links("nonfiction")).kinds).toEqual([
       "*.contradicts: Contradicts (both ways)",
       "claim.supports: Supports / Supported by",
       "concept.builds_on: Builds on / Built on by",
       "person.argues: Argues / Argued by",
       "person.coined: Coined / Coined by",
+      "person.influenced: Influenced / Influenced by",
       "source.authors: Authors / Author of",
+      "source.influenced: Influenced / Influenced by",
     ]);
   });
 });

@@ -12,10 +12,12 @@ entity_fields:
     - { key: publisher, holds: text }
     - { key: place, holds: text }
     - { key: url, label: URL, holds: text }
+    - { key: influenced, holds: entries, type: [person, source], reverse: Influenced by }
   person:
     - { key: role, holds: text, card: true }
     - { key: coined, holds: entries, type: concept, reverse: Coined by }
     - { key: argues, holds: entries, type: claim, reverse: Argued by }
+    - { key: influenced, holds: entries, type: [person, source], reverse: Influenced by }
   claim:
     - key: status
       holds: choice
