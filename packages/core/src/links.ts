@@ -1,14 +1,14 @@
-import { fieldLabel, fieldsOfType, isEntryItem, itemDetails, itemId, listOf } from "./entry-fields.ts";
+import { fieldLabel, fieldsOfType, isEntryItem, itemDetails, itemId, itemNote, itemSpan, listOf } from "./entry-fields.ts";
 import type { EntryFieldDef } from "./ids.ts";
 import type { Book, Entity, EntryItem, FieldValue, Relationship } from "./model.ts";
-import { relationshipStyle, SERIES, type RelationshipLine, type SeriesSlot } from "./palette.ts";
+import { relationshipStyle, SERIES, seriesSlot, type RelationshipLine, type SeriesSlot } from "./palette.ts";
 import { typePlural } from "./vocabulary.ts";
 
 /*
  * One reading of links (#403, #413): how one entry stands to another, whichever way it's written. A
  * relationship in relationships.yaml is one; so is each entry an `entry` or `entries` field names
  * (D18, D28), held in that entry's file. Each link holds over a span of pieces: a relationship's
- * `since` and `until`, a field's from its changes. Every view that shows links (the graph, the page,
+ * `since` and `until`, a field's from its changes, and a list item's own `since` and `until` (D29). Every view that shows links (the graph, the page,
  * cards, the table, filters, search) reads them from here, so a link shows the same everywhere.
  * Nothing here is written: it's the files read another way.
  */
@@ -24,13 +24,14 @@ export interface Link {
   /** What it's called from `from` ("Sibling of", "Faction") and from `to` ("Sibling of", "Member of", "NPCs · Faction"). */
   label: string;
   reverse: string;
-  /** Read the same way from both ends: a symmetric relationship type. */
+  /** Read the same way from both ends: a symmetric relationship type, or a two-way field (D29). */
   symmetric: boolean;
   /** Piece IDs: it holds from `since` (inclusive; none, the start) up to `until` (exclusive; none, the end). */
   since?: string;
   until?: string;
   /** What it carries, as text: a field item's details (" (leader)"). */
   details: string;
+  /** A relationship's note, or a field item's (D29). */
   note?: string;
   /** Where it's written: a relationship, or a field of `from` with the item naming `to`. */
   relationship?: Relationship;
@@ -46,10 +47,18 @@ export interface LinkKind {
   /** How it's listed among others: a relationship type by its label, a field by its type's and its own ("NPC · Faction"). */
   title: string;
   symmetric: boolean;
-  /** Its relationship type's key, or its field's holding type and key. */
+  /** Whether the graph draws it (D29: a field may say not). */
+  graph: boolean;
+  /** Its relationship type's key, or its field's holding type and key (a two-way field's first type, D29). */
   relationship?: string;
   field?: { type: string; key: string };
 }
+
+/**
+ * A field's kind of link: `<type>.<key>`, or for a two-way field `*.<key>` (D29), one kind across every
+ * type that declares it, as an ally may be a person or a faction.
+ */
+export const fieldKindKey = (type: string, def: Pick<EntryFieldDef, "key" | "symmetric">) => (def.symmetric ? `*.${def.key}` : `${type}.${def.key}`);
 
 type LinkedBook = Pick<Book, "kind" | "entityTypes" | "entities" | "relationships" | "relationshipTypes" | "pieces">;
 
@@ -61,27 +70,37 @@ function linkFields(book: Pick<Book, "kind" | "entityTypes">, type: string): Ent
 
 /** Every kind of link the book has: its relationship types, then its types' link fields, in the types' order. */
 export function linkKinds(book: Pick<Book, "kind" | "entityTypes" | "relationshipTypes">): LinkKind[] {
+  const two = new Set<string>();
   return [
     ...book.relationshipTypes.map((t): LinkKind => {
       const label = t.label ?? t.key;
       const reverse = t.symmetric ? label : (t.inverse_label ?? label);
-      return { key: t.key, label, reverse, title: label, symmetric: !!t.symmetric, relationship: t.key };
+      return { key: t.key, label, reverse, title: label, symmetric: !!t.symmetric, graph: true, relationship: t.key };
     }),
     ...book.entityTypes.flatMap((type) =>
-      linkFields(book, type.key).map((f): LinkKind => {
+      linkFields(book, type.key).flatMap((f): LinkKind[] => {
         const label = fieldLabel(f);
-        return { key: `${type.key}.${f.key}`, label, reverse: f.reverse ?? `${typePlural(type)} · ${label}`, title: `${type.label} · ${label}`, symmetric: false, field: { type: type.key, key: f.key } };
+        const key = fieldKindKey(type.key, f);
+        const graph = f.graph !== false;
+        // A two-way field is one kind, read the same from both ends, listed once by its label.
+        if (f.symmetric) return two.has(key) ? [] : (two.add(key), [{ key, label, reverse: label, title: label, symmetric: true, graph, field: { type: type.key, key: f.key } }]);
+        return [{ key, label, reverse: f.reverse ?? `${typePlural(type)} · ${label}`, title: `${type.label} · ${label}`, symmetric: false, graph, field: { type: type.key, key: f.key } }];
       }),
     ),
   ];
 }
 
-/** How the graph draws a kind of link: a relationship type as it says, a field in the palette's next slot after them, solid. */
+/**
+ * How the graph draws a kind of link: a relationship type as it says; a field as its `style` says (D29),
+ * else in the palette's next slot after the relationship types, solid.
+ */
 export function linkStyle(book: Pick<Book, "kind" | "entityTypes" | "relationshipTypes">, kind: string): { slot: SeriesSlot; line: RelationshipLine } {
   if (book.relationshipTypes.some((t) => t.key === kind)) return relationshipStyle(book, kind);
   const fields = linkKinds(book).filter((k) => k.field);
   const at = Math.max(0, fields.findIndex((k) => k.key === kind));
-  return { slot: SERIES[(book.relationshipTypes.length + at) % SERIES.length]!.slot, line: "solid" };
+  const k = fields[at];
+  const style = k?.field ? fieldsOfType(book, k.field.type).find((f) => f.key === k.field!.key)?.style : undefined;
+  return { slot: seriesSlot(style?.color) ?? SERIES[(book.relationshipTypes.length + at) % SERIES.length]!.slot, line: style?.line ?? "solid" };
 }
 
 const cache = new WeakMap<object, Link[]>();
@@ -112,22 +131,25 @@ export function bookLinks(book: LinkedBook): Link[] {
   const order = new Map(book.pieces.map((p, i) => [p.id, i]));
   for (const entry of book.entities)
     for (const def of linkFields(book, entry.type)) {
-      const kind = kinds.get(`${entry.type}.${def.key}`)!;
-      for (const span of fieldSpans(entry, def, order))
-        if (exists.has(span.to))
-          links.push({
-            id: `${entry.id}:${def.key}:${span.to}:${span.since ?? ""}`,
-            from: entry.id,
-            to: span.to,
-            kind: kind.key,
-            label: kind.label,
-            reverse: kind.reverse,
-            symmetric: false,
-            ...(span.since ? { since: span.since } : {}),
-            ...(span.until ? { until: span.until } : {}),
-            details: itemDetails(def.item, span.item ?? span.to),
-            field: { def, ...(span.item ? { item: span.item } : {}) },
-          });
+      const kind = kinds.get(fieldKindKey(entry.type, def))!;
+      for (const span of fieldSpans(entry, def, order)) {
+        if (!exists.has(span.to)) continue;
+        const note = itemNote(def.item, span.item);
+        links.push({
+          id: `${entry.id}:${def.key}:${span.to}:${span.since ?? ""}`,
+          from: entry.id,
+          to: span.to,
+          kind: kind.key,
+          label: kind.label,
+          reverse: kind.reverse,
+          symmetric: kind.symmetric,
+          ...(span.since ? { since: span.since } : {}),
+          ...(span.until ? { until: span.until } : {}),
+          details: itemDetails(def.item, span.item ?? span.to),
+          ...(note ? { note } : {}),
+          field: { def, ...(span.item ? { item: span.item } : {}) },
+        });
+      }
     }
   cache.set(book, links);
   return links;
@@ -136,7 +158,8 @@ export function bookLinks(book: LinkedBook): Link[] {
 /**
  * The spans over which a field names each entry: its value from the start, then each change in reading
  * order (D18; one naming a piece not in the order is skipped, as fieldsAt skips it). An entry named with
- * other details from a piece on is a new span from there, so a span carries one item throughout.
+ * other details from a piece on is a new span from there, so a span carries one item throughout. A list
+ * item's own `since` and `until` (D29) narrow it further: one entry may be named twice, over two spans.
  */
 function fieldSpans(entry: Entity, def: EntryFieldDef, order: ReadonlyMap<string, number>): { to: string; item?: EntryItem; since?: string; until?: string }[] {
   const segments: { since?: string; value: FieldValue | undefined }[] = [{ value: entry.fields[def.key] }];
@@ -149,28 +172,53 @@ function fieldSpans(entry: Entity, def: EntryFieldDef, order: ReadonlyMap<string
       if (segments.at(-1)!.since === c.since) segments.pop();
       segments.push({ since: c.since, value: c.value ?? undefined });
     });
-  const out: { to: string; item?: EntryItem; since?: string; until?: string }[] = [];
+  const spans: { to: string; item?: EntryItem; since?: string; until?: string }[] = [];
   let open = new Map<string, { to: string; item?: EntryItem; since?: string }>();
   for (const { since, value } of segments) {
-    const now = new Map<string, { to: string; item?: EntryItem }>();
+    const now = new Map<string, { to: string; item?: EntryItem; spanned: boolean }>();
     for (const x of listOf(value)) {
       const to = itemId(x);
       if (to === undefined) continue;
       const item = isEntryItem(x) && Object.keys(x).length > 1 ? x : undefined;
       const key = `${to} ${item ? JSON.stringify(item) : ""}`;
-      // An entry named twice in one list: the first says it.
-      if (![...now.values()].some((n) => n.to === to)) now.set(key, { to, ...(item ? { item } : {}) });
+      // An entry named twice in one list: the first says it, unless each has a span of its own (D29).
+      const own = itemSpan(x, def.item);
+      if (own.since !== undefined || own.until !== undefined || ![...now.values()].some((n) => n.to === to && !n.spanned)) now.set(key, { to, ...(item ? { item } : {}), spanned: own.since !== undefined || own.until !== undefined });
     }
     const next = new Map<string, { to: string; item?: EntryItem; since?: string }>();
     for (const [key, o] of open) {
       if (now.has(key)) next.set(key, o);
-      else out.push({ ...o, ...(since ? { until: since } : {}) });
+      else spans.push({ ...o, ...(since ? { until: since } : {}) });
     }
-    for (const [key, n] of now) if (!open.has(key)) next.set(key, { ...n, ...(since ? { since } : {}) });
+    for (const [key, { spanned: _, ...n }] of now) if (!open.has(key)) next.set(key, { ...n, ...(since ? { since } : {}) });
     open = next;
   }
-  out.push(...open.values());
-  return out;
+  spans.push(...open.values());
+  // Each span within its item's own (D29), by the reading order; an own bound naming a piece not in the order is ignored, as linksAt ignores it.
+  const pos = (id: string | undefined) => (id === undefined ? undefined : order.get(id));
+  return spans.flatMap((span) => {
+    const own = itemSpan(span.item, def.item);
+    const since = later(span.since, pos(own.since) === undefined ? undefined : own.since, pos);
+    const until = earlier(span.until, pos(own.until) === undefined ? undefined : own.until, pos);
+    const s = pos(since), u = pos(until);
+    if (s !== undefined && u !== undefined && u <= s) return [];
+    const { since: _s, until: _u, ...rest } = span;
+    return [{ ...rest, ...(since ? { since } : {}), ...(until ? { until } : {}) }];
+  });
+}
+
+/** Of two starts, the later (none is the start of the book); a start not in the order counts as none. */
+function later(a: string | undefined, b: string | undefined, pos: (id: string | undefined) => number | undefined): string | undefined {
+  if (pos(a) === undefined) return pos(b) === undefined ? a : b;
+  if (pos(b) === undefined) return a;
+  return pos(b)! > pos(a)! ? b : a;
+}
+
+/** Of two ends, the earlier (none is the end of the book); an end not in the order counts as none. */
+function earlier(a: string | undefined, b: string | undefined, pos: (id: string | undefined) => number | undefined): string | undefined {
+  if (pos(a) === undefined) return pos(b) === undefined ? a : b;
+  if (pos(b) === undefined) return a;
+  return pos(b)! < pos(a)! ? b : a;
 }
 
 /** Where a link reads: at a piece (by ID), at the start of the book, or at its end. */

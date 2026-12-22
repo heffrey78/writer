@@ -1,4 +1,4 @@
-import { fieldLabel, isListField, itemId, listOf, typePlural, type Book, type Entity, type EntryFieldDef, type EntryPresence, type FieldValue } from "@writer/core";
+import { fieldLabel, isListField, namesType, itemId, listOf, typePlural, type Book, type Entity, type EntryFieldDef, type EntryPresence, type FieldValue } from "@writer/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Columns3, Copy } from "lucide-react";
 import { Dialog, Popover } from "radix-ui";
@@ -595,7 +595,7 @@ function CellEditor({ book, entity, column, onDone, onSave }: { book: Book; enti
   const common = { id, "aria-label": `${label} of ${entity.name}`, "aria-invalid": problem ? true : undefined, "aria-describedby": problem ? `${id}-problem` : undefined, autoFocus: true, "aria-busy": saving || undefined };
   const input = "h-8 w-full min-w-28 rounded border border-rule bg-raised px-2 text-sm aria-invalid:border-danger";
   const items = book.entities
-    .filter((e) => e.id !== entity.id && (!field?.type || e.type === field.type))
+    .filter((e) => e.id !== entity.id && (!field || namesType(field, e.type)))
     .sort((a, b) => a.name.localeCompare(b.name))
     .map((e) => ({ value: e.id, label: e.name, keywords: e.aliases }));
 
@@ -869,9 +869,9 @@ function BulkDialog({ mode, novelId, novel, type, entries, columns, onClose, foc
 
   const input = "h-9 w-full rounded-md border border-rule bg-raised px-2 text-sm";
   const label = "grid gap-1 text-sm font-medium";
-  const entryOptions = (only?: string) =>
+  const entryOptions = (only?: EntryFieldDef["type"]) =>
     novel.entities
-      .filter((e) => !only || e.type === only)
+      .filter((e) => namesType({ type: only }, e.type))
       .sort((a, b) => a.name.localeCompare(b.name))
       .map((e) => (
         <option key={e.id} value={e.id}>

@@ -1,4 +1,4 @@
-import { isId, LISTABLE, type EntityTypeDef, type EntryFieldDef, type FieldHolds } from "./ids.ts";
+import { fieldTypes, isId, LISTABLE, namesType, type EntityTypeDef, type EntryFieldDef, type FieldHolds } from "./ids.ts";
 import type { ItemProp } from "./kinds.ts";
 import type { Book, Entity, EntryItem, FieldChange, FieldValue, ListItem } from "./model.ts";
 
@@ -73,21 +73,84 @@ export function writtenItemProp(p: ItemProp): Record<string, unknown> {
   }
 }
 
-/** A field's declaration as book.yaml writes it: D18's keys, D22's heading and D28's list, reverse and details, each only where it says something. */
+/**
+ * A field's declaration as book.yaml writes it: D18's keys, D22's heading, D28's list, reverse and
+ * details, and D29's two-way, graph, style and reverse on cards, each only where it says something.
+ */
 export function writtenField(f: EntryFieldDef): Record<string, unknown> {
   return {
     key: f.key,
     ...(f.label ? { label: f.label } : {}),
     holds: f.holds,
     ...(f.options ? { options: [...f.options] } : {}),
-    ...(f.type ? { type: f.type } : {}),
+    ...(f.type ? { type: typeof f.type === "string" ? f.type : [...f.type] } : {}),
     ...(f.card ? { card: true } : {}),
     ...(f.changes ? { changes: true } : {}),
     ...(f.heading ? { heading: f.heading } : {}),
     ...(f.list ? { list: true } : {}),
     ...(f.reverse ? { reverse: f.reverse } : {}),
+    ...(f.symmetric ? { symmetric: true } : {}),
+    ...(f.reverseCard ? { reverse_card: true } : {}),
+    ...(f.graph === false ? { graph: false } : {}),
+    ...(f.style && (f.style.color || f.style.line) ? { style: { ...f.style } } : {}),
     ...(f.item?.length ? { item: f.item.map(writtenItemProp) } : {}),
   };
+}
+
+/**
+ * What an item of a list link says besides its details (D29): the pieces it holds from and up to. A field
+ * that declares a detail of one of these names (D28 allowed a `since` time) reads that key as its detail.
+ */
+export const SPAN_KEYS = ["since", "until"] as const;
+
+/** An item's own span (D29): the pieces it holds from (inclusive) and up to (exclusive), where it says them and its field's details don't take the keys. */
+export function itemSpan(item: unknown, props?: readonly ItemProp[]): { since?: string; until?: string } {
+  if (!isEntryItem(item)) return {};
+  const own = (k: string) => {
+    const v = item[k];
+    return typeof v === "string" && isId(v) && !props?.some((p) => p.key === k) ? v : undefined;
+  };
+  const since = own("since"), until = own("until");
+  return { ...(since ? { since } : {}), ...(until ? { until } : {}) };
+}
+
+/** An item's note (D29), where its field doesn't declare a detail of that name. */
+export function itemNote(props: readonly ItemProp[] | undefined, item: unknown): string | undefined {
+  if (!isEntryItem(item) || props?.some((p) => p.key === "note")) return undefined;
+  const note = item["note"];
+  return typeof note === "string" && note ? note : undefined;
+}
+
+/**
+ * Whether two spans share a piece, by their places in the reading order: none is the start (since) or
+ * the end (until), and a bound naming a piece not in the order is read as none, as linksAt reads it.
+ */
+export function spansOverlap(a: { since?: string; until?: string }, b: { since?: string; until?: string }, order: ReadonlyMap<string, number>): boolean {
+  const lo = (s?: string) => (s === undefined ? -Infinity : (order.get(s) ?? -Infinity));
+  const hi = (u?: string) => (u === undefined ? Infinity : (order.get(u) ?? Infinity));
+  return Math.max(lo(a.since), lo(b.since)) < Math.min(hi(a.until), hi(b.until));
+}
+
+/** Whether an item holds at piece `at` by its own span (D29); at the end of the book with no `at`. A piece not in the order holds none. */
+export function itemHoldsAt(item: unknown, at: string | undefined, order: ReadonlyMap<string, number>, props?: readonly ItemProp[]): boolean {
+  const { since, until } = itemSpan(item, props);
+  if (since === undefined && until === undefined) return true;
+  const u = until === undefined ? undefined : order.get(until);
+  if (at === undefined) return u === undefined;
+  const here = order.get(at);
+  if (here === undefined) return false;
+  const s = since === undefined ? undefined : order.get(since);
+  return (s === undefined || s <= here) && (u === undefined || here < u);
+}
+
+/**
+ * A value as it shows at piece `at` (at the end, without one): a list's items whose own span (D29)
+ * doesn't hold there left out. For showing only: a value written back keeps every item.
+ */
+export function heldValue(book: Pick<Book, "pieces">, value: FieldValue | undefined, at?: string, props?: readonly ItemProp[]): FieldValue | undefined {
+  if (!Array.isArray(value) || !value.some((x) => Object.keys(itemSpan(x, props)).length)) return value;
+  const order = new Map(book.pieces.map((p, i) => [p.id, i]));
+  return value.filter((x) => itemHoldsAt(x, at, order, props));
 }
 
 /**
@@ -159,7 +222,7 @@ export function reverseFields(book: Pick<Book, "kind" | "entityTypes">, type: st
   const lent = new Set((book.kind.borrows ?? []).map((b) => b.field));
   return book.entityTypes.flatMap((t) =>
     (t.fields ?? []).flatMap((field) =>
-      field.reverse && (field.holds === "entries" || (field.holds === "entry" && !lent.has(field.key))) && (!field.type || field.type === type) ? [{ type: t, field, reverse: field.reverse }] : [],
+      field.reverse && (field.holds === "entries" || (field.holds === "entry" && !lent.has(field.key))) && namesType(field, type) ? [{ type: t, field, reverse: field.reverse }] : [],
     ),
   );
 }
@@ -194,8 +257,9 @@ export const CARD_FIELDS = 4;
  * with its declaration, where it has one, to read its label and its items' details.
  */
 export function cardEntries(book: Pick<Book, "entityTypes" | "pieces">, entity: Entity, at?: string, otherwise = 2): { key: string; label: string; value: FieldValue; field?: EntryFieldDef }[] {
-  const fields = fieldsAt(book, entity, at).fields;
+  // A list link's items as they hold there (D29): a member who has left isn't on the card.
   const decls = fieldsOfType(book, entity.type);
+  const fields = Object.fromEntries(Object.entries(fieldsAt(book, entity, at).fields).map(([k, v]) => [k, heldValue(book, v, at, decls.find((f) => f.key === k)?.item)!]));
   const shown = (v: FieldValue | undefined) => v !== undefined && typeof v !== "boolean" && v !== "" && !(Array.isArray(v) && !v.length);
   const onCards = decls.filter((f) => f.card);
   if (onCards.length)
@@ -236,7 +300,9 @@ function holdsItem(f: EntryFieldDef, x: ListItem): boolean {
   if (typeof x === "string") return isId(x);
   if (!isEntryItem(x) || !isId(x.id)) return false;
   const props = new Map((f.item ?? []).map((p) => [p.key, p]));
-  return Object.entries(x).every(([k, v]) => k === "id" || holdsDetail(props.get(k), v));
+  // Its own span and note (D29): pieces' IDs, and text, where no detail of the name is declared.
+  const own = (k: string, v: unknown) => !props.has(k) && (((SPAN_KEYS as readonly string[]).includes(k) && typeof v === "string" && isId(v)) || (k === "note" && typeof v === "string"));
+  return Object.entries(x).every(([k, v]) => k === "id" || own(k, v) || holdsDetail(props.get(k), v));
 }
 
 /** Whether an item's detail is what its property says: one of a choice's words, a scale's number, text or a time. */
@@ -247,10 +313,23 @@ function holdsDetail(p: ItemProp | undefined, v: unknown): boolean {
   return typeof v === "string";
 }
 
-/** The IDs an entries list names more than once (D28's W_FIELD_DUPLICATE), each once, in the order first repeated. */
-export function duplicateIds(value: FieldValue | undefined): string[] {
-  const seen = new Set<string>(), twice = new Set<string>();
-  for (const id of idsIn(value)) (seen.has(id) ? twice : seen).add(id);
+/**
+ * The IDs an entries list names more than once (D28's W_FIELD_DUPLICATE), each once, in the order first
+ * repeated. Given the reading order, an entry named again over a span its other items don't share
+ * (D29: a member who left and came back) isn't a repeat.
+ */
+export function duplicateIds(value: FieldValue | undefined, order?: ReadonlyMap<string, number>, props?: readonly ItemProp[]): string[] {
+  const seen = new Map<string, unknown[]>(), twice = new Set<string>();
+  for (const x of Array.isArray(value) ? value : idsIn(value)) {
+    const id = itemId(x);
+    if (id === undefined || !isId(id)) continue;
+    const before = seen.get(id);
+    if (!before) seen.set(id, [x]);
+    else {
+      if (!order || before.some((y) => spansOverlap(itemSpan(x, props), itemSpan(y, props), order))) twice.add(id);
+      before.push(x);
+    }
+  }
   return [...twice];
 }
 
@@ -277,7 +356,8 @@ export function holdsText(f: EntryFieldDef, typeLabel: (key: string) => string |
     if (f.holds === "choice") return `a list of ${(f.options ?? []).join(", ")}`;
     return f.holds === "number" ? "a list of numbers" : f.holds === "time" ? "a list of times, as text" : "a list of text";
   }
-  const of = f.type ? typeLabel(f.type)?.toLowerCase() : undefined;
+  const types = (fieldTypes(f) ?? []).map((t) => typeLabel(t)?.toLowerCase() ?? t);
+  const of = types.length ? (types.length > 1 ? `${types.slice(0, -1).join(", ")} or ${types.at(-1)}` : types[0]) : undefined;
   switch (f.holds) {
     case "number":
       return "a number";
@@ -379,9 +459,10 @@ export function fieldsDifferingAt(book: Pick<Book, "pieces">, entry: Entity, at:
   return keys.filter((k) => JSON.stringify(there[k]) !== JSON.stringify(latest[k])).map((key) => ({ key, latest: latest[key] }));
 }
 
-/** Whether anything of an entry changes over the book (#286): a field's change, or a relationship of its that starts or ends at a piece. */
+/** Whether anything of an entry changes over the book (#286): a field's change, a list item with its own span (D29), or a relationship of its that starts or ends at a piece. */
 export function changesOverBook(book: Pick<Book, "relationships">, entry: Entity): boolean {
   if (entry.changes?.length) return true;
+  if (Object.values(entry.fields).some((v) => Array.isArray(v) && v.some((x) => SPAN_KEYS.some((k) => isEntryItem(x) && isId(x[k]))))) return true;
   return book.relationships.some((r) => (r.from === entry.id || r.to === entry.id) && (r.since !== undefined || r.until !== undefined));
 }
 

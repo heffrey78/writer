@@ -523,6 +523,42 @@ describe("types", () => {
     clean();
   });
 
+  it("keeps a link field's types, two-way, the graph's say, its style and its reverse on cards (D29), and drops what a two-way field can't have", async () => {
+    await bible.setTypeFields("character", [
+      { key: "kin", holds: "entries", type: ["character", "location"], symmetric: true, reverse: "Kin of", reverseCard: true, style: { color: "series-2", line: "dashed" } },
+      { key: "keeps", holds: "entries", type: "artifact", reverse: "Kept by", reverseCard: true, graph: false },
+      { key: "voice", holds: "text", symmetric: true, graph: false },
+    ]);
+    expect(read("book.yaml")).toContain(
+      [
+        "  character:",
+        "    - key: kin",
+        "      holds: entries",
+        "      type:",
+        "        - character",
+        "        - location",
+        "      symmetric: true",
+        "      style:",
+        "        color: series-2",
+        "        line: dashed",
+        "    - key: keeps",
+        "      holds: entries",
+        "      type: artifact",
+        "      reverse: Kept by",
+        "      reverse_card: true",
+        "      graph: false",
+        "    - key: voice",
+        "      holds: text",
+        "",
+      ].join("\n"),
+    );
+    const fields = (await valid()).entityTypes.find((t) => t.key === "character")!.fields!;
+    expect(fields[0]).toEqual({ key: "kin", holds: "entries", type: ["character", "location"], symmetric: true, style: { color: "series-2", line: "dashed" } });
+    expect(fields[1]).toEqual({ key: "keeps", holds: "entries", type: "artifact", reverse: "Kept by", reverseCard: true, graph: false });
+    await expect(bible.setTypeFields("character", [{ key: "kin", holds: "entries", type: ["character", "dragon"] }])).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    clean();
+  });
+
   it("adds a custom entity type, then entries of it, without code changes", async () => {
     await bible.createEntityType({ key: "vehicle", prefix: "veh", label: "Vehicle", color: "17becf" });
     expect(lastCommit()).toBe("Bible: add the Vehicle type");

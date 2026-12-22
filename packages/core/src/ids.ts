@@ -1,5 +1,6 @@
 import type { BookKind, ItemProp } from "./kinds.ts";
 import { fileTypesOf, recordTypesOf } from "./modules.ts";
+import type { RelationshipStyle } from "./types.ts";
 
 /** Lowercase Crockford base32: digits and letters without i, l, o, u. */
 export const ID_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
@@ -30,8 +31,8 @@ export interface EntryFieldDef {
   holds: FieldHolds;
   /** A choice's options, in order. */
   options?: readonly string[];
-  /** The entry type an entry or entries field names; none, any entry of the book's. */
-  type?: string;
+  /** The entry type an entry or entries field names, or the types (D29: an ally is a person or a faction); none, any entry of the book's. */
+  type?: string | readonly string[];
   card?: boolean;
   changes?: boolean;
   /** The heading it's shown under (D22): fields with the same heading are a group, for showing only. */
@@ -42,6 +43,28 @@ export interface EntryFieldDef {
   item?: readonly ItemProp[];
   /** What an entry or entries field's link is called from the entry it names (D28): "Member of". Read there, never written. */
   reverse?: string;
+  /**
+   * A two-way link (D29): it reads the same, under its label, from both ends ("Allied with"), and is
+   * written in one end's file only. It has no `reverse`.
+   */
+  symmetric?: boolean;
+  /** Whether the graph draws its links (D29). Default: yes, between the types the graph shows. */
+  graph?: boolean;
+  /** How the graph draws its links (D29), as a relationship type's style: a palette colour and a line. */
+  style?: RelationshipStyle;
+  /** Its reverse is shown on the named entry's card (D29): the NPC's card says "Member of: the Tide Choir". */
+  reverseCard?: boolean;
+}
+
+/** The types an entry or entries field names (D29: one, or several), or none for any type. */
+export function fieldTypes(f: Pick<EntryFieldDef, "type">): readonly string[] | undefined {
+  return f.type === undefined ? undefined : typeof f.type === "string" ? [f.type] : f.type;
+}
+
+/** Whether an entry or entries field may name an entry of `type`: one of its types, or any where it names none. */
+export function namesType(f: Pick<EntryFieldDef, "type">, type: string): boolean {
+  const types = fieldTypes(f);
+  return !types || types.includes(type);
 }
 
 /** The holds a list may be of (D28): `entries` is a list already, and a list of entries is `entries`. */

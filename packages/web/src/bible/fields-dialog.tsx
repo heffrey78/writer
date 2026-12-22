@@ -385,8 +385,14 @@ function Editing({ novelId, novel, type, close }: { novelId: string; novel: Book
                     <div className="flex flex-wrap gap-2 pl-6">
                       <label className="grid min-w-40 flex-1 gap-1 text-xs font-medium">
                         Of the type
-                        <select value={r.type ?? ""} onChange={(e) => set(r.id, { type: e.target.value || undefined })} className={control}>
+                        <select value={typeof r.type === "string" ? r.type : r.type ? "*several" : ""} onChange={(e) => set(r.id, { type: e.target.value || undefined })} className={control}>
                           <option value="">Any {w.entity.one}</option>
+                          {/* Several types (D29) are kept as written until one is picked. */}
+                          {r.type && typeof r.type !== "string" && (
+                            <option value="*several" disabled>
+                              {r.type.map((k) => novel.entityTypes.find((t) => t.key === k)?.label ?? k).join(" or ")}
+                            </option>
+                          )}
                           {novel.entityTypes.map((t) => (
                             <option key={t.key} value={t.key}>
                               {t.label}

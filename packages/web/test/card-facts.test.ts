@@ -19,4 +19,11 @@ describe("an index card's facts (#403)", () => {
     const book = { ...campaign, entities: campaign.entities.map((e) => (e.name === "Voss" ? { ...e, fields: { faction: "fac_t1de00" } } : e)) };
     expect(cardFacts(entry(book, "Voss"), book)).toEqual(["The Tide Choir", "Member of The Tide Choir"]);
   });
+
+  it("shows first a link whose field puts its reverse on cards (D29), as a card field, before other links", () => {
+    const entityTypes = campaign.entityTypes.map((t) => (t.key === "faction" ? { ...t, fields: [...(t.fields ?? []), { key: "patrons", holds: "entries" as const, type: "npc", reverse: "Patron of", reverseCard: true }] } : t));
+    const entities = campaign.entities.map((e) => (e.name === "The Watch" ? { ...e, fields: { patrons: ["npc_v0ss01"] } } : e));
+    const book = { ...campaign, entityTypes, entities };
+    expect(cardFacts(entry(book, "Voss"), book)).toEqual(["Patron of The Watch", "Member of The Tide Choir"]);
+  });
 });
