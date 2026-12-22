@@ -99,5 +99,23 @@ describe("writer migrate and validate --links (#443)", () => {
     expect(moved.code, moved.err).toBe(0);
     expect(readFileSync(marta, "utf8")).toContain("fields:\n  factions:\n    - fac_t1de00\n");
   });
+
+  it("folds the novel's own Allied with into the novel's under its own key, or the novel's with --label, or keeps them apart; refuses any other way (#442)", () => {
+    const novel = fileURLToPath(new URL("../../../examples/sample-novel", import.meta.url));
+    const allied = (how?: string) => {
+      const dir = join(tmp, `cli-allied-${how ?? "unchosen"}`);
+      cpSync(novel, dir, { recursive: true });
+      repoOf(dir);
+      const r = cli("migrate", dir, ...(how ? ["--label", `allies=${how}`] : []));
+      expect(r.code, r.err).toBe(0);
+      const manifest = readFileSync(join(dir, "book.yaml"), "utf8");
+      return [...manifest.matchAll(/- key: (\w+)\n\s+label: Allied with\n/g)].map((m) => m[1]);
+    };
+    expect(allied()).toEqual(["allies"]);
+    expect(allied("own")).toEqual(["allies"]);
+    expect(allied("default")).toEqual(["ally"]);
+    expect(allied("apart")).toEqual(["allies"]);
+    expect(cli("migrate", join(tmp, "nowhere"), "--label", "allies=both")).toMatchObject({ code: 1, err: '--label needs <name>=own or default or apart, not "allies=both"\n' });
+  });
 });
 

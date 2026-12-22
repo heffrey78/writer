@@ -8,7 +8,7 @@ export { appendPicture, bookPictures, pictureMarkdown, pictureUses, removePictur
 export { kindOf, loadBook } from "./load.ts";
 export { carrierOf, carryingField, entriesOf, entryIds, fieldName, itemsOf, itemText, recordEntries, roleOf, storyTimeField, storyTimeValue, graphTypes, typesThatAre } from "./fields.ts";
 export { FIRST_FORMAT, inOlderFormat, MANIFEST, OLDER_FORMAT, readManifest, SCHEMA_VERSION, type Manifest } from "./manifest.ts";
-export { foldLinks, type Disagreement, type FoldChoice, type Folded } from "./link-folds.ts";
+export { foldLinks, type Disagreement, type FoldChoice, type Folded, type LabelFold, type SameLabel } from "./link-folds.ts";
 export { LINKS_FORMAT, relationshipsMove, relationshipsMovePlan, type LinkSide, type RelationshipsMovePlan, type SideableKind, type RelationshipReference, type RelationshipsMove, type RelationshipsMoveOptions } from "./relationships-move.ts";
 export { arrangeSidebar, barPages, BASE_PAGES, sidebarOf, sidebarPages, withTasks, type SidebarFile } from "./sidebar.ts";
 export { BASE_SIDEBAR, kindByKey, knownKind, knownKinds, levelFields, levelOf, readFields, registerKind, schemaKey, shapeIn, startLevels, NOVEL_KIND, type BookKind, type FieldDef, type LinkFold, type LinkFolds, type ItemProp, type LevelDef, type Noun, type SidebarGroup, type StatusDef } from "./kinds.ts";

@@ -328,6 +328,10 @@ export interface RelationshipsMovePlan {
   references: RelationshipReference[];
   /** Every place an entry's field and its relationships disagree, each with its choice key. */
   disagreements: Disagreement[];
+  /** The book's own kinds of relationship called what a default field is: the writer says how each folds. */
+  sameLabel: SameLabel[];
+  /** Kinds of relationship the move can't keep: none written, and no types to go on. */
+  unplaced: string[];
 }
 
 /**
@@ -336,12 +340,12 @@ export interface RelationshipsMovePlan {
  */
 export async function relationshipsMovePlan(source: FileSource, options: RelationshipsMoveOptions = {}): Promise<RelationshipsMovePlan | undefined> {
   const first = await relationshipsMove(source, options);
-  if (!first.moved && first.references) return { links: 0, entries: [], sideable: [], references: first.references, disagreements: [] };
+  if (!first.moved && first.references) return { links: 0, entries: [], sideable: [], references: first.references, disagreements: [], sameLabel: [], unplaced: [] };
   const choices = { ...Object.fromEntries((first.moved ? [] : (first.disagreements ?? [])).map((d) => [d.choice, "links" as const])), ...options.choices };
   const move = first.moved ? first : await relationshipsMove(source, { ...options, choices });
   if (!move.moved) return undefined;
   const book = await loadBook(source);
   const byFile = new Map(book.entities.map((e) => [e.file, e.id]));
   const entries = move.writes.flatMap((w) => (byFile.has(w.path) ? [byFile.get(w.path)!] : []));
-  return { links: move.links, entries, sideable: move.sideable, references: [], disagreements: move.disagreements };
+  return { links: move.links, entries, sideable: move.sideable, references: [], disagreements: move.disagreements, sameLabel: move.sameLabel, unplaced: move.unplaced };
 }

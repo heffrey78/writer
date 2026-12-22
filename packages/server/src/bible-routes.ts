@@ -54,8 +54,8 @@ export async function body(c: Context): Promise<Record<string, unknown>> {
  * POST  /:id/notes/:note/pin                   { scene, pinned }: pinned to the top of the scene's notes (its other unpinned), or not
  * POST  /:id/notes/:note/delete                { base? }
  * POST  /:id/notes/:note/promote               { chapter, keep } → 201 { id, file }: the scene it became (what a module makes of one is the module's route)
- * POST  /:id/migrate                           { shape?, entryNotes?, links?, sides?, choices? } → { migrated, commit }: the book moved on, one commit: its kind's newest shape (D23), entries' notes into its notes (D20), its relationships into its entries as links (D29, format 4), as asked
- * POST  /:id/migrate/links                     { sides?, choices? } → { plan }: what moving its relationships would do (#443); plan null when there are none to move
+ * POST  /:id/migrate                           { shape?, entryNotes?, links?, sides?, choices?, labels? } → { migrated, commit }: the book moved on, one commit: its kind's newest shape (D23), entries' notes into its notes (D20), its relationships into its entries as links (D29, format 4), as asked
+ * POST  /:id/migrate/links                     { sides?, choices?, labels? } → { plan }: what moving its relationships would do (#443); plan null when there are none to move
  * POST  /:id/convert                           { to } → { commit, files, notes }: the book made a book of the kind `to`, by its kind's modules' conversion, one commit (#39)
  * PUT   /:id/sidebar                           { sidebar: { groups?, hidden? } | null } → { commit, files }: the writer's arrangement of the sidebar in book.yaml, or the kind's again (#63)
  * POST  /:id/bible/entity-types                { key, prefix, label, folder?, color? }
@@ -174,12 +174,12 @@ export function bibleRoutes(routes: Hono<Env>): void {
     return operation(c, () => bible(c).promoteNote(c.req.param("note"), String(chapter ?? ""), { keep: keep === true }, c.var.ws.manuscript), 201);
   });
   routes.post("/:id/migrate", async (c) => {
-    const { entryNotes, shape, links, sides, choices } = await body(c);
-    return operation(c, () => bible(c).migrate({ entryNotes: entryNotes === true, shape: shape === true, links: links === true, ...linkOptions(sides, choices) }));
+    const { entryNotes, shape, links, sides, choices, labels } = await body(c);
+    return operation(c, () => bible(c).migrate({ entryNotes: entryNotes === true, shape: shape === true, links: links === true, ...linkOptions(sides, choices, labels) }));
   });
   routes.post("/:id/migrate/links", async (c) => {
-    const { sides, choices } = await body(c);
-    return operation(c, async () => ({ plan: (await bible(c).linksMove(linkOptions(sides, choices))) ?? null }));
+    const { sides, choices, labels } = await body(c);
+    return operation(c, async () => ({ plan: (await bible(c).linksMove(linkOptions(sides, choices, labels))) ?? null }));
   });
   routes.post("/:id/convert", async (c) => {
     const { to } = await body(c);
@@ -207,10 +207,11 @@ export function bibleRoutes(routes: Hono<Env>): void {
 }
 
 /** A move's sides and choices from a request: only the values they may be. */
-function linkOptions(sides: unknown, choices: unknown): { sides?: Record<string, "from" | "to">; choices?: Record<string, "field" | "links"> } {
+function linkOptions(sides: unknown, choices: unknown, labels: unknown): { sides?: Record<string, "from" | "to">; choices?: Record<string, "field" | "links">; labels?: Record<string, "own" | "default" | "apart"> } {
   const only = <T extends string>(o: unknown, values: readonly T[]) =>
     o && typeof o === "object" ? (Object.fromEntries(Object.entries(o).filter(([, v]) => values.includes(v as T))) as Record<string, T>) : undefined;
   const s = only(sides, ["from", "to"] as const);
   const c = only(choices, ["field", "links"] as const);
-  return { ...(s ? { sides: s } : {}), ...(c ? { choices: c } : {}) };
+  const l = only(labels, ["own", "default", "apart"] as const);
+  return { ...(s ? { sides: s } : {}), ...(c ? { choices: c } : {}), ...(l ? { labels: l } : {}) };
 }

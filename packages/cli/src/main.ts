@@ -55,6 +55,10 @@ Commands:
                             Where an entry's field and its relationships disagree, which
                             holds: "field" or "links", at a place as migrate lists it
                             (entry.field@scene); repeatable
+      --label <kind>=<how>  A kind of relationship called what one of the kind's own
+                            links is: fold it in under its own key ("own", the default),
+                            the kind's ("default"), or keep the two apart ("apart");
+                            repeatable
   tasks import [dir]        Bring the book's open GitHub issues in as tasks, as one commit:
                             each issue names its task, and the tasks are mirrored to GitHub
                             (a book in the new format; closed issues stay on GitHub)
@@ -77,6 +81,7 @@ async function main(argv: string[]): Promise<number> {
       links: { type: "string" },
       side: { type: "string", multiple: true },
       choose: { type: "string", multiple: true },
+      label: { type: "string", multiple: true },
       check: { type: "boolean" },
       port: { type: "string" },
       format: { type: "string" },
@@ -138,7 +143,8 @@ async function main(argv: string[]): Promise<number> {
       try {
         const sides = pairs(values.side, ["from", "to"], "--side") as Record<string, "from" | "to">;
         const choices = pairs(values.choose, ["field", "links"], "--choose") as Record<string, "field" | "links">;
-        return runMigrate(rest[0] ?? ".", { sides, choices });
+        const labels = pairs(values.label, ["own", "default", "apart"], "--label") as Record<string, "own" | "default" | "apart">;
+        return runMigrate(rest[0] ?? ".", { sides, choices, labels });
       } catch (e) {
         console.error((e as Error).message);
         return 1;

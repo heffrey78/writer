@@ -1,20 +1,20 @@
 import { resolve } from "node:path";
-import type { FoldChoice, LinkSide } from "@writer/core";
+import type { FoldChoice, LabelFold, LinkSide } from "@writer/core";
 import { migrateBook } from "@writer/server";
 
 /**
  * Move the book in `dir` on: its kind's newest shape (D23), entries' notes into its notes (D20), its
- * relationships into its entries as links (D29, format 4), with the writer's `sides` and `choices`, as
+ * relationships into its entries as links (D29, format 4), with the writer's `sides`, `choices` and `labels`, as
  * one commit; return the process exit code.
  */
 export async function runMigrate(
   dir: string,
-  { sides = {}, choices = {} }: { sides?: Record<string, LinkSide>; choices?: Record<string, FoldChoice> } = {},
+  { sides = {}, choices = {}, labels }: { sides?: Record<string, LinkSide>; choices?: Record<string, FoldChoice>; labels?: Record<string, LabelFold> } = {},
   out: (s: string) => void = console.log,
   err: (s: string) => void = console.error,
 ): Promise<number> {
   const root = resolve(dir);
-  const { migration, result } = await migrateBook(root, undefined, { entryNotes: true, shape: true, links: true, sides, choices });
+  const { migration, result } = await migrateBook(root, undefined, { entryNotes: true, shape: true, links: true, sides, choices, ...(labels ? { labels } : {}) });
   if (migration.status === "current") {
     out("Already in the newest format: nothing to do.");
     return 0;

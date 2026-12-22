@@ -98,3 +98,24 @@ test("where Marta's faction and her Member of disagree, the move waits for the w
   await expect(dialog(page)).toHaveCount(0);
   await expect.poll(() => readFileSync(join(dir, "codex/npcs/marta.md"), "utf8")).toContain("fields:\n  factions:\n    - fac_t1de00\n");
 });
+
+test("the novel's own Allied with is offered as one with the novel's, under its own key unless the writer picks the other, by keyboard (#442)", async ({ page, app }) => {
+  const dir = app.novelRepo("allied");
+  await app.restart(dir);
+  await page.goto(app.launchUrl);
+  await palette(page, "move the relationships");
+  const same = dialog(page).getByRole("group", { name: "“Allied with” is one of this kind's own links too. Make them one?" });
+  await expect(same.getByRole("radio", { name: "One link, written as your “allies”" })).toBeChecked();
+  await expect(same.getByRole("radio", { name: "Keep them apart: two links called “Allied with”" })).not.toBeChecked();
+  await both(page);
+  await same.getByRole("radio", { name: "One link, written as the kind's “ally”" }).press("Space");
+  await expect(same.getByRole("radio", { name: "One link, written as the kind's “ally”" })).toBeChecked();
+  const move = dialog(page).getByRole("button", { name: "Move them" });
+  await expect(move).toBeEnabled();
+  await move.press("Enter");
+  await expect(dialog(page)).toHaveCount(0);
+  await expect.poll(() => existsSync(join(dir, "bible/relationships.yaml"))).toBe(false);
+  const manifest = readFileSync(join(dir, "book.yaml"), "utf8");
+  expect(manifest).toContain("    - key: ally\n      label: Allied with\n");
+  expect(manifest).not.toContain("key: allies\n");
+});

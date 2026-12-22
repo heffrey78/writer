@@ -1,4 +1,4 @@
-import { pieceName, vocabulary, type Book, type Disagreement, type FoldChoice, type LinkSide, type SideableKind } from "@writer/core";
+import { pieceName, vocabulary, type Book, type Disagreement, type FoldChoice, type LabelFold, type LinkSide, type SameLabel, type SideableKind } from "@writer/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Dialog } from "radix-ui";
 import { useState } from "react";
@@ -11,7 +11,8 @@ import { useNotice } from "./notice.tsx";
 /*
  * Moving a book's relationships into its entries, once (D29, #443): the writer sees how many move and
  * into which entries, may have a kind of link written at its other end, chooses wherever an entry's
- * field and its relationships disagree (#442), and is told that earlier copies of Writer won't open the
+ * field and its relationships disagree (#442), says how a kind called what one of its kind's own links
+ * is called folds into it (under the book's own key unless the writer picks the other), and is told that earlier copies of Writer won't open the
  * book after. One commit, which Undo takes back.
  */
 
@@ -35,9 +36,10 @@ function Asking({ novelId, novel, onClose }: { novelId: string; novel: Book; onC
   const show = useNotice((n) => n.show);
   const [sides, setSides] = useState<Record<string, LinkSide>>({});
   const [choices, setChoices] = useState<Record<string, FoldChoice>>({});
+  const [labels, setLabels] = useState<Record<string, LabelFold>>({});
   const [failed, setFailed] = useState<string>();
   const [moving, setMoving] = useState(false);
-  const plan = useQuery({ queryKey: [...keys.novel(novelId), "links-move", sides, choices], queryFn: () => api.linksMove(novelId, { sides, choices }), placeholderData: (p) => p });
+  const plan = useQuery({ queryKey: [...keys.novel(novelId), "links-move", sides, choices, labels], queryFn: () => api.linksMove(novelId, { sides, choices, labels }), placeholderData: (p) => p });
   const w = vocabulary(novel.kind);
   const name = (id: string) => novel.entities.find((e) => e.id === id)?.name ?? id;
   const piece = (id: string | undefined) => {
@@ -50,7 +52,7 @@ function Asking({ novelId, novel, onClose }: { novelId: string; novel: Book; onC
   const move = async () => {
     setMoving(true);
     try {
-      const result = await api.migrate(novelId, { links: true, sides, choices });
+      const result = await api.migrate(novelId, { links: true, sides, choices, labels });
       await queryClient.invalidateQueries({ queryKey: keys.novel(novelId) });
       const files = result.files.filter((f) => !f.startsWith(".github/"));
       const commit = result.commit;
@@ -103,6 +105,9 @@ function Asking({ novelId, novel, onClose }: { novelId: string; novel: Book; onC
                   </ul>
                 </ErrorAlert>
               )}
+              {p.sameLabel.map((s) => (
+                <SameName key={s.relationship} same={s} value={labels[s.relationship] ?? s.fold} onChange={(fold) => setLabels({ ...labels, [s.relationship]: fold })} />
+              ))}
               {p.sideable.map((k) => (
                 <Side key={k.key} kind={k} value={sides[k.key] ?? k.side} onChange={(side) => setSides({ ...sides, [k.key]: side })} entity={w.entity.one} />
               ))}
@@ -148,6 +153,29 @@ function Side({ kind, value, onChange, entity }: { kind: SideableKind; value: Li
       <label className="flex items-center gap-2">
         <input type="radio" name={name} checked={value === "to"} onChange={() => onChange("to")} />
         The one it ends at, as “{kind.reverse}”
+      </label>
+    </fieldset>
+  );
+}
+
+/** A kind of relationship called what one of the kind's own links is: one link under which key, or two of the same name. */
+function SameName({ same, value, onChange }: { same: SameLabel; value: LabelFold; onChange: (fold: LabelFold) => void }) {
+  const name = `same-${same.relationship}`;
+  const keyed = (key: string) => key.replace(/_/g, " ");
+  return (
+    <fieldset className="grid gap-1 text-sm">
+      <legend className="font-medium">“{same.label}” is one of this kind's own links too. Make them one?</legend>
+      <label className="flex items-center gap-2">
+        <input type="radio" name={name} checked={value === "own"} onChange={() => onChange("own")} />
+        One link, written as your “{keyed(same.own)}”
+      </label>
+      <label className="flex items-center gap-2">
+        <input type="radio" name={name} checked={value === "default"} onChange={() => onChange("default")} />
+        One link, written as the kind's “{keyed(same.default)}”
+      </label>
+      <label className="flex items-center gap-2">
+        <input type="radio" name={name} checked={value === "apart"} onChange={() => onChange("apart")} />
+        Keep them apart: two links called “{same.label}”
       </label>
     </fieldset>
   );
