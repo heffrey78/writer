@@ -41,6 +41,10 @@ export async function body(c: Context): Promise<Record<string, unknown>> {
  * POST  /:id/bible/relationships/:rel/change   { at, type?, note? } → { id, commit }
  * POST  /:id/bible/relationships/:rel/end      { at }
  * POST  /:id/bible/relationships/:rel/delete
+ * POST  /:id/bible/links                       { kind, from, to, since?, until?, note?, details? } → 201 { file, commit }: a link, written where its kind lives (D29)
+ * POST  /:id/bible/links/change                { id, changes: { since?, until?, note?, details? }, base? } → { commit }: null takes one off
+ * POST  /:id/bible/links/end                   { id, at, base? } → { commit }
+ * POST  /:id/bible/links/delete                { id, base? } → { commit }
  * POST  /:id/notes                              { title?, tags?, scenes?, note? } → 201 { id, file }: a writer's note (D12); untitled, its first words are its title
  * PATCH /:id/notes/:note                       { changes: { title?, tags?, scenes?, color?, note? }, base? } → { file }
  * POST  /:id/notes/:note/settle                { base?, named? } → { file }: left; untitled and empty, removed (file null); untitled, named from its first words; `named`, its file follows its new title
@@ -118,6 +122,19 @@ export function bibleRoutes(routes: Hono<Env>): void {
   routes.post("/:id/bible/relationships/:rel/end", async (c) => {
     const { at } = await body(c);
     return operation(c, () => bible(c).endRelationship(c.req.param("rel"), String(at ?? "")));
+  });
+  routes.post("/:id/bible/links", async (c) => operation(c, async () => bible(c).addLink((await body(c)) as never), 201));
+  routes.post("/:id/bible/links/change", async (c) => {
+    const { id, changes, base } = await body(c);
+    return operation(c, () => bible(c).changeLink(String(id ?? ""), (changes ?? {}) as never, typeof base === "string" ? base : undefined));
+  });
+  routes.post("/:id/bible/links/end", async (c) => {
+    const { id, at, base } = await body(c);
+    return operation(c, () => bible(c).endLink(String(id ?? ""), String(at ?? ""), typeof base === "string" ? base : undefined));
+  });
+  routes.post("/:id/bible/links/delete", async (c) => {
+    const { id, base } = await body(c);
+    return operation(c, () => bible(c).removeLink(String(id ?? ""), typeof base === "string" ? base : undefined));
   });
   routes.post("/:id/notes", async (c) => operation(c, async () => bible(c).createNote((await body(c)) as never), 201));
   routes.patch("/:id/notes/:note", async (c) => {

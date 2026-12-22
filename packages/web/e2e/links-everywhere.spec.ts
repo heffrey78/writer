@@ -130,7 +130,7 @@ test("an entry's page has one Links section: what names it in theirs, then its r
 
   // At a phone's width, the same section, its Add a relationship within reach.
   await page.setViewportSize({ width: 375, height: 812 });
-  await relationships.getByRole("button", { name: "Add a relationship" }).scrollIntoViewIfNeeded();
+  // Pressed by its locator, which waits out the page laying itself out again at the new width.
   await relationships.getByRole("button", { name: "Add a relationship" }).press("Enter");
   await expect(page.getByRole("dialog", { name: /relationship/i })).toBeVisible();
   await axe(page);

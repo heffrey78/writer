@@ -200,3 +200,44 @@ describe("queries", async () => {
 
 
 
+
+describe("a list of one-line items (D29, #437)", () => {
+  const ids = ["fac_watch0", "fac_t1de00", "npc_v0ss01", "loc_be1fry"];
+  /** An entry's front matter whose list is plain IDs and `{ id, … }` flow maps, some with a comment. */
+  const entry = fc
+    .array(fc.record({ id: fc.constantFrom(...ids), role: fc.option(fc.constantFrom("leader", "agent"), { nil: undefined }), comment: fc.option(fc.constantFrom("since the flood", "unsure"), { nil: undefined }) }), { minLength: 1, maxLength: 5 })
+    .map((items) => `---\nid: npc_ma7ra1\nname: Marta\nfields:\n  factions:\n${items.map((x) => `    - ${x.role ? `{ id: ${x.id}, role: ${x.role} }` : x.id}${x.comment ? ` # ${x.comment}` : ""}\n`).join("")}---\n`);
+
+  it("takes an item added at its end on one line, and taken out again, leaves the file as it was", () => {
+    fc.assert(
+      fc.property(entry, fc.constantFrom(...ids), (text, id) => {
+        const n = (readFrontMatter(text)!["fields"] as { factions: unknown[] }).factions.length;
+        const added = editFrontMatter(text, [{ path: ["fields", "factions", n], value: { id, since: "scn_tw0002" } }]);
+        expect(added.split("\n").filter((l) => l.includes(`{ id: ${id}, since: scn_tw0002 }`))).toHaveLength(1);
+        expect(editFrontMatter(added, [{ path: ["fields", "factions", n], remove: true }])).toBe(text);
+      }),
+    );
+  });
+
+  it("gives an item details and takes them off on its own line, its comment kept", () => {
+    fc.assert(
+      fc.property(entry, fc.nat(), (text, k) => {
+        const items = (readFrontMatter(text)!["fields"] as { factions: unknown[] }).factions;
+        const i = k % items.length;
+        const was = items[i];
+        const id = typeof was === "string" ? was : (was as { id: string }).id;
+        const ended = editFrontMatter(text, [{ path: ["fields", "factions", i], value: { id, until: "scn_tw0002" } }]);
+        expect(ended.split("\n").length).toBe(text.split("\n").length);
+        expect(editFrontMatter(ended, [{ path: ["fields", "factions", i], value: was }])).toBe(text);
+      }),
+    );
+  });
+
+  it("leaves a list written in blocks in blocks: an item added, or a plain ID given details, is a block like the others", () => {
+    const text = "---\nid: fac_t1de00\nfields:\n  members:\n    - id: npc_v0ss01\n      role: leader\n    - npc_ma7ra1 # in secret\n---\n";
+    const added = editFrontMatter(text, [{ path: ["fields", "members", 2], value: { id: "pc_k1th00", role: "spy" } }]);
+    expect(added).toBe(text.replace("# in secret\n", "# in secret\n    - id: pc_k1th00\n      role: spy\n"));
+    const given = editFrontMatter(text, [{ path: ["fields", "members", 1], value: { id: "npc_ma7ra1", role: "spy" } }]);
+    expect(given).toBe(text.replace("    - npc_ma7ra1 # in secret\n", "    - id: npc_ma7ra1\n      role: spy\n"));
+  });
+});

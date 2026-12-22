@@ -191,7 +191,8 @@ test("from a person's page: added to a faction with a role, the role changed, an
   await page.emulateMedia({ colorScheme: "light" });
   await links.getByRole("button", { name: "Save" }).click();
   await expect(links.getByRole("definition")).toHaveText("The Tide Choir (spy)");
-  const added = before.replace("# in secret\n", "# in secret\n    - id: npc_v0ss01\n      role: spy\n");
+  // Written like the items before it, on one line (#437).
+  const added = before.replace("# in secret\n", "# in secret\n    - { id: npc_v0ss01, role: spy }\n");
   expect(readFileSync(choir, "utf8")).toBe(added);
   expect(readFileSync(voss, "utf8")).toBe(person);
 
@@ -234,7 +235,7 @@ test("a faction changed underneath while a person is added to it: refused, then 
   await axe(page);
   await links.getByRole("button", { name: "Save" }).click();
   await expect(links.getByRole("definition")).toHaveText("The Tide Choir (leader)");
-  expect(readFileSync(choir, "utf8")).toBe(before.replace(/\n---\n$/, "\nfields:\n  members:\n    - npc_ma7ra1\n    - id: npc_v0ss01\n      role: leader\n---\n"));
+  expect(readFileSync(choir, "utf8")).toBe(before.replace(/\n---\n$/, "\nfields:\n  members:\n    - npc_ma7ra1\n    - { id: npc_v0ss01, role: leader }\n---\n"));
 });
 
 /** The campaign with Voss leading the Tide Choir and Marta in it too, and lists on both of them. */
