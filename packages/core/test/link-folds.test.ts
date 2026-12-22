@@ -74,7 +74,15 @@ describe("the fold (#442)", () => {
     expect(await membership(book, true)).toEqual(await membership(before, false));
     expect(validateBook(book).filter((d) => d.severity === "error")).toEqual([]);
     // The NPC's faction is gone from its declaration; Factions is the kind's default.
-    expect(book.entityTypes.find((t) => t.key === "npc")!.fields!.map((f) => f.key)).toEqual(["status", "factions", "disposition", "location", "voice", "serves", "allied", "rival"]);
+    expect(book.entityTypes.find((t) => t.key === "npc")!.fields!.map((f) => f.key)).toEqual(["status", "factions", "disposition", "location", "voice", "allied"]);
+    // Serves and Rival of, which nothing folds into, aren't added: the book didn't have them.
+  });
+
+  it("adds no default field nothing folds into", async () => {
+    const moved = await relationshipsMove(memorySource(agreeing()));
+    if (!moved.moved) throw new Error(JSON.stringify(moved));
+    const book = await loadBook(memorySource(applied(agreeing(), moved.writes)));
+    for (const t of book.entityTypes) expect(t.fields?.map((f) => f.key) ?? [], t.key).not.toContain("serves");
   });
 
   it("gives a faction's leader who isn't a member a Factions item, role leader, and takes the leader from the faction's file, byte for byte", async () => {

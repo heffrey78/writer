@@ -1,7 +1,7 @@
 import { editFrontMatter, editYaml, type YamlEdit } from "./edit.ts";
 import { writtenField } from "./entry-fields.ts";
 import type { EntryFieldDef } from "./ids.ts";
-import { foldLinks, type Disagreement, type FoldChoice } from "./link-folds.ts";
+import { foldLinks, type Disagreement, type FoldChoice, type LabelFold, type SameLabel } from "./link-folds.ts";
 import { loadBook } from "./load.ts";
 import { MANIFEST } from "./manifest.ts";
 import type { Book } from "./model.ts";
@@ -30,6 +30,8 @@ export interface RelationshipsMoveOptions {
   sides?: Readonly<Record<string, LinkSide>>;
   /** For each disagreement between an entry's field and its relationships (#442), by its `choice` key, which holds. */
   choices?: Readonly<Record<string, FoldChoice>>;
+  /** For each of the book's kinds of relationship called what a default field is, by its key: fold it under its own key (unchosen), the default's, or keep it apart. */
+  labels?: Readonly<Record<string, LabelFold>>;
 }
 
 /** A file to write, or to remove (content null). */
@@ -53,6 +55,7 @@ export type RelationshipsMove =
       links: number;
       fields: { type: string; field: EntryFieldDef }[];
       disagreements: Disagreement[];
+      sameLabel: SameLabel[];
       /** Kinds of relationship with no relationships and no types to go on: not kept, and said so in the message. */
       unplaced: string[];
     };
@@ -84,7 +87,7 @@ async function textFiles(source: FileSource, dir = ""): Promise<string[]> {
  * neither relationship types nor relationships; nothing, and what names a relationship's ID, where
  * something does (it would point nowhere once moved). `source` is the book as it'll be when it's made.
  */
-export async function relationshipsMove(source: FileSource, { sides = {}, choices = {} }: RelationshipsMoveOptions = {}): Promise<RelationshipsMove> {
+export async function relationshipsMove(source: FileSource, { sides = {}, choices = {}, labels = {} }: RelationshipsMoveOptions = {}): Promise<RelationshipsMove> {
   const book = await loadBook(source);
   if (!book.relationshipTypes.length && !book.relationships.length) return { moved: false };
   const store = `${book.kind.folders.codex}/relationships.yaml`;
@@ -102,7 +105,7 @@ export async function relationshipsMove(source: FileSource, { sides = {}, choice
   // What folds into the kind's default fields (#442): it waits for the writer's choice wherever the two disagree.
   const texts = new Map<string, string>();
   for (const e of book.entities) texts.set(e.file, (await source.read(e.file)) ?? "");
-  const folded = foldLinks(book, texts, choices);
+  const folded = foldLinks(book, texts, choices, labels);
   if (folded.unresolved.length) return { moved: false, disagreements: folded.unresolved };
 
   const typeOf = new Map(book.entities.map((e) => [e.id, e.type]));
@@ -119,7 +122,7 @@ export async function relationshipsMove(source: FileSource, { sides = {}, choice
   for (const t of book.relationshipTypes) {
     const mine = rest.filter((r) => r.type === t.key);
     // A kind that folds into a default field keeps a field of its own only for what didn't fold, between the types written.
-    const folds = !!book.kind.linkFolds?.folds.some((f) => f.relationship === t.key);
+    const folds = folded.kinds.has(t.key);
     if (folds && !mine.length) continue;
     const written = (end: "from" | "to") => uniq(mine.map((r) => typeOf.get(r[end])).filter((x): x is string => !!x));
     // The types an end may be: those declared, and any written outside them; where none are declared, those written.
@@ -214,7 +217,7 @@ export async function relationshipsMove(source: FileSource, { sides = {}, choice
   const entries = edits.size;
   const message = `${links === 1 ? "1 relationship" : `${links} relationships`} moved into ${entries === 1 ? "1 entry" : `${entries} entries`} as links`;
   const lost = unplaced.length ? `; ${unplaced.length === 1 ? "a kind of relationship" : `${unplaced.length} kinds of relationship`} with none written and no types named, not kept: ${unplaced.map((k) => book.relationshipTypes.find((t) => t.key === k)!.label ?? k).join(", ")}` : "";
-  return { moved: true, writes, message: message + lost, links, fields, disagreements: folded.disagreements, unplaced };
+  return { moved: true, writes, message: message + lost, links, fields, disagreements: folded.disagreements, sameLabel: folded.sameLabel, unplaced };
 }
 
 /** A link to be written: the other end, its span, and its notes (more than one where relationships merged). */

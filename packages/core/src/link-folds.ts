@@ -1,7 +1,7 @@
 import { readFrontMatter, type YamlEdit } from "./edit.ts";
-import { fieldsAt } from "./entry-fields.ts";
+import { fieldLabel, fieldsAt } from "./entry-fields.ts";
 import type { EntryFieldDef } from "./ids.ts";
-import type { LinkFold } from "./kinds.ts";
+import type { LinkFold, LinkFolds } from "./kinds.ts";
 import type { Book, Entity, Relationship } from "./model.ts";
 
 /*
@@ -31,9 +31,30 @@ export interface Disagreement {
 /** Which says what holds over a disagreement: the entry's field, or its relationships. */
 export type FoldChoice = "field" | "links";
 
+/**
+ * How a book's own kind of relationship that says what a default field says (the same label, the same
+ * way round) is moved: folded into one field under the book's own key (the default), under the
+ * default's key, or kept apart, as two kinds of the same name.
+ */
+export type LabelFold = "own" | "default" | "apart";
+
+/** A book's kind of relationship called what a default field is called: offered to the writer to fold. */
+export interface SameLabel {
+  /** The relationship type's key. */
+  relationship: string;
+  label: string;
+  /** The key the book's own would have, and the default's. */
+  own: string;
+  default: string;
+  /** What the move does with it, as chosen or (unchosen) "own". */
+  fold: LabelFold;
+}
+
 export interface Folded {
   /** The relationships folded, by ID: the move writes no field of their own for them. */
   relationships: Set<string>;
+  /** The kinds of relationship that fold, by key: the kind's, and the book's own called what a default is. */
+  kinds: Set<string>;
   /** Each entry file's edits. */
   edits: Map<string, YamlEdit[]>;
   /** Each type's fields once folded: what the book declared, less the folded earlier fields, with the defaults. */
@@ -43,6 +64,8 @@ export interface Folded {
   disagreements: Disagreement[];
   /** Those no choice was given for: the move waits for them. */
   unresolved: Disagreement[];
+  /** The book's own kinds of relationship called what a default is, and what's done with each. */
+  sameLabel: SameLabel[];
 }
 
 type Source = "field" | "links" | "extra";
@@ -65,10 +88,10 @@ const fits = (def: EntryFieldDef, type: string | undefined) => def.type === unde
 const idOf = (v: unknown): string | undefined => (typeof v === "string" ? v : v && typeof v === "object" && typeof (v as { id?: unknown }).id === "string" ? (v as { id: string }).id : undefined);
 const idsOf = (v: unknown): string[] => (Array.isArray(v) ? v.map(idOf).filter((x): x is string => !!x) : [idOf(v)].filter((x): x is string => !!x));
 
-export function foldLinks(book: Book, texts: ReadonlyMap<string, string>, choices: Readonly<Record<string, FoldChoice>> = {}): Folded {
-  const none: Folded = { relationships: new Set(), edits: new Map(), types: new Map(), keys: new Set(), disagreements: [], unresolved: [] };
-  const table = book.kind.linkFolds;
-  if (!table) return none;
+export function foldLinks(book: Book, texts: ReadonlyMap<string, string>, choices: Readonly<Record<string, FoldChoice>> = {}, labels: Readonly<Record<string, LabelFold>> = {}): Folded {
+  const none: Folded = { relationships: new Set(), kinds: new Set(), edits: new Map(), types: new Map(), keys: new Set(), disagreements: [], unresolved: [], sameLabel: [] };
+  if (!book.kind.linkFolds) return none;
+  const { table, sameLabel } = withSameLabels(book, book.kind.linkFolds, labels);
   const n = book.pieces.length;
   const order = new Map(book.pieces.map((p, i) => [p.id, i]));
   const byId = new Map(book.entities.map((e) => [e.id, e]));
@@ -247,10 +270,14 @@ export function foldLinks(book: Book, texts: ReadonlyMap<string, string>, choice
     if (list.length) edits.set(e.file, list);
   }
 
-  // Each type's fields: the book's, less the earlier fields folded away, with each default in its place or after.
+  // Each type's fields: the book's, less the earlier fields folded away, with each default something
+  // folds into in its place or after. A default nothing folds into isn't added: the book didn't have it.
+  const used = new Set([...[...timelines.values()].map((t) => t.into), ...folding.map(({ fold }) => fold.into)]);
   const types = new Map<string, EntryFieldDef[]>();
-  for (const [type, defs] of Object.entries(table.fields)) {
+  for (const [type, all] of Object.entries(table.fields)) {
     if (!book.entityTypes.some((t) => t.key === type)) continue;
+    const defs = all.filter((d) => used.has(d.key));
+    if (!defs.length) continue;
     // An earlier field folded away gives its place to the field it folds into.
     const gone = new Map(folding.filter(({ fold }) => fold.field.type === type && fold.field.key !== fold.into).map(({ fold }) => [fold.field.key, fold.into]));
     const list: EntryFieldDef[] = declared(type).flatMap((f) => (defs.some((d) => d.key === f.key) ? [f] : gone.has(f.key) ? defs.filter((d) => d.key === gone.get(f.key)) : [f]));
@@ -259,7 +286,41 @@ export function foldLinks(book: Book, texts: ReadonlyMap<string, string>, choice
     types.set(type, [...placed, ...defs.filter((d) => !placed.includes(d))]);
   }
   const keys = new Set(Object.values(table.fields).flatMap((defs) => defs.map((d) => d.key)));
-  return { relationships, edits, types, keys, disagreements, unresolved };
+  const kinds = new Set(table.folds.map((f) => f.relationship).filter((k): k is string => !!k));
+  return { relationships, kinds, edits, types, keys, disagreements, unresolved, sameLabel };
+}
+
+/**
+ * The fold table with the book's own kinds of relationship that say what a default says: each folded
+ * into it as the writer chose, under its own key (with the default's declaration, and its own look) by
+ * default, or the default's; or left apart.
+ */
+function withSameLabels(book: Book, table: LinkFolds, labels: Readonly<Record<string, LabelFold>>): { table: LinkFolds; sameLabel: SameLabel[] } {
+  const sameLabel: SameLabel[] = [];
+  const folds: LinkFold[] = [...table.folds];
+  const fields: Record<string, EntryFieldDef[]> = Object.fromEntries(Object.entries(table.fields).map(([t, defs]) => [t, [...defs]]));
+  for (const r of book.relationshipTypes) {
+    if (table.folds.some((f) => f.relationship === r.key)) continue;
+    const label = r.label ?? r.key;
+    const matches = Object.entries(table.fields).flatMap(([type, defs]) => defs.filter((d) => fieldLabel(d) === label && !!d.symmetric === !!r.symmetric).map((d) => ({ type, d })));
+    if (!matches.length) continue;
+    const into = matches[0]!.d.key;
+    const own = r.key.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^[^a-z]+|_+$/g, "") || into;
+    const fold = labels[r.key] ?? "own";
+    sameLabel.push({ relationship: r.key, label, own, default: into, fold });
+    if (fold === "apart") continue;
+    const key = fold === "default" ? into : own;
+    const style = r.style && Object.keys(r.style).length ? { style: r.style } : {};
+    folds.push({ relationship: r.key, into: key });
+    for (const { type, d } of matches.filter((m) => m.d.key === into)) {
+      const list = fields[type]!;
+      const def: EntryFieldDef = { ...d, key, ...style };
+      const i = list.findIndex((x) => x.key === into);
+      if (key === into) list[i] = def;
+      else list.splice(i + 1, 0, def);
+    }
+  }
+  return { table: { fields, folds }, sameLabel };
 }
 
 /** An entries field's items over the book: each entry's runs, by what they say (role, notes), each an item with its span. */

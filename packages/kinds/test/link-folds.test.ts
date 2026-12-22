@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { fieldsAt, loadBook, memorySource, validateBook } from "@writer/core";
+import { fieldsAt, linksAt, loadBook, memorySource, relationshipsMove, validateBook, type Book } from "@writer/core";
 import { nodeSource } from "@writer/core/node";
 import { campaign, journal, nonfiction, novel } from "../src/index.ts";
 
@@ -55,5 +55,60 @@ describe("a campaign not moved", () => {
     const found = validateBook(book);
     expect(found.filter((d) => d.code === "W_UNKNOWN_KEY")).toEqual([]);
     expect(found.filter((d) => d.severity === "error" || d.severity === "warning")).toEqual([]);
+  });
+});
+
+/*
+ * #442: a book's own kind of relationship called what a default field is called says the same thing:
+ * the sample novel's Allied with (allies) and the novel's default Allied with (ally). The move folds
+ * them into one, under the book's own key unless the writer picks the default's, or keeps them apart
+ * when asked to; it adds no default nothing folds into.
+ */
+describe("a novel's own kind of relationship called what a default is", () => {
+  const sample = fileURLToPath(new URL("../../../examples/sample-novel", import.meta.url));
+  const filesOf = (dir: string, at = ""): Record<string, string> =>
+    Object.assign(
+      {},
+      ...readdirSync(join(dir, at)).map((name) => {
+        const path = at ? `${at}/${name}` : name;
+        return statSync(join(dir, path)).isDirectory() ? filesOf(dir, path) : /\.(md|ya?ml)$/.test(name) ? { [path]: readFileSync(join(dir, path), "utf8") } : {};
+      }),
+    );
+  const applied = (files: Record<string, string>, writes: readonly { path: string; content: string | null }[]) => {
+    const out = { ...files };
+    for (const w of writes) if (w.content === null) delete out[w.path];
+    else out[w.path] = w.content;
+    return out;
+  };
+  const pairs = (book: Book) => [...new Set(linksAt(book, { end: true }).map((l) => [l.from, l.to].sort().join(" ~ ")))].sort();
+  const labelled = (book: Book, label: string) => book.entityTypes.flatMap((t) => (t.fields ?? []).filter((f) => (f.label ?? f.key) === label).map((f) => `${t.key}.${f.key}`));
+
+  for (const [fold, keys] of [
+    [undefined, ["character.allies"]],
+    ["own", ["character.allies"]],
+    ["default", ["character.ally"]],
+  ] as const)
+    it(`folds Allied with into one field${fold ? ` (${fold})` : ", the book's key when unchosen"}, and adds no other default`, async () => {
+      const files = filesOf(sample);
+      const before = await loadBook(memorySource(files));
+      const moved = await relationshipsMove(memorySource(files), fold ? { labels: { allies: fold } } : {});
+      if (!moved.moved) throw new Error(JSON.stringify(moved));
+      expect(moved.sameLabel).toEqual([{ relationship: "allies", label: "Allied with", own: "allies", default: "ally", fold: fold ?? "own" }]);
+      const book = await loadBook(memorySource(applied(files, moved.writes)));
+      expect(labelled(book, "Allied with")).toEqual(keys);
+      // The book had none of the kind's other defaults, and nothing folds into them.
+      const keys_ = book.entityTypes.flatMap((t) => (t.fields ?? []).map((f) => f.key));
+      for (const key of ["family", "partner", "friend", "rival", "parent", "loves", "explores", ...(fold === "default" ? [] : ["ally"])]) expect(keys_, key).not.toContain(key);
+      expect(pairs(book)).toEqual(pairs(before));
+      expect(validateBook(book).filter((d) => d.severity === "error")).toEqual([]);
+    });
+
+  it("keeps them apart when the writer says to, two kinds of the same name", async () => {
+    const files = filesOf(sample);
+    const moved = await relationshipsMove(memorySource(files), { labels: { allies: "apart" } });
+    if (!moved.moved) throw new Error(JSON.stringify(moved));
+    expect(moved.sameLabel[0]!.fold).toBe("apart");
+    const book = await loadBook(memorySource(applied(files, moved.writes)));
+    expect(labelled(book, "Allied with")).toEqual(["character.allies"]);
   });
 });
