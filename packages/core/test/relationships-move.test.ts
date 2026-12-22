@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { linksAt, loadBook, memorySource, migration, readManifest, relationshipsMove, validateBook, type Book, type Link, type LinksAt } from "../src/index.ts";
+import { bookLinks, linksAt, linkStyle, loadBook, memorySource, migration, readManifest, relationshipsMove, validateBook, type Book, type Link, type LinksAt } from "../src/index.ts";
 
 /*
  * The move (D29, #441): a book's relationships become links in its entries, and its relationship types
@@ -95,13 +95,21 @@ describe("the move", () => {
     expect(moved.message).toBe("4 relationships moved into 3 entries as links");
   });
 
-  it("moves every sample book with relationships, each keeping its links everywhere and validating clean", async () => {
+  it("moves every sample book with relationships, each keeping its links everywhere, drawn in their colours, and validating clean", async () => {
+    // Each pair of entries' links, by the colours the graph draws them in: a kind without a colour of
+    // its own takes its place's, and the move changes the places, so it writes down any that would move.
+    const colours = (book: Book) => {
+      const out: Record<string, string[]> = {};
+      for (const l of bookLinks(book)) (out[[l.from, l.to].sort().join(" ~ ")] ??= []).push(linkStyle(book, l.kind).slot);
+      return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, v.sort()]));
+    };
     for (const name of readdirSync(examples)) {
       const files = filesOf(join(examples, name));
       const was = await loadBook(memorySource(files));
       if (!was.relationships.length && !was.relationshipTypes.length) continue;
       const { before, book } = await move(files);
       expect(everywhere(book), name).toEqual(everywhere(before));
+      expect(colours(book), name).toEqual(colours(before));
       expect(validateBook(book).filter((d) => d.severity === "error"), name).toEqual([]);
     }
   });
@@ -135,7 +143,8 @@ describe("the move", () => {
     const declared = (key: string) => book.entityTypes.filter((t) => (t.fields ?? []).some((f) => f.key === key));
     // Allied with names no types: it's written between player characters, and an NPC and a faction.
     expect(declared("allied").map((t) => t.key)).toEqual(["npc", "pc", "faction"]);
-    for (const t of declared("allied")) expect(t.fields!.find((f) => f.key === "allied")).toEqual({ key: "allied", label: "Allied with", holds: "entries", type: ["pc", "npc", "faction"], symmetric: true });
+    // (With the colour its links were drawn in, which its place among the kinds would change.)
+    for (const t of declared("allied")) expect(t.fields!.find((f) => f.key === "allied")).toMatchObject({ key: "allied", label: "Allied with", holds: "entries", type: ["pc", "npc", "faction"], symmetric: true, style: { color: expect.any(String) } });
     // Rival of names no types and none is written: on the types a campaign's graph shows.
     expect(declared("rival").map((t) => t.key)).toEqual(["npc", "pc", "faction"]);
     expect(everywhere(book)).toEqual(everywhere(before));

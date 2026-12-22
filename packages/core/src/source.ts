@@ -36,3 +36,26 @@ export function memorySource(files: Record<string, string>): FileSource {
     },
   };
 }
+
+/** `source` as it will be once `writes` are made (a removed file reads as nothing; listings unchanged but for added files). */
+export function overlaySource(source: FileSource, writes: readonly { path: string; content: string | null }[]): FileSource {
+  const changed = new Map(writes.map((w) => [w.path, w.content]));
+  return {
+    async list(dir) {
+      const prefix = dir ? `${dir}/` : "";
+      const entries = new Map((await source.list(dir)).map((e) => [e.name, e.dir]));
+      for (const [path, content] of changed) {
+        if (!path.startsWith(prefix)) continue;
+        const rest = path.slice(prefix.length);
+        const slash = rest.indexOf("/");
+        if (slash >= 0) entries.set(rest.slice(0, slash), true);
+        else if (content === null) entries.delete(rest);
+        else entries.set(rest, false);
+      }
+      return [...entries].map(([name, isDir]) => ({ name, dir: isDir })).sort((a, b) => a.name.localeCompare(b.name));
+    },
+    async read(path) {
+      return changed.has(path) ? (changed.get(path) ?? undefined) : source.read(path);
+    },
+  };
+}

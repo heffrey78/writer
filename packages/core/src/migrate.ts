@@ -2,7 +2,7 @@ import { entryNotesMove } from "./entry-notes-move.ts";
 import { relationshipsMove, type LinkSide, type RelationshipReference } from "./relationships-move.ts";
 import { shapeMove } from "./shape-move.ts";
 import { inOlderFormat, MANIFEST, OLDER_FORMAT, readManifest, SCHEMA_VERSION } from "./manifest.ts";
-import type { FileSource } from "./source.ts";
+import { overlaySource, type FileSource } from "./source.ts";
 
 /*
  * Moving a book in format 3 on, within it: a kind's earlier shape to its newest (D23: a campaign's
@@ -45,10 +45,10 @@ export async function migration(source: FileSource, { entryNotes = false, now, s
   if (manifest.version > SCHEMA_VERSION) return { status: "refused", reason: `This book is in format v${manifest.version}, newer than this Writer (v${SCHEMA_VERSION}).` };
   const moved = shape ? await shapeMove(source) : undefined;
   const writes: MigrationWrite[] = moved?.moved ? moved.writes : [];
-  const move = entryNotes ? await entryNotesMove(overlay(source, writes), now) : undefined;
+  const move = entryNotes ? await entryNotesMove(overlaySource(source, writes), now) : undefined;
   if (move?.moved) writes.push(...move.writes);
   // Last: the links move reads the entries as the moves before left them.
-  const linked = links ? await relationshipsMove(overlay(source, writes), { ...(sides ? { sides } : {}) }) : undefined;
+  const linked = links ? await relationshipsMove(overlaySource(source, writes), { ...(sides ? { sides } : {}) }) : undefined;
   if (linked && !linked.moved && linked.references) {
     const named = linked.references.map((r) => r.path).join(", ");
     return { status: "refused", reason: `Relationships are named by their IDs in ${named}: once they're links, those would point nowhere. Take them out, then move the book.`, references: linked.references };
@@ -63,25 +63,3 @@ export async function migration(source: FileSource, { entryNotes = false, now, s
   return { status: "migrate", writes, message };
 }
 
-/** `source` as it will be once `writes` are made (a removed file reads as nothing; listings unchanged but for added files). */
-function overlay(source: FileSource, writes: readonly MigrationWrite[]): FileSource {
-  const changed = new Map(writes.map((w) => [w.path, w.content]));
-  return {
-    async list(dir) {
-      const prefix = dir ? `${dir}/` : "";
-      const entries = new Map((await source.list(dir)).map((e) => [e.name, e.dir]));
-      for (const [path, content] of changed) {
-        if (!path.startsWith(prefix)) continue;
-        const rest = path.slice(prefix.length);
-        const slash = rest.indexOf("/");
-        if (slash >= 0) entries.set(rest.slice(0, slash), true);
-        else if (content === null) entries.delete(rest);
-        else entries.set(rest, false);
-      }
-      return [...entries].map(([name, isDir]) => ({ name, dir: isDir })).sort((a, b) => a.name.localeCompare(b.name));
-    },
-    async read(path) {
-      return changed.has(path) ? (changed.get(path) ?? undefined) : source.read(path);
-    },
-  };
-}

@@ -5,7 +5,8 @@ import { loadBook } from "./load.ts";
 import { MANIFEST } from "./manifest.ts";
 import type { Book } from "./model.ts";
 import { parseYaml } from "./parse.ts";
-import type { FileSource } from "./source.ts";
+import { bookLinks, fieldKindKey, linkKinds, linkStyle } from "./links.ts";
+import { overlaySource, type FileSource } from "./source.ts";
 
 /*
  * D29 (#441): a link is a field of the entry it says most about. The move, once: each relationship
@@ -192,6 +193,8 @@ export async function relationshipsMove(source: FileSource, { sides = {} }: Rela
   }
   writes.push({ path: MANIFEST, content: movedManifest(book, (await source.read(MANIFEST))!, fields) });
   if ((await source.read(store)) !== undefined) writes.push({ path: store, content: null });
+  const manifest = writes.find((w) => w.path === MANIFEST)!;
+  manifest.content = keptColours(book, await loadBook(overlaySource(source, writes)), manifest.content!);
   const links = book.relationships.filter((r) => placed.has(r.type)).length;
   // (Merged pairs still count each relationship moved.)
   const message = `${links === 1 ? "1 relationship" : `${links} relationships`} moved into ${items.size === 1 ? "1 entry" : `${items.size} entries`} as links`;
@@ -233,4 +236,45 @@ function movedManifest(book: Book, text: string, fields: readonly { type: string
     else edits.push({ path: at, value: [...(def.fields ?? []).map(writtenField), ...added] });
   }
   return editYaml(text, edits);
+}
+
+/**
+ * book.yaml with each kind of link's colour kept: a kind with no colour of its own is drawn in the
+ * palette's slot for its place among the book's kinds, and the move changes those places, so wherever
+ * a kind would be drawn in another colour than before, its colour is written down. A kind that was a
+ * relationship type, or that relationships folded into, takes the colour its links were drawn in.
+ */
+function keptColours(before: Book, after: Book, text: string): string {
+  const was = new Map(linkKinds(before).map((k) => [k.key, linkStyle(before, k.key).slot]));
+  const beforeLinks = bookLinks(before);
+  const pair = (a: string, b: string) => [a, b].sort().join("\u0000");
+  const kindsOf = new Map<string, string[]>();
+  for (const l of beforeLinks) kindsOf.set(pair(l.from, l.to), [...(kindsOf.get(pair(l.from, l.to)) ?? []), l.kind]);
+  const labelOf = new Map(linkKinds(before).map((k) => [k.key, [k.label, k.reverse]]));
+  const afterLinks = bookLinks(after);
+  const data = (parseYaml(text, MANIFEST).data ?? {}) as { entity_types?: { key?: unknown; fields?: unknown }[]; entity_fields?: Record<string, unknown> };
+  const edits: YamlEdit[] = [];
+  for (const k of linkKinds(after)) {
+    if (!k.field) continue;
+    // Its colour before: as the same field, else that of the links it holds now, by their ends and name.
+    let colour = was.get(k.key);
+    if (!colour) {
+      const mine = afterLinks.filter((l) => l.kind === k.key);
+      const kinds = mine.flatMap((l) => kindsOf.get(pair(l.from, l.to)) ?? []);
+      const named = kinds.filter((b) => labelOf.get(b)?.some((x) => x === k.label || x === k.reverse));
+      const from = named.length ? named : uniq(kinds).length === 1 ? kinds : [];
+      colour = from.length ? was.get(from[0]!) : undefined;
+    }
+    if (!colour || linkStyle(after, k.key).slot === colour) continue;
+    // Written on each type that declares it (a two-way kind is declared on each of its types).
+    for (const t of after.entityTypes) {
+      const declared = (t.builtin ? data.entity_fields?.[t.key] : data.entity_types?.find((x) => x?.key === t.key)?.fields) as { key?: unknown; style?: Record<string, unknown> }[] | undefined;
+      if (!Array.isArray(declared)) continue;
+      const i = declared.findIndex((f) => f?.key === k.field!.key && fieldKindKey(t.key, { key: k.field!.key, symmetric: k.symmetric }) === k.key);
+      if (i < 0) continue;
+      const at = t.builtin ? ["entity_fields", t.key, i, "style"] : ["entity_types", data.entity_types!.findIndex((x) => x?.key === t.key), "fields", i, "style"];
+      edits.push({ path: at, value: { ...(declared[i]!.style ?? {}), color: colour } });
+    }
+  }
+  return edits.length ? editYaml(text, edits) : text;
 }
