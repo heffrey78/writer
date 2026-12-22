@@ -7,7 +7,7 @@ import { CLASSES, dnd5e, SPECIES } from "../src/dnd-5e.ts";
 
 /** The D&D 5.5e set (#212): field names and choices from the SRD 5.2, written into a campaign's book.yaml as D18 declares fields. */
 
-const SAMPLE = fileURLToPath(new URL("../../../examples/sample-campaign", import.meta.url));
+const SAMPLE = fileURLToPath(new URL("../../../packages/core/test/fixtures/format-3/sample-campaign", import.meta.url));
 const files = (): Record<string, string> =>
   Object.fromEntries(
     readdirSync(SAMPLE, { recursive: true, withFileTypes: true })

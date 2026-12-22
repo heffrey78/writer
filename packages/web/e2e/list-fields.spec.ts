@@ -1,8 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
-import { axe, expect, openView, palette, test, type App } from "./fixtures.ts";
+import { axe, expect, openView, palette, test, type App, unmoved } from "./fixtures.ts";
 
 /*
  * An entry's lists edited on its page (D28, #391): values added, taken off and moved by keyboard, by
@@ -10,7 +9,7 @@ import { axe, expect, openView, palette, test, type App } from "./fixtures.ts";
  * Each is checked in the entry's file, with the rest of it as it was.
  */
 
-const sample = fileURLToPath(new URL("../../../examples/sample-campaign", import.meta.url));
+const sample = unmoved("sample-campaign");
 
 const LIST_FIELDS = `entity_fields:
   faction:

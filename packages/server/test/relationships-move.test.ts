@@ -11,7 +11,7 @@ import { bookRepo, gitIn, scratch } from "./fixtures.ts";
 
 /** The move in one commit (D29, #441): format 4, and after it no relationship is made again, so no relationship's ID is reused. */
 
-const CAMPAIGN = fileURLToPath(new URL("../../../examples/sample-campaign", import.meta.url));
+const CAMPAIGN = fileURLToPath(new URL("../../../packages/core/test/fixtures/format-3/sample-campaign", import.meta.url));
 let fresh: (name: string) => string;
 let cleanUp: () => void;
 beforeAll(() => ({ fresh, cleanUp } = scratch("relationships-move")));

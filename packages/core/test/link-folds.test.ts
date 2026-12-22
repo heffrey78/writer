@@ -11,7 +11,7 @@ import { linksAt, loadBook, memorySource, relationshipsMove, validateBook, type 
  * Where the field and the relationships disagree at some piece, the writer chooses; the move never does.
  */
 
-const sample = fileURLToPath(new URL("../../../examples/sample-campaign", import.meta.url));
+const sample = fileURLToPath(new URL("../../../packages/core/test/fixtures/format-3/sample-campaign", import.meta.url));
 function filesOf(dir: string, at = ""): Record<string, string> {
   const out: Record<string, string> = {};
   for (const name of readdirSync(join(dir, at))) {

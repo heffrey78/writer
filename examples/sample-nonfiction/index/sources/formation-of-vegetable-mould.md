@@ -8,4 +8,6 @@ fields:
   year: 1881
   publisher: John Murray
   place: London
+  supports_2:
+    - clm_b4ry50
 ---

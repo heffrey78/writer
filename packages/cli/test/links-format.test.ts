@@ -14,7 +14,7 @@ import { loadBook, migration, readManifest, validateBook } from "@writer/core";
  * as main had it at 880fdc4, the last format 3 Writer.
  */
 
-const sample = fileURLToPath(new URL("../../../examples/sample-campaign", import.meta.url));
+const sample = fileURLToPath(new URL("../../../packages/core/test/fixtures/format-3/sample-campaign", import.meta.url));
 const older = fileURLToPath(new URL("./fixtures/format-3-validate.mjs", import.meta.url));
 const tmp = mkdtempSync(join(tmpdir(), "writer-format-4-"));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
@@ -101,7 +101,7 @@ describe("writer migrate and validate --links (#443)", () => {
   });
 
   it("folds the novel's own Allied with into the novel's under its own key, or the novel's with --label, or keeps them apart; refuses any other way (#442)", () => {
-    const novel = fileURLToPath(new URL("../../../examples/sample-novel", import.meta.url));
+    const novel = fileURLToPath(new URL("../../../packages/core/test/fixtures/format-3/sample-novel", import.meta.url));
     const allied = (how?: string) => {
       const dir = join(tmp, `cli-allied-${how ?? "unchosen"}`);
       cpSync(novel, dir, { recursive: true });

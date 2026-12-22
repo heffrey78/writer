@@ -1,7 +1,10 @@
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ID_ALPHABET } from "@writer/core";
-import { sample } from "./fixtures.ts";
+import { unmoved } from "./fixtures.ts";
+
+/** The sample novel in format 3, with its relationships.yaml: the big books are format 3 books, their relationships timed with the rest. */
+const sample = unmoved("sample-novel");
 
 /** IDs that sort and never clash with the sample's: sc_000001, sc_000002… in the format's alphabet. */
 function ids(prefix: string): () => string {

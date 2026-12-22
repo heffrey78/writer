@@ -1,19 +1,136 @@
-schema_version: 3
+schema_version: 4
 kind: campaign
 id: cmp_dr0wnb
 title: The Drowned Bell
 author: Writer sample
 calendar:
   start: 1490-03-12
-relationship_types:
-  - key: allied
-    label: Allied with
-    symmetric: true
-  - key: rival
-    label: Rival of
-    symmetric: true
-  - key: member-of
-    label: Member of
-    inverse_label: Has member
-    from_types: [npc, pc]
-    to_types: [faction]
+entity_fields:
+  npc:
+    - key: status
+      holds: choice
+      options:
+        - alive
+        - dead
+        - missing
+        - unknown
+      card: true
+      changes: true
+    - key: factions
+      holds: entries
+      type: faction
+      card: true
+      reverse: Members
+      reverse_card: true
+      item:
+        - key: role
+          kind: choice
+          values:
+            - leader
+            - member
+            - agent
+      style:
+        color: series-3
+    - key: disposition
+      holds: choice
+      options:
+        - friendly
+        - neutral
+        - hostile
+      changes: true
+    - key: location
+      holds: entry
+      type: location
+      changes: true
+      reverse: Here
+      style:
+        color: series-5
+    - key: voice
+      holds: text
+    - key: allied
+      label: Allied with
+      holds: entries
+      type:
+        - npc
+        - pc
+        - faction
+      symmetric: true
+      style:
+        color: series-1
+  pc:
+    - key: player
+      holds: text
+      card: true
+    - key: class
+      holds: text
+      card: true
+    - key: level
+      holds: number
+      changes: true
+    - key: factions
+      holds: entries
+      type: faction
+      reverse: Members
+      item:
+        - key: role
+          kind: choice
+          values:
+            - leader
+            - member
+            - agent
+    - key: allied
+      label: Allied with
+      holds: entries
+      type:
+        - npc
+        - pc
+        - faction
+      symmetric: true
+      style:
+        color: series-1
+  faction:
+    - key: goal
+      holds: long-text
+    - key: allied
+      label: Allied with
+      holds: entries
+      type:
+        - npc
+        - pc
+        - faction
+      symmetric: true
+      style:
+        color: series-1
+  item:
+    - key: held_by
+      label: Held by
+      holds: entry
+      card: true
+      changes: true
+      reverse: Holds
+      style:
+        color: series-7
+    - key: location
+      holds: entry
+      type: location
+      changes: true
+      reverse: Here
+      style:
+        color: series-8
+  quest:
+    - key: status
+      holds: choice
+      options:
+        - open
+        - done
+        - failed
+      card: true
+      changes: true
+    - key: given_by
+      label: Given by
+      holds: entry
+      type: npc
+      card: true
+      reverse: Gives
+      style:
+        color: series-1

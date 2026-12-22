@@ -10,7 +10,7 @@ import { asOlderFormat } from "../../server/test/fixtures.ts";
 
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
 const main = join(repo, "packages/cli/src/main.ts");
-const sample = join(repo, "examples/sample-novel");
+const sample = join(repo, "packages/core/test/fixtures/format-3/sample-novel");
 
 // Plain output: FORCE_COLOR (set by some terminals and runners) would override NO_COLOR.
 // The library goes to a temporary config directory, not the author's.
@@ -427,7 +427,7 @@ describe("writer compile", () => {
 
 describe("a book of a kind that isn't a novel (#35)", () => {
   const withTestKinds = join(repo, "packages/cli/test/with-test-kinds.ts");
-  const guide = join(repo, "examples/sample-field-guide");
+  const guide = join(repo, "packages/core/test/fixtures/format-3/sample-field-guide");
 
   it("validates, draws its diagrams and compiles, in its own folders", () => {
     expect(run(withTestKinds, "validate", guide)).toMatchObject({ code: 0, out: expect.stringContaining("✔ Birds of the Varn Estuary: 0 errors, 0 warnings") });

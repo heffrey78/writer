@@ -3,7 +3,7 @@ import { nodeSource } from "@writer/core/node";
 import { describe, expect, it } from "vitest";
 import { allColumns, cellText, fieldEdit, isGap, shownColumns, sortRows, tableText } from "../src/bible/table-columns.ts";
 
-const book = await loadBook(nodeSource(new URL("../../../examples/sample-novel", import.meta.url).pathname));
+const book = await loadBook(nodeSource(new URL("../../../packages/core/test/fixtures/format-3/sample-novel", import.meta.url).pathname));
 const table = { book, presences: entryPresences(book) };
 const characters = book.entities.filter((e) => e.type === "character");
 const columns = allColumns(book, "character");
@@ -92,7 +92,7 @@ describe("the index's table (#168)", () => {
 });
 
 describe("the table's relationship columns (#403)", async () => {
-  const campaign = await loadBook(nodeSource(new URL("../../../examples/sample-campaign", import.meta.url).pathname));
+  const campaign = await loadBook(nodeSource(new URL("../../../packages/core/test/fixtures/format-3/sample-campaign", import.meta.url).pathname));
   const npc = (name: string) => campaign.entities.find((e) => e.name === name)!;
   const memberOf = allColumns(campaign, "npc").find((c) => c.key === "rel:member-of")!;
 

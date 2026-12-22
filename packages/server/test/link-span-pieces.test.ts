@@ -14,7 +14,7 @@ import { bookRepo, gitIn, scratch } from "./fixtures.ts";
  * be called `until` is the field's own, and is left alone.
  */
 
-const NOVEL = fileURLToPath(new URL("../../../examples/sample-novel", import.meta.url));
+const NOVEL = fileURLToPath(new URL("../../../packages/core/test/fixtures/format-3/sample-novel", import.meta.url));
 const STATION = "sc_5tat1n", BRIDGE = "sc_br1dg3", WORKSHOP = "sc_w0rk5h", LEDGER = "sc_1edger", RIVET = "sc_r1vet8", OFFER = "sc_0ffer5";
 const ADA = "bible/characters/ada.md";
 

@@ -1,8 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
-import { axe, expect, openView, palette, test, type App } from "./fixtures.ts";
+import { axe, expect, openView, palette, test, type App, unmoved } from "./fixtures.ts";
 
 /*
  * Every link shows everywhere (#403): Marta's faction, written in her file, is drawn on the graph and
@@ -10,7 +9,7 @@ import { axe, expect, openView, palette, test, type App } from "./fixtures.ts";
  * either end; and the Watch's page has one Links section with both.
  */
 
-const sample = fileURLToPath(new URL("../../../examples/sample-campaign", import.meta.url));
+const sample = unmoved("sample-campaign");
 
 async function open(page: Page, app: App): Promise<string> {
   const dir = app.bookRepo(sample, "campaign");

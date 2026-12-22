@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devices, type Locator, type Page } from "@playwright/test";
-import { axe, expect, launch, test, type App } from "./fixtures.ts";
+import { axe, expect, launch, test, type App, unmoved } from "./fixtures.ts";
 import { makePicture } from "./pictures.ts";
 import { PAPER } from "../src/themes.ts";
 
@@ -1478,7 +1478,7 @@ test("on a phone, by finger: a card dragged moves, its corner dragged resizes it
 });
 
 test("on a phone, the Journal map's Filter by touch: its sheet, its chips and Clear fit the screen (#364)", async ({ page, app }) => {
-  const dir = app.bookRepo(fileURLToPath(new URL("../../../examples/sample-journal", import.meta.url)), "journal");
+  const dir = app.bookRepo(unmoved("sample-journal"), "journal");
   const mira = join(dir, "index/people/mira.md");
   writeFileSync(mira, readFileSync(mira, "utf8").replace(/\n---\n/, "\nfields:\n  home: pl_5p1t00\n---\n"));
   app.git(dir, "commit", "-qam", "Where Mira lives");
@@ -1514,7 +1514,7 @@ test("on a phone, the Journal map's Filter by touch: its sheet, its chips and Cl
 });
 
 test("on a phone, by touch: a type's field made to hold several, an entries field given a name from the other side and a detail, and it all fits (#390)", async ({ page, app }) => {
-  const dir = app.novelRepo("varn");
+  const dir = app.bookRepo(unmoved("sample-novel"), "varn");
   await app.restart(dir);
   await launch(page, app);
   await expect(page.getByRole("textbox", { name: "Chapter text" })).toContainText(/\w/);
@@ -1551,7 +1551,7 @@ test("on a phone, by touch: a type's field made to hold several, an entries fiel
 });
 
 test("on a phone, by touch: a faction's member added and given a role on its row, moved and saved, and it all fits (#391)", async ({ page, app }) => {
-  const dir = app.bookRepo(fileURLToPath(new URL("../../../examples/sample-campaign", import.meta.url)), "campaign");
+  const dir = app.bookRepo(unmoved("sample-campaign"), "campaign");
   const manifest = join(dir, "book.yaml");
   writeFileSync(
     manifest,
@@ -1589,7 +1589,7 @@ test("on a phone, by touch: a faction's member added and given a role on its row
 });
 
 test("on a phone, by touch: a person added to a faction from their own page, with a role, and it all fits (#392)", async ({ page, app }) => {
-  const dir = app.bookRepo(fileURLToPath(new URL("../../../examples/sample-campaign", import.meta.url)), "campaign");
+  const dir = app.bookRepo(unmoved("sample-campaign"), "campaign");
   const manifest = join(dir, "book.yaml");
   writeFileSync(
     manifest,
@@ -1620,7 +1620,7 @@ test("on a phone, by touch: a person added to a faction from their own page, wit
 });
 
 test("on a phone, by touch: Add a link… from a person's page, the link written in the faction's file, and it all fits (#438)", async ({ page, app }) => {
-  const dir = app.bookRepo(fileURLToPath(new URL("../../../examples/sample-campaign", import.meta.url)), "campaign");
+  const dir = app.bookRepo(unmoved("sample-campaign"), "campaign");
   const manifest = join(dir, "book.yaml");
   writeFileSync(
     manifest,
@@ -1680,7 +1680,7 @@ test("on a phone, by touch: New kind of link… from the codex, written in book.
 });
 
 test("on a phone, by touch: the campaign's relationships moved into its entries from the palette, a disagreement chosen, and the dialog fits (#443)", async ({ page, app }) => {
-  const dir = app.bookRepo(fileURLToPath(new URL("../../../examples/sample-campaign", import.meta.url)), "campaign");
+  const dir = app.bookRepo(unmoved("sample-campaign"), "campaign");
   const marta = join(dir, "codex/npcs/marta.md");
   writeFileSync(marta, readFileSync(marta, "utf8").replace("name: Marta Hollin\n", "name: Marta Hollin\nfields:\n  faction: fac_t1de00\n"));
   app.git(dir, "commit", "-qam", "Her faction");

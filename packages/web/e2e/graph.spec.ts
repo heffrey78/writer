@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { axe, expect, test, type App, openView } from "./fixtures.ts";
+import { axe, expect, test, type App, openView, unmoved } from "./fixtures.ts";
 
 const LAYOUTS = "diagrams/layouts.yaml";
 
 async function open(page: Page, app: App) {
-  const dir = app.novelRepo("varn");
+  const dir = app.bookRepo(unmoved("sample-novel"), "varn");
   await app.restart(dir);
   await page.goto(app.launchUrl);
   await expect(page.getByRole("textbox", { name: "Chapter text" })).toBeFocused();

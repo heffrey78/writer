@@ -1,8 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
-import { axe, expect, palette, test, type App } from "./fixtures.ts";
+import { axe, expect, palette, test, type App, unmoved } from "./fixtures.ts";
 
 /*
  * Add a link… (D29, #438): a link added by its kind and who it's with, from either end, and written in
@@ -10,7 +9,7 @@ import { axe, expect, palette, test, type App } from "./fixtures.ts";
  * in the Links section ended at a scene, edited and removed where it's written.
  */
 
-const sample = fileURLToPath(new URL("../../../examples/sample-campaign", import.meta.url));
+const sample = unmoved("sample-campaign");
 
 const LINK_FIELDS = `entity_fields:
   faction:

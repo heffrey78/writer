@@ -1,0 +1,8 @@
+id: ses_tw0002
+title: Session 2
+synopsis: Into the belfry; Marta's secret.
+status: prepped
+when:
+  day: 3
+party: [pc_k1th00, pc_aya000]
+scenes: [scn_tw0002]
