@@ -1,8 +1,10 @@
+import { novelFolds } from "./link-folds.ts";
 import type { BookKind } from "@writer/core";
 
 /** A novel: parts (if it has them), chapters and scenes, with a story bible: the kind Writer began with. */
 export const novel: BookKind = {
   key: "novel",
+  linkFolds: novelFolds,
   label: "Novel",
   plural: "Novels",
   prefix: "nv",

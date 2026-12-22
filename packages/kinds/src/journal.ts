@@ -1,3 +1,4 @@
+import { journalFolds } from "./link-folds.ts";
 import type { BookKind } from "@writer/core";
 
 /**
@@ -8,6 +9,7 @@ import type { BookKind } from "@writer/core";
  */
 export const journal: BookKind = {
   key: "journal",
+  linkFolds: journalFolds,
   label: "Journal",
   plural: "Journals",
   prefix: "jn",

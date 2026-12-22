@@ -1,6 +1,7 @@
 import { editFrontMatter, editYaml, type YamlEdit } from "./edit.ts";
 import { writtenField } from "./entry-fields.ts";
 import type { EntryFieldDef } from "./ids.ts";
+import { foldLinks, type Disagreement, type FoldChoice } from "./link-folds.ts";
 import { loadBook } from "./load.ts";
 import { MANIFEST } from "./manifest.ts";
 import type { Book } from "./model.ts";
@@ -27,6 +28,8 @@ export type LinkSide = "from" | "to";
 export interface RelationshipsMoveOptions {
   /** A kind of link (a relationship type's key) to write in the other end's entries, under its reverse. */
   sides?: Readonly<Record<string, LinkSide>>;
+  /** For each disagreement between an entry's field and its relationships (#442), by its `choice` key, which holds. */
+  choices?: Readonly<Record<string, FoldChoice>>;
 }
 
 /** A file to write, or to remove (content null). */
@@ -42,13 +45,14 @@ export interface RelationshipReference {
 }
 
 export type RelationshipsMove =
-  | { moved: false; references?: RelationshipReference[] }
+  | { moved: false; references?: RelationshipReference[]; disagreements?: Disagreement[] }
   | {
       moved: true;
       writes: Write[];
       message: string;
       links: number;
       fields: { type: string; field: EntryFieldDef }[];
+      disagreements: Disagreement[];
       /** Kinds of relationship with no relationships and no types to go on: not kept, and said so in the message. */
       unplaced: string[];
     };
@@ -80,7 +84,7 @@ async function textFiles(source: FileSource, dir = ""): Promise<string[]> {
  * neither relationship types nor relationships; nothing, and what names a relationship's ID, where
  * something does (it would point nowhere once moved). `source` is the book as it'll be when it's made.
  */
-export async function relationshipsMove(source: FileSource, { sides = {} }: RelationshipsMoveOptions = {}): Promise<RelationshipsMove> {
+export async function relationshipsMove(source: FileSource, { sides = {}, choices = {} }: RelationshipsMoveOptions = {}): Promise<RelationshipsMove> {
   const book = await loadBook(source);
   if (!book.relationshipTypes.length && !book.relationships.length) return { moved: false };
   const store = `${book.kind.folders.codex}/relationships.yaml`;
@@ -95,21 +99,31 @@ export async function relationshipsMove(source: FileSource, { sides = {} }: Rela
   }
   if (references.length) return { moved: false, references };
 
+  // What folds into the kind's default fields (#442): it waits for the writer's choice wherever the two disagree.
+  const texts = new Map<string, string>();
+  for (const e of book.entities) texts.set(e.file, (await source.read(e.file)) ?? "");
+  const folded = foldLinks(book, texts, choices);
+  if (folded.unresolved.length) return { moved: false, disagreements: folded.unresolved };
+
   const typeOf = new Map(book.entities.map((e) => [e.id, e.type]));
   const allTypes = book.entityTypes.map((t) => t.key);
   const fields: { type: string; field: EntryFieldDef }[] = [];
   /** Per relationship type: its field's key on each holding type, and which end holds it. */
   const placed = new Map<string, { side: LinkSide; key: Map<string, string> }>();
-  const taken = new Map(book.entityTypes.map((t) => [t.key, new Set((t.fields ?? []).map((f) => f.key))]));
+  const taken = new Map(book.entityTypes.map((t) => [t.key, new Set([...(folded.types.get(t.key) ?? t.fields ?? []).map((f) => f.key), ...folded.keys])]));
+  const rest = book.relationships.filter((r) => !folded.relationships.has(r.id));
 
   // Where a kind that names no types, and has no relationships, is put: the types the graph shows (its people, by default).
   const suggested = (book.kind.graphTypes ?? book.entityTypes.filter((t) => t.is === "person").map((t) => t.key)).filter((k) => allTypes.includes(k));
   const unplaced: string[] = [];
   for (const t of book.relationshipTypes) {
-    const mine = book.relationships.filter((r) => r.type === t.key);
+    const mine = rest.filter((r) => r.type === t.key);
+    // A kind that folds into a default field keeps a field of its own only for what didn't fold, between the types written.
+    const folds = !!book.kind.linkFolds?.folds.some((f) => f.relationship === t.key);
+    if (folds && !mine.length) continue;
     const written = (end: "from" | "to") => uniq(mine.map((r) => typeOf.get(r[end])).filter((x): x is string => !!x));
     // The types an end may be: those declared, and any written outside them; where none are declared, those written.
-    const ends = (end: "from" | "to", declared: string[] | undefined) => uniq([...(declared ?? []), ...written(end)]);
+    const ends = (end: "from" | "to", declared: string[] | undefined) => uniq([...(folds ? [] : (declared ?? [])), ...written(end)]);
     const label = t.label ?? t.key;
     const style = t.style && Object.keys(t.style).length ? { style: t.style } : {};
     if (t.symmetric) {
@@ -159,7 +173,7 @@ export async function relationshipsMove(source: FileSource, { sides = {} }: Rela
   const at = (piece: string | undefined, none: number) => (piece === undefined ? none : (order.get(piece) ?? none));
   const sharing = (list: Span[], l: Span) => list.find((x) => x.id === l.id && at(x.since, -Infinity) < at(l.until, Infinity) && at(l.since, -Infinity) < at(x.until, Infinity));
   const items = new Map<string, Map<string, Span[]>>();
-  for (const r of book.relationships) {
+  for (const r of rest) {
     const where = placed.get(r.type);
     if (!where) continue;
     const holder = where.side === "from" ? r.from : r.to;
@@ -185,21 +199,22 @@ export async function relationshipsMove(source: FileSource, { sides = {} }: Rela
   }
 
   const writes: Write[] = [];
+  const edits = new Map(folded.edits);
   for (const [id, byKey] of items) {
     const entry = book.entities.find((e) => e.id === id)!;
-    const text = (await source.read(entry.file))!;
-    const edits: YamlEdit[] = [...byKey].map(([key, list]) => ({ path: ["fields", key], value: list.map(itemOf) }));
-    writes.push({ path: entry.file, content: editFrontMatter(text, edits) });
+    edits.set(entry.file, [...(edits.get(entry.file) ?? []), ...[...byKey].map(([key, list]): YamlEdit => ({ path: ["fields", key], value: list.map(itemOf) }))]);
   }
-  writes.push({ path: MANIFEST, content: movedManifest(book, (await source.read(MANIFEST))!, fields) });
+  for (const [file, list] of edits) writes.push({ path: file, content: editFrontMatter(texts.get(file)!, list) });
+  writes.push({ path: MANIFEST, content: movedManifest(book, (await source.read(MANIFEST))!, fields, folded.types) });
   if ((await source.read(store)) !== undefined) writes.push({ path: store, content: null });
   const manifest = writes.find((w) => w.path === MANIFEST)!;
   manifest.content = keptColours(book, await loadBook(overlaySource(source, writes)), manifest.content!);
-  const links = book.relationships.filter((r) => placed.has(r.type)).length;
-  // (Merged pairs still count each relationship moved.)
-  const message = `${links === 1 ? "1 relationship" : `${links} relationships`} moved into ${items.size === 1 ? "1 entry" : `${items.size} entries`} as links`;
+  // Each relationship moved counts, merged or folded.
+  const links = rest.filter((r) => placed.has(r.type)).length + folded.relationships.size;
+  const entries = edits.size;
+  const message = `${links === 1 ? "1 relationship" : `${links} relationships`} moved into ${entries === 1 ? "1 entry" : `${entries} entries`} as links`;
   const lost = unplaced.length ? `; ${unplaced.length === 1 ? "a kind of relationship" : `${unplaced.length} kinds of relationship`} with none written and no types named, not kept: ${unplaced.map((k) => book.relationshipTypes.find((t) => t.key === k)!.label ?? k).join(", ")}` : "";
-  return { moved: true, writes, message: message + lost, links, fields, unplaced };
+  return { moved: true, writes, message: message + lost, links, fields, disagreements: folded.disagreements, unplaced };
 }
 
 /** A link to be written: the other end, its span, and its notes (more than one where relationships merged). */
@@ -222,15 +237,21 @@ function itemOf(l: Span): unknown {
  * own. A kind's type the book doesn't declare fields for gets its kind's fields written out with it, as
  * the book's declaration stands in place of the kind's.
  */
-function movedManifest(book: Book, text: string, fields: readonly { type: string; field: EntryFieldDef }[]): string {
+function movedManifest(book: Book, text: string, fields: readonly { type: string; field: EntryFieldDef }[], folded: ReadonlyMap<string, EntryFieldDef[]>): string {
   const data = (parseYaml(text, MANIFEST).data ?? {}) as { entity_types?: { key?: unknown; fields?: unknown }[]; entity_fields?: Record<string, unknown> };
   const custom = Array.isArray(data.entity_types) ? data.entity_types : [];
   const edits: YamlEdit[] = [{ path: ["schema_version"], value: LINKS_FORMAT }];
   if ((data as Record<string, unknown>)["relationship_types"] !== undefined) edits.push({ path: ["relationship_types"], remove: true });
-  for (const type of uniq(fields.map((f) => f.type))) {
+  for (const type of uniq([...folded.keys(), ...fields.map((f) => f.type)])) {
     const added = fields.filter((f) => f.type === type).map((f) => writtenField(f.field));
     const def = book.entityTypes.find((t) => t.key === type)!;
     const at = def.builtin ? ["entity_fields", type] : ["entity_types", custom.findIndex((x) => x?.key === type), "fields"];
+    // A type the fold changed is written out whole: its earlier fields gone, the defaults in.
+    const whole = folded.get(type);
+    if (whole) {
+      edits.push({ path: at, value: [...whole.map(writtenField), ...added] });
+      continue;
+    }
     const declared = def.builtin ? data.entity_fields?.[type] : custom.find((x) => x?.key === type)?.fields;
     if (Array.isArray(declared) && declared.length) added.forEach((f, i) => edits.push({ path: [...at, declared.length + i], value: f }));
     else edits.push({ path: at, value: [...(def.fields ?? []).map(writtenField), ...added] });
