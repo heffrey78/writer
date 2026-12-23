@@ -1,4 +1,4 @@
-import type { EntityTypeDef } from "./ids.ts";
+import type { EntityTypeDef, EntryFieldDef } from "./ids.ts";
 import type { IssueKind } from "./issue-kinds.ts";
 import { withModules } from "./modules.ts";
 import type { FileSource } from "./source.ts";
@@ -171,6 +171,34 @@ export const BASE_SIDEBAR: readonly SidebarGroup[] = [
 ];
 
 /** A kind of book: its label and plural are what a book of it is called ("Novel", "Novels"). */
+/**
+ * The kind's default link fields (D29, #440), as its template's book.yaml declares them, and what folds
+ * into each in the move (#442). A relationship or an earlier field's value folds only where the field
+ * can hold it: its holder of a type that declares the field, its other end of a type the field names.
+ */
+export interface LinkFolds {
+  /** The default link fields, by entry type: each replaces the type's field of the same key. */
+  fields: Readonly<Record<string, readonly EntryFieldDef[]>>;
+  folds: readonly LinkFold[];
+}
+
+/** One thing that folds into a default field: a relationship type, or an earlier field. */
+export interface LinkFold {
+  /** A relationship type's key. */
+  relationship?: string;
+  /** Or an earlier field of the kind: its value (over the book, with its changes) is the link. */
+  field?: { type: string; key: string };
+  /** The default field's key it folds into. */
+  into: string;
+  /**
+   * Which end holds it: "from" (a relationship's from, or the entry with the field) by default; "to",
+   * the other (an item holds who owns it; a faction's leader holds the faction, as a member).
+   */
+  side?: "from" | "to";
+  /** A detail its items get: a leader is a member whose role is leader. */
+  role?: { key: string; value: string };
+}
+
 export interface BookKind extends Noun {
   key: string;
   /** The book's own ID prefix. */
@@ -181,6 +209,17 @@ export interface BookKind extends Noun {
    * the piece and each entry type may name its former prefixes too. New IDs never use them.
    */
   formerPrefixes?: readonly string[];
+  /**
+   * Where the move to links (D29, #441) writes a kind of link by default, by its relationship type's
+   * key: "to" puts it in the entry it ends at, under its reverse (a quest is given by someone). Any
+   * other type is written where it starts. The writer may choose otherwise for each.
+   */
+  linkSides?: Readonly<Record<string, "from" | "to">>;
+  /**
+   * What the move to links folds into the kind's default link fields (#442): a relationship type and
+   * an earlier field that say the same thing become one field, as a new book of the kind has it.
+   */
+  linkFolds?: LinkFolds;
   /** The levels of sections, outermost first. */
   levels: readonly LevelDef[];
   /** The writing unit: one file of prose (formerPrefixes as a level's). */

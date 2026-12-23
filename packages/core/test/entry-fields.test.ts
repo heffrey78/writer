@@ -7,7 +7,7 @@ import { backlinks, badItems, cardEntries, cardFields, changesOverBook, duplicat
 
 /** A type's fields (D18, #138): declared by the kind and the book, values in an entry's fields, checked alike everywhere. */
 
-const sample = (name: string) => fileURLToPath(new URL(`../../../examples/sample-${name}`, import.meta.url));
+const sample = (name: string) => fileURLToPath(new URL(`../../../packages/core/test/fixtures/format-3/sample-${name}`, import.meta.url));
 const files = (dir: string): Record<string, string> =>
   Object.fromEntries(
     readdirSync(dir, { recursive: true, withFileTypes: true })

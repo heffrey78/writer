@@ -1,0 +1,8 @@
+id: ses_0ne001
+title: Session 1
+synopsis: The party reaches Saltmere and hears the bell.
+status: played
+when:
+  day: 1
+party: [pc_k1th00, pc_aya000]
+scenes: [scn_0ne001]

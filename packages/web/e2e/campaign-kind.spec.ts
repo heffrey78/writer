@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
-import { axe, expect, inPiece, openView, palette, test, type App } from "./fixtures.ts";
+import { axe, expect, inPiece, openView, palette, test, type App, unmoved } from "./fixtures.ts";
 
 /**
  * The Campaign kind on screen (#41, D23): the sample campaign's arc and sessions with their scenes, its codex of NPCs,
@@ -10,7 +10,7 @@ import { axe, expect, inPiece, openView, palette, test, type App } from "./fixtu
  * game master's words, with nothing of the Novel's story-only modules.
  */
 
-const sample = fileURLToPath(new URL("../../../examples/sample-campaign", import.meta.url));
+const sample = unmoved("sample-campaign");
 /** No novel's words anywhere on the page: a campaign's sessions have scenes of their own (D23). */
 const novelWords = /\b(chapters?|manuscript|story bible|novel|off the page|plotlines?|point of view|drafting board)\b/i;
 

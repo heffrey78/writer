@@ -80,7 +80,9 @@ describe("Library.create", () => {
     expect(yaml).toMatch(/^title: Days$/m);
     expect(yaml).toMatch(/^id: jn_[0-9a-z]{6}$/m);
     expect(filesIn(book.path)).toEqual(filesIn(templateOf("journal")));
-    expect(filesIn(book.path)).toEqual(expect.arrayContaining(["entries/_order.yaml", "index/people/.gitkeep", "index/relationships.yaml"]));
+    expect(filesIn(book.path)).toEqual(expect.arrayContaining(["entries/_order.yaml", "index/people/.gitkeep"]));
+    // Its links are written in its entries (D29, #440): no store of relationships.
+    expect(filesIn(book.path)).not.toContain("index/relationships.yaml");
     expect(gitIn(book.path, "log", "--format=%s").trim()).toBe("Start Days");
     expect(gitIn(book.path, "status", "--porcelain")).toBe("");
   });

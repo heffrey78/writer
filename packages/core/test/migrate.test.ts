@@ -15,7 +15,7 @@ describe("migration", () => {
       const m = await migration(memorySource(files));
       return m.status === "refused" ? m.reason : m.status;
     };
-    expect(await reason({ "book.yaml": BOOK.replace("3", "4") })).toMatch(/format v4, newer than this Writer/);
+    expect(await reason({ "book.yaml": BOOK.replace("3", "5") })).toMatch(/format v5, newer than this Writer/);
     expect(await reason({ "novel.yaml": "schema_version: 2\nid: nv_4k8h2c\ntitle: Tiny\n" })).toBe(OLDER_FORMAT);
     expect(await reason({})).toBe("There's no book.yaml here.");
   });

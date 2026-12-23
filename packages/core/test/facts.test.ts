@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { loadBook, memorySource, sceneFacts } from "../src/index.ts";
 
-const ROOT = fileURLToPath(new URL("../../../examples/sample-novel/", import.meta.url));
+const ROOT = fileURLToPath(new URL("../../../packages/core/test/fixtures/format-3/sample-novel/", import.meta.url));
 const sample: Record<string, string> = Object.fromEntries(
   readdirSync(ROOT, { recursive: true, withFileTypes: true })
     .filter((e) => e.isFile())

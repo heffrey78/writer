@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
-import { axe, expect, selectionSettled, test } from "./fixtures.ts";
+import { axe, expect, selectionSettled, test, unmoved } from "./fixtures.ts";
 
 /*
  * Add to an entry (#157): words just written, into a note about the entry (D20) as a quote that finds
@@ -28,7 +28,7 @@ async function select(page: Page, box: Locator, words: string) {
 }
 
 test("selected words go into a note about an entry as a quote that opens its sentence again, or into a field; Undo puts the file back (#157)", async ({ page, app }) => {
-  const dir = app.novelRepo("varn");
+  const dir = app.bookRepo(unmoved("sample-novel"), "varn");
   await app.restart(dir);
   const read = (path: string) => readFileSync(join(dir, path), "utf8");
   const was = read(ABOUT_ADA);
@@ -104,7 +104,7 @@ test("selected words go into a note about an entry as a quote that opens its sen
 });
 
 test("words added to an entry no note is about yet: a new note titled after it, mentioning it first, listed on its profile; Undo removes it (D20)", async ({ page, app }) => {
-  const dir = app.novelRepo("varn");
+  const dir = app.bookRepo(unmoved("sample-novel"), "varn");
   await app.restart(dir);
   await page.goto(app.launchUrl);
   const text = page.getByRole("textbox", { name: "Chapter text" });

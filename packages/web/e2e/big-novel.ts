@@ -1,7 +1,10 @@
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ID_ALPHABET } from "@writer/core";
-import { sample } from "./fixtures.ts";
+import { unmoved } from "./fixtures.ts";
+
+/** The sample novel in format 3, with its relationships.yaml: the big books are format 3 books, their relationships timed with the rest. */
+const sample = unmoved("sample-novel");
 
 /** IDs that sort and never clash with the sample's: sc_000001, sc_000002… in the format's alphabet. */
 function ids(prefix: string): () => string {
@@ -51,8 +54,8 @@ export function writeBigNovel(dir: string, { total = 150_000, parts = 3, chapter
   mkdirSync(dir, { recursive: true });
   cpSync(join(sample, "bible"), join(dir, "bible"), { recursive: true });
   cpSync(join(sample, "diagrams"), join(dir, "diagrams"), { recursive: true });
-  // The sample's relationships point at its own scenes; its events are left out.
-  cpSync(join(sample, "../../templates/novel/bible/relationships.yaml"), join(dir, "bible/relationships.yaml"));
+  // The sample's relationships point at its own scenes, so it has none; its events are left out.
+  writeFileSync(join(dir, "bible/relationships.yaml"), "relationships: []\n");
   rmSync(join(dir, "bible/events"), { recursive: true, force: true });
   writeFileSync(join(dir, "book.yaml"), readFileSync(join(sample, "book.yaml"), "utf8").replace(/^title: .*$/m, "title: The Long Crossing").replace(/^id: .*$/m, "id: nv_b1gb1g"));
   for (let i = 0; i < extraCharacters; i++) {

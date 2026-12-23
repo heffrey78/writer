@@ -8,20 +8,13 @@ author: ""
 #     prefix: bk
 #     folder: books
 #     label: Book
-relationship_types:
-  - key: family
-    label: Family of
-    symmetric: true
-  - key: friend
-    label: Friend of
-    symmetric: true
-  - key: works-with
-    label: Works with
-    symmetric: true
-    from_types: [person]
-    to_types: [person]
-  - key: lives-in
-    label: Lives in
-    inverse_label: Home of
-    from_types: [person]
-    to_types: [place]
+# Each kind of link is written once, in the entry it says most about (D29): a person's home
+# in the person, read back from the place as Home of.
+entity_fields:
+  person:
+    - { key: how_we_met, label: How we met, holds: long-text }
+    - { key: birthday, holds: time, card: true }
+    - { key: home, holds: entry, type: place, reverse: Home of, card: true, changes: true }
+    - { key: family, label: Family of, holds: entries, type: [person], symmetric: true }
+    - { key: friend, label: Friend of, holds: entries, type: [person], symmetric: true }
+    - { key: works_with, label: Works with, holds: entries, type: [person], symmetric: true }

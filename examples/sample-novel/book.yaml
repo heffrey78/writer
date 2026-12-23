@@ -1,4 +1,4 @@
-schema_version: 3
+schema_version: 4
 kind: novel
 id: nv_4k8h2c
 title: The Bridge at Varn
@@ -12,36 +12,64 @@ entity_types:
     folder: artifacts
     label: Artifact
     color: 8c564b
-relationship_types:
-  - key: sibling
-    label: Sibling of
-    symmetric: true
-    from_types: [character]
-    to_types: [character]
-  - key: allies
-    label: Allied with
-    symmetric: true
-    style: { color: series-6, line: solid }
-  - key: rivals
-    label: Rivals with
-    symmetric: true
-    style: { color: series-8, line: dashed }
-  - key: mentor
-    label: Mentor of
-    inverse_label: Mentee of
-    from_types: [character]
-    to_types: [character]
-  - key: owes
-    label: Owes
-    inverse_label: Is owed by
-  - key: holds
-    label: Holds
-    inverse_label: Held by
-    to_types: [artifact]
-  - key: tests
-    label: Tests
-    inverse_label: Tested by
-    from_types: [plotline]
-    to_types: [theme]
 calendar:
   start: 2024-03-01
+entity_fields:
+  character:
+    - key: age
+      holds: number
+      card: true
+    - key: occupation
+      holds: text
+      card: true
+    - key: appearance
+      holds: long-text
+    - key: wants
+      holds: long-text
+    - key: fears
+      holds: long-text
+    - key: allies
+      label: Allied with
+      holds: entries
+      type: character
+      symmetric: true
+      style:
+        color: series-6
+        line: solid
+    - key: mentor
+      label: Mentor of
+      holds: entries
+      type: character
+      reverse: Mentee of
+      style:
+        color: series-4
+    - key: sibling
+      label: Sibling of
+      holds: entries
+      type: character
+      symmetric: true
+      style:
+        color: series-1
+    - key: rivals
+      label: Rivals with
+      holds: entries
+      type: character
+      symmetric: true
+      style:
+        color: series-8
+        line: dashed
+    - key: owes
+      label: Owes
+      holds: entries
+      reverse: Is owed by
+    - key: holds
+      label: Holds
+      holds: entries
+      type: artifact
+      reverse: Held by
+  plotline:
+    - key: tests
+      label: Tests
+      holds: entries
+      type: theme
+      reverse: Tested by

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { loadBook, memorySource, mentions, notesMentioning, notesOfScene, relationshipsAt, sectionsAt, type Book } from "../src/index.ts";
 import { nodeSource } from "../src/node.ts";
 
-const SAMPLE = fileURLToPath(new URL("../../../examples/sample-novel", import.meta.url));
+const SAMPLE = fileURLToPath(new URL("../../../packages/core/test/fixtures/format-3/sample-novel", import.meta.url));
 
 describe("loading the sample novel", () => {
   let novel: Book;
@@ -102,7 +102,7 @@ describe("loader structure checks", () => {
   });
 
   it("stops at a newer schema version", async () => {
-    expect(codes(await tiny({ "book.yaml": "schema_version: 4\nkind: novel\nid: nv_4k8h2c\ntitle: Tiny\n" }))).toEqual(["E_SCHEMA_VERSION"]);
+    expect(codes(await tiny({ "book.yaml": "schema_version: 5\nkind: novel\nid: nv_4k8h2c\ntitle: Tiny\n" }))).toEqual(["E_SCHEMA_VERSION"]);
   });
 
   it("reports order problems", async () => {

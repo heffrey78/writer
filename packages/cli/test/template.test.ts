@@ -36,7 +36,7 @@ describe("novel template", () => {
     expect(node([join(repo, "scripts/build-validator.ts"), "--snapshots", fresh]).status).toBe(0);
     const vendored = readFileSync(join(template, ".github/writer/snapshots.mjs"), "utf8");
     expect(vendored === readFileSync(fresh, "utf8"), "run `npm run build:template`").toBe(true);
-    for (const dir of [template, join(repo, "examples/sample-novel")]) {
+    for (const dir of [template, join(repo, "examples/sample-novel"), join(repo, "packages/core/test/fixtures/format-3/sample-novel")]) {
       const check = node([join(template, ".github/writer/snapshots.mjs"), dir, "--check"]);
       expect(check.status, `${dir}: ${check.stdout} (run \`npm run build:template\`)`).toBe(0);
     }
@@ -54,7 +54,7 @@ describe("novel template", () => {
 
   it("the vendored compiler makes the same files, byte for byte, as the app's compiler from the same commit", async () => {
     const novel = join(tmp, "compile-sample");
-    cpSync(join(repo, "examples/sample-novel"), novel, { recursive: true });
+    cpSync(join(repo, "packages/core/test/fixtures/format-3/sample-novel"), novel, { recursive: true });
     // With a cover, and the kind the PDF has to flatten: a PNG with transparency.
     mkdirSync(join(novel, "images"));
     cpSync(join(repo, "packages/export/test/fixtures/cover-alpha.png"), join(novel, "images/cover.png"));
@@ -97,7 +97,7 @@ describe("novel template", () => {
 
   it("the vendored snapshot writer redraws a novel's relationships after a relationship changes", () => {
     const novel = join(tmp, "sample-copy");
-    cpSync(join(repo, "examples/sample-novel"), novel, { recursive: true });
+    cpSync(join(repo, "packages/core/test/fixtures/format-3/sample-novel"), novel, { recursive: true });
     // The sample carries its snapshots: start from none.
     for (const f of ["README.md", "relationships.svg", "plotlines.svg", "presence-characters.svg", "presence-themes.svg", "timeline.svg"]) rmSync(join(novel, "diagrams", f), { force: true });
     const writer = join(template, ".github/writer/snapshots.mjs");
@@ -115,7 +115,7 @@ describe("novel template", () => {
   it("a book with lists, and links with details, compiles and draws the same in the app and its Action, in two time zones (#393)", async () => {
     const made = [undefined, "Pacific/Kiritimati", "Pacific/Pago_Pago"].map((TZ, i) => {
       const book = join(tmp, `lists-${i}`);
-      cpSync(join(repo, "examples/sample-campaign"), book, { recursive: true });
+      cpSync(join(repo, "packages/core/test/fixtures/format-3/sample-campaign"), book, { recursive: true });
       appendFileSync(join(book, "book.yaml"), "entity_fields:\n  faction:\n    - key: members\n      holds: entries\n      type: npc\n      reverse: Member of\n      item:\n        - { key: role, kind: choice, values: [leader, member], default: member }\n        - { key: since, kind: time }\n  npc:\n    - { key: aliases, holds: text, list: true }\n");
       const give = (file: string, fields: string) => writeFileSync(join(book, file), readFileSync(join(book, file), "utf8").replace(/\n---\n$/, `\nfields:\n${fields}---\n`));
       give("codex/factions/tide-choir.md", "  members: [{ id: npc_v0ss01, role: leader, since: 1490-03-12 }, npc_ma7ra1]\n");
@@ -209,7 +209,8 @@ describe.each([
   it("and its vendored validator reads a type's fields as the app does (D18)", async () => {
     if (kind !== "campaign") return;
     const copy = join(tmp, "fields-campaign");
-    cpSync(join(repo, sample), copy, { recursive: true });
+    // The campaign as it was before its relationships moved: an NPC with no fields of her own.
+    cpSync(join(repo, sample.replace("examples/", "packages/core/test/fixtures/format-3/")), copy, { recursive: true });
     const voss = join(copy, "codex/npcs/voss.md");
     writeFileSync(voss, readFileSync(voss, "utf8").replace("summary: Choirmaster of the Tide Choir.\n", "summary: Choirmaster of the Tide Choir.\nfields:\n  status: drowned\n  faction: npc_ma7ra1\n  allies: [fac_watch0]\nchanges:\n  - field: voice\n    value: hoarse\n    since: scn_tw0002\n"));
     appendFileSync(join(copy, "book.yaml"), "entity_fields:\n  faction:\n    - key: motto\n      holds: text\n");
@@ -260,7 +261,7 @@ describe.each([
 describe("a campaign with the D&D 5.5e set", () => {
   it("validates the same with `writer validate`, the vendored validator and the app's", async () => {
     const copy = join(tmp, "campaign-with-a-set");
-    cpSync(join(repo, "examples/sample-campaign"), copy, { recursive: true });
+    cpSync(join(repo, "packages/core/test/fixtures/format-3/sample-campaign"), copy, { recursive: true });
     cpSync(join(repo, "templates/campaign/.github"), join(copy, ".github"), { recursive: true });
     const set = knownSet("dnd-5e")!;
     const book = await loadBook(nodeSource(copy));

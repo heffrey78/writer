@@ -15,14 +15,14 @@ flowchart LR
   con_m0vd00["Vegetable mould"]
   clm_b4ry50["Worms bury what lies on the ground"]
   clm_t0p501["Worms make the topsoil"]
-  per_wh1te0 -->|"Influenced"| per_darw1n
+  con_b4r1a0 -->|"Builds on"| con_ca5t50
   per_darw1n -->|"Argues"| clm_t0p501
   per_darw1n -->|"Argues"| clm_b4ry50
-  con_b4r1a0 -->|"Builds on"| con_ca5t50
-  linkStyle 0 stroke:#eda100,stroke-width:2px
+  per_wh1te0 -->|"Influenced"| per_darw1n
+  linkStyle 0 stroke:#2a78d6,stroke-width:2px
   linkStyle 1 stroke:#eb6834,stroke-width:2px
   linkStyle 2 stroke:#eb6834,stroke-width:2px
-  linkStyle 3 stroke:#2a78d6,stroke-width:2px
+  linkStyle 3 stroke:#eda100,stroke-width:2px
 ```
 
 At the end of the book (“Stones sink”):
@@ -36,14 +36,14 @@ flowchart LR
   con_m0vd00["Vegetable mould"]
   clm_b4ry50["Worms bury what lies on the ground"]
   clm_t0p501["Worms make the topsoil"]
-  per_wh1te0 -->|"Influenced"| per_darw1n
+  con_b4r1a0 -->|"Builds on"| con_ca5t50
   per_darw1n -->|"Argues"| clm_t0p501
   per_darw1n -->|"Argues"| clm_b4ry50
-  con_b4r1a0 -->|"Builds on"| con_ca5t50
-  linkStyle 0 stroke:#eda100,stroke-width:2px
+  per_wh1te0 -->|"Influenced"| per_darw1n
+  linkStyle 0 stroke:#2a78d6,stroke-width:2px
   linkStyle 1 stroke:#eb6834,stroke-width:2px
   linkStyle 2 stroke:#eb6834,stroke-width:2px
-  linkStyle 3 stroke:#2a78d6,stroke-width:2px
+  linkStyle 3 stroke:#eda100,stroke-width:2px
 ```
 
 As drawn in Writer, where the nodes are placed by hand:

@@ -1,14 +1,28 @@
-schema_version: 3
+schema_version: 4
 kind: journal
 id: jn_d1ary0
 title: A Year at the Estuary
 author: Writer sample
-relationship_types:
-  - key: friend
-    label: Friend of
-    symmetric: true
-  - key: works-with
-    label: Works with
-    symmetric: true
-    from_types: [person]
-    to_types: [person]
+entity_fields:
+  person:
+    - key: how_we_met
+      label: How we met
+      holds: long-text
+    - key: birthday
+      holds: time
+      card: true
+    - key: home
+      holds: entry
+      type: place
+      card: true
+      changes: true
+      reverse: Home of
+      style:
+        color: series-3
+    - key: friend
+      label: Friend of
+      holds: entries
+      type: person
+      symmetric: true
+      style:
+        color: series-1

@@ -2,13 +2,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
 import type { Page } from "@playwright/test";
-import { axe, expect, openView, test, type App } from "./fixtures.ts";
+import { axe, expect, openView, test, type App, unmoved } from "./fixtures.ts";
 
 const ADA = "char_7f3k2q";
 const MIRELA = "char_m1re1a";
 
 async function openEntry(page: Page, app: App, id: string) {
-  const dir = app.novelRepo("varn");
+  const dir = app.bookRepo(unmoved("sample-novel"), "varn");
   await app.restart(dir);
   const novelPath = new URL(app.launchUrl).pathname;
   await page.goto(app.launchUrl.replace(novelPath, `${novelPath}/bible/${id}`));
@@ -99,7 +99,7 @@ test("refuses a change before the relationship starts, saying why", async ({ pag
 test("a new kind of relationship, one-way, is used at once from either side", async ({ page, app }) => {
   const novel = await openEntry(page, app, "char_b3n0vs");
   await page.getByRole("link", { name: "Story bible" }).first().click();
-  await page.getByRole("button", { name: "New kind" }).click();
+  await page.getByRole("region", { name: /^Kinds of relationship/ }).getByRole("button", { name: "New kind" }).click();
   await dialog(page).getByRole("textbox", { name: "Name" }).fill("Owes a favour to");
   await dialog(page).getByRole("checkbox").uncheck();
   await dialog(page).getByRole("textbox", { name: "From the other side" }).fill("Is owed a favour by");
@@ -140,7 +140,7 @@ test("a kind of relationship's colour and line are chosen by keyboard, saved in 
   await expect.poll(yaml).toBe(before.replace("style: { color: series-8, line: dashed }", "style: { color: series-7, line: dotted }"));
 
   // A new kind takes the first colour no kind uses; the others keep theirs.
-  await page.getByRole("button", { name: "New kind" }).click();
+  await page.getByRole("region", { name: /^Kinds of relationship/ }).getByRole("button", { name: "New kind" }).click();
   await dialog(page).getByRole("textbox", { name: "Name" }).fill("Loves");
   await expect(dialog(page).getByRole("group", { name: "Colour" }).getByRole("radio", { name: "Orange" })).toBeChecked();
   await dialog(page).getByRole("button", { name: "Add" }).click();

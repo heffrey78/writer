@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devices, type Locator, type Page } from "@playwright/test";
-import { axe, expect, launch, test, type App } from "./fixtures.ts";
+import { axe, expect, launch, test, type App, unmoved } from "./fixtures.ts";
 import { makePicture } from "./pictures.ts";
 import { PAPER } from "../src/themes.ts";
 
@@ -1478,7 +1478,7 @@ test("on a phone, by finger: a card dragged moves, its corner dragged resizes it
 });
 
 test("on a phone, the Journal map's Filter by touch: its sheet, its chips and Clear fit the screen (#364)", async ({ page, app }) => {
-  const dir = app.bookRepo(fileURLToPath(new URL("../../../examples/sample-journal", import.meta.url)), "journal");
+  const dir = app.bookRepo(unmoved("sample-journal"), "journal");
   const mira = join(dir, "index/people/mira.md");
   writeFileSync(mira, readFileSync(mira, "utf8").replace(/\n---\n/, "\nfields:\n  home: pl_5p1t00\n---\n"));
   app.git(dir, "commit", "-qam", "Where Mira lives");
@@ -1514,7 +1514,7 @@ test("on a phone, the Journal map's Filter by touch: its sheet, its chips and Cl
 });
 
 test("on a phone, by touch: a type's field made to hold several, an entries field given a name from the other side and a detail, and it all fits (#390)", async ({ page, app }) => {
-  const dir = app.novelRepo("varn");
+  const dir = app.bookRepo(unmoved("sample-novel"), "varn");
   await app.restart(dir);
   await launch(page, app);
   await expect(page.getByRole("textbox", { name: "Chapter text" })).toContainText(/\w/);
@@ -1551,7 +1551,7 @@ test("on a phone, by touch: a type's field made to hold several, an entries fiel
 });
 
 test("on a phone, by touch: a faction's member added and given a role on its row, moved and saved, and it all fits (#391)", async ({ page, app }) => {
-  const dir = app.bookRepo(fileURLToPath(new URL("../../../examples/sample-campaign", import.meta.url)), "campaign");
+  const dir = app.bookRepo(unmoved("sample-campaign"), "campaign");
   const manifest = join(dir, "book.yaml");
   writeFileSync(
     manifest,
@@ -1589,7 +1589,7 @@ test("on a phone, by touch: a faction's member added and given a role on its row
 });
 
 test("on a phone, by touch: a person added to a faction from their own page, with a role, and it all fits (#392)", async ({ page, app }) => {
-  const dir = app.bookRepo(fileURLToPath(new URL("../../../examples/sample-campaign", import.meta.url)), "campaign");
+  const dir = app.bookRepo(unmoved("sample-campaign"), "campaign");
   const manifest = join(dir, "book.yaml");
   writeFileSync(
     manifest,
@@ -1620,7 +1620,7 @@ test("on a phone, by touch: a person added to a faction from their own page, wit
 });
 
 test("on a phone, by touch: Add a link… from a person's page, the link written in the faction's file, and it all fits (#438)", async ({ page, app }) => {
-  const dir = app.bookRepo(fileURLToPath(new URL("../../../examples/sample-campaign", import.meta.url)), "campaign");
+  const dir = app.bookRepo(unmoved("sample-campaign"), "campaign");
   const manifest = join(dir, "book.yaml");
   writeFileSync(
     manifest,
@@ -1650,5 +1650,56 @@ test("on a phone, by touch: Add a link… from a person's page, the link written
   await expect(dialog).toBeHidden();
   await expect(links.getByRole("list", { name: "Each link" })).toContainText("Sings in The Tide Choir (leader)");
   expect(readFileSync(join(dir, "codex/factions/tide-choir.md"), "utf8")).toContain("fields:\n  singers:\n    - id: npc_v0ss01\n      role: leader\n---\n");
+  await fits(page);
+});
+
+test("on a phone, by touch: New kind of link… from the codex, written in book.yaml, and its dialog fits (#439)", async ({ page, app }) => {
+  const dir = app.bookRepo(fileURLToPath(new URL("../../../examples/sample-campaign", import.meta.url)), "campaign");
+  await app.restart(dir);
+  await launch(page, app);
+  await expect(page.getByRole("textbox", { name: "Session text" })).toContainText(/\w/);
+  await page.getByRole("banner").getByRole("button", { name: /^More/ }).tap();
+  await page.getByRole("menuitem", { name: "Commands…" }).tap();
+  const commands = page.getByRole("dialog", { name: "Command palette" });
+  await commands.getByRole("combobox").fill("codex");
+  await commands.getByRole("option", { name: /Codex/ }).first().tap();
+  const kinds = page.getByRole("region", { name: "Kinds of link" });
+  await kinds.getByRole("button", { name: "New kind of link…" }).tap();
+  const dialog = page.getByRole("dialog", { name: "New kind of link" });
+  await dialog.getByRole("textbox", { name: "Name" }).fill("Owes");
+  await dialog.getByRole("group", { name: "To" }).getByRole("checkbox", { name: "Factions" }).tap();
+  await dialog.getByRole("textbox", { name: "From the other end" }).fill("Owed by");
+  await fits(page);
+  await audit(page);
+  await page.emulateMedia({ colorScheme: "light" });
+  await dialog.getByRole("button", { name: "Add kind of link" }).tap();
+  await expect(dialog).toBeHidden();
+  await expect(kinds).toContainText("Owes / Owed by");
+  expect(readFileSync(join(dir, "book.yaml"), "utf8")).toContain("reverse: Owed by");
+  await fits(page);
+});
+
+test("on a phone, by touch: the campaign's relationships moved into its entries from the palette, a disagreement chosen, and the dialog fits (#443)", async ({ page, app }) => {
+  const dir = app.bookRepo(unmoved("sample-campaign"), "campaign");
+  const marta = join(dir, "codex/npcs/marta.md");
+  writeFileSync(marta, readFileSync(marta, "utf8").replace("name: Marta Hollin\n", "name: Marta Hollin\nfields:\n  faction: fac_t1de00\n"));
+  app.git(dir, "commit", "-qam", "Her faction");
+  await app.restart(dir);
+  await launch(page, app);
+  await expect(page.getByRole("textbox", { name: "Session text" })).toContainText(/\w/);
+  await page.getByRole("banner").getByRole("button", { name: /^More/ }).tap();
+  await page.getByRole("menuitem", { name: "Commands…" }).tap();
+  const commands = page.getByRole("dialog", { name: "Command palette" });
+  await commands.getByRole("combobox").fill("move the relationships");
+  await commands.getByRole("option", { name: /Move the relationships/ }).first().tap();
+  const dialog = page.getByRole("dialog", { name: /^Move the relationships/ });
+  await dialog.getByRole("radio", { name: "Its relationships: The Watch" }).tap();
+  await fits(page);
+  await audit(page);
+  await page.emulateMedia({ colorScheme: "light" });
+  await dialog.getByRole("button", { name: "Move them" }).tap();
+  await expect(dialog).toBeHidden();
+  await expect.poll(() => readFileSync(join(dir, "book.yaml"), "utf8")).toMatch(/^schema_version: 4$/m);
+  expect(readFileSync(marta, "utf8")).toContain("  factions:\n    - id: fac_watch0\n      until: scn_tw0002\n    - id: fac_t1de00\n      since: scn_tw0002\n");
   await fits(page);
 });

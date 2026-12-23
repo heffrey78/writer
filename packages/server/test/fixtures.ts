@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { registerKind } from "@writer/core";
 import { diary, lines, pieceFile } from "../../core/test/kinds.ts";
 
-export const sample = fileURLToPath(new URL("../../../examples/sample-novel", import.meta.url));
+export const sample = fileURLToPath(new URL("../../../packages/core/test/fixtures/format-3/sample-novel", import.meta.url));
 
 /** Run git in `dir`. */
 export const gitIn = (dir: string, ...args: string[]) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });

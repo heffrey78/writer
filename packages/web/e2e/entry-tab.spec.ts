@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { axe, caretAtEnd, expect, test } from "./fixtures.ts";
+import { axe, caretAtEnd, expect, test, unmoved } from "./fixtures.ts";
 
 test("the Entry tab: a sheet to read, Back and Forward through names opened, a pin to keep it, the form in place", async ({ page, app }) => {
-  await app.restart(app.novelRepo("varn"));
+  await app.restart(app.bookRepo(unmoved("sample-novel"), "varn"));
   await page.goto(app.launchUrl);
   await expect(page.getByRole("textbox", { name: "Chapter text" })).toBeFocused();
   const sidebar = page.getByRole("complementary", { name: "Right sidebar" });
@@ -72,7 +72,7 @@ test("the Entry tab: a sheet to read, Back and Forward through names opened, a p
 });
 
 test("In this scene, on the Scene tab: everyone and everything in the scene once, with its role and card, following the caret; a card opens its entry (#149, #160)", async ({ page, app }) => {
-  await app.restart(app.novelRepo("varn"));
+  await app.restart(app.bookRepo(unmoved("sample-novel"), "varn"));
   await page.goto(app.launchUrl);
   const text = page.getByRole("textbox", { name: "Chapter text" });
   await expect(text).toBeFocused();
@@ -111,7 +111,7 @@ test("In this scene, on the Scene tab: everyone and everything in the scene once
 });
 
 test("entries pinned beside the text stay first in every scene and after a reload; a name written without a link here is linked from the Scene tab (#156, #160)", async ({ page, app }) => {
-  const dir = app.novelRepo("varn");
+  const dir = app.bookRepo(unmoved("sample-novel"), "varn");
   await app.restart(dir);
   const STATION = "manuscript/01-return/01-arrival/01-the-station.md";
   const was = readFileSync(join(dir, STATION), "utf8");

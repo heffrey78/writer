@@ -19,6 +19,11 @@ import {
   bookLinks,
   changeLinkEdits,
   linkKinds,
+  LINKS_FORMAT,
+  relationshipsMovePlan,
+  type FoldChoice, type LabelFold,
+  type LinkSide,
+  type RelationshipsMovePlan,
   linkText,
   linkThere,
   linkWhere,
@@ -463,6 +468,8 @@ export class BibleOperations {
   /** Add a relationship. */
   createRelationship(fields: RelationshipFields & { from: string; to: string; type: string }): Promise<OperationResult & { id: string }> {
     return this.#run(async (novel) => {
+      // A moved book's links are its entries' (D29): its relationships' IDs retired, none is made again.
+      if ((novel.config?.schema_version ?? 3) >= LINKS_FORMAT) throw new OperationError("BAD_REQUEST", "This book's links are written in its entries now: add a link instead.");
       this.#checkRelationship(novel, fields);
       const id = uniqueId(RECORD_PREFIXES.relationship, new Set(indexById(novel).keys()));
       const record = { id, ...clean(fields) };
@@ -825,12 +832,20 @@ export class BibleOperations {
    * Move the book on, on its own, in one commit: its kind's earlier shape to the newest (`shape`, D23),
    * and entries' notes into the book's notes (`entryNotes`, D20).
    */
-  migrate({ entryNotes = false, shape = false }: { entryNotes?: boolean; shape?: boolean } = {}): Promise<OperationResult & { migrated: boolean }> {
+  migrate({ entryNotes = false, shape = false, links = false, sides, choices, labels }: { entryNotes?: boolean; shape?: boolean; links?: boolean; sides?: Record<string, LinkSide>; choices?: Record<string, FoldChoice>; labels?: Record<string, LabelFold> } = {}): Promise<OperationResult & { migrated: boolean }> {
     return this.#exclusive(async () => {
-      const { migration, result } = await migrateBook(this.root, undefined, { entryNotes, shape });
+      const { migration, result } = await migrateBook(this.root, undefined, { entryNotes, shape, links, ...(sides ? { sides } : {}), ...(choices ? { choices } : {}), ...(labels ? { labels } : {}) });
       if (migration.status === "refused") throw new OperationError("BAD_REQUEST", migration.reason);
       return { ...(result ?? { commit: null, files: [] }), migrated: migration.status === "migrate" };
     });
+  }
+
+  /** What moving the book's relationships into its entries would do, as `sides` and `choices` ask (#443); undefined when it has none to move. */
+  async linksMove({ sides, choices, labels }: { sides?: Record<string, LinkSide>; choices?: Record<string, FoldChoice>; labels?: Record<string, LabelFold> } = {}): Promise<RelationshipsMovePlan | undefined> {
+    const source = bookSource(this.root);
+    const novel = await loadBook(source);
+    if ((novel.config?.schema_version ?? 3) >= LINKS_FORMAT || (!novel.relationships.length && !novel.relationshipTypes.length)) return undefined;
+    return relationshipsMovePlan(source, { ...(sides ? { sides } : {}), ...(choices ? { choices } : {}), ...(labels ? { labels } : {}) });
   }
 
   /**
@@ -980,6 +995,110 @@ export class BibleOperations {
       writes.push(...(await toolWrites(this.root)));
       const renamedIn = writes.length > 1 && renames.length ? `, renaming ${renames.map((r) => `“${r.from}”`).join(", ")} in its entries` : "";
       return transaction(this.root, writes, `${codex(novel)}: the fields of ${typePlural(def)}${renamedIn}`);
+    });
+  }
+
+  /** Where a type's fields are declared in book.yaml: entity_fields for a kind's own type, its entry of entity_types for the book's. */
+  #fieldsPath(novel: Book, type: string): YamlPath {
+    const def = novel.entityTypes.find((t) => t.key === type)!;
+    return def.builtin ? ["entity_fields", type] : ["entity_types", (novel.config?.entity_types ?? []).findIndex((t) => t.key === type), "fields"];
+  }
+
+  /**
+   * book.yaml with each type's fields made `fields(type, its fields now)`, comments and layout kept:
+   * where the book declares the type's fields, only the field added, taken out or changed key by key
+   * is written; where it takes its kind's, the whole list, as setTypeFields does. One write, with the
+   * book's tools brought up to date.
+   */
+  async #rewriteFields(novel: Book, types: readonly string[], fields: (type: string, now: readonly EntryFieldDef[]) => EntryFieldDef[]): Promise<FileWrite[]> {
+    const manifest = await this.#read(novel.manifest);
+    let text = manifest;
+    for (const type of types) {
+      const now = novel.entityTypes.find((t) => t.key === type)!.fields ?? [];
+      const path = this.#fieldsPath(novel, type);
+      const after = checkFieldList(novel, fields(type, now));
+      const declared = path.reduce<unknown>((at, k) => (at !== null && typeof at === "object" ? (at as Record<string | number, unknown>)[k] : undefined), parse(text));
+      if (!Array.isArray(declared) || declared.length !== now.length) {
+        text = editYaml(text, [{ path, value: after }]);
+        continue;
+      }
+      const before = checkFieldList(novel, now) as unknown as Record<string, unknown>[];
+      const written = after as unknown as Record<string, unknown>[];
+      const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+      const edits: YamlEdit[] = [];
+      if (written.length > before.length) edits.push({ path: [...path, before.length], value: written.at(-1) });
+      else if (written.length < before.length) edits.push({ path: [...path, before.findIndex((f, i) => !same(f, written[i]))], remove: true });
+      else
+        before.forEach((f, i) => {
+          const to = written[i]!;
+          for (const k of new Set([...Object.keys(f), ...Object.keys(to)])) if (!same(f[k], to[k])) edits.push(to[k] === undefined ? { path: [...path, i, k], remove: true } : { path: [...path, i, k], value: to[k] });
+        });
+      text = editYaml(text, edits);
+    }
+    return [{ path: novel.manifest, content: text, base: hashText(manifest) }, ...(await toolWrites(this.root))];
+  }
+
+  /**
+   * A new kind of link (D29, #439): one entry or entries field, declared on the type that holds it, or
+   * for a two-way field on each type it may hold, so a link between any two of them has a file to be
+   * written in. One commit.
+   */
+  addLinkKind(holders: string[], field: EntryFieldDef): Promise<OperationResult & { kind: string }> {
+    return this.#run(async (novel) => {
+      if (field.holds !== "entry" && field.holds !== "entries") throw new OperationError("BAD_REQUEST", "A kind of link is a field holding an entry, or several.");
+      const types = [...new Set(holders)];
+      if (!types.length) throw new OperationError("BAD_REQUEST", "Say which type holds the link.");
+      for (const type of types) {
+        const def = novel.entityTypes.find((t) => t.key === type);
+        if (!def) throw new OperationError("NOT_FOUND", `No entity type “${type}”.`);
+        if ((def.fields ?? []).some((f) => f.key === field.key)) throw new OperationError("BAD_REQUEST", `${typePlural(def)} have a field “${field.key}” already: name the kind of link another way.`);
+      }
+      if (field.symmetric && types.some((t) => !(fieldTypes(field) ?? []).includes(t))) throw new OperationError("BAD_REQUEST", "A two-way link is held by the types it links.");
+      const writes = await this.#rewriteFields(novel, types, (_, now) => [...now, field]);
+      const kind = field.symmetric ? `*.${field.key}` : `${types[0]}.${field.key}`;
+      return { ...(await transaction(this.root, writes, `${codex(novel)}: a new kind of link, “${fieldLabel(field)}”`)), kind };
+    });
+  }
+
+  /** The types declaring a field kind of link (`<type>.<key>`, or a two-way `*.<key>` on each type that has it), and its key. */
+  #kindHolders(novel: Book, kind: string): { key: string; types: string[]; label: string } {
+    const found = linkKinds(novel).find((k) => k.key === kind);
+    if (!found?.field) throw new OperationError("NOT_FOUND", found ? `“${found.label}” is a relationship type: it's changed with the book's relationship types until the book is moved.` : `There's no kind of link “${kind}”.`);
+    const key = found.field.key;
+    const types = found.symmetric ? novel.entityTypes.filter((t) => (t.fields ?? []).some((f) => f.key === key && f.symmetric)).map((t) => t.key) : [found.field.type];
+    return { key, types, label: found.label };
+  }
+
+  /**
+   * Change a field kind of link where it's declared (#439): its label, its reverse, its look, whether
+   * the graph draws it and whether the card at its other end shows it. A two-way kind changes on every
+   * type that declares it, in one commit. null takes a key off.
+   */
+  changeLinkKind(kind: string, changes: { label?: string | null; reverse?: string | null; style?: EntryFieldDef["style"] | null; graph?: boolean; reverseCard?: boolean }): Promise<OperationResult> {
+    return this.#run(async (novel) => {
+      const { key, types, label } = this.#kindHolders(novel, kind);
+      const changed = (f: EntryFieldDef): EntryFieldDef => {
+        const out: Record<string, unknown> = { ...f };
+        for (const [k, v] of Object.entries(changes)) {
+          if (v === undefined) continue;
+          if (v === null || (k === "graph" && v === true) || (k === "reverseCard" && v === false)) delete out[k];
+          else out[k] = typeof v === "string" ? v.trim() : v;
+        }
+        return out as unknown as EntryFieldDef;
+      };
+      const writes = await this.#rewriteFields(novel, types, (_, now) => now.map((f) => (f.key === key ? changed(f) : f)));
+      return transaction(this.root, writes, `${codex(novel)}: the kind of link “${changes.label?.trim() || label}”`);
+    });
+  }
+
+  /** Remove a field kind of link (#439), refused while links of it are written, saying how many. */
+  removeLinkKind(kind: string): Promise<OperationResult> {
+    return this.#run(async (novel) => {
+      const { key, types, label } = this.#kindHolders(novel, kind);
+      const count = new Set(bookLinks(novel).filter((l) => l.kind === kind).map((l) => `${l.from}>${l.to}`)).size;
+      if (count) throw new OperationError("BAD_REQUEST", `${count === 1 ? "One link" : `${count} links`} of “${label}” ${count === 1 ? "is" : "are"} written: remove ${count === 1 ? "it" : "them"} first.`);
+      const writes = await this.#rewriteFields(novel, types, (_, now) => now.filter((f) => f.key !== key));
+      return transaction(this.root, writes, `${codex(novel)}: remove the kind of link “${label}”`);
     });
   }
 

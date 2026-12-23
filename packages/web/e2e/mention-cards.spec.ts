@@ -1,8 +1,8 @@
 import { devices, type Page } from "@playwright/test";
-import { axe, expect, launch, palette, selectionSettled, test, type App } from "./fixtures.ts";
+import { axe, expect, launch, palette, selectionSettled, test, type App, unmoved } from "./fixtures.ts";
 
 async function open(page: Page, app: App) {
-  await app.restart(app.novelRepo("varn"));
+  await app.restart(app.bookRepo(unmoved("sample-novel"), "varn"));
   await page.goto(app.launchUrl);
   await expect(page.getByRole("textbox", { name: "Chapter text" })).toBeFocused();
 }
@@ -105,7 +105,7 @@ test.describe("on a phone, 390 × 844", () => {
   test.skip(({ browserName }) => browserName !== "chromium", "Phones' webviews are Chromium.");
 
   test("on a phone, a mention's card opened near the foot of the screen is wholly on it, and scrolls when it's taller than the room (#279)", async ({ page, app }) => {
-    await app.restart(app.novelRepo("varn"));
+    await app.restart(app.bookRepo(unmoved("sample-novel"), "varn"));
     await launch(page, app);
     const text = page.getByRole("textbox", { name: "Chapter text" });
     await expect(text).toContainText(/\w/);

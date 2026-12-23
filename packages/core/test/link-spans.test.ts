@@ -13,7 +13,7 @@ import "./kinds.ts";
  * hold several types, and it says whether and how the graph draws it and whether its reverse is on cards.
  */
 
-const dir = fileURLToPath(new URL("../../../examples/sample-campaign", import.meta.url));
+const dir = fileURLToPath(new URL("../../../packages/core/test/fixtures/format-3/sample-campaign", import.meta.url));
 const CAMPAIGN: Record<string, string> = Object.fromEntries(
   readdirSync(dir, { recursive: true, withFileTypes: true })
     .filter((e) => e.isFile() && !e.parentPath.includes(".github"))

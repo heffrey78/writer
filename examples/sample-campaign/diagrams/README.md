@@ -14,12 +14,12 @@ flowchart LR
   fac_t1de00["The Tide Choir"]
   fac_watch0["The Watch"]
   npc_v0ss01["Voss"]
+  npc_ma7ra1 -->|"Factions"| fac_watch0
+  npc_v0ss01 -->|"Factions"| fac_t1de00
   pc_k1th00 ---|"Allied with"| pc_aya000
-  npc_ma7ra1 -->|"Member of"| fac_watch0
-  npc_v0ss01 -->|"Member of"| fac_t1de00
-  linkStyle 0 stroke:#2a78d6,stroke-width:2px
+  linkStyle 0 stroke:#1baf7a,stroke-width:2px
   linkStyle 1 stroke:#1baf7a,stroke-width:2px
-  linkStyle 2 stroke:#1baf7a,stroke-width:2px
+  linkStyle 2 stroke:#2a78d6,stroke-width:2px
 ```
 
 At the end of the book (“Prep”):
@@ -32,12 +32,12 @@ flowchart LR
   fac_t1de00["The Tide Choir"]
   fac_watch0["The Watch"]
   npc_v0ss01["Voss"]
+  npc_ma7ra1 -->|"Factions"| fac_t1de00
+  npc_v0ss01 -->|"Factions"| fac_t1de00
   pc_k1th00 ---|"Allied with"| pc_aya000
-  npc_ma7ra1 -->|"Member of"| fac_t1de00
-  npc_v0ss01 -->|"Member of"| fac_t1de00
-  linkStyle 0 stroke:#2a78d6,stroke-width:2px
+  linkStyle 0 stroke:#1baf7a,stroke-width:2px
   linkStyle 1 stroke:#1baf7a,stroke-width:2px
-  linkStyle 2 stroke:#1baf7a,stroke-width:2px
+  linkStyle 2 stroke:#2a78d6,stroke-width:2px
 ```
 
 As drawn in Writer, where the nodes are placed by hand:

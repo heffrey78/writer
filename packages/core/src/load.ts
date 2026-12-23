@@ -2,7 +2,7 @@ import { LISTABLE, reservedPrefixes, type EntityTypeDef, type EntryFieldDef } fr
 import { fieldLabel, HOLDS } from "./entry-fields.ts";
 import { kindByKey, knownKind, shapeIn, startLevels, NOVEL_KIND, type BookKind, type ItemProp, type LevelDef } from "./kinds.ts";
 import { fileTypesOf, recordTypesOf, withModules } from "./modules.ts";
-import { inOlderFormat, MANIFEST, OLDER_FORMAT, readManifest, SCHEMA_VERSION } from "./manifest.ts";
+import { inOlderFormat, LINKS_FORMAT, MANIFEST, OLDER_FORMAT, readManifest, SCHEMA_VERSION } from "./manifest.ts";
 import { isNoteColor, NOTE_COLORS, type Section, type Entity, type ListItem, type FieldChange, type Book, type ModuleRecord, type Relationship, type Piece, type ThemeRef } from "./model.ts";
 import { judgementFiles, readDifferent, readNotNames } from "./judgements.ts";
 import { parseMarkdown, parseYaml } from "./parse.ts";
@@ -311,8 +311,9 @@ export async function loadBook(source: FileSource, kind?: BookKind): Promise<Boo
       for (const f of files) await loadEntity(joinPath(path, f.name), type.key);
     }
 
+    // A book moved to links (format 4, D29) has none: a relationships.yaml there is never read.
     const relationshipsFile = `${codex}/relationships.yaml`;
-    const rels = await yamlFile(relationshipsFile, "relationships");
+    const rels = (manifest?.version ?? 3) >= LINKS_FORMAT ? undefined : await yamlFile(relationshipsFile, "relationships");
     objList(rels?.["relationships"]).forEach((r, index) => {
       const id = str(r["id"]), from = str(r["from"]), to = str(r["to"]), type = str(r["type"]);
       if (!id || !from || !to || !type) return;

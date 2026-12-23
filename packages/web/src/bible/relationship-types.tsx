@@ -1,4 +1,4 @@
-import { linksOf, linkStyle, nextSeriesSlot, relationshipStyle, SERIES, slugify, type Book, type Relationship, type RelationshipLine, type SeriesSlot } from "@writer/core";
+import { linksOf, linkStyle, nextSeriesSlot, relationshipStyle, SERIES, slugify, vocabulary, type Book, type Relationship, type RelationshipLine, type SeriesSlot } from "@writer/core";
 import { describeRelationship as describe } from "@writer/core/diagrams";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Dialog } from "radix-ui";
@@ -7,6 +7,7 @@ import { api, keys } from "../api.ts";
 import { ErrorAlert } from "../ui/alert.tsx";
 import { Button } from "../ui/button.tsx";
 import { Field } from "../ui/field.tsx";
+import { useLinksMove } from "../novel/move-links.tsx";
 
 type Editing = { key?: string; label: string; inverse: string; symmetric: boolean; color: SeriesSlot; line: RelationshipLine };
 
@@ -30,6 +31,7 @@ export function LineSample({ color, line, className }: { color: SeriesSlot; line
 export function RelationshipTypes({ novelId, novel }: { novelId: string; novel: Book }) {
   const queryClient = useQueryClient();
   const headingId = useId();
+  const askMove = useLinksMove((m) => m.ask);
   const [editing, setEditing] = useState<Editing>();
   const save = useMutation({
     mutationFn: (e: Editing) =>
@@ -66,11 +68,16 @@ export function RelationshipTypes({ novelId, novel }: { novelId: string; novel: 
     <section aria-labelledby={headingId} className="grid gap-2">
       <div className="flex items-center justify-between gap-2">
         <h2 id={headingId} className="font-semibold">
-          Kinds of relationship
+          Kinds of relationship <span className="text-sm font-normal text-muted">· not yet moved</span>
         </h2>
-        <Button size="sm" variant="ghost" onClick={() => setEditing({ label: "", inverse: "", symmetric: true, color: nextSeriesSlot(novel), line: "solid" })}>
-          New kind
-        </Button>
+        <span className="flex flex-wrap gap-1">
+          <Button size="sm" variant="ghost" onClick={() => setEditing({ label: "", inverse: "", symmetric: true, color: nextSeriesSlot(novel), line: "solid" })}>
+            New kind
+          </Button>
+          <Button size="sm" onClick={askMove}>
+            Move them into their {vocabulary(novel.kind).entity.many}…
+          </Button>
+        </span>
       </div>
       <ul className="grid gap-1 text-sm">
         {novel.relationshipTypes.map((t) => (
@@ -112,30 +119,7 @@ export function RelationshipTypes({ novelId, novel }: { novelId: string; novel: 
                 {!editing.symmetric && (
                   <Field label="From the other side" placeholder="Mentee of" value={editing.inverse} onChange={(e) => setEditing({ ...editing, inverse: e.target.value })} />
                 )}
-                <fieldset className="grid gap-1.5">
-                  <legend className="mb-1 text-sm font-medium">Colour</legend>
-                  <div className="grid grid-cols-2 gap-1 sm:grid-cols-4">
-                    {SERIES.map((c) => (
-                      <label key={c.slot} className="flex cursor-pointer items-center gap-2 rounded-md border border-rule px-2 py-1 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent">
-                        <input type="radio" name="colour" value={c.slot} checked={editing.color === c.slot} onChange={() => setEditing({ ...editing, color: c.slot })} className="sr-only" />
-                        <span className="size-3.5 shrink-0 rounded-full" style={{ background: `var(--ghw-${c.slot})` }} aria-hidden />
-                        {c.name}
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
-                <fieldset className="grid gap-1.5">
-                  <legend className="mb-1 text-sm font-medium">Line</legend>
-                  <div className="flex flex-wrap gap-1">
-                    {LINES.map((l) => (
-                      <label key={l.line} className="flex cursor-pointer items-center gap-2 rounded-md border border-rule px-2 py-1 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent">
-                        <input type="radio" name="line" value={l.line} checked={editing.line === l.line} onChange={() => setEditing({ ...editing, line: l.line })} className="sr-only" />
-                        <LineSample color={editing.color} line={l.line} />
-                        {l.name}
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
+                <LookFields color={editing.color} line={editing.line} onChange={(look) => setEditing({ ...editing, ...look })} />
                 {save.isError && <ErrorAlert title="Couldn't save it">{save.error.message}</ErrorAlert>}
                 <div className="flex justify-end gap-2">
                   <Dialog.Close asChild>
@@ -151,6 +135,38 @@ export function RelationshipTypes({ novelId, novel }: { novelId: string; novel: 
         </Dialog.Portal>
       </Dialog.Root>
     </section>
+  );
+}
+
+/** A kind of link's look, as the graph and the arcs draw it: its colour and its line. */
+export function LookFields({ color, line, onChange }: { color: SeriesSlot; line: RelationshipLine; onChange: (look: { color?: SeriesSlot; line?: RelationshipLine }) => void }) {
+  return (
+    <>
+      <fieldset className="grid gap-1.5">
+        <legend className="mb-1 text-sm font-medium">Colour</legend>
+        <div className="grid grid-cols-2 gap-1 sm:grid-cols-4">
+          {SERIES.map((c) => (
+            <label key={c.slot} className="flex cursor-pointer items-center gap-2 rounded-md border border-rule px-2 py-1 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent">
+              <input type="radio" name="colour" value={c.slot} checked={color === c.slot} onChange={() => onChange({ color: c.slot })} className="sr-only" />
+              <span className="size-3.5 shrink-0 rounded-full" style={{ background: `var(--ghw-${c.slot})` }} aria-hidden />
+              {c.name}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset className="grid gap-1.5">
+        <legend className="mb-1 text-sm font-medium">Line</legend>
+        <div className="flex flex-wrap gap-1">
+          {LINES.map((l) => (
+            <label key={l.line} className="flex cursor-pointer items-center gap-2 rounded-md border border-rule px-2 py-1 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent">
+              <input type="radio" name="line" value={l.line} checked={line === l.line} onChange={() => onChange({ line: l.line })} className="sr-only" />
+              <LineSample color={color} line={l.line} />
+              {l.name}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    </>
   );
 }
 

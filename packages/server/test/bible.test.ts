@@ -11,7 +11,7 @@ import { send } from "./http.ts";
 const ADA = "char_7f3k2q";
 const BEN = "char_b3n0vs";
 const ADA_FILE = "bible/characters/ada.md";
-const JOURNAL = fileURLToPath(new URL("../../../examples/sample-journal", import.meta.url));
+const JOURNAL = fileURLToPath(new URL("../../../packages/core/test/fixtures/format-3/sample-journal", import.meta.url));
 
 let fresh: (name: string) => string;
 let cleanUp: () => void;

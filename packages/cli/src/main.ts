@@ -36,6 +36,7 @@ Commands:
       --engine-in-page      Run the app's engine in the page, as on Android, with git and the
                             disk reached through this server (for testing)
   validate [dir] [--json]   Check a novel repository (default: current directory)
+      --links <id>          Print where the entry <id> is linked from, and in which file
   snapshots [dir] [--check] Write the diagram snapshots (diagrams/*.svg, diagrams/README.md);
                             with --check, only report whether they're current (exit 1 if not)
   compile [dir]             Compile the manuscript to files, as the app does
@@ -45,7 +46,19 @@ Commands:
       --to <chapter>        The last, by ID (default: the last)
       --out <dir>           Where the files go (default: compiled/ in the novel)
   migrate [dir]             Move a book to the newest format, as one commit: entries' notes
-                            into its notes, and its tools in .github/writer/ updated
+                            into its notes, its relationships into its entries as links
+                            (format 4: earlier copies of Writer won't open it), and its
+                            tools in .github/writer/ updated
+      --side <kind>=<end>   Write a kind of link in the entries it ends at ("to") or
+                            starts from ("from"), by its relationship type's key; repeatable
+      --choose <place>=<which>
+                            Where an entry's field and its relationships disagree, which
+                            holds: "field" or "links", at a place as migrate lists it
+                            (entry.field@scene); repeatable
+      --label <kind>=<how>  A kind of relationship called what one of the kind's own
+                            links is: fold it in under its own key ("own", the default),
+                            the kind's ("default"), or keep the two apart ("apart");
+                            repeatable
   tasks import [dir]        Bring the book's open GitHub issues in as tasks, as one commit:
                             each issue names its task, and the tasks are mirrored to GitHub
                             (a book in the new format; closed issues stay on GitHub)
@@ -65,6 +78,10 @@ async function main(argv: string[]): Promise<number> {
     allowNegative: true,
     options: {
       json: { type: "boolean" },
+      links: { type: "string" },
+      side: { type: "string", multiple: true },
+      choose: { type: "string", multiple: true },
+      label: { type: "string", multiple: true },
       check: { type: "boolean" },
       port: { type: "string" },
       format: { type: "string" },
@@ -106,15 +123,33 @@ async function main(argv: string[]): Promise<number> {
       return runServe(rest[0], { port, open: values.open && !values.sidecar, sidecar: values.sidecar ?? false, engineInPage: values["engine-in-page"] ?? false, ...(syncEvery !== undefined ? { syncEvery } : {}) });
     }
     case "validate":
-      return runValidate(rest[0] ?? ".", { json: values.json });
+      return runValidate(rest[0] ?? ".", { json: values.json, ...(values.links !== undefined ? { links: values.links } : {}) });
     case "snapshots":
       return runSnapshots(rest[0] ?? ".", { check: values.check ?? false });
     case "compile": {
       const { format, preset, from, to, out } = values;
       return runCompile(rest[0] ?? ".", { format, preset, from, to, out });
     }
-    case "migrate":
-      return runMigrate(rest[0] ?? ".");
+    case "migrate": {
+      const pairs = (list: string[] | undefined, values: readonly string[], what: string) => {
+        const out: Record<string, string> = {};
+        for (const p of list ?? []) {
+          const [k, v] = [p.slice(0, p.lastIndexOf("=")), p.slice(p.lastIndexOf("=") + 1)];
+          if (!k || !values.includes(v)) throw new Error(`${what} needs <name>=${values.join(" or ")}, not "${p}"`);
+          out[k] = v;
+        }
+        return out;
+      };
+      try {
+        const sides = pairs(values.side, ["from", "to"], "--side") as Record<string, "from" | "to">;
+        const choices = pairs(values.choose, ["field", "links"], "--choose") as Record<string, "field" | "links">;
+        const labels = pairs(values.label, ["own", "default", "apart"], "--label") as Record<string, "own" | "default" | "apart">;
+        return runMigrate(rest[0] ?? ".", { sides, choices, labels });
+      } catch (e) {
+        console.error((e as Error).message);
+        return 1;
+      }
+    }
     case "tasks":
       if (rest[0] !== "import") {
         console.error('tasks needs what to do: "writer tasks import [dir]"');

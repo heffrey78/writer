@@ -8,7 +8,7 @@ import { campaign } from "../src/index.ts";
 
 /** The Campaign kind (#41): arcs of sessions, a codex of NPCs, player characters, locations, factions, items and quests. */
 
-const SAMPLE = fileURLToPath(new URL("../../../examples/sample-campaign", import.meta.url));
+const SAMPLE = fileURLToPath(new URL("../../../packages/core/test/fixtures/format-3/sample-campaign", import.meta.url));
 /** The sample as it was before scenes (D23), to show a campaign not yet moved reads as before. */
 const BEFORE = fileURLToPath(new URL("./fixtures/campaign-before-scenes", import.meta.url));
 

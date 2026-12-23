@@ -24,6 +24,7 @@ import { NewTypeDialog } from "./new-entry.tsx";
 import { opened } from "./recent.ts";
 import { OpenParts, saveOpenParts } from "./profile.tsx";
 import { RelationshipTypes } from "./relationship-types.tsx";
+import { KindsOfLink } from "./kinds-of-link.tsx";
 import { markWords } from "./strip.tsx";
 import { EntryTable } from "./table.tsx";
 import { cardFacts, entriesByType, initials } from "./types.ts";
@@ -528,7 +529,8 @@ export function BiblePage({
           </button>
         </p>
       )}
-      {!query && !filtered && <RelationshipTypes novelId={novelId} novel={novel} />}
+      {!query && !filtered && <KindsOfLink novelId={novelId} novel={novel} />}
+      {!query && !filtered && novel.relationshipTypes.length > 0 && <RelationshipTypes novelId={novelId} novel={novel} />}
     </div>
   );
 
