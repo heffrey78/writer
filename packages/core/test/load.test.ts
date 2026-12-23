@@ -102,7 +102,7 @@ describe("loader structure checks", () => {
   });
 
   it("stops at a newer schema version", async () => {
-    expect(codes(await tiny({ "book.yaml": "schema_version: 4\nkind: novel\nid: nv_4k8h2c\ntitle: Tiny\n" }))).toEqual(["E_SCHEMA_VERSION"]);
+    expect(codes(await tiny({ "book.yaml": "schema_version: 5\nkind: novel\nid: nv_4k8h2c\ntitle: Tiny\n" }))).toEqual(["E_SCHEMA_VERSION"]);
   });
 
   it("reports order problems", async () => {

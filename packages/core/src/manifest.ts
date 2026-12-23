@@ -10,8 +10,15 @@ import type { FileSource } from "./source.ts";
 /** The manifest. */
 export const MANIFEST = "book.yaml";
 
-/** The newest format this build reads and writes: 3, book.yaml naming the book's kind. */
-export const SCHEMA_VERSION = 3;
+/**
+ * The newest format this build reads and writes: 4, a book whose links are its entries' fields (D29).
+ * Format 3 (book.yaml naming the book's kind, links still in relationships.yaml) is read too, and
+ * written as it is until it's moved (#441).
+ */
+export const SCHEMA_VERSION = 4;
+
+/** The oldest format this build reads: 3. A book without a schema_version is in it. */
+export const FIRST_FORMAT = 3;
 
 /** Where formats 1 and 2 kept a novel's settings: only to recognize such a folder, and refuse it. */
 const OLDER_MANIFEST = "novel.yaml";
@@ -22,7 +29,7 @@ export const OLDER_FORMAT =
 
 export interface Manifest {
   text: string;
-  /** Its schema_version (3 when it has none). */
+  /** Its schema_version (FIRST_FORMAT, 3, when it has none). */
   version: number;
   /** The kind it names; undefined when it names none. */
   kind: string | undefined;
@@ -34,7 +41,7 @@ export async function readManifest(source: Pick<FileSource, "read">): Promise<Ma
   if (text === undefined) return undefined;
   const data = parseYaml(text, MANIFEST).data;
   const fields = data && typeof data === "object" && !Array.isArray(data) ? (data as Record<string, unknown>) : {};
-  const version = typeof fields["schema_version"] === "number" ? fields["schema_version"] : SCHEMA_VERSION;
+  const version = typeof fields["schema_version"] === "number" ? fields["schema_version"] : FIRST_FORMAT;
   const kind = typeof fields["kind"] === "string" ? fields["kind"] : undefined;
   return { text, version, kind };
 }

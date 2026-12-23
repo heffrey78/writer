@@ -7,7 +7,8 @@ export { addLinkEdits, changeLinkEdits, linkChoices, linkItem, linkItemIndex, li
 export { appendPicture, bookPictures, pictureMarkdown, pictureUses, removePictureFromText, replacePictureInText, type BookPicture, type PictureUse, type PictureUseKind } from "./pictures.ts";
 export { kindOf, loadBook } from "./load.ts";
 export { carrierOf, carryingField, entriesOf, entryIds, fieldName, itemsOf, itemText, recordEntries, roleOf, storyTimeField, storyTimeValue, graphTypes, typesThatAre } from "./fields.ts";
-export { inOlderFormat, MANIFEST, OLDER_FORMAT, readManifest, SCHEMA_VERSION, type Manifest } from "./manifest.ts";
+export { FIRST_FORMAT, inOlderFormat, MANIFEST, OLDER_FORMAT, readManifest, SCHEMA_VERSION, type Manifest } from "./manifest.ts";
+export { LINKS_FORMAT, relationshipsMove, type LinkSide, type RelationshipReference, type RelationshipsMove, type RelationshipsMoveOptions } from "./relationships-move.ts";
 export { arrangeSidebar, barPages, BASE_PAGES, sidebarOf, sidebarPages, withTasks, type SidebarFile } from "./sidebar.ts";
 export { BASE_SIDEBAR, kindByKey, knownKind, knownKinds, levelFields, levelOf, readFields, registerKind, schemaKey, shapeIn, startLevels, NOVEL_KIND, type BookKind, type FieldDef, type ItemProp, type LevelDef, type Noun, type SidebarGroup, type StatusDef } from "./kinds.ts";
 export { intoTasks, plural, typePlural, typesInSentence, vocabulary, word, type Vocabulary, type Word } from "./vocabulary.ts";

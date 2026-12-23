@@ -28,6 +28,8 @@ const IN_PLAY: readonly FieldDef[] = [
 export const campaignSessions: BookKind = {
   key: "campaign",
   shape: "sessions",
+  // An item says who owns it, and a quest who gave it, as their own fields do.
+  linkSides: { owns: "to", gives: "to" },
   moveOn: {
     label: "Move this campaign to sessions with scenes…",
     says: "Each session becomes a folder of scenes, with its words in a first scene, Prep. Its status, day and party stay the session's. Who and what is in it go to Prep, and so does everything that changed at the session. Every ID is kept. It's one change, which Undo takes back.",

@@ -19,6 +19,7 @@ import {
   bookLinks,
   changeLinkEdits,
   linkKinds,
+  LINKS_FORMAT,
   linkText,
   linkThere,
   linkWhere,
@@ -463,6 +464,8 @@ export class BibleOperations {
   /** Add a relationship. */
   createRelationship(fields: RelationshipFields & { from: string; to: string; type: string }): Promise<OperationResult & { id: string }> {
     return this.#run(async (novel) => {
+      // A moved book's links are its entries' (D29): its relationships' IDs retired, none is made again.
+      if ((novel.config?.schema_version ?? 3) >= LINKS_FORMAT) throw new OperationError("BAD_REQUEST", "This book's links are written in its entries now: add a link instead.");
       this.#checkRelationship(novel, fields);
       const id = uniqueId(RECORD_PREFIXES.relationship, new Set(indexById(novel).keys()));
       const record = { id, ...clean(fields) };
