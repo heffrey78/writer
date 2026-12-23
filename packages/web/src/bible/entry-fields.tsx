@@ -670,14 +670,14 @@ function linksFrom(novel: Book, { type, field: f }: Reverse, id: string, at: str
  * edited here and written in the other entry's file. Its relationships are drawn in the same section
  * (#403), so every link to it is in one place.
  */
-export function NamedBy({ novelId, novel, entity, place, at, saveLinks, compact, id, children }: { novelId: string; novel: Book; entity: Entity; place: InPlace; at: string | undefined; saveLinks: (edits: LinkEdit[]) => Promise<unknown>; compact?: boolean; /** For the profile's parts strip to jump to. */ id?: string; /** The entry's relationships, drawn in the same section (#403). */ children?: ReactNode }) {
+export function NamedBy({ novelId, novel, entity, place, at, saveLinks, compact, id, children, action }: { novelId: string; novel: Book; entity: Entity; place: InPlace; at: string | undefined; saveLinks: (edits: LinkEdit[]) => Promise<unknown>; compact?: boolean; /** For the profile's parts strip to jump to. */ id?: string; /** The entry's relationships, drawn in the same section (#403). */ children?: ReactNode; /** Beside the heading: Add a link… (#438). */ action?: ReactNode }) {
   const heading = useId();
   const reverses = reverseFields(novel, entity.type).map((r) => ({ ...r, part: `reverse:${r.type.key}:${r.field.key}`, links: linksFrom(novel, r, entity.id, at) }));
   const shownAbove = new Set(reverses.flatMap((r) => r.links.map((x) => `${r.field.key}:${itemId(x)}`)));
   const lent = new Set((novel.kind.borrows ?? []).map((b) => b.field));
   const naming = entriesNaming(novel, entity.id).filter((x) => !(lent.has(x.field.key) && x.field.holds === "entry") && !shownAbove.has(`${x.field.key}:${x.entry.id}`));
   const lenders = lendersTo(novel, entity);
-  if (!naming.length && !lenders.length && !reverses.length && !children) return null;
+  if (!naming.length && !lenders.length && !reverses.length && !children && !action) return null;
   const groups = new Map<string, { title: string; entries: Entity[] }>();
   for (const { entry, field } of naming) {
     const type = novel.entityTypes.find((t) => t.key === entry.type);
@@ -693,11 +693,14 @@ export function NamedBy({ novelId, novel, entity, place, at, saveLinks, compact,
       {lenders.map((l) => (
         <LentTo key={l.field} novelId={novelId} novel={novel} of={l.of} entries={l.entries} />
       ))}
-      {(naming.length > 0 || reverses.length > 0 || children) && (
+      {(naming.length > 0 || reverses.length > 0 || children || action) && (
         <section aria-labelledby={heading} {...(id ? { id, tabIndex: -1 } : {})} className="grid scroll-mt-12 gap-1 border-t border-rule pt-4 outline-none">
-          <h2 id={heading} className="text-xs font-semibold tracking-wide text-muted uppercase">
-            Links
-          </h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 id={heading} className="text-xs font-semibold tracking-wide text-muted uppercase">
+              Links
+            </h2>
+            {action}
+          </div>
           {(naming.length > 0 || reverses.length > 0) && <dl className="grid gap-0.5">
             {reverses.map((r) => {
               // Two fields may call it the same (a guild's members, a ship's crew): then with whose it is.

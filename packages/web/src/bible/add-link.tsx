@@ -1,0 +1,358 @@
+import { bookLinks, linkChoices, linkText, linkThere, linkWhere, pieceName, vocabulary, type Book, type Entity, type ItemProp, type Link, type LinkChanges, type LinkRequest } from "@writer/core";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { MoreHorizontal } from "lucide-react";
+import { Dialog, DropdownMenu } from "radix-ui";
+import { useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { api, keys } from "../api.ts";
+import { MENU_ITEM } from "../layout.tsx";
+import { useNotice } from "../novel/notice.tsx";
+import { ErrorAlert } from "../ui/alert.tsx";
+import { Button } from "../ui/button.tsx";
+import { Confirm } from "../ui/confirm.tsx";
+import { Field } from "../ui/field.tsx";
+import { Picker } from "../ui/picker.tsx";
+import { entityItems, sceneItems } from "./pickers.ts";
+
+/*
+ * Links by their kind and their ends (D29, #438): the writer picks what kind of link and with whom,
+ * read from this entry's end, and never where it's written. The server puts it in the file its kind
+ * of link lives in, and ends, edits and removes it there.
+ */
+
+function Frame({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  return (
+    <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40" />
+        <Dialog.Content
+          aria-describedby={undefined}
+          className="fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-[min(30rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-lg border border-rule bg-raised p-5 text-ink shadow-xl"
+        >
+          <Dialog.Title className="text-lg font-semibold">{title}</Dialog.Title>
+          {children}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+/** A link's details as the dialog edits them: each of its kind's item props, by key, as text. */
+type Details = Record<string, string>;
+
+/** The details a kind of link carries: its field's item props, where an entries field holds it. */
+function detailProps(where: ReturnType<typeof linkWhere> | undefined): readonly ItemProp[] {
+  return where && "field" in where && where.field.holds === "entries" ? (where.field.item ?? []) : [];
+}
+
+function DetailInputs({ props, values, onChange }: { props: readonly ItemProp[]; values: Details; onChange: (key: string, value: string) => void }) {
+  const id = useId();
+  return props.map((p) => {
+    const v = values[p.key] ?? "";
+    if (p.kind === "choice" || p.kind === "scale") {
+      const options: [string, string][] = p.kind === "choice" ? p.values.map((x) => [x, x]) : Object.entries(p.options);
+      return (
+        <div key={p.key} className="grid gap-1.5">
+          <label htmlFor={`${id}-${p.key}`} className="text-sm font-medium">
+            {p.label}
+          </label>
+          <select id={`${id}-${p.key}`} value={v} onChange={(e) => onChange(p.key, e.target.value)} className="h-9 rounded-md border border-rule bg-raised px-2 text-sm">
+            <option value="">{p.kind === "choice" && p.default ? `— (${p.default})` : "—"}</option>
+            {options.map(([x, l]) => (
+              <option key={x} value={x}>
+                {l}
+              </option>
+            ))}
+            {v && !options.some(([x]) => x === v) && <option value={v}>{v}</option>}
+          </select>
+        </div>
+      );
+    }
+    return <Field key={p.key} label={p.label} value={v} onChange={(e) => onChange(p.key, e.target.value)} />;
+  });
+}
+
+/** The details as the request carries them: a scale's as a number, empty ones left out (or, for a change, taken off). */
+function detailValues(props: readonly ItemProp[], values: Details, clear: boolean): Record<string, string | number | null> {
+  const out: Record<string, string | number | null> = {};
+  for (const p of props) {
+    const v = (values[p.key] ?? "").trim();
+    if (v) out[p.key] = p.kind === "scale" ? Number(v) : v;
+    else if (clear) out[p.key] = null;
+  }
+  return out;
+}
+
+/**
+ * Add a link (#438): its kind, read from this entry's end (Member of, Has member), and who it's with;
+ * then its kind's details, the piece it begins at and the one it ends at, and a note. A link of the
+ * kind with them over any of the same pieces is said to be there already, and not added again.
+ */
+export function AddLinkDialog({ novelId, novel, entity, onClose, onAdded }: { novelId: string; novel: Book; entity: Entity; onClose: () => void; onAdded?: () => void }) {
+  const queryClient = useQueryClient();
+  const show = useNotice((n) => n.show);
+  const words = vocabulary(novel.kind);
+  const choices = useMemo(() => linkChoices(novel, entity.id), [novel, entity.id]);
+  const [choice, setChoice] = useState(0);
+  const chosen = choices[choice];
+  const [other, setOther] = useState<string>();
+  const [details, setDetails] = useState<Details>({});
+  const [since, setSince] = useState<string>();
+  const [until, setUntil] = useState<string>();
+  const [note, setNote] = useState("");
+  const kindId = useId();
+  const ends = (with_: string) => (chosen?.side === "to" ? { from: with_, to: entity.id } : { from: entity.id, to: with_ });
+  // Whom it can be with: the entries this kind of link can name from here.
+  const items = useMemo(() => (chosen ? entityItems(novel, entity.id).filter((i) => !("problem" in linkWhere(novel, { kind: chosen.kind.key, ...ends(i.value) }))) : []), [novel, entity.id, chosen]); // eslint-disable-line react-hooks/exhaustive-deps
+  const withOther = other && items.some((i) => i.value === other) ? other : undefined;
+  const where = chosen && withOther ? linkWhere(novel, { kind: chosen.kind.key, ...ends(withOther) }) : undefined;
+  const props = detailProps(where);
+  const request = (): LinkRequest | undefined =>
+    chosen && withOther
+      ? {
+          kind: chosen.kind.key,
+          ...ends(withOther),
+          ...(since ? { since } : {}),
+          ...(until ? { until } : {}),
+          ...(note.trim() ? { note: note.trim() } : {}),
+          ...(Object.keys(detailValues(props, details, false)).length ? { details: detailValues(props, details, false) as Record<string, string | number> } : {}),
+        }
+      : undefined;
+  const req = request();
+  const there = req ? linkThere(novel, req) : undefined;
+  const add = useMutation({
+    mutationFn: () => api.bible.addLink(novelId, req!),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: keys.novel(novelId) });
+      const name = novel.entities.find((e) => e.id === withOther)?.name ?? withOther;
+      show({ message: `Added: ${entity.name} ${chosen!.label} ${name}.` });
+      onAdded?.();
+      onClose();
+    },
+  });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (req && !there) add.mutate();
+  };
+  return (
+    <Frame title={`Add a link to ${entity.name}`} onClose={onClose}>
+      {choices.length === 0 ? (
+        <>
+          <p className="text-sm text-muted">No kind of link fits {entity.name} yet: give its type a field that names {words.entity.many}.</p>
+          <div className="flex justify-end">
+            <Button onClick={onClose}>Close</Button>
+          </div>
+        </>
+      ) : (
+        <form onSubmit={submit} className="grid gap-3">
+          <div className="grid gap-1.5">
+            <label htmlFor={kindId} className="text-sm font-medium">
+              Kind of link
+            </label>
+            <select id={kindId} value={choice} onChange={(e) => setChoice(Number(e.target.value))} className="h-9 rounded-md border border-rule bg-raised px-2 text-sm">
+              {choices.map((c, i) => (
+                <option key={`${c.side}:${c.kind.key}`} value={i}>
+                  {c.label}
+                  {choices.some((x, j) => j !== i && x.label === c.label) ? ` (${c.kind.title})` : ""}
+                </option>
+              ))}
+            </select>
+          </div>
+          <Picker label="With" items={items} value={withOther} onChange={setOther} placeholder={`Choose ${words.entity.a}…`} />
+          <DetailInputs props={props} values={details} onChange={(k, v) => setDetails({ ...details, [k]: v })} />
+          <Picker label="From" items={sceneItems(novel)} value={since} onChange={setSince} placeholder="The beginning" allowNone />
+          <Picker label="Until" items={sceneItems(novel)} value={until} onChange={setUntil} placeholder="The end" allowNone />
+          <Field label="Note" value={note} onChange={(e) => setNote(e.target.value)} />
+          <p role="status" className="text-sm text-muted empty:hidden">
+            {there ? `That's there already: ${linkText(novel, there, entity.id)}.` : ""}
+          </p>
+          {add.isError && <ErrorAlert title="Couldn't add it">{add.error.message}</ErrorAlert>}
+          <div className="flex justify-end gap-2">
+            <Button onClick={onClose}>Cancel</Button>
+            <Button type="submit" variant="primary" disabled={!req || !!there || add.isPending}>
+              Add link
+            </Button>
+          </div>
+        </form>
+      )}
+    </Frame>
+  );
+}
+
+/** The field links of an entry from either end, over the whole book: each can be ended, edited and removed where it's written. */
+export function fieldLinksOf(novel: Book, id: string): Link[] {
+  return bookLinks(novel).filter((l) => l.field && (l.from === id || l.to === id));
+}
+
+/** A link's span as the writer reads it: "from Session 2", "until Session 4", or both. */
+function spanText(novel: Book, link: Link): string {
+  const piece = (id: string) => {
+    const p = novel.pieces.find((x) => x.id === id);
+    return p ? pieceName(novel, p) : id;
+  };
+  return [link.since && `from ${piece(link.since)}`, link.until && `until ${piece(link.until)}`].filter(Boolean).join(", ");
+}
+
+/**
+ * Each of an entry's field links over the book (#438), with its span and note, and a menu to end it at
+ * a piece, edit it, or remove it, written in whichever file holds it.
+ */
+export function EachLink({ novelId, novel, entity, compact }: { novelId: string; novel: Book; entity: Entity; compact?: boolean }) {
+  const queryClient = useQueryClient();
+  const show = useNotice((n) => n.show);
+  const links = fieldLinksOf(novel, entity.id);
+  const [dialog, setDialog] = useState<{ kind: "end" | "edit" | "remove"; link: Link }>();
+  const opener = useRef<HTMLElement | null>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const close = () => {
+    setDialog(undefined);
+    requestAnimationFrame(() => (opener.current?.isConnected ? opener.current : listRef.current?.closest("section"))?.focus());
+  };
+  const remove = useMutation({
+    mutationFn: (link: Link) => api.bible.removeLink(novelId, link.id),
+    onSuccess: async (_, link) => {
+      await queryClient.invalidateQueries({ queryKey: keys.novel(novelId) });
+      show({ message: `Removed: ${linkText(novel, link, entity.id)}.` });
+      close();
+    },
+  });
+  if (!links.length) return null;
+  return (
+    <div className="grid gap-1">
+      <h3 className="pt-2 text-[13px] font-medium text-muted">Over the {vocabulary(novel.kind).subject}</h3>
+      <ul ref={listRef} aria-label="Each link" className={compact ? "grid gap-0.5" : "grid gap-1"}>
+        {links.map((l) => {
+          const text = linkText(novel, l, entity.id);
+          const span = spanText(novel, l);
+          return (
+            <li key={l.id} className="flex items-baseline gap-2 text-sm">
+              <span className="min-w-0 flex-1 break-words">
+                {text.slice(text.indexOf(": ") + 2)}
+                {span && <span className="text-muted"> · {span}</span>}
+                {l.note && <span className="text-muted"> · {l.note}</span>}
+              </span>
+              <DropdownMenu.Root>
+                <DropdownMenu.Trigger asChild>
+                  <button type="button" aria-label={`Change “${text.slice(text.indexOf(": ") + 2)}”`} className="grid size-8 shrink-0 place-items-center rounded text-muted hover:bg-paper hover:text-ink">
+                    <MoreHorizontal className="size-4" aria-hidden />
+                  </button>
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content align="end" className="z-50 min-w-40 rounded-md border border-rule bg-raised p-1 shadow-lg">
+                    {(["end", "edit", "remove"] as const).map((kind) => (
+                      <DropdownMenu.Item
+                        key={kind}
+                        className={MENU_ITEM}
+                        onSelect={(e) => {
+                          opener.current = (e.target as HTMLElement).closest("li")?.querySelector("button") ?? null;
+                          setDialog({ kind, link: l });
+                        }}
+                      >
+                        {{ end: `End it at ${vocabulary(novel.kind).piece.a}…`, edit: "Edit…", remove: "Remove" }[kind]}
+                      </DropdownMenu.Item>
+                    ))}
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Root>
+            </li>
+          );
+        })}
+      </ul>
+      {dialog?.kind === "end" && <EndLinkDialog novelId={novelId} novel={novel} entity={entity} link={dialog.link} onClose={close} />}
+      {dialog?.kind === "edit" && <EditLinkDialog novelId={novelId} novel={novel} entity={entity} link={dialog.link} onClose={close} />}
+      {dialog?.kind === "remove" && (
+        <Confirm
+          open
+          onOpenChange={(o) => !o && close()}
+          title="Remove this link?"
+          description={`${linkText(novel, dialog.link, entity.id)}. It's taken out of the file it's written in.`}
+          action="Remove"
+          danger
+          busy={remove.isPending}
+          onConfirm={() => remove.mutate(dialog.link)}
+        />
+      )}
+    </div>
+  );
+}
+
+function EndLinkDialog({ novelId, novel, entity, link, onClose }: { novelId: string; novel: Book; entity: Entity; link: Link; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const show = useNotice((n) => n.show);
+  const [at, setAt] = useState<string | undefined>(link.until);
+  const end = useMutation({
+    mutationFn: () => api.bible.endLink(novelId, link.id, at!),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: keys.novel(novelId) });
+      const piece = novel.pieces.find((p) => p.id === at);
+      show({ message: `Ended: ${linkText(novel, link, entity.id)}, at “${piece ? pieceName(novel, piece) : at}”.` });
+      onClose();
+    },
+  });
+  return (
+    <Frame title="End this link" onClose={onClose}>
+      <p className="text-sm text-muted">{linkText(novel, link, entity.id)}</p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (at) end.mutate();
+        }}
+        className="grid gap-3"
+      >
+        <Picker label="It no longer holds from" items={sceneItems(novel)} value={at} onChange={setAt} placeholder={`Choose ${vocabulary(novel.kind).piece.a}…`} />
+        {end.isError && <ErrorAlert title="Couldn't end it">{end.error.message}</ErrorAlert>}
+        <div className="flex justify-end gap-2">
+          <Button onClick={onClose}>Cancel</Button>
+          <Button type="submit" variant="primary" disabled={!at || end.isPending}>
+            End it
+          </Button>
+        </div>
+      </form>
+    </Frame>
+  );
+}
+
+function EditLinkDialog({ novelId, novel, entity, link, onClose }: { novelId: string; novel: Book; entity: Entity; link: Link; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const show = useNotice((n) => n.show);
+  const props = link.field?.def.holds === "entries" ? (link.field.def.item ?? []) : [];
+  const item = (link.field?.item ?? {}) as Record<string, unknown>;
+  const [details, setDetails] = useState<Details>(() => Object.fromEntries(props.map((p) => [p.key, item[p.key] === undefined ? "" : String(item[p.key])])));
+  const [since, setSince] = useState<string | undefined>(link.since);
+  const [until, setUntil] = useState<string | undefined>(link.until);
+  const [note, setNote] = useState(link.note ?? "");
+  const save = useMutation({
+    mutationFn: () => {
+      const changes: LinkChanges = { since: since ?? null, until: until ?? null, note: note.trim() || null, details: detailValues(props, details, true) };
+      return api.bible.changeLink(novelId, link.id, changes);
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: keys.novel(novelId) });
+      show({ message: `Saved: ${linkText(novel, link, entity.id).replace(/ \(.*\)$/, "")}.` });
+      onClose();
+    },
+  });
+  return (
+    <Frame title="Edit this link" onClose={onClose}>
+      <p className="text-sm text-muted">{linkText(novel, link, entity.id)}</p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          save.mutate();
+        }}
+        className="grid gap-3"
+      >
+        <DetailInputs props={props} values={details} onChange={(k, v) => setDetails({ ...details, [k]: v })} />
+        <Picker label="From" items={sceneItems(novel)} value={since} onChange={setSince} placeholder="The beginning" allowNone />
+        <Picker label="Until" items={sceneItems(novel)} value={until} onChange={setUntil} placeholder="The end" allowNone />
+        <Field label="Note" value={note} onChange={(e) => setNote(e.target.value)} />
+        {save.isError && <ErrorAlert title="Couldn't save it">{save.error.message}</ErrorAlert>}
+        <div className="flex justify-end gap-2">
+          <Button onClick={onClose}>Cancel</Button>
+          <Button type="submit" variant="primary" disabled={save.isPending}>
+            Save
+          </Button>
+        </div>
+      </form>
+    </Frame>
+  );
+}

@@ -1,12 +1,12 @@
 import type { EntityFields, Reference } from "@writer/client";
 import { referenceText } from "./references.ts";
-import { entityOfLabel, fieldsOfType, linksOf, notesMentioning, readFields, roleOf, vocabulary, type Entity, type Book, type Relationship } from "@writer/core";
+import { entityOfLabel, fieldsOfType, linkChoices, linksOf, notesMentioning, readFields, roleOf, vocabulary, type Entity, type Book, type Relationship } from "@writer/core";
 import { useGitHubRepo } from "../github/repo.ts";
 import { EntryTasks } from "../tasks/about.tsx";
 import { useIssueList } from "../issues/use-issues.ts";
 import { useNotice } from "../novel/notice.tsx";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Merge, Trash2 } from "lucide-react";
+import { Merge, Plus, Trash2 } from "lucide-react";
 import { AlertDialog } from "radix-ui";
 import { startTransition, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
@@ -24,6 +24,7 @@ import { useMergeDialog } from "./merge-dialog.tsx";
 import { useCommands } from "../commands.ts";
 import { useCurrentScene } from "../novel/current.ts";
 import { RelationshipArcs } from "./arcs.tsx";
+import { AddLinkDialog, EachLink } from "./add-link.tsx";
 import { NotesAbout } from "../notes/notes-about.tsx";
 import { InTheStory } from "./strip.tsx";
 import { AppearsIn, usePassages } from "./appears-in.tsx";
@@ -143,6 +144,8 @@ export function EntryPage({
   const list = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
 
   const [references, setReferences] = useState<Reference[]>();
+  const [addingLink, setAddingLink] = useState(false);
+  const addLinkButton = useRef<HTMLButtonElement>(null);
   // On GitHub, the entry's label (if it's there): offered for removal when the entry goes.
   const repo = useGitHubRepo(novelId);
   const githubLabel = useIssueList(novelId, { state: "open" }, { enabled: !!repo }).data?.labels.find((l) => entityOfLabel(novel, l)?.id === entity.id);
@@ -155,10 +158,11 @@ export function EntryPage({
       tab
         ? []
         : [
+            ...(linkChoices(novel, entity.id).length ? [{ id: "entry.addLink", title: `Add a link to ${entity.name}…`, group: vocabulary(novel.kind).codex.One, keywords: ["link", "relationship", "member", "connect"], run: () => setAddingLink(true) }] : []),
             { id: "entry.merge", title: `Merge ${entity.name} into another ${typeOf(novel, entity)?.label.toLowerCase() ?? vocabulary(novel.kind).entity.one}…`, group: vocabulary(novel.kind).codex.One, keywords: ["duplicate", "same", "combine"], run: () => useMergeDialog.getState().open(entity.id) },
             ...(changing ? [{ id: "entry.readAt", title: `Show ${entity.name} as of a ${vocabulary(novel.kind).piece.one}…`, group: vocabulary(novel.kind).codex.One, keywords: ["read at", "then", "changes", "time"], run: () => document.querySelector<HTMLSelectElement>("[data-read-at]")?.focus() }] : []),
           ],
-    [tab, entity.id, entity.name, changing],
+    [tab, entity.id, entity.name, changing, novel],
   );
   const remove = useMutation({
     mutationFn: async (confirm: boolean) => api.bible.deleteEntity(novelId, entity.id, await base(), confirm),
@@ -286,9 +290,37 @@ export function EntryPage({
       )}
 
       <EntryFields novelId={novelId} novel={novel} entity={entity} place={place} save={change} compact={tab} at={readAt} onAt={setReadAt} heading={Heading === "h1" ? "h2" : "h3"} />
-      <NamedBy novelId={novelId} novel={novel} entity={entity} place={place} at={readAt} saveLinks={saveLinks} compact={tab} id={part("links")}>
+      <NamedBy
+        novelId={novelId}
+        novel={novel}
+        entity={entity}
+        place={place}
+        at={readAt}
+        saveLinks={saveLinks}
+        compact={tab}
+        id={part("links")}
+        action={
+          !tab && linkChoices(novel, entity.id).length > 0 ? (
+            <Button ref={addLinkButton} size="sm" variant="ghost" onClick={() => setAddingLink(true)}>
+              <Plus className="size-4" aria-hidden /> Add a link…
+            </Button>
+          ) : undefined
+        }
+      >
+        {!tab && <EachLink novelId={novelId} novel={novel} entity={entity} />}
         {rest && <RelationshipArcs novelId={novelId} novel={novel} entity={entity} compact={tab} readAt={readAt} onReadAt={setReadAt} within />}
       </NamedBy>
+      {addingLink && (
+        <AddLinkDialog
+          novelId={novelId}
+          novel={novel}
+          entity={entity}
+          onClose={() => {
+            setAddingLink(false);
+            requestAnimationFrame(() => addLinkButton.current?.focus());
+          }}
+        />
+      )}
 
       {rest && !tab && (
         <PartsStrip
