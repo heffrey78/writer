@@ -17,6 +17,9 @@ export const MANIFEST = "book.yaml";
  */
 export const SCHEMA_VERSION = 4;
 
+/** The format a book is in once its relationships moved into its entries as links (D29, #441). */
+export const LINKS_FORMAT = 4;
+
 /** The oldest format this build reads: 3. A book without a schema_version is in it. */
 export const FIRST_FORMAT = 3;
 

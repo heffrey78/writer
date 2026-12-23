@@ -316,10 +316,14 @@ describe("writer migrate", () => {
 
     const r = spawnSync("node", [main, "migrate", novel], { encoding: "utf8", env: { ...env(), ...date } });
     expect(r.status, r.stdout + r.stderr).toBe(0);
-    expect(r.stdout).toMatch(/^Moved, in commit [0-9a-f]{7}: “An entry's notes moved into the book's notes, each in a note that mentions it”\.\n/);
-    expect(git("log", "-1", "--format=%s")).toBe("An entry's notes moved into the book's notes, each in a note that mentions it\n");
+    const message = "An entry's notes moved into the book's notes, each in a note that mentions it; and 8 relationships moved into 5 entries as links";
+    expect(r.stdout).toMatch(new RegExp(`^Moved, in commit [0-9a-f]{7}: “${message}”\\.\\n`));
+    expect(git("log", "-1", "--format=%s")).toBe(`${message}\n`);
     expect(git("status", "--porcelain")).toBe("");
-    expect(git("show", "--name-status", "--format=", "HEAD").split("\n").filter(Boolean).sort()).toEqual([
+    // Each entry a relationship moved into, written with its links (D29); the rest as listed.
+    const shown = git("show", "--name-status", "--format=", "HEAD").split("\n").filter(Boolean);
+    expect(shown.filter((l) => /^M\tbible\/(?!characters\/ada\.md)/.test(l))).toHaveLength(4);
+    expect(shown.filter((l) => !/^M\tbible\/(?!characters\/ada\.md)/.test(l)).sort()).toEqual([
       "A\t.github/writer/compile.mjs",
       ...["LICENSE-LiberationSerif.txt", "LiberationSerif-Bold.ttf", "LiberationSerif-BoldItalic.ttf", "LiberationSerif-Italic.ttf", "LiberationSerif-Regular.ttf"].map((f) => `A\t.github/writer/fonts/${f}`),
       "A\t.github/writer/init.mjs",
@@ -328,6 +332,9 @@ describe("writer migrate", () => {
       // Each entry's notes, in a note that mentions it (D20).
       "M\tbible/characters/ada.md",
       "A\tnotes/ada-varn-2.md",
+      // Format 4: its relationships in its entries.
+      "M\tbook.yaml",
+      "D\tbible/relationships.yaml",
     ].sort());
     expect(readFileSync(join(novel, ".github/writer/validate.mjs")).equals(readFileSync(join(repo, "templates/novel/.github/writer/validate.mjs")))).toBe(true);
     expect(run(join(novel, ".github/writer/validate.mjs"), novel)).toMatchObject({ code: 0, out: expect.stringContaining("0 errors, 0 warnings") });
@@ -349,11 +356,12 @@ describe("writer migrate", () => {
     const r = run(main, "migrate", book);
     expect(git("show", "--name-status", "--format=", "HEAD")).toContain("M\t.github/writer/validate.mjs");
     expect(r.code, r.out + r.err).toBe(0);
-    expect(r.out).toMatch(/^Moved, in commit [0-9a-f]{7}: “Campaign: sessions with scenes, each session's words in its first scene, Prep”\.\n/);
+    expect(r.out).toMatch(/^Moved, in commit [0-9a-f]{7}: “Campaign: sessions with scenes, each session's words in its first scene, Prep; and \d+ relationships? moved into \d+ entr(?:y|ies) as links”\.\n/);
     expect(git("status", "--porcelain")).toBe("");
     const changed = git("show", "--name-status", "--format=", "HEAD").split("\n").filter((l) => l && !l.includes(".github/"));
-    expect(changed.map((l) => l.split("\t")[0]![0]).sort().join("")).toBe("AAMMRR"); // Each session's file renamed to its Prep, so its history follows.
-    expect(changed).toEqual(expect.arrayContaining(["M\tcodex/relationships.yaml", "M\tnotes/at-the-table.md", "A\tsessions/01-the-drowned-bell/01-session-1/_session.yaml"]));
+    // Each session's file renamed to its Prep, so its history follows; the relationships, in their entries.
+    expect(changed.filter((l) => /^R/.test(l))).toHaveLength(2);
+    expect(changed).toEqual(expect.arrayContaining(["D\tcodex/relationships.yaml", "M\tbook.yaml", "M\tnotes/at-the-table.md", "A\tsessions/01-the-drowned-bell/01-session-1/_session.yaml"]));
     expect(run(main, "validate", book)).toMatchObject({ code: 0, out: expect.stringContaining("0 errors, 0 warnings") });
     expect(run(join(book, ".github/writer/validate.mjs"), book)).toMatchObject({ code: 0, out: expect.stringContaining("0 errors, 0 warnings") });
     expect(run(main, "migrate", book)).toMatchObject({ code: 0, out: "Already in the newest format: nothing to do.\n" });

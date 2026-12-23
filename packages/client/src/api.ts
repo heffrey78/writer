@@ -4,7 +4,7 @@
  */
 
 import type { Comparison, ParagraphDiff } from "@writer/core/compare";
-import type { LinkChanges, LinkRequest, Day, EntryFieldDef, PictureUse, Noun, FieldChange, FieldValue, SetPlan, NoteColor, NotName, SeriesSlot, SidebarFile, Standing, Task, TaskStatus, TaskTick, WritingDay } from "@writer/core";
+import type { FoldChoice, LabelFold, LinkSide, RelationshipsMovePlan, LinkChanges, LinkRequest, Day, EntryFieldDef, PictureUse, Noun, FieldChange, FieldValue, SetPlan, NoteColor, NotName, SeriesSlot, SidebarFile, Standing, Task, TaskStatus, TaskTick, WritingDay } from "@writer/core";
 
 /** GET /stats: the open version's writing days, the manuscript's words now, and book.yaml's target. */
 /** How a relationship type is drawn: a palette slot and a line. */
@@ -668,8 +668,17 @@ export function createApi({ baseUrl = "", headers = {}, fetch = globalThis.fetch
      * Move the book on, one commit: with `entryNotes`, its entries' notes into the book's notes (D20);
      * with `shape`, to its kind's newest shape (D23). `migrated` is false when there was nothing to move.
      */
-    migrate: async (id: string, { entryNotes = false, shape = false }: { entryNotes?: boolean; shape?: boolean } = {}) =>
-      (await request<OperationResult & { migrated: boolean }>("POST", `/api/novels/${encodeURIComponent(id)}/migrate`, { ...(entryNotes ? { entryNotes } : {}), ...(shape ? { shape } : {}) })).data,
+    migrate: async (id: string, { entryNotes = false, shape = false, links = false, sides, choices, labels }: { entryNotes?: boolean; shape?: boolean; links?: boolean; sides?: Record<string, LinkSide>; choices?: Record<string, FoldChoice>; labels?: Record<string, LabelFold> } = {}) =>
+      (
+        await request<OperationResult & { migrated: boolean }>("POST", `/api/novels/${encodeURIComponent(id)}/migrate`, {
+          ...(entryNotes ? { entryNotes } : {}),
+          ...(shape ? { shape } : {}),
+          ...(links ? { links, ...(sides ? { sides } : {}), ...(choices ? { choices } : {}), ...(labels ? { labels } : {}) } : {}),
+        })
+      ).data,
+    /** What moving the book's relationships into its entries would do (#443), as `sides`, `choices` and `labels` ask; null when it has none. */
+    linksMove: async (id: string, { sides, choices, labels }: { sides?: Record<string, LinkSide>; choices?: Record<string, FoldChoice>; labels?: Record<string, LabelFold> } = {}) =>
+      (await request<{ plan: RelationshipsMovePlan | null }>("POST", `/api/novels/${encodeURIComponent(id)}/migrate/links`, { ...(sides ? { sides } : {}), ...(choices ? { choices } : {}), ...(labels ? { labels } : {}) })).data.plan,
   };
 }
 
