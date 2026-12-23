@@ -29,8 +29,8 @@ describe("moving a book's relationships into its entries", () => {
     const bible = new BibleOperations(dir, (fn) => fn());
     await expect(bible.createRelationship({ from: "npc_v0ss01", to: "npc_ma7ra1", type: "allied" })).rejects.toThrow(/add a link instead/);
     expect((await loadBook(nodeSource(dir))).relationships).toEqual([]);
-    // Marta back in the Watch from Session 2: written after her moved links, as they are.
-    await bible.addLink({ kind: "npc.member_of", from: "npc_ma7ra1", to: "fac_watch0", since: "scn_tw0002" });
+    // Marta back in the Watch from Session 2: written after her folded Factions, as they are.
+    await bible.addLink({ kind: "npc.factions", from: "npc_ma7ra1", to: "fac_watch0", since: "scn_tw0002" });
     expect(readFileSync(join(dir, "codex/npcs/marta.md"), "utf8")).toContain("      since: scn_tw0002\n    - id: fac_watch0\n      since: scn_tw0002\n");
     // Undo is git's: the commit before the move is the book in format 3, its store back.
     gitIn(dir, "reset", "-q", "--hard", "HEAD~2");

@@ -60,6 +60,17 @@ function notesEverywhere(book: Book): Record<string, string[]> {
   return Object.fromEntries(ats.map(([name, at]) => [name, [...new Set(linksAt(book, at).flatMap((l) => (l.note ?? "").split(/(?<=\.) /).filter(Boolean).map((n) => `${comparable(book, { ...l, note: undefined })} :: ${n}`)))].sort()]));
 }
 
+/** The pairs of entries linked at every piece, and at the start and end, whichever end holds each and whatever it's called: the same under a fold (#442). */
+function pairsEverywhere(book: Book): Record<string, string[]> {
+  const ats: [string, LinksAt][] = [["start", { start: true }], ...book.pieces.map((p): [string, LinksAt] => [p.id, p.id]), ["end", { end: true }]];
+  return Object.fromEntries(ats.map(([name, at]) => [name, [...new Set(linksAt(book, at).map((l) => [l.from, l.to].sort().join(" ~ ")))].sort()]));
+}
+
+/** The sample campaign with Member of renamed to a kind no default field takes, so it moves as a field of its own (#441). */
+function unfolded(files: Record<string, string>): Record<string, string> {
+  return { ...files, "book.yaml": files["book.yaml"]!.replace("key: member-of", "key: sworn-to"), "codex/relationships.yaml": files["codex/relationships.yaml"]!.replaceAll("type: member-of", "type: sworn-to") };
+}
+
 async function move(files: Record<string, string>, sides?: Record<string, "from" | "to">) {
   const before = await loadBook(memorySource(files));
   const moved = await relationshipsMove(memorySource(files), sides ? { sides } : {});
@@ -81,7 +92,7 @@ function onlyAdded(was: string, now: string) {
 
 describe("the move", () => {
   it("moves the sample campaign: format 4, no relationship types or store, the same links everywhere, and entry files only added to", async () => {
-    const files = filesOf(join(examples, "sample-campaign"));
+    const files = unfolded(filesOf(join(examples, "sample-campaign")));
     const { before, moved, files: after, book } = await move(files);
     expect((await readManifest(memorySource(after)))!.version).toBe(4);
     expect(after["book.yaml"]).not.toMatch(/relationship_types/);
@@ -91,7 +102,7 @@ describe("the move", () => {
     expect(everywhere(book)).toEqual(everywhere(before));
     expect(validateBook(book).filter((d) => d.severity === "error")).toEqual([]);
     for (const w of moved.writes) if (w.content !== null && w.path.endsWith(".md")) onlyAdded(files[w.path]!, w.content);
-    expect(after["codex/npcs/marta.md"]).toContain("  member_of:\n    - id: fac_watch0\n      until: scn_tw0002\n    - id: fac_t1de00\n      since: scn_tw0002\n");
+    expect(after["codex/npcs/marta.md"]).toContain("  sworn_to:\n    - id: fac_watch0\n      until: scn_tw0002\n    - id: fac_t1de00\n      since: scn_tw0002\n");
     expect(moved.message).toBe("4 relationships moved into 3 entries as links");
   });
 
@@ -108,46 +119,46 @@ describe("the move", () => {
       const was = await loadBook(memorySource(files));
       if (!was.relationships.length && !was.relationshipTypes.length) continue;
       const { before, book } = await move(files);
-      expect(everywhere(book), name).toEqual(everywhere(before));
+      expect(pairsEverywhere(book), name).toEqual(pairsEverywhere(before));
       expect(colours(book), name).toEqual(colours(before));
       expect(validateBook(book).filter((d) => d.severity === "error"), name).toEqual([]);
     }
   });
 
   it("writes a kind of link in its other end's entries, under its reverse, where the writer says so", async () => {
-    const files = filesOf(join(examples, "sample-campaign"));
-    const { before, files: after, book } = await move(files, { "member-of": "to" });
+    const files = unfolded(filesOf(join(examples, "sample-campaign")));
+    const { before, files: after, book } = await move(files, { "sworn-to": "to" });
     expect(after["codex/factions/tide-choir.md"]).toMatch(/ {2}has_member:\n {4}- id: npc_ma7ra1\n {6}since: scn_tw0002\n {4}- npc_v0ss01\n/);
     expect(after["codex/npcs/marta.md"]).toBe(files["codex/npcs/marta.md"]);
     expect(everywhere(book)).toEqual(everywhere(before));
   });
 
-  it("writes a kind of link where the kind says by default: an item holds who owns it, a quest who gave it", async () => {
+  it("folds owns into the item's Held by and gives into the quest's Given by; one that can't be held there keeps a field of its own, in the item, as the kind says", async () => {
     const files = filesOf(join(examples, "sample-campaign"));
     files["book.yaml"] += "  - key: owns\n    label: Owns\n    inverse_label: Owned by\n    to_types: [item]\n  - key: gives\n    label: Gives the quest\n    inverse_label: Given by\n    from_types: [npc]\n    to_types: [quest]\n";
-    files["codex/relationships.yaml"] += "  - id: rel_own001\n    from: npc_v0ss01\n    to: itm_c1apr0\n    type: owns\n  - id: rel_g1ve01\n    from: npc_v0ss01\n    to: qst_be11s0\n    type: gives\n";
-    const { before, files: after, book, moved } = await move(files);
-    const item = book.entities.find((e) => e.id === "itm_c1apr0")!;
-    const quest = book.entities.find((e) => e.id === "qst_be11s0")!;
-    expect(after[item.file]).toMatch(/ {2}owned_by:\n {4}- npc_v0ss01\n/);
-    expect(after[quest.file]).toMatch(/ {2}given_by_2:\n {4}- npc_v0ss01\n/);
-    expect(moved.fields.find((f) => f.type === "item" && f.field.key === "owned_by")?.field).toMatchObject({ label: "Owned by", reverse: "Owns" });
-    expect(moved.fields.find((f) => f.type === "item" && f.field.key === "owned_by")?.field.type).toBeUndefined();
-    expect(everywhere(book)).toEqual(everywhere(before));
+    files["codex/items/lantern.md"] = "---\nid: itm_1ant00\nname: The Lantern\n---\n";
+    files["codex/relationships.yaml"] +=
+      "  - {id: rel_own001, from: npc_v0ss01, to: itm_c1apr0, type: owns}\n" +
+      "  - {id: rel_g1ve01, from: npc_v0ss01, to: qst_be11s0, type: gives}\n" +
+      // A note a one-entry field can't hold: kept in a field of its own.
+      "  - {id: rel_own002, from: npc_ma7ra1, to: itm_1ant00, type: owns, note: Lent by her mother.}\n";
+    const { before, files: after, book } = await move(files);
+    expect(after["codex/items/clapper.md"]).toContain("fields:\n  held_by: npc_v0ss01\n");
+    expect(after["codex/quests/the-bell.md"]).toContain("fields:\n  given_by: npc_v0ss01\n");
+    expect(after["codex/items/lantern.md"]).toContain("fields:\n  owned_by:\n    - id: npc_ma7ra1\n      note: Lent by her mother.\n");
+    expect(book.entityTypes.find((t) => t.key === "item")!.fields!.find((f) => f.key === "owned_by")).toMatchObject({ label: "Owned by", reverse: "Owns" });
+    // Owns names no type it starts from: an item may be owned by any entry.
+    expect(book.entityTypes.find((t) => t.key === "item")!.fields!.find((f) => f.key === "owned_by")!.type).toBeUndefined();
+    expect(pairsEverywhere(book)).toEqual(pairsEverywhere(before));
   });
 
-  it("a two-way kind across types is one field, declared on each type it's written between; one naming no types and written nowhere goes where the kind's graph looks", async () => {
+  it("a two-way kind folds into the kind's default field, declared on each type it links", async () => {
     const files = filesOf(join(examples, "sample-campaign"));
-    files["codex/relationships.yaml"] += "  - {id: rel_a1l1ed, from: npc_v0ss01, to: fac_watch0, type: allied}\n";
-    const { before, book } = await move(files);
-    const declared = (key: string) => book.entityTypes.filter((t) => (t.fields ?? []).some((f) => f.key === key));
-    // Allied with names no types: it's written between player characters, and an NPC and a faction.
-    expect(declared("allied").map((t) => t.key)).toEqual(["npc", "pc", "faction"]);
-    // (With the colour its links were drawn in, which its place among the kinds would change.)
-    for (const t of declared("allied")) expect(t.fields!.find((f) => f.key === "allied")).toMatchObject({ key: "allied", label: "Allied with", holds: "entries", type: ["pc", "npc", "faction"], symmetric: true, style: { color: expect.any(String) } });
-    // Rival of names no types and none is written: on the types a campaign's graph shows.
-    expect(declared("rival").map((t) => t.key)).toEqual(["npc", "pc", "faction"]);
-    expect(everywhere(book)).toEqual(everywhere(before));
+    const { files: after, book } = await move(files);
+    const allied = book.entityTypes.filter((t) => (t.fields ?? []).some((f) => f.key === "allied"));
+    expect(allied.map((t) => t.key)).toEqual(["npc", "pc", "faction"]);
+    for (const t of allied) expect(t.fields!.find((f) => f.key === "allied")).toMatchObject({ key: "allied", label: "Allied with", holds: "entries", type: ["npc", "pc", "faction"], symmetric: true });
+    expect(Object.entries(after).filter(([, text]) => text.includes("allied:\n    - pc_")).map(([path]) => path)).toHaveLength(1);
   });
 
   it("puts a kind of relationship naming no types, with none written, on the kind's people where its graph names no types", async () => {
@@ -164,8 +175,8 @@ describe("the move", () => {
     // Marta in the Watch until Session 2, written with a note, and again from Session 1 on, with another.
     files["codex/relationships.yaml"] = files["codex/relationships.yaml"]!.replace("type: member-of, until: scn_tw0002}", "type: member-of, until: scn_tw0002, note: Sworn at the bell.}");
     files["codex/relationships.yaml"] += "  - id: rel_dup001\n    from: npc_ma7ra1\n    to: fac_watch0\n    type: member-of\n    since: scn_tw0001\n    note: Sworn in again.\n";
-    const { files: after } = await move(files);
-    expect(after["codex/npcs/marta.md"]).toContain("  member_of:\n    - id: fac_t1de00\n      since: scn_tw0002\n    - id: fac_watch0\n      note: Sworn at the bell. Sworn in again.\n---\n");
+    const { files: after } = await move(unfolded(files));
+    expect(after["codex/npcs/marta.md"]).toContain("  sworn_to:\n    - id: fac_t1de00\n      since: scn_tw0002\n    - id: fac_watch0\n      note: Sworn at the bell. Sworn in again.\n---\n");
   });
 
   it("refuses, writing nothing, while anything names a relationship by its ID", async () => {

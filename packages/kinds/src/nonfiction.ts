@@ -1,3 +1,4 @@
+import { nonfictionFolds } from "./link-folds.ts";
 import type { BookKind } from "@writer/core";
 
 /**
@@ -9,6 +10,7 @@ import type { BookKind } from "@writer/core";
  */
 export const nonfiction: BookKind = {
   key: "nonfiction",
+  linkFolds: nonfictionFolds,
   label: "Non-fiction book",
   plural: "Non-fiction books",
   prefix: "nf",
