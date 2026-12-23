@@ -1,12 +1,12 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { axe, expect, palette, selectionSettled, test, type App } from "./fixtures.ts";
+import { axe, expect, palette, selectionSettled, test, type App, unmoved } from "./fixtures.ts";
 
 const ADA = "char_7f3k2q";
 
 async function open(page: Page, app: App) {
-  const dir = app.novelRepo("varn");
+  const dir = app.bookRepo(unmoved("sample-novel"), "varn");
   await app.restart(dir);
   await page.goto(app.launchUrl);
   await expect(page.getByRole("textbox", { name: "Chapter text" })).toBeFocused();
@@ -99,7 +99,7 @@ test("adds a character, fills in its details, all saved to its file", async ({ p
 });
 
 test("notes still in an entry's file show on its profile until they're moved into a note about it, in one commit (D20, #181)", async ({ page, app }) => {
-  const dir = app.novelRepo("varn");
+  const dir = app.bookRepo(unmoved("sample-novel"), "varn");
   const MIRELA = "bible/characters/mirela-kost.md";
   writeFileSync(join(dir, MIRELA), `${readFileSync(join(dir, MIRELA), "utf8")}Owes the bank more than she says.\n`);
   app.git(dir, "commit", "-qam", "Mirela's notes");
@@ -861,7 +861,7 @@ test("Not a name here, from an entry's profile, a scene's Not linked here and th
 
 test("Tidy up: the index's counts, each opening its list with the fix beside each; Link all in one commit, undone; reviewed one by one in the text; a quiet dot when a count rises (#137, #172)", async ({ page, app }) => {
   test.setTimeout(60_000);
-  const dir = app.novelRepo("varn");
+  const dir = app.bookRepo(unmoved("sample-novel"), "varn");
   // A quick entry made twice: Benjamin, beside Ben Varn, in no scene and with no summary.
   writeFileSync(join(dir, "bible/characters/benjamin.md"), "---\nid: char_b3nj4m\nname: Benjamin\n---\n");
   app.git(dir, "add", "-A");
@@ -939,7 +939,7 @@ test("Tidy up: the index's counts, each opening its list with the fix beside eac
 });
 
 test("merging two entries that are one: from Tidy up's pair or the profile, told first what it changes, every reference moved in one commit, undone (#137, #173)", async ({ page, app }) => {
-  const dir = app.novelRepo("varn");
+  const dir = app.bookRepo(unmoved("sample-novel"), "varn");
   const STATION = "manuscript/01-return/01-arrival/01-the-station.md";
   // Benjamin, made from @ mid-scene: in The Station's prose and its characters.
   writeFileSync(join(dir, "bible/characters/benjamin.md"), "---\nid: char_b3nj4m\nname: Benjamin\n---\nAlways at the toll house.\n");

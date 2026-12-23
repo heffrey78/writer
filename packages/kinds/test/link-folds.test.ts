@@ -26,7 +26,7 @@ describe("each kind's default link fields", () => {
  * as it always did, from its kind's types: a campaign's NPC still has her faction, and her changes.
  */
 describe("a campaign not moved", () => {
-  const sample = fileURLToPath(new URL("../../../examples/sample-campaign", import.meta.url));
+  const sample = fileURLToPath(new URL("../../../packages/core/test/fixtures/format-3/sample-campaign", import.meta.url));
   const filesOf = (dir: string, at = ""): Record<string, string> =>
     Object.assign(
       {},
@@ -65,7 +65,7 @@ describe("a campaign not moved", () => {
  * when asked to; it adds no default nothing folds into.
  */
 describe("a novel's own kind of relationship called what a default is", () => {
-  const sample = fileURLToPath(new URL("../../../examples/sample-novel", import.meta.url));
+  const sample = fileURLToPath(new URL("../../core/test/fixtures/format-3/sample-novel", import.meta.url));
   const filesOf = (dir: string, at = ""): Record<string, string> =>
     Object.assign(
       {},

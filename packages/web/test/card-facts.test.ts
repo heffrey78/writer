@@ -3,7 +3,7 @@ import { nodeSource } from "@writer/core/node";
 import { describe, expect, it } from "vitest";
 import { cardFacts } from "../src/bible/types.ts";
 
-const campaign = await loadBook(nodeSource(new URL("../../../examples/sample-campaign", import.meta.url).pathname));
+const campaign = await loadBook(nodeSource(new URL("../../../packages/core/test/fixtures/format-3/sample-campaign", import.meta.url).pathname));
 const entry = (book: Book, name: string) => book.entities.find((e) => e.name === name)!;
 
 describe("an index card's facts (#403)", () => {

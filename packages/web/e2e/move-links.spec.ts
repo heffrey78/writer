@@ -1,8 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
-import { axe, expect, openView, palette, test, type App } from "./fixtures.ts";
+import { axe, expect, openView, palette, test, type App, unmoved } from "./fixtures.ts";
 
 /*
  * Moving a book's relationships into its entries (D29, #443): offered once, on a book that has them;
@@ -10,7 +9,7 @@ import { axe, expect, openView, palette, test, type App } from "./fixtures.ts";
  * Writer won't open the book after, and moves it in one commit that Undo takes back, format 3 and all.
  */
 
-const sample = fileURLToPath(new URL("../../../examples/sample-campaign", import.meta.url));
+const sample = unmoved("sample-campaign");
 
 async function open(page: Page, app: App, change?: (dir: string) => void): Promise<string> {
   const dir = app.bookRepo(sample, "campaign");
@@ -100,7 +99,7 @@ test("where Marta's faction and her Member of disagree, the move waits for the w
 });
 
 test("the novel's own Allied with is offered as one with the novel's, under its own key unless the writer picks the other, by keyboard (#442)", async ({ page, app }) => {
-  const dir = app.novelRepo("allied");
+  const dir = app.bookRepo(unmoved("sample-novel"), "allied");
   await app.restart(dir);
   await page.goto(app.launchUrl);
   await palette(page, "move the relationships");
@@ -118,4 +117,21 @@ test("the novel's own Allied with is offered as one with the novel's, under its 
   const manifest = readFileSync(join(dir, "book.yaml"), "utf8");
   expect(manifest).toContain("    - key: ally\n      label: Allied with\n");
   expect(manifest).not.toContain("key: allies\n");
+});
+
+test("the sample novel as shipped is moved: its links read in Ada Varn's page, and the move isn't offered (#444)", async ({ page, app }) => {
+  const dir = app.novelRepo("moved");
+  expect(readFileSync(join(dir, "book.yaml"), "utf8")).toMatch(/^schema_version: 4$/m);
+  await app.restart(dir);
+  await page.goto(app.launchUrl);
+  await palette(page, "character: ada");
+  const links = page.getByRole("region", { name: "Ada Varn", exact: true }).getByRole("region", { name: "Links" });
+  await expect(links).toContainText("Sibling of");
+  await expect(links).toContainText("Allied with");
+  await expect(links).toContainText("Ben Varn");
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("move the relationships");
+  await expect(page.getByRole("dialog", { name: "Command palette" }).getByRole("option", { name: /Move the relationships/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await both(page);
 });

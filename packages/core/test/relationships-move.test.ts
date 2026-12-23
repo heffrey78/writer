@@ -11,7 +11,7 @@ import { bookLinks, linksAt, linkStyle, loadBook, memorySource, migration, readM
  * same before and after: the same pairs, the same way round as their labels read, the same notes.
  */
 
-const examples = fileURLToPath(new URL("../../../examples", import.meta.url));
+const examples = fileURLToPath(new URL("../../../packages/core/test/fixtures/format-3", import.meta.url));
 
 /** A book's files, as text, from disk. */
 function filesOf(dir: string, at = ""): Record<string, string> {

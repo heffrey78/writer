@@ -6,7 +6,7 @@ import { bookLinks, linkKinds, linksAt, linksOf, linkStyle, linkText } from "../
 import { nodeSource } from "../src/node.ts";
 import "./kinds.ts";
 
-const sample = (name: string) => loadBook(nodeSource(fileURLToPath(new URL(`../../../examples/${name}/`, import.meta.url))));
+const sample = (name: string) => loadBook(nodeSource(fileURLToPath(new URL(`../../../packages/core/test/fixtures/format-3/${name}/`, import.meta.url))));
 const campaign = await sample("sample-campaign");
 const novel = await sample("sample-novel");
 

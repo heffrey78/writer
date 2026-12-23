@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { loadBook, memorySource, mentions, notesMentioning, notesOfScene, relationshipsAt, sectionsAt, type Book } from "../src/index.ts";
 import { nodeSource } from "../src/node.ts";
 
-const SAMPLE = fileURLToPath(new URL("../../../examples/sample-novel", import.meta.url));
+const SAMPLE = fileURLToPath(new URL("../../../packages/core/test/fixtures/format-3/sample-novel", import.meta.url));
 
 describe("loading the sample novel", () => {
   let novel: Book;

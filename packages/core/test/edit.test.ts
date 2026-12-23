@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { backlinks, editFrontMatter, NOTE_COLORS, editYaml, loadBook, numberedName, readFrontMatter, relationshipHistory, relationshipsAt, slugify, uniqueFileName, uniqueId, type YamlEdit } from "../src/index.ts";
 import { nodeSource } from "../src/node.ts";
 
-const sample = new URL("../../../examples/sample-novel/", import.meta.url).pathname;
+const sample = new URL("../../../packages/core/test/fixtures/format-3/sample-novel/", import.meta.url).pathname;
 
 function files(dir: string, ext: RegExp, out: string[] = []): string[] {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

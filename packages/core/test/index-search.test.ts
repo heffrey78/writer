@@ -5,7 +5,7 @@ import { campaign, journal, novel as novelKind } from "@writer/kinds";
 import { defaultEntrySort, entryPresences, facetFromId, facetId, facetValues, fieldFiltersText, fieldValues, filterableFields, filterEntries, filterFacets, loadBook, typeFieldFilters, matchEntry, piecesInSection, piecesMatching, searchable, searchEntries, sortEntries, type Entity } from "../src/index.ts";
 import { nodeSource } from "../src/node.ts";
 
-const novel = await loadBook(nodeSource(fileURLToPath(new URL("../../../examples/sample-novel/", import.meta.url))));
+const novel = await loadBook(nodeSource(fileURLToPath(new URL("../../../packages/core/test/fixtures/format-3/sample-novel/", import.meta.url))));
 const presences = entryPresences(novel);
 const names = (es: { name: string }[]) => es.map((e) => e.name);
 const found = (query: string) => searchEntries(novel, query).map((m) => [m.entity.name, m.where] as const);
@@ -289,7 +289,7 @@ describe("piecesMatching", () => {
 });
 
 describe("relationships in the index's filters and search (#403)", async () => {
-  const book = await loadBook(nodeSource(fileURLToPath(new URL("../../../examples/sample-campaign/", import.meta.url))));
+  const book = await loadBook(nodeSource(fileURLToPath(new URL("../../../packages/core/test/fixtures/format-3/sample-campaign/", import.meta.url))));
   const presencesHere = entryPresences(book);
   const npcs = book.entities.filter((e) => e.type === "npc");
   const factions = book.entities.filter((e) => e.type === "faction");

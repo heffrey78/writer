@@ -1,15 +1,14 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
-import { axe, expect, openView, palette, selectionSettled, test, type App } from "./fixtures.ts";
+import { axe, expect, openView, palette, selectionSettled, test, type App, unmoved } from "./fixtures.ts";
 
 /**
  * The map's Filter (#363): its rows cut to the entries whose fields hold a chosen value, kept in the
  * address, shown as chips with Clear and a count, and in the palette.
  */
 
-const journal = fileURLToPath(new URL("../../../examples/sample-journal", import.meta.url));
+const journal = unmoved("sample-journal");
 const novelWords = /\b(scenes?|chapters?|characters?|story map|novel)\b/i;
 
 /** Gives an entry's file fields, under its front matter's `fields:`. */
@@ -103,7 +102,7 @@ test("a journal's Presence filtered to the people of one home: by keyboard, kept
   await expect(page).not.toHaveURL(/field\.home/);
 });
 
-const campaign = fileURLToPath(new URL("../../../examples/sample-campaign", import.meta.url));
+const campaign = unmoved("sample-campaign");
 
 test("a campaign's Timeline, its lanes the places, filtered by the faction holding them", async ({ page, app }) => {
   const dir = app.bookRepo(campaign, "campaign");
@@ -147,7 +146,7 @@ test("a campaign's Timeline, its lanes the places, filtered by the faction holdi
 });
 
 test("a novel's Plotlines filtered by a plotline's field, and its Timeline's point-of-view lanes by a character's", async ({ page, app }) => {
-  const dir = app.novelRepo("varn");
+  const dir = app.bookRepo(unmoved("sample-novel"), "varn");
   writeFileSync(join(dir, "book.yaml"), `${readFileSync(join(dir, "book.yaml"), "utf8")}entity_fields:\n  plotline:\n    - key: arc\n      holds: choice\n      options: [main, sub]\n`);
   giveFields(dir, "bible/plotlines/the-sale.md", { arc: "main" });
   giveFields(dir, "bible/plotlines/bens-debt.md", { arc: "sub" });

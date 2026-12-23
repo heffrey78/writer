@@ -9,7 +9,7 @@ import { bookRepo, gitIn, scratch } from "./fixtures.ts";
 
 /** Writing links (D29, #437): the writer names the kind and the ends, and the link is written once, where its kind lives. */
 
-const CAMPAIGN = fileURLToPath(new URL("../../../examples/sample-campaign", import.meta.url));
+const CAMPAIGN = fileURLToPath(new URL("../../../packages/core/test/fixtures/format-3/sample-campaign", import.meta.url));
 const MARTA = "npc_ma7ra1", VOSS = "npc_v0ss01", KITH = "pc_k1th00", CHOIR = "fac_t1de00", WATCH = "fac_watch0";
 const S2 = "scn_tw0002";
 const MARTA_FILE = "codex/npcs/marta.md", VOSS_FILE = "codex/npcs/voss.md", KITH_FILE = "codex/player-characters/kith.md";

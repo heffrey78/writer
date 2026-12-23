@@ -5,7 +5,7 @@ import { loadBook } from "../src/index.ts";
 import { nodeSource } from "../src/node.ts";
 import { relationshipMermaid, snapshots } from "../src/snapshots.ts";
 
-const novel = await loadBook(nodeSource(fileURLToPath(new URL("../../../examples/sample-novel", import.meta.url))));
+const novel = await loadBook(nodeSource(fileURLToPath(new URL("../../../packages/core/test/fixtures/format-3/sample-novel", import.meta.url))));
 
 describe("snapshots", () => {
   it("say the relationship graph in Mermaid, as the app holds it at a scene", () => {

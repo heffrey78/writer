@@ -2,13 +2,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
 import type { Page } from "@playwright/test";
-import { axe, expect, openView, test, type App } from "./fixtures.ts";
+import { axe, expect, openView, test, type App, unmoved } from "./fixtures.ts";
 
 const ADA = "char_7f3k2q";
 const MIRELA = "char_m1re1a";
 
 async function openEntry(page: Page, app: App, id: string) {
-  const dir = app.novelRepo("varn");
+  const dir = app.bookRepo(unmoved("sample-novel"), "varn");
   await app.restart(dir);
   const novelPath = new URL(app.launchUrl).pathname;
   await page.goto(app.launchUrl.replace(novelPath, `${novelPath}/bible/${id}`));

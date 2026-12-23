@@ -13,7 +13,7 @@ import { fieldGuide } from "./kinds.ts";
  * book loads, validates and compiles with nothing in the base written for it.
  */
 
-const SAMPLE = fileURLToPath(new URL("../../../examples/sample-field-guide", import.meta.url));
+const SAMPLE = fileURLToPath(new URL("../../../packages/core/test/fixtures/format-3/sample-field-guide", import.meta.url));
 let book: Book;
 
 beforeAll(async () => {

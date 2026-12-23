@@ -9,7 +9,7 @@ import { bookRepo, gitIn, scratch } from "./fixtures.ts";
 
 /** Kinds of link made, changed and removed (D29, #439): a field on the type that holds it, book.yaml's comments and layout kept. */
 
-const CAMPAIGN = fileURLToPath(new URL("../../../examples/sample-campaign", import.meta.url));
+const CAMPAIGN = fileURLToPath(new URL("../../../packages/core/test/fixtures/format-3/sample-campaign", import.meta.url));
 const VOSS = "npc_v0ss01", CHOIR = "fac_t1de00";
 
 const FIELDS = `entity_fields:

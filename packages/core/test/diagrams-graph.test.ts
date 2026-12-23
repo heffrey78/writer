@@ -5,7 +5,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { graphAt, graphKinds, layout } from "../src/diagrams.ts";
 
-const novel = await loadBook(nodeSource(fileURLToPath(new URL("../../../examples/sample-novel/", import.meta.url))));
+const novel = await loadBook(nodeSource(fileURLToPath(new URL("../../../packages/core/test/fixtures/format-3/sample-novel/", import.meta.url))));
 const ADA = "char_7f3k2q";
 const BEN = "char_b3n0vs";
 const between = (view: ReturnType<typeof graphAt>, a: string, b: string) => view.edges.filter((e) => [e.source, e.target].sort().join() === [a, b].sort().join()).map((e) => e.label).sort();
@@ -68,7 +68,7 @@ describe("laying out nodes without saved positions", () => {
 });
 
 describe("links written in fields on the graph (#403)", async () => {
-  const campaign = await loadBook(nodeSource(fileURLToPath(new URL("../../../examples/sample-campaign/", import.meta.url))));
+  const campaign = await loadBook(nodeSource(fileURLToPath(new URL("../../../packages/core/test/fixtures/format-3/sample-campaign/", import.meta.url))));
   const [MARTA, WATCH, CHOIR, S2] = ["npc_ma7ra1", "fac_watch0", "fac_t1de00", "scn_tw0002"];
   const book = {
     ...campaign,

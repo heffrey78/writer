@@ -9,6 +9,8 @@ import { fakeGitHub, type FakeGitHub } from "../../server/test/fake-github.ts";
 
 const repo = fileURLToPath(new URL("../../..", import.meta.url));
 export const sample = join(repo, "examples/sample-novel");
+/** A sample book as it was before its relationships moved into its entries (#444): for what format 3 does, and the move itself. */
+export const unmoved = (name: string) => join(repo, "packages/core/test/fixtures/format-3", name);
 const cli = join(repo, "packages/cli/src/main.ts");
 /** The CLI, knowing the test kinds too (#35): for a spec on a book of one, `test.use({ entry: withTestKinds })`. */
 export const withTestKinds = join(repo, "packages/cli/test/with-test-kinds.ts");

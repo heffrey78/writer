@@ -1,0 +1,2 @@
+.github/writer/*.mjs linguist-generated=true
+.github/writer/fonts/*.ttf binary

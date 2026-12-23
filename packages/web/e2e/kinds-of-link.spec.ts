@@ -1,8 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
-import { axe, expect, palette, test, type App } from "./fixtures.ts";
+import { axe, expect, palette, test, type App, unmoved } from "./fixtures.ts";
 
 /*
  * New kind of link… (D29, #439): a kind made by naming it, its ends and its reverse, written as one
@@ -10,7 +9,7 @@ import { axe, expect, palette, test, type App } from "./fixtures.ts";
  * saying how many; the book's relationship types listed beside, as not yet moved.
  */
 
-const sample = fileURLToPath(new URL("../../../examples/sample-campaign", import.meta.url));
+const sample = unmoved("sample-campaign");
 
 async function open(page: Page, app: App): Promise<string> {
   const dir = app.bookRepo(sample, "campaign");

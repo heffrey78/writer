@@ -10,7 +10,7 @@ import { bookRepo, gitIn, novelRepo, scratch } from "./fixtures.ts";
 
 /** A session's prep and its notes from the table (#42, D23): a new session's first scene, Prep, from the kind's template; a quick note pinned to the scene. */
 
-const SAMPLE = fileURLToPath(new URL("../../../examples/sample-campaign", import.meta.url));
+const SAMPLE = fileURLToPath(new URL("../../../packages/core/test/fixtures/format-3/sample-campaign", import.meta.url));
 /** The sample as it was before scenes (D23). */
 const BEFORE = fileURLToPath(new URL("../../kinds/test/fixtures/campaign-before-scenes", import.meta.url));
 const ARC = "arc_be11ab";

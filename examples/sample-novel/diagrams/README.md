@@ -12,14 +12,14 @@ flowchart LR
   char_b3n0vs["Ben Varn"]
   char_m1re1a["Mirela Kost"]
   char_t0ma5h["Tomas Hale"]
-  char_7f3k2q ---|"Sibling of"| char_b3n0vs
   char_7f3k2q ---|"Allied with"| char_b3n0vs
-  char_t0ma5h -->|"Mentor of"| char_7f3k2q
+  char_7f3k2q ---|"Sibling of"| char_b3n0vs
   char_b3n0vs -->|"Owes"| char_m1re1a
-  linkStyle 0 stroke:#2a78d6,stroke-width:2px
-  linkStyle 1 stroke:#008300,stroke-width:2px
-  linkStyle 2 stroke:#eda100,stroke-width:2px
-  linkStyle 3 stroke:#e87ba4,stroke-width:2px
+  char_t0ma5h -->|"Mentor of"| char_7f3k2q
+  linkStyle 0 stroke:#008300,stroke-width:2px
+  linkStyle 1 stroke:#2a78d6,stroke-width:2px
+  linkStyle 2 stroke:#e87ba4,stroke-width:2px
+  linkStyle 3 stroke:#eda100,stroke-width:2px
 ```
 
 At the end of the book (“The Last Rivet”):
@@ -30,11 +30,11 @@ flowchart LR
   char_b3n0vs["Ben Varn"]
   char_m1re1a["Mirela Kost"]
   char_t0ma5h["Tomas Hale"]
-  char_7f3k2q ---|"Sibling of"| char_b3n0vs
   char_7f3k2q ---|"Allied with"| char_b3n0vs
+  char_7f3k2q ---|"Sibling of"| char_b3n0vs
   char_t0ma5h -->|"Mentor of"| char_7f3k2q
-  linkStyle 0 stroke:#2a78d6,stroke-width:2px
-  linkStyle 1 stroke:#008300,stroke-width:2px
+  linkStyle 0 stroke:#008300,stroke-width:2px
+  linkStyle 1 stroke:#2a78d6,stroke-width:2px
   linkStyle 2 stroke:#eda100,stroke-width:2px
 ```
 
