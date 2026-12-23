@@ -340,7 +340,9 @@ function separator(prev: { text: string; reused: boolean } | null, before: strin
   // Two untouched blocks may keep a gap without a blank line (e.g. `para\n***`) if they still parse apart,
   // in the context of everything before them: whether lines join can depend on blocks further back
   // (after an empty `>`, indented lines are separate code blocks; on their own, they're one).
-  if (reused && prev.reused && gap.includes("\n") && (blank || mdast(before + gap + text).children.length === mdast(before).children.length + 1)) return gap;
+  // The line break may be the previous block's own: a quote holding raw HTML ends after its newline.
+  const broken = gap.includes("\n") || before.endsWith("\n");
+  if (reused && prev.reused && broken && (blank || mdast(before + gap + text).children.length === mdast(before).children.length + 1)) return gap;
   if (blank && gap.endsWith("\n")) return gap;
   return eol + eol;
 }

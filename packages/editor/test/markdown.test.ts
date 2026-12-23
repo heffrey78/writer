@@ -116,6 +116,11 @@ describe("unedited round-trip", () => {
     for (const md of [">\r\n    a\n    a", ">\n    a\n    a"]) expect(roundTrip(md)).toBe(md);
   });
 
+  test("a block after a quote of raw HTML keeps its place, with no blank lines put in", () => {
+    // Found by the fuzz test below: the quote's source ends with its own newline, so the gap after it is empty.
+    for (const md of ["><!a\n- [ ] ", "><!a\n- [ ] x", "> <!a\n- a", "><!a\r\n- [ ] "]) expect(roundTrip(md)).toBe(md);
+  });
+
   test("arbitrary Markdown round-trips unedited", () => {
     const unit = fc.constantFrom(..."ab \n\n\n\t*_[]()#>-+=`~|!<&\\:.1".split(""), "#char_7f3k2q", "\r\n", "    ", "http://x.y", "[^1]", "[^1]: ", "- [ ] ", "* [x] ");
     fc.assert(fc.property(fc.string({ unit, maxLength: 80 }), (md) => roundTrip(md) === md), { numRuns: Number(process.env.FUZZ_RUNS ?? 3000) });
