@@ -38,13 +38,15 @@ export interface MigrationOptions {
   choices?: Readonly<Record<string, FoldChoice>>;
   /** For each of the book's kinds of relationship called what a default field is: fold it under its own key, the default's, or keep it apart. */
   labels?: Readonly<Record<string, LabelFold>>;
+  /** Kinds of relationship with none written, by key, not to keep. */
+  leaveOut?: readonly string[];
 }
 
 /**
  * What moving the book in `source` on would write, or why it can't be: its shape (with `shape`) and its
  * entries' notes (with `entryNotes`). A book with nothing to move is current.
  */
-export async function migration(source: FileSource, { entryNotes = false, now, shape = false, links = false, sides, choices, labels }: MigrationOptions = {}): Promise<Migration> {
+export async function migration(source: FileSource, { entryNotes = false, now, shape = false, links = false, sides, choices, labels, leaveOut }: MigrationOptions = {}): Promise<Migration> {
   const manifest = await readManifest(source);
   if (!manifest) return { status: "refused", reason: (await inOlderFormat(source)) ? OLDER_FORMAT : `There's no ${MANIFEST} here.` };
   if (manifest.version > SCHEMA_VERSION) return { status: "refused", reason: `This book is in format v${manifest.version}, newer than this Writer (v${SCHEMA_VERSION}).` };
@@ -53,7 +55,7 @@ export async function migration(source: FileSource, { entryNotes = false, now, s
   const move = entryNotes ? await entryNotesMove(overlaySource(source, writes), now) : undefined;
   if (move?.moved) writes.push(...move.writes);
   // Last: the links move reads the entries as the moves before left them.
-  const linked = links ? await relationshipsMove(overlaySource(source, writes), { ...(sides ? { sides } : {}), ...(choices ? { choices } : {}), ...(labels ? { labels } : {}) }) : undefined;
+  const linked = links ? await relationshipsMove(overlaySource(source, writes), { ...(sides ? { sides } : {}), ...(choices ? { choices } : {}), ...(labels ? { labels } : {}), ...(leaveOut ? { leaveOut } : {}) }) : undefined;
   if (linked && !linked.moved && linked.disagreements?.length) {
     const n = linked.disagreements.length;
     return { status: "refused", reason: `${n === 1 ? "One place" : `${n} places`} where an entry's field and its relationships say different things: choose which holds at each, then move the book.`, disagreements: linked.disagreements };

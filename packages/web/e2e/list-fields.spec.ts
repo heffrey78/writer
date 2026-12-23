@@ -50,10 +50,16 @@ test("a faction's members: picked, each given a role and a since on its row, mov
   const before = readFileSync(file, "utf8");
   await palette(page, "faction: the tide choir");
   const profile = page.getByRole("region", { name: "The Tide Choir" });
-  await profile.getByRole("button", { name: "Add members" }).click();
+  // The first by Add a link…: a kind of link with none has no row (#458).
+  await profile.getByRole("button", { name: "Add a link…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add a link to The Tide Choir" });
+  await dialog.getByRole("combobox", { name: "Kind of link" }).selectOption({ label: "Members" });
+  await dialog.getByRole("button", { name: /^With/ }).click();
+  await page.getByRole("option", { name: "Voss" }).click();
+  await dialog.getByRole("button", { name: "Add link" }).click();
+  await expect(dialog).toBeHidden();
+  await profile.getByRole("button", { name: "Edit members" }).click();
   await profile.getByRole("button", { name: /^Add to members/ }).click();
-  await page.keyboard.type("Voss");
-  await page.keyboard.press("Enter");
   await page.keyboard.type("Marta");
   await page.keyboard.press("Enter");
   await page.keyboard.press("Escape");
@@ -92,10 +98,10 @@ test("a faction's members: picked, each given a role and a since on its row, mov
   await expect(members).toHaveCount(0);
   await expect
     .poll(() => readFileSync(file, "utf8"))
-    .toBe(before.replace(/\n---\n$/, "\nfields:\n  members:\n    - id: npc_v0ss01\n      role: leader\n    - id: npc_ma7ra1\n      since: 1490-03-12\n---\n"));
+    .toBe(before.replace(/\n---\n$/, "\nfields:\n  members:\n    - { id: npc_v0ss01, role: leader }\n    - { id: npc_ma7ra1, since: 1490-03-12 }\n---\n"));
   // Read with their details: Voss the leader, Marta a member (the default) since the 12th.
-  await expect(profile.locator('dl[aria-label="Fields"]')).toContainText("Voss (leader), Marta Hollin (member) (1490-03-12)");
-  await expect(profile.locator('dl[aria-label="Fields"]').getByRole("link", { name: "Voss" })).toBeVisible();
+  await expect(profile.getByRole("region", { name: "Links" })).toContainText("Voss (leader), Marta Hollin (member) (1490-03-12)");
+  await expect(profile.getByRole("region", { name: "Links" }).getByRole("definition").getByRole("link", { name: "Voss" })).toBeVisible();
 
   // Taken off again: her role kept nowhere, his row a plain ID once his role is cleared.
   await profile.getByRole("button", { name: "Edit members" }).click();
@@ -168,18 +174,20 @@ test("from a person's page: added to a faction with a role, the role changed, an
   const before = readFileSync(choir, "utf8"), person = readFileSync(voss, "utf8");
   await palette(page, "npc: voss");
   const links = fields(page, "Voss");
-  await expect(links.getByRole("term")).toHaveText(["Member of"]);
-
-  // By keyboard alone.
-  await links.getByRole("button", { name: "Add to “Member of”" }).press("Enter");
-  await expect(links.getByRole("button", { name: /^Add a faction/ })).toBeFocused();
-  await page.keyboard.press("Enter");
+  // In no faction, he has no row for one (#458): added by keyboard alone, by Add a link….
+  await expect(links.getByRole("term")).toHaveCount(0);
+  await links.getByRole("button", { name: "Add a link…" }).press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Add a link to Voss" });
+  await dialog.getByRole("combobox", { name: "Kind of link" }).selectOption({ label: "Member of (Faction · Members)" });
+  await dialog.getByRole("button", { name: /^With/ }).press("Enter");
   await page.keyboard.type("Tide Choir");
   await page.keyboard.press("Enter");
-  await page.keyboard.press("Escape");
+  await dialog.getByRole("button", { name: "Add link" }).press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(links.getByRole("term")).toHaveText(["Member of"]);
+  await links.getByRole("button", { name: "Edit “Member of”" }).press("Enter");
   const rows = links.getByRole("list", { name: "Member of" });
   await expect(rows.getByRole("listitem")).toHaveCount(1);
-  await expect(links.getByRole("status")).toHaveText("The Tide Choir added.");
   // Its place in the faction's list is the faction's to say.
   await expect(rows.getByRole("button")).toHaveCount(1);
   await rows.getByRole("combobox", { name: "Role of “The Tide Choir”" }).selectOption("spy");
@@ -204,18 +212,24 @@ test("from a person's page: added to a faction with a role, the role changed, an
   await links.getByRole("button", { name: "Edit “Member of”" }).click();
   await rows.getByRole("button", { name: "Remove “The Tide Choir”" }).click();
   await links.getByRole("button", { name: "Save" }).click();
-  await expect(links.getByRole("button", { name: "Add to “Member of”" })).toBeFocused();
+  await expect(links.getByRole("term")).toHaveCount(0);
+  await expect(links.getByRole("button", { name: "Add a link…" })).toBeFocused();
   expect(readFileSync(choir, "utf8")).toBe(before);
   expect(readFileSync(voss, "utf8")).toBe(person);
 });
 
 test("a faction changed underneath while a person is added to it: refused, then shown as it is with the change on top, and saved with both kept (#392)", async ({ page, app }) => {
   const dir = await open(page, app);
-  const choir = join(dir, "codex/factions/tide-choir.md");
+  const choir = join(dir, "codex/factions/tide-choir.md"), watch = join(dir, "codex/factions/watch.md");
+  writeFileSync(watch, readFileSync(watch, "utf8").replace(/\n---\n$/, "\nfields:\n  members:\n    - npc_v0ss01\n---\n"));
+  app.git(dir, "commit", "-qam", "Voss is in the Watch");
+  await app.restart(dir);
+  await page.goto(app.launchUrl);
+  await expect(page.getByRole("textbox", { name: "Session text" })).toBeFocused();
   const before = readFileSync(choir, "utf8");
   await palette(page, "npc: voss");
   const links = fields(page, "Voss");
-  await links.getByRole("button", { name: "Add to “Member of”" }).click();
+  await links.getByRole("button", { name: "Edit “Member of”" }).click();
   // The faction's file is read as it's picked: wait for that, so the change comes after it.
   const read = page.waitForResponse((r) => decodeURIComponent(r.url()).includes("tide-choir.md") && r.ok());
   await links.getByRole("button", { name: /^Add a faction/ }).click();
@@ -233,7 +247,7 @@ test("a faction changed underneath while a person is added to it: refused, then 
   await expect(rows.getByRole("combobox", { name: "Role of “The Tide Choir”" })).toHaveValue("leader");
   await axe(page);
   await links.getByRole("button", { name: "Save" }).click();
-  await expect(links.getByRole("definition")).toHaveText("The Tide Choir (leader)");
+  await expect(links.getByRole("definition")).toHaveText("The Tide Choir (leader), The Watch (member)");
   expect(readFileSync(choir, "utf8")).toBe(before.replace(/\n---\n$/, "\nfields:\n  members:\n    - npc_ma7ra1\n    - { id: npc_v0ss01, role: leader }\n---\n"));
 });
 

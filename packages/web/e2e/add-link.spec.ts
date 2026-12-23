@@ -46,6 +46,8 @@ async function open(page: Page, app: App): Promise<string> {
 }
 
 const links = (page: Page, name: string) => page.getByRole("region", { name, exact: true }).getByRole("region", { name: "Links" });
+/** What a row of the Links section says: the links of one kind. */
+const row = (page: Page, name: string, kind: string) => links(page, name).locator("dl > div").filter({ has: page.getByRole("term").getByText(kind, { exact: true }) }).getByRole("definition");
 const dialog = (page: Page) => page.getByRole("dialog");
 
 async function pick(page: Page, label: string, query: string) {
@@ -83,7 +85,7 @@ test("a link added from either end by its kind, written in the faction's file al
   await expect(add).toBeFocused();
   await expect.poll(() => readFileSync(choir, "utf8")).toBe(choirWas.replace(/\n---\n$/, "\nfields:\n  singers:\n    - id: npc_v0ss01\n      role: spy\n      since: scn_tw0002\n---\n"));
   expect(readFileSync(voss, "utf8")).toBe(vossWas);
-  await expect(links(page, "Voss").getByRole("list", { name: "Each link" })).toContainText("Sings in The Tide Choir (spy) · from Prep, in Session 2");
+  await expect(row(page, "Voss", "Sings in")).toHaveText("The Tide Choir (spy) · from Prep, in Session 2");
 
   // From the Choir's page, the other way: Singers, Marta, in the same file and its style.
   await palette(page, "faction: the tide choir");
@@ -112,6 +114,8 @@ test("a link added from either end by its kind, written in the faction's file al
   await page.keyboard.press("Escape");
   await expect(dialog(page)).toHaveCount(0);
   expect(readFileSync(marta, "utf8")).toBe(martaWas);
+  // Written in his file alone, it reads from hers too.
+  await expect(row(page, "Marta Hollin", "Sworn to")).toHaveText("Voss");
 });
 
 test("a link in the Links section ended at a scene, edited and removed, each in the file it's written in (#438)", async ({ page, app }) => {
@@ -125,7 +129,7 @@ test("a link in the Links section ended at a scene, edited and removed, each in 
   const before = readFileSync(choir, "utf8");
 
   await palette(page, "npc: voss");
-  const each = links(page, "Voss").getByRole("list", { name: "Each link" });
+  const each = row(page, "Voss", "Sings in");
   const menu = each.getByRole("button", { name: "Change “Sings in The Tide Choir (leader)”" });
   await menu.click();
   await page.getByRole("menuitem", { name: /^End it at a scene/ }).click();
@@ -134,7 +138,7 @@ test("a link in the Links section ended at a scene, edited and removed, each in 
   await dialog(page).getByRole("button", { name: "End it" }).click();
   await expect(dialog(page)).toHaveCount(0);
   await expect.poll(() => readFileSync(choir, "utf8")).toBe(before.replace("{ id: npc_v0ss01, role: leader }", "{ id: npc_v0ss01, role: leader, until: scn_tw0002 }"));
-  await expect(each).toContainText("Sings in The Tide Choir (leader) · until Prep, in Session 2");
+  await expect(each).toContainText("The Tide Choir (leader) · until Prep, in Session 2");
 
   await each.getByRole("button", { name: /^Change “Sings in The Tide Choir/ }).click();
   await page.getByRole("menuitem", { name: "Edit…" }).click();
@@ -149,5 +153,5 @@ test("a link in the Links section ended at a scene, edited and removed, each in 
   await page.getByRole("menuitem", { name: "Remove" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
   await expect.poll(() => readFileSync(choir, "utf8")).toBe(before.replace("    - { id: npc_v0ss01, role: leader } # the first voice\n", "").replace("  singers:\n", "  singers: []\n"));
-  await expect(links(page, "Voss").getByRole("list", { name: "Each link" })).toHaveCount(0);
+  await expect(each).toHaveCount(0);
 });

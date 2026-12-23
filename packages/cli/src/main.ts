@@ -59,6 +59,8 @@ Commands:
                             links is: fold it in under its own key ("own", the default),
                             the kind's ("default"), or keep the two apart ("apart");
                             repeatable
+      --leave-out <kind>    A kind of relationship with none written, by its key, not to
+                            keep; repeatable
   tasks import [dir]        Bring the book's open GitHub issues in as tasks, as one commit:
                             each issue names its task, and the tasks are mirrored to GitHub
                             (a book in the new format; closed issues stay on GitHub)
@@ -82,6 +84,7 @@ async function main(argv: string[]): Promise<number> {
       side: { type: "string", multiple: true },
       choose: { type: "string", multiple: true },
       label: { type: "string", multiple: true },
+      "leave-out": { type: "string", multiple: true },
       check: { type: "boolean" },
       port: { type: "string" },
       format: { type: "string" },
@@ -144,7 +147,7 @@ async function main(argv: string[]): Promise<number> {
         const sides = pairs(values.side, ["from", "to"], "--side") as Record<string, "from" | "to">;
         const choices = pairs(values.choose, ["field", "links"], "--choose") as Record<string, "field" | "links">;
         const labels = pairs(values.label, ["own", "default", "apart"], "--label") as Record<string, "own" | "default" | "apart">;
-        return runMigrate(rest[0] ?? ".", { sides, choices, labels });
+        return runMigrate(rest[0] ?? ".", { sides, choices, labels, ...(values["leave-out"] ? { leaveOut: values["leave-out"] } : {}) });
       } catch (e) {
         console.error((e as Error).message);
         return 1;

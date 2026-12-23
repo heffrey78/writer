@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { bookLinks, linksAt, linkStyle, loadBook, memorySource, migration, readManifest, relationshipsMove, validateBook, type Book, type Link, type LinksAt } from "../src/index.ts";
+import { bookLinks, linksAt, linkStyle, loadBook, memorySource, migration, readManifest, relationshipsMove, relationshipsMovePlan, validateBook, type Book, type Link, type LinksAt } from "../src/index.ts";
 
 /*
  * The move (D29, #441): a book's relationships become links in its entries, and its relationship types
@@ -123,6 +123,36 @@ describe("the move", () => {
       expect(colours(book), name).toEqual(colours(before));
       expect(validateBook(book).filter((d) => d.severity === "error"), name).toEqual([]);
     }
+  });
+
+  it("lists the kinds of relationship with none written, and leaves out those the writer says, never one with a relationship (#458)", async () => {
+    const files = unfolded(filesOf(join(examples, "sample-campaign")));
+    files["book.yaml"] += "  - key: mentor\n    label: Mentor of\n    from_types: [npc]\n    to_types: [npc]\n  - key: loves\n    label: Loves\n    from_types: [npc]\n    to_types: [npc]\n";
+    const plan = await relationshipsMovePlan(memorySource(files), {});
+    expect(plan!.unused).toEqual(expect.arrayContaining([{ key: "mentor", label: "Mentor of" }, { key: "loves", label: "Loves" }]));
+    expect(plan!.unused.map((k) => k.key)).not.toContain("sworn-to");
+    const before = await loadBook(memorySource(files));
+    const moved = await relationshipsMove(memorySource(files), { leaveOut: ["mentor", "sworn-to"] });
+    if (!moved.moved) throw new Error("nothing moved");
+    const book = await loadBook(memorySource(applied(files, moved.writes)));
+    const keys = book.entityTypes.find((t) => t.key === "npc")!.fields!.map((f) => f.key);
+    expect(keys).toContain("loves");
+    expect(keys).toContain("sworn_to");
+    expect(keys).not.toContain("mentor");
+    expect(moved.message).toContain("left out, with none written: Mentor of");
+    expect(everywhere(book)).toEqual(everywhere(before));
+  });
+
+  it("writes a two-way relationship recorded from both ends once, in one end's file (#458)", async () => {
+    const files = unfolded(filesOf(join(examples, "sample-campaign")));
+    files["book.yaml"] += "  - key: partner\n    label: Partner of\n    symmetric: true\n    from_types: [npc]\n    to_types: [npc]\n";
+    files["codex/relationships.yaml"] += "  - { id: rel_par001, from: npc_ma7ra1, to: npc_v0ss01, type: partner, note: Since the flood. }\n  - { id: rel_par002, from: npc_v0ss01, to: npc_ma7ra1, type: partner }\n";
+    const { before, files: after, book } = await move(files);
+    expect(bookLinks(book).filter((l) => l.label === "Partner of")).toHaveLength(1);
+    expect(after["codex/npcs/marta.md"]).toContain("  partner:\n    - id: npc_v0ss01\n      note: Since the flood.\n");
+    expect(after["codex/npcs/voss.md"]).not.toContain("partner");
+    expect(everywhere(book)).toEqual(everywhere(before));
+    expect(validateBook(book).map((d) => d.code)).not.toContain("W_FIELD_DUPLICATE");
   });
 
   it("writes a kind of link in its other end's entries, under its reverse, where the writer says so", async () => {

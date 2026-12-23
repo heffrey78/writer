@@ -37,6 +37,8 @@ function Asking({ novelId, novel, onClose }: { novelId: string; novel: Book; onC
   const [sides, setSides] = useState<Record<string, LinkSide>>({});
   const [choices, setChoices] = useState<Record<string, FoldChoice>>({});
   const [labels, setLabels] = useState<Record<string, LabelFold>>({});
+  // Kinds with nothing written, kept only if the writer says so (#458).
+  const [keep, setKeep] = useState<ReadonlySet<string>>(new Set());
   const [failed, setFailed] = useState<string>();
   const [moving, setMoving] = useState(false);
   const plan = useQuery({ queryKey: [...keys.novel(novelId), "links-move", sides, choices, labels], queryFn: () => api.linksMove(novelId, { sides, choices, labels }), placeholderData: (p) => p });
@@ -47,12 +49,13 @@ function Asking({ novelId, novel, onClose }: { novelId: string; novel: Book; onC
     return p ? pieceName(novel, p) : id;
   };
   const p = plan.data;
+  const leaveOut = (p?.unused ?? []).map((k) => k.key).filter((k) => !keep.has(k));
   const open = (p?.disagreements ?? []).filter((d) => !choices[d.choice]);
   const blocked = !p || p.references.length > 0 || open.length > 0;
   const move = async () => {
     setMoving(true);
     try {
-      const result = await api.migrate(novelId, { links: true, sides, choices, labels });
+      const result = await api.migrate(novelId, { links: true, sides, choices, labels, leaveOut });
       await queryClient.invalidateQueries({ queryKey: keys.novel(novelId) });
       const files = result.files.filter((f) => !f.startsWith(".github/"));
       const commit = result.commit;
@@ -111,6 +114,29 @@ function Asking({ novelId, novel, onClose }: { novelId: string; novel: Book; onC
               {p.sideable.map((k) => (
                 <Side key={k.key} kind={k} value={sides[k.key] ?? k.side} onChange={(side) => setSides({ ...sides, [k.key]: side })} entity={w.entity.one} />
               ))}
+              {p.unused.length > 0 && (
+                <fieldset className="grid gap-1 text-sm">
+                  <legend className="font-medium">Kinds of relationship you haven't used. Keep any?</legend>
+                  <p className="text-muted">Those you don't tick are left out. You can make a kind of link again whenever you want one.</p>
+                  <div className="flex flex-wrap gap-x-4">
+                    {p.unused.map((k) => (
+                      <label key={k.key} className="flex min-h-8 items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={keep.has(k.key)}
+                          onChange={(e) => {
+                            const next = new Set(keep);
+                            if (e.target.checked) next.add(k.key);
+                            else next.delete(k.key);
+                            setKeep(next);
+                          }}
+                        />
+                        {k.label}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
               {p.disagreements.length > 0 && (
                 <section aria-labelledby="links-disagree" className="grid gap-2">
                   <h3 id="links-disagree" className="text-sm font-semibold">

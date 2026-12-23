@@ -14,6 +14,9 @@ import { cn } from "../ui/cn.ts";
  * Which part of a profile is being edited, one at a time. Starting one moves the focus into its
  * editor; finishing returns it to that part's pencil (or its "+ Add").
  */
+/** The trigger focus goes to when a part's own is gone: Add a link…, for a row of links left with none. */
+export const FALLBACK = "fallback";
+
 export function useInPlace(initial?: string) {
   // Which part, and which opening of it: one opened again isn't the one a late save was for.
   const [{ editing, opening }, setOpen] = useState<{ editing: string | null; opening: number }>({ editing: initial ?? null, opening: 0 });
@@ -29,7 +32,8 @@ export function useInPlace(initial?: string) {
     else if (returnTo.current) {
       // Unless the author has gone elsewhere meanwhile (typing in the notes while a save finished): not
       // just to what holds the part (a modal takes the focus when the editor goes from under it).
-      const to = triggers.current.get(returnTo.current);
+      // The part's own trigger, or, where it went with the part's last value, what stands in for it.
+      const to = triggers.current.get(returnTo.current) ?? triggers.current.get(FALLBACK);
       const active = document.activeElement;
       const away = active && active !== document.body && !(to && active.contains(to));
       if (!away) to?.focus();

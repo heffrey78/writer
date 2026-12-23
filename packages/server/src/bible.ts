@@ -832,20 +832,20 @@ export class BibleOperations {
    * Move the book on, on its own, in one commit: its kind's earlier shape to the newest (`shape`, D23),
    * and entries' notes into the book's notes (`entryNotes`, D20).
    */
-  migrate({ entryNotes = false, shape = false, links = false, sides, choices, labels }: { entryNotes?: boolean; shape?: boolean; links?: boolean; sides?: Record<string, LinkSide>; choices?: Record<string, FoldChoice>; labels?: Record<string, LabelFold> } = {}): Promise<OperationResult & { migrated: boolean }> {
+  migrate({ entryNotes = false, shape = false, links = false, sides, choices, labels, leaveOut }: { entryNotes?: boolean; shape?: boolean; links?: boolean; sides?: Record<string, LinkSide>; choices?: Record<string, FoldChoice>; labels?: Record<string, LabelFold>; leaveOut?: string[] } = {}): Promise<OperationResult & { migrated: boolean }> {
     return this.#exclusive(async () => {
-      const { migration, result } = await migrateBook(this.root, undefined, { entryNotes, shape, links, ...(sides ? { sides } : {}), ...(choices ? { choices } : {}), ...(labels ? { labels } : {}) });
+      const { migration, result } = await migrateBook(this.root, undefined, { entryNotes, shape, links, ...(sides ? { sides } : {}), ...(choices ? { choices } : {}), ...(labels ? { labels } : {}), ...(leaveOut ? { leaveOut } : {}) });
       if (migration.status === "refused") throw new OperationError("BAD_REQUEST", migration.reason);
       return { ...(result ?? { commit: null, files: [] }), migrated: migration.status === "migrate" };
     });
   }
 
   /** What moving the book's relationships into its entries would do, as `sides` and `choices` ask (#443); undefined when it has none to move. */
-  async linksMove({ sides, choices, labels }: { sides?: Record<string, LinkSide>; choices?: Record<string, FoldChoice>; labels?: Record<string, LabelFold> } = {}): Promise<RelationshipsMovePlan | undefined> {
+  async linksMove({ sides, choices, labels, leaveOut }: { sides?: Record<string, LinkSide>; choices?: Record<string, FoldChoice>; labels?: Record<string, LabelFold>; leaveOut?: string[] } = {}): Promise<RelationshipsMovePlan | undefined> {
     const source = bookSource(this.root);
     const novel = await loadBook(source);
     if ((novel.config?.schema_version ?? 3) >= LINKS_FORMAT || (!novel.relationships.length && !novel.relationshipTypes.length)) return undefined;
-    return relationshipsMovePlan(source, { ...(sides ? { sides } : {}), ...(choices ? { choices } : {}), ...(labels ? { labels } : {}) });
+    return relationshipsMovePlan(source, { ...(sides ? { sides } : {}), ...(choices ? { choices } : {}), ...(labels ? { labels } : {}), ...(leaveOut ? { leaveOut } : {}) });
   }
 
   /**
