@@ -1652,3 +1652,29 @@ test("on a phone, by touch: Add a link… from a person's page, the link written
   expect(readFileSync(join(dir, "codex/factions/tide-choir.md"), "utf8")).toContain("fields:\n  singers:\n    - id: npc_v0ss01\n      role: leader\n---\n");
   await fits(page);
 });
+
+test("on a phone, by touch: New kind of link… from the codex, written in book.yaml, and its dialog fits (#439)", async ({ page, app }) => {
+  const dir = app.bookRepo(fileURLToPath(new URL("../../../examples/sample-campaign", import.meta.url)), "campaign");
+  await app.restart(dir);
+  await launch(page, app);
+  await expect(page.getByRole("textbox", { name: "Session text" })).toContainText(/\w/);
+  await page.getByRole("banner").getByRole("button", { name: /^More/ }).tap();
+  await page.getByRole("menuitem", { name: "Commands…" }).tap();
+  const commands = page.getByRole("dialog", { name: "Command palette" });
+  await commands.getByRole("combobox").fill("codex");
+  await commands.getByRole("option", { name: /Codex/ }).first().tap();
+  const kinds = page.getByRole("region", { name: "Kinds of link" });
+  await kinds.getByRole("button", { name: "New kind of link…" }).tap();
+  const dialog = page.getByRole("dialog", { name: "New kind of link" });
+  await dialog.getByRole("textbox", { name: "Name" }).fill("Owes");
+  await dialog.getByRole("group", { name: "To" }).getByRole("checkbox", { name: "Factions" }).tap();
+  await dialog.getByRole("textbox", { name: "From the other end" }).fill("Owed by");
+  await fits(page);
+  await audit(page);
+  await page.emulateMedia({ colorScheme: "light" });
+  await dialog.getByRole("button", { name: "Add kind of link" }).tap();
+  await expect(dialog).toBeHidden();
+  await expect(kinds).toContainText("Owes / Owed by");
+  expect(readFileSync(join(dir, "book.yaml"), "utf8")).toContain("reverse: Owed by");
+  await fits(page);
+});
