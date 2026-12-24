@@ -9,6 +9,8 @@
  * reformatted: every chunk is a run of lines from one of the inputs.
  */
 
+import { withoutTrailing } from "./bracketed.ts";
+
 /** Text all sides agree on, or a place where ours and theirs both changed `base` differently. */
 export type MergeChunk =
   | { type: "same"; text: string }
@@ -305,7 +307,8 @@ interface Field {
 
 const FRONT_MATTER = /^(﻿?---[ \t]*\r?\n)([\s\S]*?)(^---[ \t]*(?:\r?\n|$))/m;
 const CONTINUATION = /^(?:[ \t]+\S|-(?:[ \t]|\r?\n|$))/;
-const KEY = /^(?:"((?:[^"\\]|\\.)*)"|'((?:[^']|'')*)'|([^\s#:'"][^:]*?))[ \t]*:(?:[ \t]|\r?$|\n)/;
+/** A key and its colon. One without quotes keeps the spaces before the colon, for the reader to take off. */
+const KEY = /^(?:(?:"((?:[^"\\]|\\.)*)"|'((?:[^']|'')*)')[ \t]*|([^\s#:'"][^:]*)):(?:[ \t]|\r?$|\n)/;
 
 function splitFrontMatter(text: string): FrontMatter | undefined {
   const m = FRONT_MATTER.exec(text);
@@ -320,7 +323,7 @@ function splitFields(text: string): Field[] {
   for (const line of lines(text)) {
     const key = /^[ \t]/.test(line) ? undefined : KEY.exec(line);
     if (key) {
-      fields.push({ key: key[1] ?? key[2] ?? key[3]!, text: pending + line });
+      fields.push({ key: key[1] ?? key[2] ?? withoutTrailing(key[3]!, " \t"), text: pending + line });
       pending = "";
     } else if (fields.length && CONTINUATION.test(line) && /^\s*$/.test(pending)) {
       // Continuation of the field above: a nested map, a list (indented or not), a block of text with blank lines.

@@ -20,6 +20,20 @@ function files(dir: string, ext: RegExp, out: string[] = []): string[] {
 const yamlFiles = files(sample, /\.ya?ml$/).map((p) => readFileSync(p, "utf8"));
 const frontMatters = files(sample, /\.md$/).flatMap((p) => /^---\n([\s\S]*?\n)---\n/.exec(readFileSync(p, "utf8"))?.[1] ?? []);
 
+describe("a key named as something every object has", () => {
+  // Written in as data, "__proto__" would change every object in the app (#417).
+  it("is written to the file, and nothing else changes", () => {
+    for (const path of [["__proto__", "told"], ["fields", "__proto__", "told"], ["fields", "constructor", "told"]]) {
+      const text = editYaml("fields:\n  a: 1\n", [{ path, value: "yes" }]);
+      expect(text).toContain(`${path.at(-2)}:`);
+      expect(text).toContain("told: yes");
+      expect(({} as Record<string, unknown>)["told"]).toBeUndefined();
+      expect((Object as unknown as Record<string, unknown>)["told"]).toBeUndefined();
+    }
+    expect(editYaml("fields:\n  a: 1\n", [{ path: ["fields", "__proto__"], value: "yes" }])).toBe("fields:\n  a: 1\n  __proto__: yes\n");
+  });
+});
+
 describe("editYaml", () => {
   const chapter = "id: ch_arr1va\ntitle: Arrival # first chapter\nscenes: [sc_5tat1n, sc_br1dg3]\n";
 

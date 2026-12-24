@@ -1,4 +1,4 @@
-import { inOlderFormat, knownKind, knownKinds, knownSet, MANIFEST, newId, OLDER_FORMAT, parseYaml, readManifest, setsFor, slugify } from "@writer/core";
+import { inOlderFormat, knownKind, knownKinds, knownSet, MANIFEST, newId, OLDER_FORMAT, parseYaml, readManifest, setsFor, slugify, withoutTrailing } from "@writer/core";
 import { cloneUrl, gitFailure, repoName, type CloneProgress, type GitAuthSource } from "./git-port/port.ts";
 import { bookSource, filesPort, gitPort, host } from "./ports.ts";
 import { nameOf } from "./book-paths.ts";
@@ -325,7 +325,7 @@ async function coverOf(path: string): Promise<{ title: string; author?: string; 
   const manifest = await readManifest(bookSource(path));
   if (!manifest) return undefined;
   const data = parseYaml(manifest.text, MANIFEST).data as { title?: unknown; author?: unknown; cover?: unknown } | undefined;
-  const title = typeof data?.title === "string" && data.title.trim() ? data.title.trim() : nameOf(path.replace(/\\/g, "/").replace(/\/+$/, ""));
+  const title = typeof data?.title === "string" && data.title.trim() ? data.title.trim() : nameOf(withoutTrailing(path.replace(/\\/g, "/"), "/"));
   const author = typeof data?.author === "string" ? data.author.trim() : "";
   const cover = typeof data?.cover === "string" ? data.cover.trim() : "";
   return { title, ...(author ? { author } : {}), ...(cover ? { cover } : {}) };

@@ -3,6 +3,7 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { toString } from "mdast-util-to-string";
 import { gfm } from "micromark-extension-gfm";
+import { withoutTrailing } from "./bracketed.ts";
 import { recordTypesOf } from "./modules.ts";
 import { resolveAnchor } from "./anchor-match.ts";
 import { fieldNames } from "./index-search.ts";
@@ -189,8 +190,10 @@ function simpleBlock(text: string, offset: number): Block | null | undefined {
   if (heading) {
     if (text.includes("\n")) return undefined;
     from = heading[0].length;
-    const closing = /(?:^|[ \t]+)#+[ \t]*$|[ \t]+$/.exec(text.slice(from));
-    if (closing) to = from + closing.index;
+    // Its closing #s go, where a space sets them apart, and the spaces before them and at its end.
+    const words = withoutTrailing(text.slice(from), " \t");
+    const open = withoutTrailing(words, "#");
+    to = from + (open === "" || /[ \t]$/.test(open) ? withoutTrailing(open, " \t") : words).length;
   } else if (LATER_HEADING.test(text)) return undefined;
   const content = text.slice(from, to);
   // Every bracket must belong to an inline link: anything else (reference links, nested brackets) needs the parser.
@@ -336,9 +339,9 @@ const ABBREVIATION = /(?:^|[\s(“"‘'])(?:Mr|Mrs|Ms|Mx|Dr|Prof|St|Mt|Sr|Jr|vs|
 /** Where each sentence of prose starts: after . ! ? or … and any closing quotes, before a space, unless it ends an abbreviation or an initial. */
 export function sentenceStarts(text: string): number[] {
   const starts = [0];
-  for (const m of text.matchAll(/[.!?…]+[”’"')\]]*\s+/gu)) {
+  for (const m of text.matchAll(/(?<![.!?…])([.!?…]+)[”’"')\]]*\s+/gu)) {
     const end = m.index + m[0].length;
-    const upTo = text.slice(0, m.index + m[0].trimEnd().length).replace(/[”’"')\]]+$/u, "");
+    const upTo = text.slice(0, m.index + m[1]!.length);
     if (ABBREVIATION.test(upTo)) continue;
     if (end < text.length) starts.push(end);
   }

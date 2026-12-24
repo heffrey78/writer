@@ -45,17 +45,20 @@ export function sourceDetails(entity: Entity, book: Pick<Book, "entities"> = { e
   return details;
 }
 
+/** "and" or "&" between authors. The names either side are trimmed. */
+const BETWEEN_AUTHORS = /(?<!\s)\s+and\s+|&\s*/;
+
 /** An author's surname: "Charles Darwin" or "Darwin, Charles" → "Darwin"; two or more joined by "and". */
 export function surname(author: string): string {
   return author
-    .split(/\s+and\s+|\s*&\s*/)
+    .split(BETWEEN_AUTHORS)
     .map((a) => (a.includes(",") ? a.split(",")[0]! : a.trim().split(/\s+/).at(-1)!).trim())
     .join(" and ");
 }
 
 /** The authors for the bibliography: the first's name inverted ("Darwin, Charles"), the rest as written, joined by "and". */
 function inverted(author: string): string {
-  const [first, ...rest] = author.split(/\s+and\s+|\s*&\s*/).map((a) => a.trim());
+  const [first, ...rest] = author.split(BETWEEN_AUTHORS).map((a) => a.trim());
   const words = first!.split(/\s+/);
   const lead = first!.includes(",") || words.length < 2 ? first! : `${words.at(-1)}, ${words.slice(0, -1).join(" ")}`;
   if (!rest.length) return lead;

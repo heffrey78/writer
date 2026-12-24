@@ -264,6 +264,11 @@ function scalarText(value: unknown, old: Scalar): string | undefined {
 
 // ——— Data ———
 
+/** Set a key of plain data as its own, whatever it's called: `node["__proto__"] = …` would change what every object inherits. */
+function setOwn(node: object, key: string | number, value: unknown): void {
+  Object.defineProperty(node, key, { value, writable: true, enumerable: true, configurable: true });
+}
+
 /** The edit applied to plain data, as the text should parse afterwards. */
 function applyToData(data: unknown, edit: YamlEdit): unknown {
   const root = (data ?? {}) as Record<string | number, unknown>;
@@ -273,10 +278,10 @@ function applyToData(data: unknown, edit: YamlEdit): unknown {
       if ("remove" in edit) {
         if (Array.isArray(node) && typeof k === "number") node.splice(k, 1);
         else delete node[k];
-      } else node[k] = edit.value;
+      } else setOwn(node, k, edit.value);
       break;
     }
-    if (node[k] === undefined || node[k] === null) node[k] = {};
+    if (!Object.hasOwn(node, k) || node[k] === undefined || node[k] === null) setOwn(node, k, {});
     node = node[k] as Record<string | number, unknown>;
   }
   return root;
