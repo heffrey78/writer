@@ -1,4 +1,4 @@
-import { ID_PATTERN, picturePath } from "@writer/core";
+import { ID_PATTERN, picturePath, withoutTrailing } from "@writer/core";
 import type { AlignType, BlockContent, List as MdList, ListItem, Nodes, PhrasingContent, Root, RootContent, TableCell, TableRow } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown, gfmToMarkdown } from "mdast-util-gfm";
@@ -515,7 +515,7 @@ function trimEdge(nodes: Node[], start: boolean): Node[] {
     const n = out[i]!;
     if (!n.isText) break;
     // Only spaces and tabs: Markdown keeps other whitespace such as U+00A0.
-    const text = n.text!.replace(start ? /^[ \t]+/ : /[ \t]+$/, "");
+    const text = start ? n.text!.replace(/^[ \t]+/, "") : withoutTrailing(n.text!, " \t");
     if (text) {
       out[i] = n.type.schema.text(text, n.marks);
       break;

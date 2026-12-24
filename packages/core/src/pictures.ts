@@ -1,3 +1,4 @@
+import { replaceBracketed, type BracketRule } from "./bracketed.ts";
 import { picturePath, pictures, type Book } from "./model.ts";
 import { fileTypesOf } from "./modules.ts";
 
@@ -75,7 +76,8 @@ export function pictureUses(book: Book, path: string): PictureUse[] {
   return bookPictures(book).find((p) => p.path === path)?.uses ?? [];
 }
 
-const PICTURE = /!\[(?:[^\]\n\\]|\\.)*\]\(\s*<?([^\s)>]+)>?(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)/g;
+/** A picture, its description's brackets escaped: one after an odd number of backslashes doesn't end it. */
+const PICTURE: BracketRule = { open: "![", stop: /\n|(?<=(?:^|[^\\])(?:\\\\)*)\]/g, close: /\]\(\s*(?:<(?=[^\s)>]))?(?=[^\s)>])/y, targetEnd: /[\s)>]/g, rest: />?(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)/y, empty: true };
 
 const blank = (line: string) => line.trim() === "";
 
@@ -89,7 +91,7 @@ export function removePictureFromText(text: string, path: string): string {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
     let hit = false;
-    const rest = line.replace(PICTURE, (whole, src: string) => (picturePath(src) === path ? ((hit = true), "") : whole));
+    const rest = replaceBracketed(line, PICTURE, (p) => (picturePath(p.target) === path ? ((hit = true), "") : line.slice(p.start, p.end)));
     if (!hit) continue;
     if (!blank(rest)) {
       lines[i] = rest;
@@ -111,7 +113,7 @@ export function removePictureFromText(text: string, path: string): string {
 
 /** `text` with every picture at `from` showing the picture at `to` instead: each one's address alone changes. */
 export function replacePictureInText(text: string, from: string, to: string): string {
-  return text.replace(PICTURE, (whole, src: string) => (picturePath(src) === from ? whole.replace(src, `/${encodeURI(to)}`) : whole));
+  return replaceBracketed(text, PICTURE, (p) => (picturePath(p.target) === from ? `${text.slice(p.start, p.targetStart)}/${encodeURI(to)}${text.slice(p.targetStart + p.target.length, p.end)}` : text.slice(p.start, p.end)));
 }
 
 /** Markdown for a picture: `![alt](/images/…)`, the description's brackets escaped. */

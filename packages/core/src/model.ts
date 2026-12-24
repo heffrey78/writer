@@ -1,3 +1,4 @@
+import { bracketed, type BracketRule } from "./bracketed.ts";
 import type { EntityTypeDef } from "./ids.ts";
 import type { BookKind } from "./kinds.ts";
 import type { Day, Rule } from "./recurrence.ts";
@@ -417,7 +418,7 @@ export function relationshipsAt(novel: Book, sceneId: string): Relationship[] {
   });
 }
 
-const MENTION = /\[([^\]\n]*)\]\(#([a-z]{2,8}_[0-9a-hjkmnp-tv-z]{6})\)/g;
+const MENTION: BracketRule = { open: "[", stop: /[\]\n]/g, close: /\]\(#([a-z]{2,8}_[0-9a-hjkmnp-tv-z]{6})\)/y, empty: true };
 
 export interface Mention {
   text: string;
@@ -435,15 +436,15 @@ export interface Picture {
   line: number;
 }
 
-const PICTURE = /!\[([^\]\n]*)\]\(\s*<?([^\s)>]+)>?(?:\s+(?:"([^"\n]*)"|'([^'\n]*)'))?\s*\)/g;
+const PICTURE: BracketRule = { open: "![", stop: /[\]\n]/g, close: /\]\(\s*(?:<(?=[^\s)>]))?(?=[^\s)>])/y, targetEnd: /[\s)>]/g, rest: />?(?:\s+(?:"([^"\n]*)"|'([^'\n]*)'))?\s*\)/y, empty: true };
 
 /** The pictures in Markdown prose. */
 export function pictures(body: string): Picture[] {
   const out: Picture[] = [];
   body.split("\n").forEach((lineText, i) => {
-    for (const m of lineText.matchAll(PICTURE)) {
-      const caption = m[3] ?? m[4];
-      out.push({ alt: m[1]!, src: m[2]!, ...(caption ? { caption } : {}), line: i + 1 });
+    for (const m of bracketed(lineText, PICTURE)) {
+      const caption = m.rest![1] ?? m.rest![2];
+      out.push({ alt: m.inside, src: m.target, ...(caption ? { caption } : {}), line: i + 1 });
     }
   });
   return out;
@@ -503,7 +504,7 @@ export function picturesShown(book: Book, { except }: { except?: string } = {}):
 export function mentions(body: string): Mention[] {
   const out: Mention[] = [];
   body.split("\n").forEach((lineText, i) => {
-    for (const m of lineText.matchAll(MENTION)) out.push({ text: m[1]!, id: m[2]!, line: i + 1 });
+    for (const m of bracketed(lineText, MENTION)) out.push({ text: m.inside, id: m.close[1]!, line: i + 1 });
   });
   return out;
 }

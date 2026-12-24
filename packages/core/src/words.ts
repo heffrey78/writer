@@ -1,3 +1,5 @@
+import { replaceBracketed, type Bracketed, type BracketRule } from "./bracketed.ts";
+
 /*
  * Word counting, shared by the editor, the CLI and progress tracking so every count agrees.
  *
@@ -40,6 +42,13 @@ export function wordList(text: string): string[] {
 
 const ENTITIES: Record<string, string> = { amp: "&", nbsp: " ", mdash: "—", ndash: "–", hellip: "…", quot: '"', apos: "'", lt: "<", gt: ">", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“" };
 
+const PICTURE: BracketRule = { open: "![", stop: /[\]\n]/g, close: /\]\(\s*<?/y, targetEnd: /[\s)>]/g, rest: />?(?:\s+(?:"([^"\n]*)"|'([^'\n]*)'))?\s*\)/y, empty: true };
+const OTHER_IMAGE: BracketRule = { open: "![", stop: /[\]\n]/g, close: /\]\(/y, targetEnd: /[)\n]/g, rest: /\)/y, empty: true };
+const LINK: BracketRule = { ...OTHER_IMAGE, open: "[" };
+const FOOTNOTE: BracketRule = { open: "[^", stop: /[\]\n]/g, close: /\]/y, empty: false };
+const REFERENCE_LINK: BracketRule = { open: "[", stop: /[\]\n]/g, close: /\]\[/y, targetEnd: /[\]\n]/g, rest: /\]/y, empty: false };
+const TAG: BracketRule = { open: "<", stop: /[>\n]/g, close: />/y, empty: true };
+
 /**
  * Markdown prose as the text a reader sees: link and mention text without their targets,
  * pictures' captions without their alt text or path, HTML tags, footnote references, link
@@ -47,16 +56,16 @@ const ENTITIES: Record<string, string> = { amp: "&", nbsp: " ", mdash: "—", nd
  * decoded. Emphasis and other markers are left, as they never count.
  */
 export function proseText(markdown: string): string {
-  return markdown
-    .replace(/^ {0,3}\[(?!\^)[^\]\n]+\]:[ \t]*\S.*$/gm, "") // link reference definitions (footnotes are prose)
-    .replace(/!\[[^\]\n]*\]\(\s*<?[^\s)>]*>?(?:\s+(?:"([^"\n]*)"|'([^'\n]*)'))?\s*\)/g, (_, double?: string, single?: string) => ` ${double ?? single ?? ""} `) // pictures: their captions
-    .replace(/!\[[^\]\n]*\]\([^)\n]*\)/g, " ") // other images
+  const defined = markdown.replace(/^ {0,3}\[(?!\^)[^\]\n]+\]:[ \t]*\S.*$/gm, ""); // link reference definitions (footnotes are prose)
+  const captions = replaceBracketed(defined, PICTURE, (p) => ` ${p.rest![1] ?? p.rest![2] ?? ""} `); // pictures: their captions
+  const numbered = replaceBracketed(captions, OTHER_IMAGE, () => " ")
     .replace(/^((?:[ \t]*>)*[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+)\[[ \txX]\](?=[ \t])/gm, "$1") // checklist items' ticks (#273)
-    .replace(/^[ \t]*(?:[-*+][ \t]+)*\d{1,9}[.)](?=[ \t]|$)/gm, "") // numbered lists' numbers (D10), nested in bullets too
-    .replace(/\[([^\]\n]*)\]\([^)\n]*\)/g, "$1") // links and mentions: [text](target)
-    .replace(/\[\^[^\]\n]+\]/g, "") // footnote references
-    .replace(/\[([^\]\n]+)\]\[[^\]\n]*\]/g, "$1") // reference links: [text][ref]
-    .replace(/<[^>\n]*>/g, " ") // HTML tags and autolinks
+    .replace(/^[ \t]*(?:[-*+][ \t]+)*\d{1,9}[.)](?=[ \t]|$)/gm, ""); // numbered lists' numbers (D10), nested in bullets too
+  const inside = (found: Bracketed) => found.inside;
+  let text = replaceBracketed(numbered, LINK, inside); // links and mentions: [text](target)
+  text = replaceBracketed(text, FOOTNOTE, () => ""); // footnote references
+  text = replaceBracketed(text, REFERENCE_LINK, inside); // reference links: [text][ref]
+  return replaceBracketed(text, TAG, () => " ") // HTML tags and autolinks
     .replace(/&(?:#(\d+)|#x([0-9a-f]+)|([a-z][a-z0-9]*));/gi, (ref, dec?: string, hex?: string, name?: string) =>
       dec ? String.fromCodePoint(Number(dec)) : hex ? String.fromCodePoint(parseInt(hex, 16)) : (ENTITIES[name!.toLowerCase()] ?? " "),
     )

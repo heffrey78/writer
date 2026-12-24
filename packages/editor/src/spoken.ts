@@ -5,6 +5,8 @@
  * as that's how it sounds. English only, for now (#92).
  */
 
+import { withoutTrailing } from "@writer/core";
+
 /** A name the book's index knows, with its other names: an entry's, as the @ menu offers them. */
 export interface SpokenName {
   name: string;
@@ -26,7 +28,7 @@ const COMMANDS: Record<string, Spoken["kind"]> = { "new paragraph": "paragraph",
  * of three letters must match in letters ("Hop on" stays, though Hope sounds alike).
  */
 export function spokenPhrase(phrase: string, names: readonly SpokenName[]): Spoken {
-  const command = COMMANDS[phrase.trim().toLowerCase().replace(/[.!?,;:…]+$/, "")];
+  const command = COMMANDS[withoutTrailing(phrase.trim().toLowerCase(), ".!?,;:…")];
   if (command) return { kind: command } as Spoken;
   return { kind: "text", text: spellNames(phrase, names) };
 }

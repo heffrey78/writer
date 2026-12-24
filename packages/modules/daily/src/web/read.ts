@@ -1,5 +1,5 @@
 import { imageUrl } from "@writer/client";
-import type { Book, Piece } from "@writer/core";
+import { replaceBracketed, type Book, type BracketRule, type Piece } from "@writer/core";
 import { micromark } from "micromark";
 import { gfm, gfmHtml } from "micromark-extension-gfm";
 import { dayOf, MONTHS, type Day } from "../core/index.ts";
@@ -20,6 +20,9 @@ export function newestFirst(book: Book): { piece: Piece; day: Day | undefined }[
     .map(({ piece, day }) => ({ piece, day }));
 }
 
+/** A picture from the book's images: `![…](/images/…`. */
+const BOOK_PICTURE: BracketRule = { open: "![", stop: /\]/g, close: /\]\(\/(?=images\/[^)\s])/y, targetEnd: /[)\s]/g, empty: true };
+
 /**
  * An entry's text as HTML, safe whatever it holds (micromark: raw HTML shown as text, dangerous links
  * dropped): mentions link to their index entries, pictures load from the book's images, and Writer's
@@ -27,13 +30,13 @@ export function newestFirst(book: Book): { piece: Piece; day: Day | undefined }[
  */
 export function entryHtml(markdown: string, novelId: string): string {
   const book = `/novels/${encodeURIComponent(novelId)}`;
-  const text = markdown
+  const linked = markdown
     .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/\]\(#([a-z]+_[0-9a-z]+)\)/g, (_, id: string) => `](${book}/bible/${id})`)
-    .replace(/(!\[[^\]]*\]\()\/(images\/[^)\s]+)/g, (whole, start: string, path: string) => {
-      const url = imageUrl(novelId, path);
-      return url ? `${start}${url}` : whole;
-    });
+    .replace(/\]\(#([a-z]+_[0-9a-z]+)\)/g, (_, id: string) => `](${book}/bible/${id})`);
+  const text = replaceBracketed(linked, BOOK_PICTURE, ({ start, end, targetStart, target }) => {
+    const url = imageUrl(novelId, target);
+    return url ? `${linked.slice(start, targetStart - 1)}${url}` : linked.slice(start, end);
+  });
   return micromark(text, { extensions: [gfm()], htmlExtensions: [gfmHtml()] });
 }
 

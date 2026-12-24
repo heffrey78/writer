@@ -1,5 +1,5 @@
 import { dirnameOf, nameOf } from "./book-paths.ts";
-import { editFrontMatter, editYaml, fieldsOfType, indexById, readFrontMatter, kindByKey, loadBook, numberedName, pieceLevel, slugify, startLevels, uniqueId, NOVEL_KIND, vocabulary, type Book, type BookKind, type LevelDef, type Piece, type Section, type YamlEdit } from "@writer/core";
+import { editFrontMatter, editYaml, fieldsOfType, indexById, readFrontMatter, kindByKey, loadBook, numberedName, pieceLevel, slugify, startLevels, uniqueId, NOVEL_KIND, vocabulary, withoutTrailing, type Book, type BookKind, type LevelDef, type Piece, type Section, type YamlEdit } from "@writer/core";
 import { parse, stringify } from "yaml";
 import { text as decode } from "./git-port/port.ts";
 import { bookSource, filesPort, gitPort } from "./ports.ts";
@@ -125,7 +125,7 @@ export class ManuscriptOperations {
     const { synopsis, status = novel.kind.statuses[0]!.key, ...rest } = front;
     // A new piece starts with its kind's template, where it has one.
     const template = novel.kind.piece.template ?? "";
-    const prose = template && body ? `${template.replace(/\n*$/, "")}\n\n${body}` : template || body;
+    const prose = template && body ? `${withoutTrailing(template, "\n")}\n\n${body}` : template || body;
     o.set(path, `---\n${stringify({ id, title: name, ...(synopsis ? { synopsis } : {}), status, ...rest }, { lineWidth: 0 })}---\n${prose}`);
     await this.#insert(o, novel, { section: chapter }, id, after);
     await this.#renumber(o, novel, { section: chapter }, new Map([[id, path]]));

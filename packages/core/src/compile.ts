@@ -495,8 +495,8 @@ function merge(runs: Run[]): Run[] {
     else out.push({ text: r.text, ...(r.em ? { em: true } : {}), ...(r.strong ? { strong: true } : {}), ...(r.note ? { note: r.note } : {}) });
   }
   if (out.length) {
-    out[0]!.text = out[0]!.text.replace(/^\s+/, "");
-    out[out.length - 1]!.text = out.at(-1)!.text.replace(/\s+$/, "");
+    out[0]!.text = out[0]!.text.trimStart();
+    out[out.length - 1]!.text = out.at(-1)!.text.trimEnd();
   }
   return out.filter((r) => r.text);
 }

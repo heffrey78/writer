@@ -9,6 +9,8 @@
  * the in-memory merge's, which are the repository's (see `prefix`). Nothing here imports node:.
  */
 
+import { withoutTrailing } from "@writer/core";
+
 /** Stable codes for what went wrong, so the UI can say what to do. */
 export type GitErrorCode = "AUTH" | "SCOPE" | "NOT_FOUND" | "NETWORK" | "REJECTED" | "DESTINATION_EXISTS" | "GIT_MISSING" | "BAD_REPO" | "NOT_FAST_FORWARD" | "GIT";
 
@@ -54,7 +56,7 @@ export function gitFailure(code: GitErrorCode, detail: string): GitFailure {
 function reason(detail: string): string {
   const lines = detail.split("\n").map((l) => l.trim()).filter(Boolean);
   const rejected = lines.find((l) => /\[remote rejected\]/.test(l));
-  const why = rejected && /\((.+)\)\s*$/.exec(rejected)?.[1];
+  const why = rejected?.endsWith(")") && rejected.includes("(") ? rejected.slice(rejected.indexOf("(") + 1, -1) : "";
   if (why && !/^pre-receive hook declined$/.test(why)) return why;
   const remote = lines.find((l) => /^remote: \S/.test(l) && !/^remote: (error: )?$/.test(l));
   if (remote) return remote.replace(/^remote: (error: )?/, "");
@@ -80,7 +82,7 @@ export function cloneUrl(repo: string): string {
 
 /** The folder name a clone of `url` gets: its last path segment without ".git". */
 export function repoName(url: string): string {
-  const name = url.replace(/[/\\]+$/, "").replace(/\.git$/, "").split(/[/:\\]/).pop() ?? "";
+  const name = withoutTrailing(url, "/\\").replace(/\.git$/, "").split(/[/:\\]/).pop() ?? "";
   return name && name !== ".." && name !== "." ? name : "novel";
 }
 
