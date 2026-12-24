@@ -32,6 +32,8 @@ export interface RelationshipsMoveOptions {
   choices?: Readonly<Record<string, FoldChoice>>;
   /** For each of the book's kinds of relationship called what a default field is, by its key: fold it under its own key (unchosen), the default's, or keep it apart. */
   labels?: Readonly<Record<string, LabelFold>>;
+  /** Kinds of relationship, by key, not to keep: only those with no relationships (#458). */
+  leaveOut?: readonly string[];
 }
 
 /** A file to write, or to remove (content null). */
@@ -59,6 +61,8 @@ export type RelationshipsMove =
       sameLabel: SameLabel[];
       /** Kinds of relationship with no relationships and no types to go on: not kept, and said so in the message. */
       unplaced: string[];
+      /** Kinds of relationship with no relationships, which the writer may leave out (#458): those kept as fields, and those left out. */
+      unused: { key: string; label: string }[];
     };
 
 /** A kind of link moved as a field of its own, one way: the writer may have it written at its other end. */
@@ -98,7 +102,7 @@ async function textFiles(source: FileSource, dir = ""): Promise<string[]> {
  * neither relationship types nor relationships; nothing, and what names a relationship's ID, where
  * something does (it would point nowhere once moved). `source` is the book as it'll be when it's made.
  */
-export async function relationshipsMove(source: FileSource, { sides = {}, choices = {}, labels = {} }: RelationshipsMoveOptions = {}): Promise<RelationshipsMove> {
+export async function relationshipsMove(source: FileSource, { sides = {}, choices = {}, labels = {}, leaveOut = [] }: RelationshipsMoveOptions = {}): Promise<RelationshipsMove> {
   const book = await loadBook(source);
   if (!book.relationshipTypes.length && !book.relationships.length) return { moved: false };
   const store = `${book.kind.folders.codex}/relationships.yaml`;
@@ -123,7 +127,7 @@ export async function relationshipsMove(source: FileSource, { sides = {}, choice
   const allTypes = book.entityTypes.map((t) => t.key);
   const fields: { type: string; field: EntryFieldDef }[] = [];
   /** Per relationship type: its field's key on each holding type, and which end holds it. */
-  const placed = new Map<string, { side: LinkSide; key: Map<string, string> }>();
+  const placed = new Map<string, { side: LinkSide; key: Map<string, string>; symmetric?: boolean }>();
   const sideable: SideableKind[] = [];
   const taken = new Map(book.entityTypes.map((t) => [t.key, new Set([...(folded.types.get(t.key) ?? t.fields ?? []).map((f) => f.key), ...folded.keys])]));
   const rest = book.relationships.filter((r) => !folded.relationships.has(r.id));
@@ -131,11 +135,20 @@ export async function relationshipsMove(source: FileSource, { sides = {}, choice
   // Where a kind that names no types, and has no relationships, is put: the types the graph shows (its people, by default).
   const suggested = (book.kind.graphTypes ?? book.entityTypes.filter((t) => t.is === "person").map((t) => t.key)).filter((k) => allTypes.includes(k));
   const unplaced: string[] = [];
+  const unused: { key: string; label: string }[] = [];
+  const left: string[] = [];
   for (const t of book.relationshipTypes) {
     const mine = rest.filter((r) => r.type === t.key);
     // A kind that folds into a default field keeps a field of its own only for what didn't fold, between the types written.
     const folds = folded.kinds.has(t.key);
     if (folds && !mine.length) continue;
+    if (!mine.length) {
+      unused.push({ key: t.key, label: t.label ?? t.key });
+      if (leaveOut.includes(t.key)) {
+        left.push(t.label ?? t.key);
+        continue;
+      }
+    }
     const written = (end: "from" | "to") => uniq(mine.map((r) => typeOf.get(r[end])).filter((x): x is string => !!x));
     // The types an end may be: those declared, and any written outside them; where none are declared, those written.
     const ends = (end: "from" | "to", declared: string[] | undefined) => uniq([...(folds ? [] : (declared ?? [])), ...written(end)]);
@@ -156,7 +169,7 @@ export async function relationshipsMove(source: FileSource, { sides = {}, choice
         fields.push({ type: h, field });
         taken.get(h)?.add(key);
       }
-      placed.set(t.key, { side: "from", key: new Map(holders.map((h) => [h, key])) });
+      placed.set(t.key, { side: "from", key: new Map(holders.map((h) => [h, key])), symmetric: true });
       continue;
     }
     const side = sides[t.key] ?? book.kind.linkSides?.[t.key] ?? "from";
@@ -192,10 +205,13 @@ export async function relationshipsMove(source: FileSource, { sides = {}, choice
   for (const r of rest) {
     const where = placed.get(r.type);
     if (!where) continue;
-    const holder = where.side === "from" ? r.from : r.to;
-    const other = where.side === "from" ? r.to : r.from;
-    const key = where.key.get(typeOf.get(holder) ?? "");
+    let holder = where.side === "from" ? r.from : r.to;
+    let other = where.side === "from" ? r.to : r.from;
+    let key = where.key.get(typeOf.get(holder) ?? "");
     if (!key) continue;
+    // A two-way one written from both ends is one link: it joins the one its other end holds already (#458).
+    const back = where.symmetric ? where.key.get(typeOf.get(other) ?? "") : undefined;
+    if (back && sharing(items.get(other)?.get(back) ?? [], { id: holder, since: r.since, until: r.until, notes: [] })) [holder, other, key] = [other, holder, back];
     const byKey = items.get(holder) ?? new Map<string, Span[]>();
     const list = byKey.get(key) ?? [];
     let span: Span = { id: other, since: r.since, until: r.until, notes: r.note ? [r.note] : [] };
@@ -230,7 +246,8 @@ export async function relationshipsMove(source: FileSource, { sides = {}, choice
   const entries = edits.size;
   const message = `${links === 1 ? "1 relationship" : `${links} relationships`} moved into ${entries === 1 ? "1 entry" : `${entries} entries`} as links`;
   const lost = unplaced.length ? `; ${unplaced.length === 1 ? "a kind of relationship" : `${unplaced.length} kinds of relationship`} with none written and no types named, not kept: ${unplaced.map((k) => book.relationshipTypes.find((t) => t.key === k)!.label ?? k).join(", ")}` : "";
-  return { moved: true, writes, message: message + lost, links, fields, disagreements: folded.disagreements, sideable, sameLabel: folded.sameLabel, unplaced };
+  const out = left.length ? `; left out, with none written: ${left.join(", ")}` : "";
+  return { moved: true, writes, message: message + lost + out, links, fields, disagreements: folded.disagreements, sideable, sameLabel: folded.sameLabel, unplaced, unused };
 }
 
 /** A link to be written: the other end, its span, and its notes (more than one where relationships merged). */
@@ -332,6 +349,8 @@ export interface RelationshipsMovePlan {
   sameLabel: SameLabel[];
   /** Kinds of relationship the move can't keep: none written, and no types to go on. */
   unplaced: string[];
+  /** Kinds of relationship with none written, which the writer may leave out. */
+  unused: { key: string; label: string }[];
 }
 
 /**
@@ -340,12 +359,12 @@ export interface RelationshipsMovePlan {
  */
 export async function relationshipsMovePlan(source: FileSource, options: RelationshipsMoveOptions = {}): Promise<RelationshipsMovePlan | undefined> {
   const first = await relationshipsMove(source, options);
-  if (!first.moved && first.references) return { links: 0, entries: [], sideable: [], references: first.references, disagreements: [], sameLabel: [], unplaced: [] };
+  if (!first.moved && first.references) return { links: 0, entries: [], sideable: [], references: first.references, disagreements: [], sameLabel: [], unplaced: [], unused: [] };
   const choices = { ...Object.fromEntries((first.moved ? [] : (first.disagreements ?? [])).map((d) => [d.choice, "links" as const])), ...options.choices };
   const move = first.moved ? first : await relationshipsMove(source, { ...options, choices });
   if (!move.moved) return undefined;
   const book = await loadBook(source);
   const byFile = new Map(book.entities.map((e) => [e.file, e.id]));
   const entries = move.writes.flatMap((w) => (byFile.has(w.path) ? [byFile.get(w.path)!] : []));
-  return { links: move.links, entries, sideable: move.sideable, references: [], disagreements: move.disagreements, sameLabel: move.sameLabel, unplaced: move.unplaced };
+  return { links: move.links, entries, sideable: move.sideable, references: [], disagreements: move.disagreements, sameLabel: move.sameLabel, unplaced: move.unplaced, unused: move.unused };
 }

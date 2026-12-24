@@ -115,7 +115,7 @@ test("a new campaign: two sessions prepped and played, an NPC turning on a facti
     await dialog(page).getByRole("button", { name: "Add link" }).click();
     await expect(page.getByRole("dialog", { name: /^Add a link/ })).toHaveCount(0);
   }
-  await expect(links.getByRole("list", { name: "Each link" })).toContainText("Allied with The Tide Choir · until Prep, in Session 2");
+  await expect(links.getByRole("definition").first()).toContainText("The Tide Choir · until Prep, in Session 2");
   await expect.poll(() => read("codex/npcs/marta-hollin.md")).toMatch(new RegExp(`rival:\\n {4}- id: fac_\\w{6}\\n {6}since: ${ses2}\\n`));
   expect(read("codex/npcs/marta-hollin.md")).toMatch(new RegExp(`allied:\\n {4}- id: fac_\\w{6}\\n {6}until: ${ses2}\\n`));
 

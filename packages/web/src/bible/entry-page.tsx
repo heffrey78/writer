@@ -1,6 +1,6 @@
 import type { EntityFields, Reference } from "@writer/client";
 import { referenceText } from "./references.ts";
-import { entityOfLabel, fieldsOfType, linkChoices, linksOf, notesMentioning, readFields, roleOf, vocabulary, type Entity, type Book, type Relationship } from "@writer/core";
+import { entityOfLabel, fieldsOfType, linkChoices, notesMentioning, readFields, roleOf, vocabulary, type Entity, type Book, type Relationship } from "@writer/core";
 import { useGitHubRepo } from "../github/repo.ts";
 import { EntryTasks } from "../tasks/about.tsx";
 import { useIssueList } from "../issues/use-issues.ts";
@@ -18,13 +18,14 @@ import { Button } from "../ui/button.tsx";
 import { cn } from "../ui/cn.ts";
 import { Picture, PictureSlot, usePictureUrl } from "./picture.tsx";
 import { pictureAlt, shapeForType } from "./pictures.ts";
-import { AddButton, Lead, PencilButton, TextEditor, useInPlace } from "./profile.tsx";
+import { linkRowsOf } from "./link-rows.ts";
+import { AddButton, FALLBACK, Lead, PencilButton, TextEditor, useInPlace } from "./profile.tsx";
 import { EntryFields, NamedBy, type LinkEdit } from "./entry-fields.tsx";
 import { useMergeDialog } from "./merge-dialog.tsx";
 import { useCommands } from "../commands.ts";
 import { useCurrentScene } from "../novel/current.ts";
 import { RelationshipArcs } from "./arcs.tsx";
-import { AddLinkDialog, EachLink } from "./add-link.tsx";
+import { AddLinkDialog } from "./add-link.tsx";
 import { NotesAbout } from "../notes/notes-about.tsx";
 import { InTheStory } from "./strip.tsx";
 import { AppearsIn, usePassages } from "./appears-in.tsx";
@@ -86,8 +87,9 @@ export function EntryPage({
     return () => clearTimeout(t);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const passages = usePassages(novel, rest ? entity.id : undefined);
-  // Its links not written in its own fields (#403): other entries' fields naming it, and its relationships.
-  const links = linksOf(novel, entity.id).filter(({ link }) => !(link.field && link.from === entity.id)).length;
+  // A book with relationships, or kinds of them: one not yet moved (#443). Any other has only links (#458).
+  const unmoved = novel.relationships.length > 0 || novel.relationshipTypes.length > 0;
+  const links = linkRowsOf(novel, entity.id).reduce((n, r) => n + r.links.length, 0) + novel.relationships.filter((r) => r.from === entity.id || r.to === entity.id).length;
   const notes = useMemo(() => notesMentioning(novel, entity.id), [novel, entity.id]);
   const place = useInPlace(startEditing);
   // Read at one piece (#140): its fields and its relationships as they are there. Beside the text, the
@@ -160,7 +162,7 @@ export function EntryPage({
         : [
             ...(linkChoices(novel, entity.id).length ? [{ id: "entry.addLink", title: `Add a link to ${entity.name}…`, group: vocabulary(novel.kind).codex.One, keywords: ["link", "relationship", "member", "connect"], run: () => setAddingLink(true) }] : []),
             { id: "entry.merge", title: `Merge ${entity.name} into another ${typeOf(novel, entity)?.label.toLowerCase() ?? vocabulary(novel.kind).entity.one}…`, group: vocabulary(novel.kind).codex.One, keywords: ["duplicate", "same", "combine"], run: () => useMergeDialog.getState().open(entity.id) },
-            ...(changing ? [{ id: "entry.readAt", title: `Show ${entity.name} as of a ${vocabulary(novel.kind).piece.one}…`, group: vocabulary(novel.kind).codex.One, keywords: ["read at", "then", "changes", "time"], run: () => document.querySelector<HTMLSelectElement>("[data-read-at]")?.focus() }] : []),
+            ...(changing ? [{ id: "entry.readAt", title: `Show ${entity.name} as of ${vocabulary(novel.kind).piece.a}…`, group: vocabulary(novel.kind).codex.One, keywords: ["read at", "then", "changes", "time"], run: () => readAtPicker() }] : []),
           ],
     [tab, entity.id, entity.name, changing, novel],
   );
@@ -289,27 +291,38 @@ export function EntryPage({
         </AddButton>
       )}
 
-      <EntryFields novelId={novelId} novel={novel} entity={entity} place={place} save={change} compact={tab} at={readAt} onAt={setReadAt} heading={Heading === "h1" ? "h2" : "h3"} />
-      <NamedBy
-        novelId={novelId}
-        novel={novel}
-        entity={entity}
-        place={place}
-        at={readAt}
-        saveLinks={saveLinks}
-        compact={tab}
-        id={part("links")}
-        action={
-          !tab && linkChoices(novel, entity.id).length > 0 ? (
-            <Button ref={addLinkButton} size="sm" variant="ghost" onClick={() => setAddingLink(true)}>
-              <Plus className="size-4" aria-hidden /> Add a link…
-            </Button>
-          ) : undefined
-        }
-      >
-        {!tab && <EachLink novelId={novelId} novel={novel} entity={entity} />}
-        {rest && <RelationshipArcs novelId={novelId} novel={novel} entity={entity} compact={tab} readAt={readAt} onReadAt={setReadAt} within />}
-      </NamedBy>
+      <EntryFields novelId={novelId} novel={novel} entity={entity} place={place} save={change} compact={tab} at={readAt} onAt={setReadAt} heading={Heading === "h1" ? "h2" : "h3"}>
+        {(fieldRow) => (
+          <NamedBy
+            novelId={novelId}
+            novel={novel}
+            entity={entity}
+            place={place}
+            at={readAt}
+            fieldRow={fieldRow}
+            saveLinks={saveLinks}
+            compact={tab}
+            id={part("links")}
+            action={
+              linkChoices(novel, entity.id).length > 0 ? (
+                <Button
+                  ref={(el) => {
+                    addLinkButton.current = el;
+                    place.trigger(FALLBACK)(el);
+                  }}
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setAddingLink(true)}
+                >
+                  <Plus className="size-4" aria-hidden /> Add a link…
+                </Button>
+              ) : undefined
+            }
+          >
+            {rest && unmoved && <RelationshipArcs novelId={novelId} novel={novel} entity={entity} compact={tab} readAt={readAt} onReadAt={setReadAt} within />}
+          </NamedBy>
+        )}
+      </EntryFields>
       {addingLink && (
         <AddLinkDialog
           novelId={novelId}
@@ -460,6 +473,13 @@ function PartsStrip({ label, parts }: { label: string; parts: { id: string; labe
       ))}
     </nav>
   );
+}
+
+/** To the list of pieces to read the entry at: opened first, where nothing of the entry changes yet and it's one line (#458). */
+function readAtPicker() {
+  const at = document.querySelector<HTMLElement>("[data-read-at]");
+  if (at instanceof HTMLButtonElement) at.click();
+  else at?.focus();
 }
 
 /** "Rival of Ben Varn, from “The Betrayal”", read from this entry's side. */

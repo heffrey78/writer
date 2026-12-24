@@ -315,7 +315,10 @@ test("As of says what it does: nothing of an entry changes yet and how to set a 
   const readAt = profile.getByRole("combobox", { name: "As of" });
   const status = profile.locator('dl[aria-label="Fields"]').first().locator("div").filter({ has: page.getByText("Status", { exact: true }) }).first();
 
-  // Nothing of Voss changes over the campaign: the profile says so, and how to set a change.
+  // Nothing of Voss changes over the campaign: one line, which opens to the picker and says how to set a change.
+  await expect(readAt).toHaveCount(0);
+  await profile.getByRole("button", { name: "As of the latest…" }).press("Enter");
+  await expect(readAt).toBeFocused();
   await expect(said).toHaveText("Nothing of Voss changes over the campaign yet. To set a change, show it as of a scene and edit a field: its new value holds from that scene on.");
   await readAt.selectOption({ label: "Prep, in Session 1" });
   await expect(said).toContainText("As of “Prep, in Session 1”: nothing here differs from the latest.");

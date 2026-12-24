@@ -1,4 +1,4 @@
-import { borrowedBy, changesOverBook, namesType, idsIn, isEntryItem, isListField, itemDetails, itemId, listOf, entriesNaming, fieldsDifferingAt, fieldGroups, lendersTo, pieceName, readFrontMatter, reverseFields, fieldLabel, fieldsAt, fieldsOfType, fieldText, typePlural, uniqueId, vocabulary, type Book, type Entity, type EntryFieldDef, type FieldChange, type FieldGroup, type FieldValue, type ListItem } from "@writer/core";
+import { bookLinks, borrowedBy, changesOverBook, fieldKindKey, namesType, idsIn, isEntryItem, isListField, itemDetails, itemId, listOf, fieldsDifferingAt, fieldGroups, lendersTo, pieceName, readFrontMatter, reverseFields, fieldLabel, fieldsAt, fieldsOfType, fieldText, typePlural, uniqueId, vocabulary, type Book, type Entity, type EntryFieldDef, type FieldChange, type FieldGroup, type FieldValue, type ListItem } from "@writer/core";
 import { X } from "lucide-react";
 import { ApiError } from "@writer/client";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
@@ -7,6 +7,8 @@ import { api } from "../api.ts";
 import { Button } from "../ui/button.tsx";
 import { cn } from "../ui/cn.ts";
 import { Picker, type PickerItem } from "../ui/picker.tsx";
+import { LinkSays, useLinkMenus } from "./add-link.tsx";
+import { linkRowsOf, type LinkRow } from "./link-rows.ts";
 import { ListEditor } from "./list-editor.tsx";
 import { rebased, relinked } from "./reverse-links.ts";
 import { fieldEdit } from "./table-columns.ts";
@@ -38,9 +40,17 @@ interface Props {
   onAt: (at: string | undefined) => void;
   /** The level of its "Other" heading: under the entry's name, h2 where that's the page's h1. */
   heading?: "h2" | "h3";
+  /** What follows the fields: the Links section, given how to draw the rows of the entry's own lists of links (#458). */
+  children?: (fieldRow: FieldRow) => ReactNode;
 }
 
-export function EntryFields({ novelId, novel, entity, place, save, compact, at, onAt, heading: Sub = "h3" }: Props) {
+/** A declared field's row: with `shown`, that in place of its value. */
+type FieldRow = (f: EntryFieldDef, tile: boolean, shown?: ReactNode) => ReactNode;
+
+/** A field shown in the Links section, not among the entry's fields: a list of entries (#458). One entry (a home) is a field like others. */
+const isLinkList = (f: EntryFieldDef) => f.holds === "entries";
+
+export function EntryFields({ novelId, novel, entity, place, save, compact, at, onAt, heading: Sub = "h3", children }: Props) {
   const change = (fields: Fields) => save({ fields });
   const w = vocabulary(novel.kind);
   const readAtId = useId();
@@ -69,6 +79,12 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
   // What reading it at a piece does (#286): nothing, until something of it changes; at a piece, the
   // values there that aren't the latest, marked on their rows and named in the "As of" line.
   const changesAnything = changesOverBook(novel, entity);
+  const [asked, setAsked] = useState(false);
+  const quiet = changing && !changesAnything && !asked;
+  const picker = useRef<HTMLSelectElement>(null);
+  useEffect(() => {
+    if (asked) picker.current?.focus();
+  }, [asked]);
   const differing = at === undefined ? [] : fieldsDifferingAt(novel, entity, at);
   const latestOf = new Map(differing.map((d) => [d.key, d.latest]));
   const labelOf = (key: string) => {
@@ -94,9 +110,9 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
     return Object.fromEntries(entries);
   };
 
-  const groups = fieldGroups(declared);
+  const groups = fieldGroups(declared.filter((f) => !isLinkList(f)));
   /** A declared field's row: its label, its value or Add…, its changes; as a tile, its label over its value. */
-  const fieldRow = (f: EntryFieldDef, tile: boolean) => {
+  const fieldRow: FieldRow = (f, tile, instead) => {
     const value = reading.fields[f.key];
     const from = reading.from[f.key];
     const part = `field:${f.key}`;
@@ -123,6 +139,11 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
           <div className={cn("flex min-w-0 items-baseline gap-1", tile && place.editing !== part && "justify-center text-base font-medium tabular-nums")}>
             {place.editing === part ? (
               <ValueEditor novelId={novelId} novel={novel} self={entity.id} place={place} field={f} value={value} hint={hint} onSave={(v) => setValue(f, v)} />
+            ) : instead !== undefined ? (
+              <>
+                {instead}
+                {value !== undefined && <PencilButton place={place} part={part} label={label.toLowerCase()} />}
+              </>
             ) : value === undefined ? (
               <button ref={place.trigger(part)} type="button" onClick={() => place.start(part)} aria-label={`Add ${label.toLowerCase()}`} className="rounded px-1 text-[13px] text-muted hover:bg-paper hover:text-ink">
                 Add…
@@ -167,13 +188,20 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
   };
 
   return (
+    <>
     <div className="grid gap-1">
-      {changing && (
+      {quiet && (
+        // One line until something of it changes (#458); it opens to the picker, the focus in it.
+        <button type="button" data-read-at onClick={() => setAsked(true)} className="justify-self-start rounded py-1 text-left text-[13px] text-muted hover:text-ink">
+          As of {at === undefined ? "the latest" : `“${title(at)}”`}…
+        </button>
+      )}
+      {changing && !quiet && (
         <div className="flex flex-wrap items-center gap-2 pb-1">
           <label htmlFor={readAtId} className="text-[13px] text-muted">
             As of
           </label>
-          <select id={readAtId} data-read-at value={at ?? ""} onChange={(e) => onAt(e.target.value || undefined)} className="h-7 max-w-full min-w-0 rounded-md border border-rule bg-raised px-1.5 text-[13px]">
+          <select ref={picker} id={readAtId} data-read-at value={at ?? ""} onChange={(e) => onAt(e.target.value || undefined)} className="h-7 max-w-full min-w-0 rounded-md border border-rule bg-raised px-1.5 text-[13px]">
             <option value="">The latest</option>
             {novel.pieces.map((p) => (
               <option key={p.id} value={p.id}>
@@ -183,7 +211,7 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
           </select>
         </div>
       )}
-      {changing && (
+      {changing && !quiet && (
         // Always in the page, so a screen reader hears the line change as another piece is picked.
         <div role="status" aria-live="polite" data-as-of className="text-[13px] empty:hidden">
           {at !== undefined ? (
@@ -197,7 +225,7 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
           ) : null}
           {!changesAnything && (
             <p className="text-muted">
-              Nothing of {entity.name} changes over the {w.book.one} yet. To set a change, show it as of a {w.piece.one} and edit a field: its new value holds from that {w.piece.one} on.
+              Nothing of {entity.name} changes over the {w.book.one} yet. To set a change, show it as of {w.piece.a} and edit a field: its new value holds from that {w.piece.one} on.
             </p>
           )}
         </div>
@@ -245,6 +273,8 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
         </AddButton>
       )}
     </div>
+    {children?.(fieldRow)}
+    </>
   );
 }
 
@@ -454,7 +484,9 @@ function ValueEditor({
       return fresh;
     },
   };
-  const items = [...entryItems(novel, f, self), ...[...made.current].map(([value, label]) => ({ value, label }))];
+  // A two-way link the other end's file has already isn't offered again (#458): it's one link, written once.
+  const theirs = new Set(f.symmetric ? bookLinks(novel).filter((l) => l.symmetric && l.to === self && l.field?.def.key === f.key).map((l) => l.from) : []);
+  const items = [...entryItems(novel, f, self).filter((i) => !theirs.has(i.value) || rows.some((r) => itemId(r.item) === i.value)), ...[...made.current].map(([value, label]) => ({ value, label }))];
 
   let control: ReactNode;
   if (f.holds === "entry") {
@@ -664,97 +696,91 @@ function linksFrom(novel: Book, { type, field: f }: Reverse, id: string, at: str
 }
 
 /**
- * Links: the entries whose fields name this one (#138, so called since #180): a faction's NPCs, a
- * place's people, a person's books, each under its type and the field ("NPCs · Faction"). A field that
- * names its link from this end (D28, #392) has a row of its own, "Member of", with each link's details,
- * edited here and written in the other entry's file. Its relationships are drawn in the same section
- * (#403), so every link to it is in one place.
+ * Links (#403, #458): every list of links the entry has, each once and read from its end, whichever
+ * file it's written in: those its own fields hold, those of fields that name it (a faction's `members`,
+ * "Member of" on a person's page), and two-way ones from either. A kind of link it has none of has no
+ * row: Add a link… (`action`) adds one. Each link has its menu; a row's pencil edits its list in place,
+ * its own or, from the other end, in the other entries' files.
  */
-export function NamedBy({ novelId, novel, entity, place, at, saveLinks, compact, id, children, action }: { novelId: string; novel: Book; entity: Entity; place: InPlace; at: string | undefined; saveLinks: (edits: LinkEdit[]) => Promise<unknown>; compact?: boolean; /** For the profile's parts strip to jump to. */ id?: string; /** The entry's relationships, drawn in the same section (#403). */ children?: ReactNode; /** Beside the heading: Add a link… (#438). */ action?: ReactNode }) {
+export function NamedBy({ novelId, novel, entity, place, at, fieldRow, saveLinks, compact, id, children, action }: { novelId: string; novel: Book; entity: Entity; place: InPlace; at: string | undefined; /** An own field's row, as EntryFields draws it. */ fieldRow: FieldRow; saveLinks: (edits: LinkEdit[]) => Promise<unknown>; compact?: boolean; /** For the profile's parts strip to jump to. */ id?: string; /** The entry's relationships, in a book not yet moved, drawn in the same section (#403). */ children?: ReactNode; /** Beside the heading: Add a link… (#438). */ action?: ReactNode }) {
   const heading = useId();
-  const reverses = reverseFields(novel, entity.type).map((r) => ({ ...r, part: `reverse:${r.type.key}:${r.field.key}`, links: linksFrom(novel, r, entity.id, at) }));
-  const shownAbove = new Set(reverses.flatMap((r) => r.links.map((x) => `${r.field.key}:${itemId(x)}`)));
-  const lent = new Set((novel.kind.borrows ?? []).map((b) => b.field));
-  const naming = entriesNaming(novel, entity.id).filter((x) => !(lent.has(x.field.key) && x.field.holds === "entry") && !shownAbove.has(`${x.field.key}:${x.entry.id}`));
+  const menus = useLinkMenus(novelId, novel, entity);
+  const rows = linkRowsOf(novel, entity.id, at);
   const lenders = lendersTo(novel, entity);
-  if (!naming.length && !lenders.length && !reverses.length && !children && !action) return null;
-  const groups = new Map<string, { title: string; entries: Entity[] }>();
-  for (const { entry, field } of naming) {
-    const type = novel.entityTypes.find((t) => t.key === entry.type);
-    const key = `${entry.type}:${field.key}`;
-    const group = groups.get(key) ?? { title: `${type ? typePlural(type) : entry.type} · ${fieldLabel(field)}`, entries: [] };
-    group.entries.push(entry);
-    groups.set(key, group);
-  }
-  const row = cn("flex items-baseline gap-2.5", compact ? "py-0.5" : "py-1");
+  const names = (row: LinkRow | undefined) =>
+    row?.links.map((x, i) => (
+      <span key={x.link.id} className="group/link">
+        <EntryLink novelId={novelId} novel={novel} id={x.other} />
+        <LinkSays novel={novel} link={x.link} />
+        {i < row.links.length - 1 && ","}
+        {menus.menu(x)}{" "}
+      </span>
+    ));
+  // Its own lists, in its type's order; one whose whole value changes at pieces keeps its history, as a field does.
+  const own = fieldsOfType(novel, entity.type).filter(isLinkList).flatMap((f) => {
+    const row = rows.find((r) => r.side !== "back" && r.kind === fieldKindKey(entity.type, f));
+    const changing = entity.changes?.some((c) => c.field === f.key) ?? false;
+    if (!row && !changing && place.editing !== `field:${f.key}`) return [];
+    return [{ key: f.key, row, node: fieldRow(f, false, changing ? undefined : <span className="min-w-0 flex-1 break-words">{names(row)}</span>) }];
+  });
+  const reverses = reverseFields(novel, entity.type).flatMap((r) => {
+    const part = `reverse:${r.type.key}:${r.field.key}`;
+    const row = rows.find((x) => x.side === "back" && x.kind === fieldKindKey(r.type.key, r.field));
+    return row || place.editing === part ? [{ ...r, part, row }] : [];
+  });
+  // The rest: a field that has no name for its other end, and a two-way one this entry's type doesn't declare.
+  const rest = rows.filter((r) => !own.some((o) => o.row === r) && !reverses.some((x) => x.row === r));
+  const some = own.length > 0 || reverses.length > 0 || rest.length > 0;
+  if (!some && !lenders.length && !children && !action) return null;
+  const line = cn("group flex items-baseline gap-2.5", compact ? "py-0.5" : "py-1");
   const term = cn("shrink-0 text-[13px] text-muted", compact ? "w-24" : "w-32");
   return (
     <>
       {lenders.map((l) => (
         <LentTo key={l.field} novelId={novelId} novel={novel} of={l.of} entries={l.entries} />
       ))}
-      {(naming.length > 0 || reverses.length > 0 || children || action) && (
-        <section aria-labelledby={heading} {...(id ? { id, tabIndex: -1 } : {})} className="grid scroll-mt-12 gap-1 border-t border-rule pt-4 outline-none">
+      {(some || children || action) && (
+        <section aria-labelledby={heading} id={id} tabIndex={-1} className="grid scroll-mt-12 gap-1 border-t border-rule pt-4 outline-none">
           <div className="flex items-center justify-between gap-2">
             <h2 id={heading} className="text-xs font-semibold tracking-wide text-muted uppercase">
               Links
             </h2>
             {action}
           </div>
-          {(naming.length > 0 || reverses.length > 0) && <dl className="grid gap-0.5">
-            {reverses.map((r) => {
-              // Two fields may call it the same (a guild's members, a ship's crew): then with whose it is.
-              const label = reverses.some((x) => x !== r && x.reverse === r.reverse) ? `${r.reverse} · ${typePlural(r.type)}` : r.reverse;
-              return (
-                <div key={r.part} className={cn("group", row)}>
-                  <dt className={term}>{label}</dt>
-                  <dd className="flex min-w-0 flex-1 items-baseline gap-1">
-                    {place.editing === r.part ? (
-                      <ReverseEditor novelId={novelId} novel={novel} entity={entity} place={place} link={r} label={label} at={r.field.changes ? at : undefined} saveLinks={saveLinks} />
-                    ) : r.links.length ? (
-                      <>
-                        <span className="min-w-0 flex-1 break-words">
-                          {r.links.map((x, i) => {
-                            const details = itemDetails(r.field.item, x);
-                            return (
-                              <span key={itemId(x)}>
-                                {i > 0 && ", "}
-                                <EntryLink novelId={novelId} novel={novel} id={itemId(x)!} />
-                                {details && <span className="text-muted">{details}</span>}
-                              </span>
-                            );
-                          })}
-                        </span>
-                        <PencilButton place={place} part={r.part} label={`“${label}”`} />
-                      </>
-                    ) : (
-                      <button ref={place.trigger(r.part)} type="button" onClick={() => place.start(r.part)} aria-label={`Add to “${label}”`} className="rounded px-1 text-[13px] text-muted hover:bg-paper hover:text-ink">
-                        Add…
-                      </button>
-                    )}
-                  </dd>
+          {some && (
+            <dl className="grid gap-0.5">
+              {own.map((o) => o.node)}
+              {reverses.map((r) => {
+                // Two fields may call it the same (a guild's members, a ship's crew): then with whose it is.
+                const label = reverses.some((x) => x !== r && x.reverse === r.reverse) ? `${r.reverse} · ${typePlural(r.type)}` : r.reverse;
+                return (
+                  <div key={r.part} className={line}>
+                    <dt className={term}>{label}</dt>
+                    <dd className="flex min-w-0 flex-1 items-baseline gap-1">
+                      {place.editing === r.part ? (
+                        <ReverseEditor novelId={novelId} novel={novel} entity={entity} place={place} link={r} label={label} at={r.field.changes ? at : undefined} saveLinks={saveLinks} />
+                      ) : (
+                        <>
+                          <span className="min-w-0 flex-1 break-words">{names(r.row)}</span>
+                          <PencilButton place={place} part={r.part} label={`“${label}”`} />
+                        </>
+                      )}
+                    </dd>
+                  </div>
+                );
+              })}
+              {rest.map((r) => (
+                <div key={`${r.side}:${r.kind}`} className={line}>
+                  <dt className={term}>{r.label}</dt>
+                  <dd className="min-w-0 flex-1 break-words">{names(r)}</dd>
                 </div>
-              );
-            })}
-            {[...groups.values()].map((g) => (
-              <div key={g.title} className={row}>
-                <dt className={term}>{g.title}</dt>
-                <dd className="min-w-0 flex-1">
-                  {g.entries
-                    .sort((a, b) => a.name.localeCompare(b.name))
-                    .map((e, i) => (
-                      <span key={e.id}>
-                        {i > 0 && ", "}
-                        <EntryLink novelId={novelId} novel={novel} id={e.id} />
-                      </span>
-                    ))}
-                </dd>
-              </div>
-            ))}
-          </dl>}
+              ))}
+            </dl>
+          )}
           {children}
         </section>
       )}
+      {menus.dialogs}
     </>
   );
 }

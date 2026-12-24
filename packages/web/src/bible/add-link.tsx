@@ -1,4 +1,4 @@
-import { bookLinks, linkChoices, linkText, linkThere, linkWhere, pieceName, vocabulary, type Book, type Entity, type ItemProp, type Link, type LinkChanges, type LinkRequest } from "@writer/core";
+import { linkChoices, linkItemIndex, linkText, linkThere, linkWhere, pieceName, vocabulary, type Book, type Entity, type ItemProp, type Link, type LinkChanges, type LinkRequest } from "@writer/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { MoreHorizontal } from "lucide-react";
 import { Dialog, DropdownMenu } from "radix-ui";
@@ -11,6 +11,7 @@ import { Button } from "../ui/button.tsx";
 import { Confirm } from "../ui/confirm.tsx";
 import { Field } from "../ui/field.tsx";
 import { Picker } from "../ui/picker.tsx";
+import type { ShownLink } from "./link-rows.ts";
 import { entityItems, sceneItems } from "./pickers.ts";
 
 /*
@@ -178,109 +179,113 @@ export function AddLinkDialog({ novelId, novel, entity, onClose, onAdded }: { no
   );
 }
 
-/** The field links of an entry from either end, over the whole book: each can be ended, edited and removed where it's written. */
-export function fieldLinksOf(novel: Book, id: string): Link[] {
-  return bookLinks(novel).filter((l) => l.field && (l.from === id || l.to === id));
-}
-
-/** A link's span as the writer reads it: "from Session 2", "until Session 4", or both. */
-function spanText(novel: Book, link: Link): string {
+/** What a link says beside its name: its details, the pieces it holds over, and its note. */
+export function LinkSays({ novel, link }: { novel: Book; link: Link }) {
   const piece = (id: string) => {
     const p = novel.pieces.find((x) => x.id === id);
     return p ? pieceName(novel, p) : id;
   };
-  return [link.since && `from ${piece(link.since)}`, link.until && `until ${piece(link.until)}`].filter(Boolean).join(", ");
+  const span = [link.since && `from ${piece(link.since)}`, link.until && `until ${piece(link.until)}`].filter(Boolean).join(", ");
+  const said = `${link.details}${span && ` · ${span}`}${link.note ? ` · ${link.note}` : ""}`;
+  return said ? <span className="text-muted">{said}</span> : null;
 }
 
 /**
- * Each of an entry's field links over the book (#438), with its span and note, and a menu to end it at
- * a piece, edit it, or remove it, written in whichever file holds it.
+ * Each link's menu (#438), to end it at a piece, edit it or remove it, in whichever file holds it, and
+ * the dialogs they open. A two-way link written in both ends' files (#458) is ended, edited or removed
+ * as the one link it is: what's left is written once. A link that comes of a field's changes has no
+ * menu: it changes at the piece, in its row.
  */
-export function EachLink({ novelId, novel, entity, compact }: { novelId: string; novel: Book; entity: Entity; compact?: boolean }) {
+export function useLinkMenus(novelId: string, novel: Book, entity: Entity): { menu: (shown: ShownLink) => ReactNode; dialogs: ReactNode } {
   const queryClient = useQueryClient();
   const show = useNotice((n) => n.show);
-  const links = fieldLinksOf(novel, entity.id);
-  const [dialog, setDialog] = useState<{ kind: "end" | "edit" | "remove"; link: Link }>();
-  const opener = useRef<HTMLElement | null>(null);
-  const listRef = useRef<HTMLUListElement>(null);
+  const [dialog, setDialog] = useState<{ kind: "end" | "edit" | "remove"; shown: ShownLink }>();
+  const opener = useRef<{ button: HTMLElement; section: HTMLElement | null }>(undefined);
   const close = () => {
     setDialog(undefined);
-    requestAnimationFrame(() => (opener.current?.isConnected ? opener.current : listRef.current?.closest("section"))?.focus());
+    requestAnimationFrame(() => (opener.current?.button.isConnected ? opener.current.button : opener.current?.section)?.focus());
   };
   const remove = useMutation({
-    mutationFn: (link: Link) => api.bible.removeLink(novelId, link.id),
-    onSuccess: async (_, link) => {
+    mutationFn: async ({ link, twins }: ShownLink) => {
+      await withoutTwins(novelId, [...twins, link]);
+    },
+    onSuccess: async (_, { link }) => {
       await queryClient.invalidateQueries({ queryKey: keys.novel(novelId) });
       show({ message: `Removed: ${linkText(novel, link, entity.id)}.` });
       close();
     },
+    onError: (e) => {
+      void queryClient.invalidateQueries({ queryKey: keys.novel(novelId) });
+      show({ message: `Couldn't remove it: ${e.message}` });
+    },
   });
-  if (!links.length) return null;
-  return (
-    <div className="grid gap-1">
-      <h3 className="pt-2 text-[13px] font-medium text-muted">Over the {vocabulary(novel.kind).subject}</h3>
-      <ul ref={listRef} aria-label="Each link" className={compact ? "grid gap-0.5" : "grid gap-1"}>
-        {links.map((l) => {
-          const text = linkText(novel, l, entity.id);
-          const span = spanText(novel, l);
-          return (
-            <li key={l.id} className="flex items-baseline gap-2 text-sm">
-              <span className="min-w-0 flex-1 break-words">
-                {text.slice(text.indexOf(": ") + 2)}
-                {span && <span className="text-muted"> · {span}</span>}
-                {l.note && <span className="text-muted"> · {l.note}</span>}
-              </span>
-              <DropdownMenu.Root>
-                <DropdownMenu.Trigger asChild>
-                  <button type="button" aria-label={`Change “${text.slice(text.indexOf(": ") + 2)}”`} className="grid size-8 shrink-0 place-items-center rounded text-muted hover:bg-paper hover:text-ink">
-                    <MoreHorizontal className="size-4" aria-hidden />
-                  </button>
-                </DropdownMenu.Trigger>
-                <DropdownMenu.Portal>
-                  <DropdownMenu.Content align="end" className="z-50 min-w-40 rounded-md border border-rule bg-raised p-1 shadow-lg">
-                    {(["end", "edit", "remove"] as const).map((kind) => (
-                      <DropdownMenu.Item
-                        key={kind}
-                        className={MENU_ITEM}
-                        onSelect={(e) => {
-                          opener.current = (e.target as HTMLElement).closest("li")?.querySelector("button") ?? null;
-                          setDialog({ kind, link: l });
-                        }}
-                      >
-                        {{ end: `End it at ${vocabulary(novel.kind).piece.a}…`, edit: "Edit…", remove: "Remove" }[kind]}
-                      </DropdownMenu.Item>
-                    ))}
-                  </DropdownMenu.Content>
-                </DropdownMenu.Portal>
-              </DropdownMenu.Root>
-            </li>
-          );
-        })}
-      </ul>
-      {dialog?.kind === "end" && <EndLinkDialog novelId={novelId} novel={novel} entity={entity} link={dialog.link} onClose={close} />}
-      {dialog?.kind === "edit" && <EditLinkDialog novelId={novelId} novel={novel} entity={entity} link={dialog.link} onClose={close} />}
+  const menu = (shown: ShownLink) => {
+    const { link } = shown;
+    const holder = novel.entities.find((e) => e.id === link.from);
+    if (!holder || linkItemIndex(holder, link) === undefined) return null;
+    const text = linkText(novel, link, entity.id);
+    const called = text.slice(text.indexOf(": ") + 2);
+    return (
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger asChild>
+          <button
+            type="button"
+            aria-label={`Change “${called}”`}
+            title="Change"
+            onFocus={(e) => (opener.current = { button: e.currentTarget, section: e.currentTarget.closest("section") })}
+            // Out of the way until its link is pointed at or in focus, as a part's pencil is.
+            className="rounded p-1 align-middle text-muted opacity-0 group-focus-within/link:opacity-100 group-hover/link:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-60 hover:bg-paper hover:text-ink"
+          >
+            <MoreHorizontal className="size-3.5" aria-hidden />
+          </button>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content align="end" className="z-50 min-w-40 rounded-md border border-rule bg-raised p-1 shadow-lg">
+            {(["end", "edit", "remove"] as const).map((kind) => (
+              <DropdownMenu.Item key={kind} className={MENU_ITEM} onSelect={() => setDialog({ kind, shown })}>
+                {{ end: `End it at ${vocabulary(novel.kind).piece.a}…`, edit: "Edit…", remove: "Remove" }[kind]}
+              </DropdownMenu.Item>
+            ))}
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
+    );
+  };
+  const dialogs = (
+    <>
+      {dialog?.kind === "end" && <EndLinkDialog novelId={novelId} novel={novel} entity={entity} shown={dialog.shown} onClose={close} />}
+      {dialog?.kind === "edit" && <EditLinkDialog novelId={novelId} novel={novel} entity={entity} shown={dialog.shown} onClose={close} />}
       {dialog?.kind === "remove" && (
         <Confirm
           open
           onOpenChange={(o) => !o && close()}
           title="Remove this link?"
-          description={`${linkText(novel, dialog.link, entity.id)}. It's taken out of the file it's written in.`}
+          description={`${linkText(novel, dialog.shown.link, entity.id)}. ${dialog.shown.twins.length ? "It's written in both their files, and taken out of both." : "It's taken out of the file it's written in."}`}
           action="Remove"
           danger
           busy={remove.isPending}
-          onConfirm={() => remove.mutate(dialog.link)}
+          onConfirm={() => remove.mutate(dialog.shown)}
         />
       )}
-    </div>
+    </>
   );
+  return { menu, dialogs };
 }
 
-function EndLinkDialog({ novelId, novel, entity, link, onClose }: { novelId: string; novel: Book; entity: Entity; link: Link; onClose: () => void }) {
+/** The other writings of a two-way link, taken out before the one kept is changed: each said just what it says. */
+async function withoutTwins(novelId: string, twins: readonly Link[]): Promise<void> {
+  for (const l of twins) await api.bible.removeLink(novelId, l.id);
+}
+
+function EndLinkDialog({ novelId, novel, entity, shown: { link, twins }, onClose }: { novelId: string; novel: Book; entity: Entity; shown: ShownLink; onClose: () => void }) {
   const queryClient = useQueryClient();
   const show = useNotice((n) => n.show);
   const [at, setAt] = useState<string | undefined>(link.until);
   const end = useMutation({
-    mutationFn: () => api.bible.endLink(novelId, link.id, at!),
+    mutationFn: async () => {
+      await withoutTwins(novelId, twins);
+      return api.bible.endLink(novelId, link.id, at!);
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: keys.novel(novelId) });
       const piece = novel.pieces.find((p) => p.id === at);
@@ -311,7 +316,7 @@ function EndLinkDialog({ novelId, novel, entity, link, onClose }: { novelId: str
   );
 }
 
-function EditLinkDialog({ novelId, novel, entity, link, onClose }: { novelId: string; novel: Book; entity: Entity; link: Link; onClose: () => void }) {
+function EditLinkDialog({ novelId, novel, entity, shown: { link, twins }, onClose }: { novelId: string; novel: Book; entity: Entity; shown: ShownLink; onClose: () => void }) {
   const queryClient = useQueryClient();
   const show = useNotice((n) => n.show);
   const props = link.field?.def.holds === "entries" ? (link.field.def.item ?? []) : [];
@@ -321,7 +326,8 @@ function EditLinkDialog({ novelId, novel, entity, link, onClose }: { novelId: st
   const [until, setUntil] = useState<string | undefined>(link.until);
   const [note, setNote] = useState(link.note ?? "");
   const save = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
+      await withoutTwins(novelId, twins);
       const changes: LinkChanges = { since: since ?? null, until: until ?? null, note: note.trim() || null, details: detailValues(props, details, true) };
       return api.bible.changeLink(novelId, link.id, changes);
     },

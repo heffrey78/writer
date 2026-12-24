@@ -77,9 +77,8 @@ test("a kind with a reverse and a two-way kind made from the palette, each one f
     await dialog(page).getByRole("button", { name: "Add link" }).click();
     await expect(dialog(page)).toHaveCount(0);
   }
-  const each = links.getByRole("list", { name: "Each link" });
-  await expect(each).toContainText("Sings in The Tide Choir");
-  await expect(each).toContainText("Sworn to The Watch");
+  await expect(links.locator("dl > div").filter({ hasText: "Sings in" })).toContainText("The Tide Choir");
+  await expect(links.locator("dl > div").filter({ hasText: "Sworn to" })).toContainText("The Watch");
   expect(readFileSync(join(dir, "codex/npcs/voss.md"), "utf8")).toContain("  sworn_to:\n    - fac_watch0\n");
 });
 
@@ -121,10 +120,10 @@ test("a kind of link in use isn't removed, saying how many; edited, it's renamed
   expect(yaml()).toMatch(/label: Oath-bound to\n(\s+\S.*\n)*?\s+graph: false\n/);
 
   await palette(page, "npc: voss");
-  await links.getByRole("list", { name: "Each link" }).getByRole("button", { name: /^Change “Oath-bound to Marta Hollin/ }).click();
+  await links.getByRole("button", { name: /^Change “Oath-bound to Marta Hollin/ }).click();
   await page.getByRole("menuitem", { name: "Remove" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
-  await expect(links.getByRole("list", { name: "Each link" })).toHaveCount(0);
+  await expect(links.getByRole("term")).toHaveCount(0);
   await palette(page, "codex");
   await kinds(page).getByRole("button", { name: "Remove “Oath-bound to”" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();

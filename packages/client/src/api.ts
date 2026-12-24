@@ -668,17 +668,17 @@ export function createApi({ baseUrl = "", headers = {}, fetch = globalThis.fetch
      * Move the book on, one commit: with `entryNotes`, its entries' notes into the book's notes (D20);
      * with `shape`, to its kind's newest shape (D23). `migrated` is false when there was nothing to move.
      */
-    migrate: async (id: string, { entryNotes = false, shape = false, links = false, sides, choices, labels }: { entryNotes?: boolean; shape?: boolean; links?: boolean; sides?: Record<string, LinkSide>; choices?: Record<string, FoldChoice>; labels?: Record<string, LabelFold> } = {}) =>
+    migrate: async (id: string, { entryNotes = false, shape = false, links = false, sides, choices, labels, leaveOut }: { entryNotes?: boolean; shape?: boolean; links?: boolean; sides?: Record<string, LinkSide>; choices?: Record<string, FoldChoice>; labels?: Record<string, LabelFold>; leaveOut?: string[] } = {}) =>
       (
         await request<OperationResult & { migrated: boolean }>("POST", `/api/novels/${encodeURIComponent(id)}/migrate`, {
           ...(entryNotes ? { entryNotes } : {}),
           ...(shape ? { shape } : {}),
-          ...(links ? { links, ...(sides ? { sides } : {}), ...(choices ? { choices } : {}), ...(labels ? { labels } : {}) } : {}),
+          ...(links ? { links, ...(sides ? { sides } : {}), ...(choices ? { choices } : {}), ...(labels ? { labels } : {}), ...(leaveOut ? { leaveOut } : {}) } : {}),
         })
       ).data,
     /** What moving the book's relationships into its entries would do (#443), as `sides`, `choices` and `labels` ask; null when it has none. */
-    linksMove: async (id: string, { sides, choices, labels }: { sides?: Record<string, LinkSide>; choices?: Record<string, FoldChoice>; labels?: Record<string, LabelFold> } = {}) =>
-      (await request<{ plan: RelationshipsMovePlan | null }>("POST", `/api/novels/${encodeURIComponent(id)}/migrate/links`, { ...(sides ? { sides } : {}), ...(choices ? { choices } : {}), ...(labels ? { labels } : {}) })).data.plan,
+    linksMove: async (id: string, { sides, choices, labels, leaveOut }: { sides?: Record<string, LinkSide>; choices?: Record<string, FoldChoice>; labels?: Record<string, LabelFold>; leaveOut?: string[] } = {}) =>
+      (await request<{ plan: RelationshipsMovePlan | null }>("POST", `/api/novels/${encodeURIComponent(id)}/migrate/links`, { ...(sides ? { sides } : {}), ...(choices ? { choices } : {}), ...(labels ? { labels } : {}), ...(leaveOut ? { leaveOut } : {}) })).data.plan,
   };
 }
 
