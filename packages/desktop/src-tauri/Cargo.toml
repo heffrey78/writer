@@ -6,7 +6,7 @@ license = "MIT"
 authors = ["Jeff Wikstrom"]
 repository = "https://github.com/heffrey78/writer"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 
 [lib]
 name = "writer_desktop"

@@ -11,6 +11,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# What a job's token may do unless the job says otherwise: read the code.
+permissions:
+  contents: read
+
 jobs:
   # Whether anything but the docs changed. Every run starts, so "CI passed" below reports on every PR
   # and main can require it (#421); when only the docs changed, the jobs that test the code are
