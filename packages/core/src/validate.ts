@@ -1,3 +1,4 @@
+import { canNest, nestingCycles, nestingField } from "./nesting.ts";
 import { badItems, CARD_FIELDS, duplicateIds, fieldLabel, holdsText, holdsValue, isEntryItem, isListField, itemId, itemSpan, spansOverlap } from "./entry-fields.ts";
 import { fieldTypes, idPrefix, isId, RECORD_PREFIXES, type EntryFieldDef } from "./ids.ts";
 import type { FieldDef } from "./kinds.ts";
@@ -32,6 +33,7 @@ export const RULES: Readonly<Record<string, Severity>> = {
   E_UNKNOWN_REL_TYPE: "error",
   E_REL_ENDPOINT_TYPE: "error",
   E_REL_RANGE: "error",
+  E_NESTING_CYCLE: "error",
   W_UNKNOWN_KEY: "warning",
   W_FILENAME_ORDER: "warning",
   W_HARD_WRAP: "warning",
@@ -186,6 +188,16 @@ export function validateBook(novel: Book): Diagnostic[] {
         if (!typeByKey.has(type)) push("error", "E_ENTITY_TYPE", novel.manifest, `${t.label}'s field “${f.key}” names entries of a type there isn't, “${type}”`, { pointer: `${at}/${j}/type${typeof f.type === "string" ? "" : `/${k}`}` });
       });
     });
+    // What its entries are within (D30): one field at most, holding one entry of the type itself. Read from
+    // book.yaml as written: a declaration that can't nest is loaded without it.
+    const written: unknown = t.builtin ? novel.config?.entity_fields?.[t.key] : novel.config?.entity_types?.find((x) => x?.key === t.key)?.fields;
+    const nesting = nestingField(novel, t.key);
+    (Array.isArray(written) ? written : []).forEach((d: unknown, j) => {
+      const f = d as { key?: unknown; nests?: unknown } | null;
+      if (f?.nests !== true || f.key === nesting?.key) return;
+      const why = nesting && canNest((t.fields ?? []).find((x) => x.key === f.key) ?? { holds: "text" }, t.key) ? `${t.label} has “${nesting.key}” for that already` : `it must hold one entry, of type “${t.key}”, and not change over the book`;
+      push("error", "E_SCHEMA", novel.manifest, `${t.label}'s field “${String(f.key)}” can't say what its entries are within (nests): ${why}`, { pointer: `${at}/${j}/nests` });
+    });
     // A card shows four fields at most (#396): those past the fourth ticked aren't on it.
     const onCard = (t.fields ?? []).map((f, j) => [f, j] as const).filter(([f]) => f.card);
     for (const [f, j] of onCard.slice(CARD_FIELDS))
@@ -267,6 +279,14 @@ export function validateBook(novel: Book): Diagnostic[] {
           push("warning", "W_FIELD_DUPLICATE", e.file, `${e.name} and ${other.name} each say they're ${fieldLabel(f)} the other: a two-way link is written in one of their files`, { pointer: `/fields/${f.key}/${i}` });
       });
     }
+
+  // Entries within each other (D30): each cycle once, at the first entry in it.
+  for (const cycle of nestingCycles(novel)) {
+    const [e] = cycle as [(typeof cycle)[number]];
+    const f = nestingField(novel, e.type)!;
+    const said = cycle.length === 1 ? `${e.name} is within itself` : `${[...cycle, e].map((x) => x.name).join(" is within ")}`;
+    push("error", "E_NESTING_CYCLE", e.file, `${said}: change “${fieldLabel(f)}” in one of them`, { pointer: `/fields/${f.key}` });
+  }
 
   // The modules' records: files of their own with prose.
   for (const r of novel.moduleRecords) {

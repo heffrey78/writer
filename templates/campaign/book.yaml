@@ -7,6 +7,7 @@ author: ""
 #   start: 1490-03-12
 # Each kind of link is written once, in the entry it says most about (D29): a member's
 # factions in the NPC, a quest's giver in the quest. Their other end reads them back.
+# A location within another, or a faction that's part of one, says so (nests, D30).
 entity_fields:
   npc:
     - key: status
@@ -43,8 +44,11 @@ entity_fields:
         - { key: role, kind: choice, values: [leader, member, agent] }
     - { key: allied, label: Allied with, holds: entries, type: [npc, pc, faction], symmetric: true }
     - { key: rival, label: Rival of, holds: entries, type: [npc, pc, faction], symmetric: true }
+  location:
+    - { key: within, holds: entry, type: location, reverse: Contains, card: true, nests: true }
   faction:
     - { key: goal, holds: long-text }
+    - { key: part_of, label: Part of, holds: entry, type: faction, reverse: Includes, card: true, nests: true }
     - { key: allied, label: Allied with, holds: entries, type: [npc, pc, faction], symmetric: true }
     - { key: rival, label: Rival of, holds: entries, type: [npc, pc, faction], symmetric: true }
   item:

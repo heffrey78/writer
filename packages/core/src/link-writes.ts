@@ -3,6 +3,7 @@ import { fieldLabel, fieldsOfType, isEntryItem, itemId, itemSpan, listOf, spansO
 import { namesType, type EntryFieldDef } from "./ids.ts";
 import { bookLinks, linkKinds, type Link, type LinkKind } from "./links.ts";
 import type { Book, Entity, EntryItem, ListItem } from "./model.ts";
+import { nestingProblem } from "./nesting.ts";
 
 /*
  * Writing a link (D29, #437): the writer says what kind of link and between whom, never where it's
@@ -96,6 +97,8 @@ export function linkWhere(book: WritingBook, req: Pick<LinkRequest, "kind" | "fr
   const at = here ? { ...here, other: to } : there ? { ...there, other: from } : undefined;
   if (!at) return { problem: `${from.name} can't have “${kind.label}”: ${kind.symmetric ? "neither end's type has it" : "its type hasn't that field"}.` };
   if (!namesType(at.field, at.other.type)) return { problem: `“${fieldLabel(at.field)}” doesn't name ${at.other.name}: it isn't of a type the field holds.` };
+  const nested = at.field.nests ? nestingProblem(book, new Map([[at.entry.id, at.other.id]])) : undefined;
+  if (nested) return { problem: nested };
   return { entry: at.entry, field: at.field, other: at.other.id };
 }
 

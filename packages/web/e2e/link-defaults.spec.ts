@@ -55,3 +55,43 @@ test("in a new campaign, an NPC added to a faction as its leader: written in the
   await expect(npcs).toHaveCount(1);
   await expect(npcs).toContainText("Voss");
 });
+
+test("in a new campaign, a place within another: written in the inner one, read back from the outer one, and never a circle (#463)", async ({ page, app }) => {
+  const dir = app.bookRepo(template, "salt-coast");
+  mkdirSync(join(dir, "codex/locations"), { recursive: true });
+  const SALTMERE = "---\nid: loc_tw0wn1\nname: Saltmere\n---\n";
+  writeFileSync(join(dir, "codex/locations/saltmere.md"), SALTMERE);
+  writeFileSync(join(dir, "codex/locations/belfry.md"), "---\nid: loc_be1fry\nname: The Belfry\n---\n");
+  writeFileSync(join(dir, "codex/locations/coast.md"), "---\nid: loc_c0a5t0\nname: The Drowned Coast\n---\n");
+  app.git(dir, "add", "-A");
+  app.git(dir, "commit", "-qm", "Saltmere, the Belfry and the coast");
+  await app.restart(dir);
+  await page.goto(app.launchUrl);
+  await expect(page.getByRole("textbox", { name: "Session text" })).toBeVisible();
+  const dialog = page.getByRole("dialog");
+  const choose = async (kind: string) => {
+    await page.getByRole("region", { name: "Links" }).getByRole("button", { name: "Add a link…" }).click();
+    await dialog.getByRole("combobox", { name: "Kind of link" }).selectOption({ label: kind });
+    await dialog.getByRole("button", { name: /^With/ }).click();
+  };
+
+  // From the outer one's page, it's written in the inner one's file.
+  await palette(page, "location: saltmere");
+  await choose("Contains");
+  await page.keyboard.type("belfry");
+  await page.keyboard.press("Enter");
+  await dialog.getByRole("button", { name: "Add link" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(() => readFileSync(join(dir, "codex/locations/belfry.md"), "utf8")).toBe("---\nid: loc_be1fry\nname: The Belfry\nfields:\n  within: loc_tw0wn1\n---\n");
+  await expect(page.getByRole("region", { name: "Links" })).toContainText("The Belfry");
+
+  // The other way round as well would put each in the other, so it isn't offered; the coast is.
+  await choose("Within");
+  await expect(page.getByRole("option", { name: /The Drowned Coast/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /The Belfry/ })).toHaveCount(0);
+  await axe(page);
+  await page.keyboard.type("coast");
+  await page.keyboard.press("Enter");
+  await dialog.getByRole("button", { name: "Add link" }).click();
+  await expect.poll(() => readFileSync(join(dir, "codex/locations/saltmere.md"), "utf8")).toBe(SALTMERE.replace(/---\n$/, "fields:\n  within: loc_c0a5t0\n---\n"));
+});

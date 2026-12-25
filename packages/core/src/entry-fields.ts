@@ -75,7 +75,7 @@ export function writtenItemProp(p: ItemProp): Record<string, unknown> {
 
 /**
  * A field's declaration as book.yaml writes it: D18's keys, D22's heading, D28's list, reverse and
- * details, and D29's two-way, graph, style and reverse on cards, each only where it says something.
+ * details, D29's two-way, graph, style and reverse on cards, and D30's nesting, each only where it says something.
  */
 export function writtenField(f: EntryFieldDef): Record<string, unknown> {
   return {
@@ -90,6 +90,7 @@ export function writtenField(f: EntryFieldDef): Record<string, unknown> {
     ...(f.list ? { list: true } : {}),
     ...(f.reverse ? { reverse: f.reverse } : {}),
     ...(f.symmetric ? { symmetric: true } : {}),
+    ...(f.nests ? { nests: true } : {}),
     ...(f.reverseCard ? { reverse_card: true } : {}),
     ...(f.graph === false ? { graph: false } : {}),
     ...(f.style && (f.style.color || f.style.line) ? { style: { ...f.style } } : {}),

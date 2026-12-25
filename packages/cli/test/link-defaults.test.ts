@@ -27,8 +27,10 @@ describe("a new book's kinds of link", () => {
     expect(kinds).toEqual([
       "*.allied: Allied with (both ways)",
       "*.rival: Rival of (both ways)",
+      "faction.part_of: Part of / Includes",
       "item.held_by: Held by / Holds",
       "item.location: Location / Here",
+      "location.within: Within / Contains",
       "npc.factions: Factions / Members",
       "npc.location: Location / Here",
       "npc.serves: Serves / Served by",
@@ -44,7 +46,7 @@ describe("a new book's kinds of link", () => {
   });
 
   it("Journal: home, and family, friend and works with both ways; no lives-in", async () => {
-    expect((await links("journal")).kinds).toEqual(["*.family: Family of (both ways)", "*.friend: Friend of (both ways)", "*.works_with: Works with (both ways)", "person.home: Home / Home of"]);
+    expect((await links("journal")).kinds).toEqual(["*.family: Family of (both ways)", "*.friend: Friend of (both ways)", "*.works_with: Works with (both ways)", "person.home: Home / Home of", "place.within: Within / Contains"]);
   });
 
   it("Novel: family, partner, friend, ally and rival both ways, parent, mentor and loves; explores from a character or a plotline; a location's region still text, no located-in", async () => {
@@ -59,6 +61,7 @@ describe("a new book's kinds of link", () => {
       "character.loves: Loves / Loved by",
       "character.mentor: Mentor of / Mentee of",
       "character.parent: Parent of / Child of",
+      "location.within: Within / Contains",
       "plotline.explores: Explores / Explored by",
     ]);
     expect(book.entityTypes.find((t) => t.key === "location")!.fields!.find((f) => f.key === "region")!.holds).toBe("text");
@@ -69,11 +72,20 @@ describe("a new book's kinds of link", () => {
       "*.contradicts: Contradicts (both ways)",
       "claim.supports: Supports / Supported by",
       "concept.builds_on: Builds on / Built on by",
+      "concept.narrower_than: Narrower than / Broader than",
       "person.argues: Argues / Argued by",
       "person.coined: Coined / Coined by",
       "person.influenced: Influenced / Influenced by",
       "source.authors: Authors / Author of",
       "source.influenced: Influenced / Influenced by",
     ]);
+  });
+
+  it("nests what each kind nests (D30): places, a campaign's factions and non-fiction's concepts, and nothing else", async () => {
+    const nesting = async (kind: string) => (await links(kind)).book.entityTypes.flatMap((t) => (t.fields ?? []).filter((f) => f.nests).map((f) => `${t.key}.${f.key}`));
+    expect(await nesting("novel")).toEqual(["location.within"]);
+    expect(await nesting("campaign")).toEqual(["location.within", "faction.part_of"]);
+    expect(await nesting("journal")).toEqual(["place.within"]);
+    expect(await nesting("nonfiction")).toEqual(["concept.narrower_than"]);
   });
 });
