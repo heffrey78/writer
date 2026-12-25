@@ -10,7 +10,10 @@ author: ""
 #     label: Book
 # Each kind of link is written once, in the entry it says most about (D29): a person's home
 # in the person, read back from the place as Home of.
+# A place within another says so (nests, D30).
 entity_fields:
+  place:
+    - { key: within, holds: entry, type: place, reverse: Contains, card: true, nests: true }
   person:
     - { key: how_we_met, label: How we met, holds: long-text }
     - { key: birthday, holds: time, card: true }

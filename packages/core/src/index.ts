@@ -4,6 +4,7 @@ export * from "./types.ts";
 export * from "./model.ts";
 export { bookLinks, fieldKindKey, linkKinds, linksAt, linksOf, linkStyle, linkText, type Link, type LinkKind, type LinksAt } from "./links.ts";
 export { addLinkEdits, changeLinkEdits, linkChoices, linkItem, linkItemIndex, linkThere, linkWhere, type LinkChanges, type LinkChoice, type LinkRequest, type LinkWhere } from "./link-writes.ts";
+export { canNest, directlyWithin, idsWithin, nestingCycles, nestingField, nestingPath, nestingProblem } from "./nesting.ts";
 export { appendPicture, bookPictures, pictureMarkdown, pictureUses, removePictureFromText, replacePictureInText, type BookPicture, type PictureUse, type PictureUseKind } from "./pictures.ts";
 export { kindOf, loadBook } from "./load.ts";
 export { carrierOf, carryingField, entriesOf, entryIds, fieldName, itemsOf, itemText, recordEntries, roleOf, storyTimeField, storyTimeValue, graphTypes, typesThatAre } from "./fields.ts";

@@ -440,6 +440,10 @@
           "reverse_card": {
             "description": "Its reverse is shown on the named entry's card (D29).",
             "type": "boolean"
+          },
+          "nests": {
+            "description": "The entry is within the one it names (D30): for an entry field naming its own type, that doesn't change at a piece.",
+            "type": "boolean"
           }
         },
         "required": [

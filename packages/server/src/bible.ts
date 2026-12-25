@@ -1,4 +1,9 @@
 import {
+  canNest,
+  idsWithin,
+  nestingCycles,
+  nestingField,
+  nestingProblem,
   backlinks,
   knownSet,
   manifestWithSet,
@@ -150,9 +155,10 @@ function listEdits(path: YamlPath, before: unknown, after: unknown): YamlEdit[] 
 }
 
 /** A type's field declarations as the app sends them, checked and written plainly: only what each says. */
-function checkFieldList(novel: Book, fields: unknown): EntryFieldDef[] {
+function checkFieldList(novel: Book, ofType: string, fields: unknown): EntryFieldDef[] {
   if (!Array.isArray(fields)) throw new OperationError("BAD_REQUEST", "A type's fields are a list.");
   const seen = new Set<string>();
+  let nesting: string | undefined;
   return fields.map((raw: unknown): EntryFieldDef => {
     const f = (raw ?? {}) as Partial<EntryFieldDef>;
     const key = typeof f.key === "string" ? f.key : "";
@@ -165,6 +171,14 @@ function checkFieldList(novel: Book, fields: unknown): EntryFieldDef[] {
     const entry = f.holds === "entry" || f.holds === "entries";
     const types = entry ? [...new Set(fieldTypes(f) ?? [])] : [];
     for (const type of types) if (!novel.entityTypes.some((t) => t.key === type)) throw new OperationError("BAD_REQUEST", `No entity type “${type}”.`);
+    // D30: a type nests by one field, which holds one entry of its own type.
+    if (f.nests) {
+      const name = f.label?.trim() || fieldLabel({ key });
+      const own = novel.entityTypes.find((t) => t.key === ofType)?.label.toLowerCase() ?? ofType;
+      if (!canNest({ holds: f.holds, ...(f.type ? { type: f.type } : {}), ...(f.changes ? { changes: true } : {}), ...(f.symmetric ? { symmetric: true } : {}) }, ofType)) throw new OperationError("BAD_REQUEST", `“${name}” says what each ${own} is within, so it holds one ${own} and doesn't change over the book.`);
+      if (nesting !== undefined) throw new OperationError("BAD_REQUEST", `“${nesting}” and “${name}” both say what each ${own} is within: only one field can.`);
+      nesting = name;
+    }
     const style = entry && f.style ? { ...(f.style.color ? { color: f.style.color } : {}), ...(f.style.line ? { line: f.style.line } : {}) } : {};
     return {
       key,
@@ -180,6 +194,7 @@ function checkFieldList(novel: Book, fields: unknown): EntryFieldDef[] {
       // D29, as book.yaml writes it: two-way, the reverse on cards, the graph's say and its style.
       ...(entry && f.symmetric ? { symmetric: true } : {}),
       ...((entry && !f.symmetric && f.reverseCard ? { reverse_card: true } : {}) as object),
+      ...(f.nests ? { nests: true } : {}),
       ...(entry && f.graph === false ? { graph: false } : {}),
       ...(Object.keys(style).length ? { style } : {}),
       ...(f.holds === "entries" && f.item?.length ? { item: checkItemProps(key, f.item) } : {}),
@@ -333,6 +348,7 @@ export class BibleOperations {
       const entity = novel.entities.find((e) => e.id === id);
       if (!entity) throw new OperationError("NOT_FOUND", `No entity “${id}”.`);
       const { writes, file } = await this.#entityWrites(novel, entity, base, changes);
+      this.#checkNesting(novel, [{ entity, fields: changes.fields }]);
       writes.push(...(await listWrites(this.root, novel, changes.fields, changes.changes)));
       const message = changes.name && changes.name !== entity.name ? `${codex(novel)}: rename ${entity.name} to ${changes.name}` : `${codex(novel)}: edit ${entity.name}`;
       return { ...(await transaction(this.root, writes, message)), file };
@@ -355,6 +371,8 @@ export class BibleOperations {
         entries.push(entity);
         writes.push(...(await this.#entityWrites(novel, entity, String(edit.base ?? ""), edit.changes ?? {})).writes);
       }
+      // Together: two that swap places make no cycle, though one alone would.
+      this.#checkNesting(novel, edits.map((e, i) => ({ entity: entries[i]!, fields: e.changes?.fields })));
       // The book's tools once, however many entries hold a list.
       const lists = edits.find((e) => Object.values(e.changes?.fields ?? {}).some(Array.isArray) || e.changes?.changes?.length);
       if (lists) writes.push(...(await listWrites(this.root, novel, lists.changes.fields, lists.changes.changes)));
@@ -980,9 +998,10 @@ export class BibleOperations {
     return this.#run(async (novel) => {
       const def = novel.entityTypes.find((t) => t.key === type);
       if (!def) throw new OperationError("NOT_FOUND", `No entity type “${type}”.`);
-      const list = checkFieldList(novel, fields);
+      const list = checkFieldList(novel, type, fields);
       const keys = new Set(list.map((f) => f.key));
       for (const r of renames) if (!keys.has(r.to) || r.from === r.to) throw new OperationError("BAD_REQUEST", `“${r.from}” can only be renamed to one of the type's fields.`);
+      this.#checkNests(novel, type, list, renames);
       const at = def.builtin ? ["entity_fields", type] : ["entity_types", (novel.config?.entity_types ?? []).findIndex((t) => t.key === type), "fields"];
       const writes: FileWrite[] = [{ path: novel.manifest, content: editYaml(await this.#read(novel.manifest), [{ path: at, value: list }]) }];
       for (const entity of novel.entities.filter((e) => e.type === type)) {
@@ -996,6 +1015,29 @@ export class BibleOperations {
       const renamedIn = writes.length > 1 && renames.length ? `, renaming ${renames.map((r) => `“${r.from}”`).join(", ")} in its entries` : "";
       return transaction(this.root, writes, `${codex(novel)}: the fields of ${typePlural(def)}${renamedIn}`);
     });
+  }
+
+  /** A type's fields as they'd be, refused where one that now nests (D30) would find entries within each other already. */
+  #checkNests(novel: Book, type: string, fields: EntryFieldDef[], renames: { from: string; to: string }[] = []): void {
+    const nests = fields.find((f) => f.nests);
+    if (!nests || nestingField(novel, type)?.key === nests.key) return;
+    const was = renames.find((r) => r.to === nests.key)?.from;
+    const entities = novel.entities.map((e) => (e.type === type && was !== undefined && e.fields[nests.key] === undefined && e.fields[was] !== undefined ? { ...e, fields: { ...e.fields, [nests.key]: e.fields[was] } } : e));
+    const [cycle] = nestingCycles({ entityTypes: novel.entityTypes.map((t) => (t.key === type ? { ...t, fields } : t)), entities }).filter((c) => c[0]!.type === type);
+    if (cycle) throw new OperationError("BAD_REQUEST", `“${fieldLabel(nests)}” can't say what's within what yet: ${[...cycle, cycle[0]!].map((e) => e.name).join(" is within ")}. Change it in one of them first.`);
+  }
+
+  /** Refuse entries' fields that would put one within itself (D30): each entry's fields as they'd be, all of them or none for those not changing. */
+  #checkNesting(novel: Book, changes: readonly { entity: Entity; fields: EntityFields["fields"] }[]): void {
+    const parents = new Map<string, string | undefined>();
+    for (const { entity, fields } of changes) {
+      const key = nestingField(novel, entity.type)?.key;
+      if (key === undefined || fields === undefined) continue;
+      const to = fields?.[key];
+      if (to !== entity.fields[key]) parents.set(entity.id, typeof to === "string" ? to : undefined);
+    }
+    const problem = nestingProblem(novel, parents);
+    if (problem) throw new OperationError("BAD_REQUEST", problem);
   }
 
   /** Where a type's fields are declared in book.yaml: entity_fields for a kind's own type, its entry of entity_types for the book's. */
@@ -1016,13 +1058,14 @@ export class BibleOperations {
     for (const type of types) {
       const now = novel.entityTypes.find((t) => t.key === type)!.fields ?? [];
       const path = this.#fieldsPath(novel, type);
-      const after = checkFieldList(novel, fields(type, now));
+      const after = checkFieldList(novel, type, fields(type, now));
+      this.#checkNests(novel, type, after);
       const declared = path.reduce<unknown>((at, k) => (at !== null && typeof at === "object" ? (at as Record<string | number, unknown>)[k] : undefined), parse(text));
       if (!Array.isArray(declared) || declared.length !== now.length) {
         text = editYaml(text, [{ path, value: after }]);
         continue;
       }
-      const before = checkFieldList(novel, now) as unknown as Record<string, unknown>[];
+      const before = checkFieldList(novel, type, now) as unknown as Record<string, unknown>[];
       const written = after as unknown as Record<string, unknown>[];
       const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
       const edits: YamlEdit[] = [];
@@ -1242,8 +1285,18 @@ export class BibleOperations {
       if (tags.length !== k.tags.length) edits.push({ path: ["tags"], value: tags });
       if (!k.summary?.trim() && o.summary?.trim()) edits.push({ path: ["summary"], value: o.summary });
       if (!k.image && o.image) edits.push({ path: ["image"], value: o.image }, ...(o.imageFocus ? [{ path: ["image_focus"], value: o.imageFocus }] : []));
-      const lacking = Object.entries(o.fields).filter(([key]) => k.fields[key] === undefined);
-      if (lacking.length) edits.push(...(Object.keys(k.fields).length ? lacking.map(([key, v]): YamlEdit => ({ path: ["fields", key], value: swapped(v, other, keep) })) : [{ path: ["fields"], value: swapped(Object.fromEntries(lacking), other, keep) }]));
+      // Merged with one it was within, or one within it, at any depth, the one kept has the outer one's place (D30): never its own.
+      const nests = nestingField(novel, k.type)?.key;
+      const inside = nests !== undefined && idsWithin(novel, other).has(keep);
+      const contains = idsWithin(novel, keep);
+      const outer = nests === undefined ? undefined : o.fields[nests];
+      const outside = typeof outer === "string" && outer !== keep && !contains.has(outer);
+      const lacking = Object.entries(o.fields).filter(([key]) => k.fields[key] === undefined && (key !== nests || outside));
+      if (inside) {
+        const { [nests]: _, ...rest } = k.fields;
+        const own = !outside ? rest : Object.fromEntries(Object.entries(k.fields).map(([key, v]) => [key, key === nests ? outer : v]));
+        edits.push(...fieldEdits(k.fields, swapped({ ...own, ...Object.fromEntries(lacking) }, other, keep) as Record<string, unknown>));
+      } else if (lacking.length) edits.push(...(Object.keys(k.fields).length ? lacking.map(([key, v]): YamlEdit => ({ path: ["fields", key], value: swapped(v, other, keep) })) : [{ path: ["fields"], value: swapped(Object.fromEntries(lacking), other, keep) }]));
       put(k.file, editFrontMatter((await text(k.file))!, edits));
       put(o.file, null);
       // Notes the other kept in its file, from before D20: a note about the one kept, so no word goes with the file.
