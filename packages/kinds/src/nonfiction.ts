@@ -11,6 +11,7 @@ import type { BookKind } from "@writer/core";
 export const nonfiction: BookKind = {
   key: "nonfiction",
   linkFolds: nonfictionFolds,
+  nesting: [{ type: "concept", field: { key: "narrower_than", label: "Narrower than", holds: "entry", type: "concept", reverse: "Broader than", card: true, nests: true } }],
   label: "Non-fiction book",
   plural: "Non-fiction books",
   prefix: "nf",

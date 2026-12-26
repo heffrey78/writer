@@ -32,6 +32,10 @@ export const campaignSessions: BookKind = {
   // An item says who owns it, and a quest who gave it, as their own fields do.
   linkSides: { owns: "to", gives: "to" },
   linkFolds: campaignFolds,
+  nesting: [
+    { type: "location", field: { key: "within", holds: "entry", type: "location", reverse: "Contains", card: true, nests: true } },
+    { type: "faction", field: { key: "part_of", label: "Part of", holds: "entry", type: "faction", reverse: "Includes", card: true, nests: true } },
+  ],
   moveOn: {
     label: "Move this campaign to sessions with scenes…",
     says: "Each session becomes a folder of scenes, with its words in a first scene, Prep. Its status, day and party stay the session's. Who and what is in it go to Prep, and so does everything that changed at the session. Every ID is kept. It's one change, which Undo takes back.",

@@ -32,6 +32,7 @@ import {
   linkText,
   linkThere,
   linkWhere,
+  withNestingOffers,
   pieceName,
   type Link,
   type LinkChanges,
@@ -610,7 +611,11 @@ export class BibleOperations {
    * Refused, writing nothing, where the same link is there already over a shared span, from either end.
    */
   addLink(req: LinkRequest): Promise<OperationResult & { file: string }> {
-    return this.#run(async (novel) => {
+    return this.#run(async (book) => {
+      // The kind's field for entries within entries (D30), first used in a book from before it: declared
+      // with the link, in the one commit.
+      const first = linkKinds(book).some((k) => k.key === req.kind) ? undefined : withNestingOffers(book);
+      const novel = first ?? book;
       const where = linkWhere(novel, req);
       if ("problem" in where) throw new OperationError("BAD_REQUEST", where.problem);
       for (const at of [req.since, req.until]) if (at && !novel.pieces.some((p) => p.id === at)) throw new OperationError("BAD_REQUEST", `No ${vocabulary(novel.kind).piece.one} “${at}”.`);
@@ -628,7 +633,9 @@ export class BibleOperations {
       const edits = addLinkEdits(where.entry, where.field, req, where.other);
       if ("problem" in edits) throw new OperationError("BAD_REQUEST", edits.problem);
       const text = await this.#read(where.entry.file);
-      return { ...(await transaction(this.root, [{ path: where.entry.file, content: editFrontMatter(text, edits), base: hashText(text) }], said)), file: where.entry.file };
+      const { entry, field } = where;
+      const declares = first ? await this.#rewriteFields(book, [entry.type], (_, now) => [...now, field]) : [];
+      return { ...(await transaction(this.root, [...declares, { path: entry.file, content: editFrontMatter(text, edits), base: hashText(text) }], said)), file: entry.file };
     });
   }
 

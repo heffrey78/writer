@@ -10,6 +10,7 @@ import type { BookKind } from "@writer/core";
 export const journal: BookKind = {
   key: "journal",
   linkFolds: journalFolds,
+  nesting: [{ type: "place", field: { key: "within", holds: "entry", type: "place", reverse: "Contains", card: true, nests: true } }],
   label: "Journal",
   plural: "Journals",
   prefix: "jn",

@@ -500,21 +500,33 @@ export function bookNameMatcher(book: Book): NameMatcher | undefined {
  * or other names as plain words (where those words name it rather than another entry sharing them).
  */
 export function passagesOf(book: Book, id: string): Passage[] {
-  const target = mentionTargets(book).find((t) => t.id === id);
-  if (!target) return [];
+  return passagesOfAny(book, new Set([id])).map((p) => p.passage);
+}
+
+/** Every passage that names any of these entries, in reading order, each with the one it names: read in one pass over the book. */
+export function passagesOfAny(book: Book, ids: ReadonlySet<string>): { id: string; passage: Passage }[] {
+  if (!ids.size) return [];
+  const targets = mentionTargets(book).filter((t) => ids.has(t.id));
+  if (!targets.length) return [];
   const matcher = bookNameMatcher(book);
-  const terms = [target.name, ...target.aliases].filter((t) => matcher?.ids.get(t) === id);
-  const out: Passage[] = [];
+  const terms = targets.flatMap((target) => [target.name, ...target.aliases].filter((t) => matcher?.ids.get(t) === target.id));
+  const links = targets.map((t) => `(#${t.id})`);
+  const out: { id: string; passage: Passage }[] = [];
   for (const piece of book.pieces) {
-    // Most pieces never name it: skip them before parsing.
-    if (!piece.body.includes(`(#${id})`) && !terms.some((t) => piece.body.includes(t))) continue;
+    // Most pieces never name them: skip those before parsing.
+    if (!links.some((l) => piece.body.includes(l)) && !terms.some((t) => piece.body.includes(t))) continue;
     const values = pieceValues(book, piece);
-    const roles = Object.keys(values).filter((k) => fieldNames(values[k], id));
+    const roles = new Map<string, string[]>();
+    const rolesOf = (id: string) => {
+      const known = roles.get(id) ?? Object.keys(values).filter((k) => fieldNames(values[k], id));
+      roles.set(id, known);
+      return known;
+    };
     const blocks = blocksOf(piece);
     blocks.forEach((b, i) => {
-      if (!terms.some((t) => b.text.includes(t)) && !b.runs.some((r) => r.id === id)) return;
+      if (!terms.some((t) => b.text.includes(t)) && !b.runs.some((r) => r.id !== undefined && ids.has(r.id))) return;
       const hits = namesKept(book, piece, piece.body, b, matcher);
-      for (const hit of hits) if (hit.id === id) out.push(passage(piece, blocks, i, hit, roles, hits));
+      for (const hit of hits) if (ids.has(hit.id)) out.push({ id: hit.id, passage: passage(piece, blocks, i, hit, rolesOf(hit.id), hits) });
     });
   }
   return out;

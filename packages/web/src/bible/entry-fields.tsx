@@ -12,6 +12,7 @@ import { linkRowsOf, type LinkRow } from "./link-rows.ts";
 import { ListEditor } from "./list-editor.tsx";
 import { rebased, relinked } from "./reverse-links.ts";
 import { fieldEdit } from "./table-columns.ts";
+import { saidByPath } from "./within.tsx";
 import { listRows, listValue, type ListRow } from "./list-items.ts";
 import { AddButton, EditorButtons, EditorFrame, FieldRows, PencilButton, readField, type InPlace } from "./profile.tsx";
 
@@ -110,7 +111,7 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
     return Object.fromEntries(entries);
   };
 
-  const groups = fieldGroups(declared.filter((f) => !isLinkList(f)));
+  const groups = fieldGroups(declared.filter((f) => !isLinkList(f) && !saidByPath(novel, entity, f.key)));
   /** A declared field's row: its label, its value or Add…, its changes; as a tile, its label over its value. */
   const fieldRow: FieldRow = (f, tile, instead) => {
     const value = reading.fields[f.key];

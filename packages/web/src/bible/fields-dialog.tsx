@@ -1,4 +1,4 @@
-import { CARD_FIELDS, fieldGroups, fieldLabel, fieldsOfType, LISTABLE, sharedFields, typePlural, vocabulary, type Book, type EntryFieldDef, type FieldHolds, type ItemProp } from "@writer/core";
+import { canNest, CARD_FIELDS, fieldGroups, fieldLabel, fieldsOfType, LISTABLE, sharedFields, typePlural, vocabulary, type Book, type EntryFieldDef, type FieldHolds, type ItemProp } from "@writer/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, GripVertical, Plus, X } from "lucide-react";
 import { Fragment, useEffect, useId, useRef, useState } from "react";
@@ -145,6 +145,14 @@ function Editing({ novelId, novel, type, close }: { novelId: string; novel: Book
     rest.splice(rows.indexOf(on) > rows.indexOf(dragged) ? rest.indexOf(on) + 1 : rest.indexOf(on), 0, { ...dragged, heading: on.heading });
     setRows(grouped(rest));
     setSaid(`${dragged.label} moved${headingOf(on) ? ` under ${headingOf(on)}` : ""}.`);
+  };
+  const noun = type.label.toLowerCase();
+  /** One field says what each entry is within, the same all through the book (D30): ticked on one, it's off any other, and off changing. */
+  const nest = (r: Row, on: boolean) => {
+    const other = on ? rows.find((x) => x.nests && x.id !== r.id) : undefined;
+    setRows((rs) => rs.map((x) => (x.id === r.id ? { ...x, nests: on, ...(on ? { changes: false } : {}) } : on ? { ...x, nests: false } : x)));
+    const also = [other && `${other.label} no longer does`, on && r.changes && `it can't change from one ${w.piece.one} to another`].filter(Boolean).join(", and ");
+    setSaid(on ? `${r.label} says what each ${noun} is within${also ? `: ${also}` : ""}.` : `${r.label} no longer says what each ${noun} is within.`);
   };
   const headings = [...new Set(rows.flatMap((r) => headingOf(r) ?? []))];
   const add = (f: EntryFieldDef = { key: "", holds: "text" }) => {
@@ -417,8 +425,21 @@ function Editing({ novelId, novel, type, close }: { novelId: string; novel: Book
                       <input type="checkbox" checked={!!r.card} onChange={(e) => set(r.id, { card: e.target.checked })} /> Show on card
                     </label>
                     <label className="flex items-center gap-1.5">
-                      <input type="checkbox" checked={!!r.changes} onChange={(e) => set(r.id, { changes: e.target.checked })} /> Can change from one {w.piece.one} to another
+                      <input
+                        type="checkbox"
+                        checked={!!r.changes}
+                        onChange={(e) => {
+                          set(r.id, { changes: e.target.checked, ...(e.target.checked ? { nests: false } : {}) });
+                          if (e.target.checked && r.nests) setSaid(`${name} no longer says what each ${noun} is within.`);
+                        }}
+                      />{" "}
+                      Can change from one {w.piece.one} to another
                     </label>
+                    {canNest({ holds: r.holds, ...(r.type ? { type: r.type } : {}), ...(r.symmetric ? { symmetric: true } : {}) }, type.key) && (
+                      <label className="flex items-center gap-1.5">
+                        <input type="checkbox" checked={!!r.nests} onChange={(e) => nest(r, e.target.checked)} /> Says what each {noun} is within
+                      </label>
+                    )}
                     <span className="flex-1" />
                     <Button size="sm" variant="ghost" onClick={() => move(r.id, -1)} disabled={!moveField(rows, r.id, -1)} aria-label={`Move ${name} up`} title="Move up (Alt+Up)">
                       <ArrowUp className="size-4" aria-hidden />

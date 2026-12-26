@@ -1,4 +1,4 @@
-import { linkChoices, linkItemIndex, linkText, linkThere, linkWhere, pieceName, vocabulary, type Book, type Entity, type ItemProp, type Link, type LinkChanges, type LinkRequest } from "@writer/core";
+import { linkChoices, linkItemIndex, linkText, linkThere, linkWhere, pieceName, vocabulary, withNestingOffers, type Book, type Entity, type ItemProp, type Link, type LinkChanges, type LinkRequest } from "@writer/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { MoreHorizontal } from "lucide-react";
 import { Dialog, DropdownMenu } from "radix-ui";
@@ -88,9 +88,11 @@ function detailValues(props: readonly ItemProp[], values: Details, clear: boolea
  * then its kind's details, the piece it begins at and the one it ends at, and a note. A link of the
  * kind with them over any of the same pieces is said to be there already, and not added again.
  */
-export function AddLinkDialog({ novelId, novel, entity, onClose, onAdded }: { novelId: string; novel: Book; entity: Entity; onClose: () => void; onAdded?: () => void }) {
+export function AddLinkDialog({ novelId, novel: book, entity, onClose, onAdded }: { novelId: string; novel: Book; entity: Entity; onClose: () => void; onAdded?: () => void }) {
   const queryClient = useQueryClient();
   const show = useNotice((n) => n.show);
+  // A kind of link the book could have but hasn't declared is offered too; the server declares it with the link (#465).
+  const novel = withNestingOffers(book);
   const words = vocabulary(novel.kind);
   const choices = useMemo(() => linkChoices(novel, entity.id), [novel, entity.id]);
   const [choice, setChoice] = useState(0);
