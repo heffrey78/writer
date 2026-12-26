@@ -13,6 +13,7 @@ author: ""
 #     label: Faction
 # Each kind of link is written once, in the entry it says most about (D29): a mentor in the
 # character who teaches, read back from the other as Mentee of.
+# A location within another says so (nests, D30).
 entity_fields:
   character:
     - { key: age, holds: number, card: true }
@@ -29,5 +30,9 @@ entity_fields:
     - { key: mentor, label: Mentor of, holds: entries, type: character, reverse: Mentee of }
     - { key: loves, holds: entries, type: character, reverse: Loved by }
     - { key: explores, holds: entries, type: theme, reverse: Explored by }
+  location:
+    - { key: region, holds: text, card: true }
+    - { key: kind_of_place, holds: text, card: true }
+    - { key: within, holds: entry, type: location, reverse: Contains, card: true, nests: true }
   plotline:
     - { key: explores, holds: entries, type: theme, reverse: Explored by }

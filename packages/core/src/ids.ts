@@ -52,6 +52,11 @@ export interface EntryFieldDef {
   graph?: boolean;
   /** How the graph draws its links (D29), as a relationship type's style: a palette colour and a line. */
   style?: RelationshipStyle;
+  /**
+   * The entry is within the one it names (D30): the Belfry's `within` is Saltmere. Only on a field that
+   * holds one entry of its own type and doesn't change at a piece, one to a type.
+   */
+  nests?: boolean;
   /** Its reverse is shown on the named entry's card (D29): the NPC's card says "Member of: the Tide Choir". */
   reverseCard?: boolean;
 }

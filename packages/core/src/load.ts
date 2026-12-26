@@ -1,3 +1,4 @@
+import { canNest } from "./nesting.ts";
 import { LISTABLE, reservedPrefixes, type EntityTypeDef, type EntryFieldDef } from "./ids.ts";
 import { fieldLabel, HOLDS } from "./entry-fields.ts";
 import { kindByKey, knownKind, shapeIn, startLevels, NOVEL_KIND, type BookKind, type ItemProp, type LevelDef } from "./kinds.ts";
@@ -114,7 +115,7 @@ export async function loadBook(source: FileSource, kind?: BookKind): Promise<Boo
         if (i < 0) {
           const own = novel.entityTypes.some((t) => t.key === key);
           diagnostics.push({ ...error("E_ENTITY_TYPE", file, own ? `“${key}” is the book's own type: its fields go under entity_types` : `entity_fields names “${key}”, which isn't one of the ${bookKind.label.toLowerCase()}'s types`), pointer: `/entity_fields/${key}` });
-        } else novel.entityTypes[i] = { ...novel.entityTypes[i]!, fields: fieldDecls(list) };
+        } else novel.entityTypes[i] = { ...novel.entityTypes[i]!, fields: fieldDecls(list, novel.entityTypes[i]!.key) };
       }
     }
     novel.relationshipTypes = objList(config["relationship_types"]).filter((t) => str(t["key"])) as unknown as RelationshipTypeFile[];
@@ -486,7 +487,7 @@ function entityTypes(raw: unknown, diagnostics: Diagnostic[], kind: BookKind, fi
       diagnostics.push({ ...error("E_ENTITY_TYPE", file, `Entity type ${clash} is reserved or already used`), pointer: `/entity_types/${i}` });
       return;
     }
-    types.push({ key, prefix, folder, label: str(t["label"]) ?? key, color: str(t["color"]), builtin: false, ...(t["fields"] !== undefined ? { fields: fieldDecls(t["fields"]) } : {}) });
+    types.push({ key, prefix, folder, label: str(t["label"]) ?? key, color: str(t["color"]), builtin: false, ...(t["fields"] !== undefined ? { fields: fieldDecls(t["fields"], key) } : {}) });
   });
   return types;
 }
@@ -525,8 +526,8 @@ function itemProps(raw: unknown): ItemProp[] {
   });
 }
 
-function fieldDecls(raw: unknown): EntryFieldDef[] {
-  return objList(raw).flatMap((d): EntryFieldDef[] => {
+function fieldDecls(raw: unknown, ofType: string): EntryFieldDef[] {
+  const decls = objList(raw).flatMap((d): EntryFieldDef[] => {
     const key = str(d["key"]);
     const holds = HOLDS.find((h) => h === d["holds"]);
     if (!key || !holds) return [];
@@ -555,8 +556,16 @@ function fieldDecls(raw: unknown): EntryFieldDef[] {
         ...(link && d["graph"] === false ? { graph: false } : {}),
         ...(link && Object.keys(style).length ? { style: style as EntryFieldDef["style"] & object } : {}),
         ...(link && !d["symmetric"] && d["reverse_card"] === true ? { reverseCard: true } : {}),
+        ...(d["nests"] === true ? { nests: true } : {}),
       },
     ];
+  });
+  // D30: a type nests by one field that can; said of any other, it isn't read (the validator reports it).
+  const nests = decls.findIndex((f) => f.nests && canNest(f, ofType));
+  return decls.map((f, i) => {
+    if (!f.nests || i === nests) return f;
+    const { nests: _, ...rest } = f;
+    return rest;
   });
 }
 

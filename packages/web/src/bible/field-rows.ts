@@ -97,7 +97,7 @@ export function detailDeclared(d: DetailRow): ItemProp {
 
 /** A field as it's sent to be saved: only what D18, D22 and D28 let it say for what it holds. */
 export function declared(r: Row): EntryFieldDef {
-  const { key, label, holds, optionsText, type: of, card, changes, heading, list, reverse, details, symmetric, graph, style, reverseCard } = r;
+  const { key, label, holds, optionsText, type: of, card, changes, heading, list, reverse, details, symmetric, graph, style, reverseCard, nests } = r;
   const entry = holds === "entry" || holds === "entries";
   return {
     key,
@@ -115,6 +115,8 @@ export function declared(r: Row): EntryFieldDef {
     ...(entry && graph === false ? { graph } : {}),
     ...(entry && style ? { style } : {}),
     ...(entry && !symmetric && reverseCard ? { reverseCard } : {}),
+    // D30's, kept while the field still can: one entry of its type, the same all through the book.
+    ...(holds === "entry" && of && !changes && !symmetric && nests ? { nests } : {}),
     ...(holds === "entries" && details.length ? { item: details.map(detailDeclared) } : {}),
   };
 }

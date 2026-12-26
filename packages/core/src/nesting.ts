@@ -1,0 +1,127 @@
+import { fieldLabel, fieldsOfType } from "./entry-fields.ts";
+import { fieldTypes, isId, type EntryFieldDef } from "./ids.ts";
+import type { Book, Entity } from "./model.ts";
+
+/*
+ * Entries within entries (D30, #406): the Belfry is within Saltmere. It's written once, in the field of
+ * the Belfry's that says it `nests`; what Saltmere contains is read back from there. A hand edit or a
+ * merge can leave a cycle: the validator reports it, and nothing here loops on one.
+ */
+
+type NestingBook = Pick<Book, "entityTypes" | "entities">;
+
+/** Whether a declaration is one that may nest: it holds one entry, of its own type alone, that doesn't change at a piece. */
+export function canNest(f: Pick<EntryFieldDef, "holds" | "type" | "changes" | "symmetric">, type: string): boolean {
+  const types = fieldTypes(f);
+  return f.holds === "entry" && types?.length === 1 && types[0] === type && !f.changes && !f.symmetric;
+}
+
+/** The field of a type that says what its entries are within, if it has one. */
+export function nestingField(book: Pick<Book, "entityTypes">, type: string): EntryFieldDef | undefined {
+  return fieldsOfType(book, type).find((f) => f.nests);
+}
+
+interface Nesting {
+  byId: ReadonlyMap<string, Entity>;
+  /** What each entry is within, where that's an entry of its type there is. */
+  parent: ReadonlyMap<string, string>;
+  children: ReadonlyMap<string, readonly Entity[]>;
+}
+
+/** Read once per book: a book is read whole each time it changes, so its object is the key (as entry-presence.ts). */
+const read = new WeakMap<object, Nesting>();
+function nestingOf(book: NestingBook): Nesting {
+  const known = read.get(book);
+  if (known) return known;
+  const byId = new Map(book.entities.map((e) => [e.id, e]));
+  const keys = new Map(book.entityTypes.map((t) => [t.key, nestingField(book, t.key)?.key]));
+  const parent = new Map<string, string>();
+  const children = new Map<string, Entity[]>();
+  for (const e of book.entities) {
+    const key = keys.get(e.type);
+    const id = key === undefined ? undefined : e.fields[key];
+    if (typeof id !== "string" || !isId(id) || byId.get(id)?.type !== e.type) continue;
+    parent.set(e.id, id);
+    const siblings = children.get(id);
+    if (siblings) siblings.push(e);
+    else children.set(id, [e]);
+  }
+  const nesting = { byId, parent, children };
+  read.set(book, nesting);
+  return nesting;
+}
+
+/** From an entry up through what it's within: itself first, each once, so a cycle ends where it would begin again. */
+function upFrom(parent: (id: string) => string | undefined, id: string): string[] {
+  const seen = new Set<string>();
+  for (let at: string | undefined = id; at !== undefined && !seen.has(at); at = parent(at)) seen.add(at);
+  return [...seen];
+}
+
+/** An entry's path, outermost first and itself last: Saltmere, The Belfry. Itself alone where it's within nothing. */
+export function nestingPath(book: NestingBook, id: string): Entity[] {
+  const { byId, parent } = nestingOf(book);
+  return upFrom((x) => parent.get(x), id).reverse().flatMap((x) => byId.get(x) ?? []);
+}
+
+/** The entries directly within one, in the book's order. */
+export function directlyWithin(book: NestingBook, id: string): readonly Entity[] {
+  return nestingOf(book).children.get(id) ?? [];
+}
+
+/** The IDs of everything within an entry, at any depth, without itself. */
+export function idsWithin(book: NestingBook, id: string): ReadonlySet<string> {
+  const { children } = nestingOf(book);
+  const found = new Set<string>();
+  const next = [id];
+  for (let at = next.pop(); at !== undefined; at = next.pop())
+    for (const e of children.get(at) ?? [])
+      if (e.id !== id && !found.has(e.id)) {
+        found.add(e.id);
+        next.push(e.id);
+      }
+  return found;
+}
+
+/** Each cycle of entries within each other, once, starting at the first of them in the book's order. */
+export function nestingCycles(book: NestingBook): Entity[][] {
+  const { byId, parent } = nestingOf(book);
+  const done = new Set<string>();
+  const cycles: Entity[][] = [];
+  for (const e of book.entities) {
+    const seen = new Set<string>();
+    let at: string | undefined = e.id;
+    while (at !== undefined && !done.has(at) && !seen.has(at)) {
+      seen.add(at);
+      at = parent.get(at);
+    }
+    if (at !== undefined && seen.has(at)) {
+      const ids = [...seen].slice([...seen].indexOf(at));
+      const first = book.entities.findIndex((x) => ids.includes(x.id));
+      const from = ids.indexOf(book.entities[first]!.id);
+      cycles.push([...ids.slice(from), ...ids.slice(0, from)].map((id) => byId.get(id)!));
+    }
+    for (const id of seen) done.add(id);
+  }
+  return cycles;
+}
+
+/**
+ * Why these entries can't be put within those, said for the writer, or undefined where they can: each
+ * entry's new parent by its ID (undefined takes it out). A cycle the change has no part in doesn't stop it.
+ */
+export function nestingProblem(book: NestingBook, parents: ReadonlyMap<string, string | undefined>): string | undefined {
+  const { byId, parent } = nestingOf(book);
+  const up = (id: string) => (parents.has(id) ? parents.get(id) : parent.get(id));
+  const name = (id: string) => byId.get(id)?.name ?? id;
+  for (const [id, to] of parents) {
+    if (to === undefined) continue;
+    if (to === id) return `${name(id)} can't be within itself.`;
+    const path = upFrom(up, to);
+    const at = path.indexOf(id);
+    if (at < 0) continue;
+    const label = fieldLabel(nestingField(book, byId.get(id)?.type ?? "") ?? { key: "within" });
+    return `${name(id)} can't be within ${name(to)}: ${name(to)} is within ${name(id)} (${path.slice(0, at + 1).reverse().map(name).join(" › ")}). Change ${name(to)}'s “${label}” first.`;
+  }
+  return undefined;
+}

@@ -5,6 +5,7 @@ title: Untitled Book
 author: ""
 # Each kind of link is written once, in the entry it says most about (D29): a source's
 # authors in the source, read back from each person as Author of.
+# A concept narrower than another says so (nests, D30).
 entity_fields:
   source:
     - { key: authors, holds: entries, type: person, reverse: Author of, card: true }
@@ -26,4 +27,5 @@ entity_fields:
     - { key: supports, holds: entries, type: claim, reverse: Supported by }
     - { key: contradicts, label: Contradicts, holds: entries, type: [claim], symmetric: true }
   concept:
+    - { key: narrower_than, label: Narrower than, holds: entry, type: concept, reverse: Broader than, card: true, nests: true }
     - { key: builds_on, label: Builds on, holds: entries, type: concept, reverse: Built on by }
