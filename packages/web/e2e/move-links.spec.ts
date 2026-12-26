@@ -124,6 +124,8 @@ test("the sample novel as shipped is moved: its links read in Ada Varn's page, a
   expect(readFileSync(join(dir, "book.yaml"), "utf8")).toMatch(/^schema_version: 4$/m);
   await app.restart(dir);
   await page.goto(app.launchUrl);
+  // The book read: before that, the palette has no entry to go to.
+  await expect(page.getByRole("textbox", { name: "Chapter text" })).toBeVisible();
   await palette(page, "character: ada");
   const links = page.getByRole("region", { name: "Ada Varn", exact: true }).getByRole("region", { name: "Links" });
   await expect(links).toContainText("Sibling of");
