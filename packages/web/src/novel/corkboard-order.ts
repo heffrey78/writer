@@ -1,4 +1,4 @@
-import { entryIds, pieceValues, readFields, type Book, type Piece } from "@writer/core";
+import { entryIds, idsWithin, pieceValues, readFields, type Book, type Piece } from "@writer/core";
 
 /** The cards' filters by their address's parameters: an entry's ID for each of filtersOf's, and `status`. */
 export type CorkboardFilter = Record<string, string>;
@@ -29,11 +29,12 @@ export function filtersOf(novel: Book): FilterDef[] {
 /** The parameters the cards' filters read from the address. */
 export const filterParams = (novel: Book) => [...filtersOf(novel).map((d) => d.param), "status"];
 
-/** Whether a piece holds `id` in a filter's field, or in any field of its entry type. */
+/** Whether a piece holds `id`, or an entry within it (D30), in a filter's field, or in any field of its entry type. */
 function holds(novel: Book, scene: Piece, d: FilterDef, id: string): boolean {
   const values = pieceValues(novel, scene);
+  const within = idsWithin(novel, id);
   return readFields(novel.kind).some(
-    (f) => (d.field ? f.key === d.field : (f.type.kind === "entity" || f.type.kind === "entities") && f.type.entityType === d.entityType) && entryIds(f, values[f.key]).includes(id),
+    (f) => (d.field ? f.key === d.field : (f.type.kind === "entity" || f.type.kind === "entities") && f.type.entityType === d.entityType) && entryIds(f, values[f.key]).some((x) => x === id || within.has(x)),
   );
 }
 

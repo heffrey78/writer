@@ -1,4 +1,4 @@
-import { facetId, facetValues, filterFacets, filterValueText, itemId, listOf, readFields, roleOf, typePlural, vocabulary, type Book, type EntryFilters, type FieldFacet } from "@writer/core";
+import { facetId, facetValues, filterFacets, filterValueText, itemId, listOf, readFields, roleOf, typePlural, vocabulary, withOuterValues, type Book, type EntryFilters, type FieldFacet } from "@writer/core";
 import { Plus, X } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useId, useState, type KeyboardEvent } from "react";
@@ -144,9 +144,9 @@ function AddFilter({ novel, filters, onAdd, types }: { novel: Book; filters: Ent
   const ids = { kind: useId(), value: useId(), fieldValue: useId(), heading: useId() };
   const tags = [...new Set(novel.entities.flatMap((e) => e.tags))].sort((a, b) => a.localeCompare(b));
   const fieldKeys = [...new Set(novel.entities.flatMap((e) => Object.keys(e.fields)))].sort((a, b) => a.localeCompare(b));
-  // Each entry a list names is a value of its own; an entry's ID reads as its name.
+  // Each entry a list names is a value of its own, and so is what it's within (D30); an entry's ID reads as its name.
   const fieldValues = (key: string) =>
-    [...new Set(novel.entities.flatMap((e) => { const v = e.fields[key]; return typeof v === "boolean" ? [String(v)] : listOf(v).map((x) => itemId(x) ?? String(x)); }))].sort((a, b) => filterValueText(novel, { key, value: a }).localeCompare(filterValueText(novel, { key, value: b }), undefined, { numeric: true }));
+    withOuterValues(novel, { key }, [...new Set(novel.entities.flatMap((e) => { const v = e.fields[key]; return typeof v === "boolean" ? [String(v)] : listOf(v).map((x) => itemId(x) ?? String(x)); }))]).sort((a, b) => filterValueText(novel, { key, value: a }).localeCompare(filterValueText(novel, { key, value: b }), undefined, { numeric: true }));
   // A link's details, and links from their other end, where some entry has one.
   const among = filters.types?.length ? novel.entities.filter((e) => filters.types!.includes(e.type)) : novel.entities;
   const facets = open ? linkFacets(novel, filters.types).map((f) => ({ id: facetId(f), facet: f, values: facetValues(novel, among, f) })).filter((f) => f.values.length > 0 && !fieldKeys.includes(f.id)) : [];
