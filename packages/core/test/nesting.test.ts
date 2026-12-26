@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { directlyWithin, idsWithin, linkWhere, loadBook, memorySource, nestingCycles, nestingField, nestingPath, nestingProblem, validate, writtenField, type Book } from "../src/index.ts";
+import { directlyWithin, facetValues, fieldFiltersText, filterEntries, filterValueText, idsWithin, linkWhere, loadBook, memorySource, nestingCycles, nestingField, nestingPath, nestingProblem, validate, writtenField, type Book } from "../src/index.ts";
 import "./kinds.ts";
 
 /* D30 (#406, #463): entries within entries, by a type's field that says it nests. */
@@ -145,5 +145,60 @@ describe("any shape of places", () => {
       }),
       { numRuns: 500 },
     );
+  });
+});
+
+describe("a filter on a place (#464)", () => {
+  const FIELDS = `${WITHIN}\n  npc:\n    - { key: location, holds: entry, type: location, reverse: Here }\n  faction:\n    - { key: part_of, holds: entry, type: faction, reverse: Includes, nests: true }`.replace("\n  npc:\n    - ", "\n@npc ").replace("\n  faction:\n    - ", "\n@faction ");
+  const yaml = (fields: string) => files("@")["book.yaml"]!.replace("    - @\n", fields.split("\n").map((f) => (f.startsWith("@") ? `  ${f.slice(1, f.indexOf(" "))}:\n    - ${f.slice(f.indexOf(" ") + 1)}\n` : `    - ${f}\n`)).join(""));
+  const npc = (id: string, name: string, at: string) => ({ [`codex/npcs/${id.slice(4)}.md`]: `---\nid: ${id}\nname: ${name}\nfields:\n  location: ${at}\n---\n` });
+  const HARBOUR = "loc_harb00";
+  const book = () => load({ ...world, "book.yaml": yaml(FIELDS), ...place(HARBOUR, "The Harbour", COAST), ...npc("npc_a00000", "Ringer", ROOM), ...npc("npc_b00000", "Mayor", TOWN), ...npc("npc_c00000", "Pilot", HARBOUR) });
+  const found = (b: Book, type: string, filter: { key: string; value: string; from?: string }) => filterEntries(b, b.entities.filter((e) => e.type === type), { fields: [filter] }, new Map()).map((e) => e.name).sort();
+
+  it("finds what's linked to anything within it, at any depth, and says so", async () => {
+    const b = await book();
+    expect(found(b, "npc", { key: "location", value: TOWN })).toEqual(["Mayor", "Ringer"]);
+    expect(found(b, "npc", { key: "location", value: COAST })).toEqual(["Mayor", "Pilot", "Ringer"]);
+    expect(found(b, "npc", { key: "location", value: ROOM })).toEqual(["Ringer"]);
+    expect(filterValueText(b, { key: "location", value: TOWN })).toBe("Saltmere and within");
+    expect(filterValueText(b, { key: "location", value: ROOM })).toBe("The Bell Room");
+    expect(fieldFiltersText(b, "npc", [{ key: "location", value: TOWN }])).toBe("Location: Saltmere and within");
+  });
+
+  it("finds the places within it, at any depth", async () => {
+    expect(found(await book(), "location", { key: "within", value: COAST })).toEqual(["Saltmere", "The Belfry", "The Bell Room", "The Harbour"]);
+  });
+
+  it("by what it contains is the place it's directly in, as its page says", async () => {
+    const b = await book();
+    expect(found(b, "location", { key: "within", from: "location", value: TOWER })).toEqual(["Saltmere"]);
+    expect(filterValueText(b, { key: "within", from: "location", value: TOWER })).toBe("The Belfry");
+    expect(facetValues(b, b.entities.filter((e) => e.type === "location"), { key: "within", from: "location" })).not.toContain(COAST);
+  });
+
+  it("offers a place where only what's within it is named", async () => {
+    const b = await book();
+    const ringer = b.entities.filter((e) => e.name === "Ringer");
+    expect(facetValues(b, ringer, { key: "location" }).map((v) => filterValueText(b, { key: "location", value: v }))).toEqual(["Saltmere and within", "The Belfry and within", "The Bell Room", "The Coast and within"]);
+  });
+
+  it("reads as it did in a book where nothing nests", async () => {
+    const b = await load({ ...world, "book.yaml": yaml(FIELDS.replaceAll(", nests: true", "")), ...npc("npc_a00000", "Ringer", ROOM), ...npc("npc_b00000", "Mayor", TOWN) });
+    expect(found(b, "npc", { key: "location", value: TOWN })).toEqual(["Mayor"]);
+    expect(filterValueText(b, { key: "location", value: TOWN })).toBe("Saltmere");
+    expect(facetValues(b, b.entities.filter((e) => e.type === "npc"), { key: "location" })).toEqual([TOWN, ROOM].sort((x) => (x === TOWN ? -1 : 1)));
+  });
+
+  it("by a faction counts the factions that are part of it, and by who's in one", async () => {
+    const b = await load({
+      "book.yaml": yaml(`{ key: kind_of_place, holds: text }\n@faction { key: part_of, holds: entry, type: faction, reverse: Includes, nests: true }\n@npc { key: factions, holds: entries, type: faction, reverse: Members }`),
+      "codex/factions/a.md": "---\nid: fac_a00000\nname: The Choir\n---\n",
+      "codex/factions/b.md": "---\nid: fac_b00000\nname: The Low Voices\nfields:\n  part_of: fac_a00000\n---\n",
+      "codex/npcs/v.md": "---\nid: npc_a00000\nname: Voss\nfields:\n  factions: [fac_b00000]\n---\n",
+    });
+    expect(found(b, "npc", { key: "factions", value: "fac_a00000" })).toEqual(["Voss"]);
+    // Read from the factions' end, the value is a person: nobody is within one.
+    expect(found(b, "faction", { key: "factions", from: "npc", value: "npc_a00000" })).toEqual(["The Low Voices"]);
   });
 });

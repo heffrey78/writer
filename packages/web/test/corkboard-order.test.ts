@@ -72,6 +72,15 @@ describe("the cards' filters, from the kind's fields (#25)", () => {
     expect(ids({ character: "char_000001", status: "drafted" })).toEqual([]);
   });
 
+  it("count what's within an entry of a type that nests (D30): pieces on a narrower concept are on the broader one", async () => {
+    const b = await book(novel, [scene("sc_000001", "characters: [char_000001]"), scene("sc_000002", "characters: [char_000002]")]);
+    const types = b.entityTypes.map((t) => (t.key === "character" ? { ...t, fields: [{ key: "under", holds: "entry" as const, type: "character", nests: true }] } : t));
+    const nested = { ...b, entityTypes: types, entities: b.entities.map((e) => (e.id === "char_000002" ? { ...e, fields: { under: "char_000001" } } : e)) };
+    const ids = (f: Record<string, string>) => visibleScenes(nested, f).map((s) => s.id);
+    expect(ids({ character: "char_000001" })).toEqual(["sc_000001", "sc_000002"]);
+    expect(ids({ character: "char_000002" })).toEqual(["sc_000002"]);
+  });
+
   it("are whatever fields another kind marks, and none of the novel's", async () => {
     const kind: BookKind = {
       ...novel,

@@ -113,4 +113,16 @@ describe("W_TIME_OVERLAP", () => {
     expect(await codes(files('characters: [char_aaaaaa]\nlocations: [loc_aaaaaa]\nwhen: { day: 2, time: "11:00" }\n'))).toEqual([]);
     expect(await codes(files('characters: [char_aaaaaa]\nwhen: { day: 2, time: "11:00" }\n'))).toEqual([]);
   });
+
+  it("nor when one place is within the other, at any depth; two within a third are still two places (D30)", async () => {
+    const nested = (within: Record<string, string>) => ({
+      ...files('characters: [char_aaaaaa]\nlocations: [loc_bbbbbb]\nwhen: { day: 2, time: "11:00" }\n'),
+      "book.yaml": `${NOVEL}entity_fields:\n  location:\n    - { key: within, holds: entry, type: location, nests: true }\n`,
+      ...Object.fromEntries([["bridge", "loc_aaaaaa", "The Bridge"], ["station", "loc_bbbbbb", "The Station"], ["town", "loc_cccccc", "The Town"]].map(([file, id, name]) => [`bible/locations/${file}.md`, `---\nid: ${id}\nname: ${name}\n${within[id!] ? `fields:\n  within: ${within[id!]}\n` : ""}---\n`])),
+    });
+    expect(await codes(nested({ loc_aaaaaa: "loc_bbbbbb" }))).toEqual([]);
+    expect(await codes(nested({ loc_bbbbbb: "loc_aaaaaa" }))).toEqual([]);
+    expect(await codes(nested({ loc_aaaaaa: "loc_cccccc", loc_cccccc: "loc_bbbbbb" }))).toEqual([]);
+    expect((await codes(nested({ loc_aaaaaa: "loc_cccccc", loc_bbbbbb: "loc_cccccc" }))).map((x) => x.code)).toEqual(["W_TIME_OVERLAP"]);
+  });
 });

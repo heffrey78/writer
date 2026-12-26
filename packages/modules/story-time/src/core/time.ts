@@ -1,4 +1,4 @@
-import { entriesOf, pieceValues, recordEntries, recordType, recordTypesOf, storyTimeValue, typesThatAre, word, type Book, type BookKind, type FieldDef, type ModuleRecord, type Piece, type RecordTypeDef, type StoryTime, type Word } from "@writer/core";
+import { entriesOf, idsWithin, nestingPath, pieceValues, recordEntries, recordType, recordTypesOf, storyTimeValue, typesThatAre, word, type Book, type BookKind, type FieldDef, type ModuleRecord, type Piece, type RecordTypeDef, type StoryTime, type Word } from "@writer/core";
 
 /*
  * Story time (D14, #30): when each piece happens, a day of the story or a date, and how long it lasts,
@@ -171,7 +171,7 @@ export interface Overlap {
 
 /**
  * Someone in two places at once: a character in two items whose times overlap (on the same scale),
- * whose locations are given and share none. Items without a duration are moments: they overlap only
+ * whose locations are given, share none, and have none within another's (D30: the Belfry is in Saltmere). Items without a duration are moments: they overlap only
  * an item running across them, or a moment at the same time.
  */
 export function overlaps(book: Book, timeline: StoryTimeline): Overlap[] {
@@ -181,6 +181,7 @@ export function overlaps(book: Book, timeline: StoryTimeline): Overlap[] {
     const a = items[i]!;
     const ca = cast(book, a);
     if (!ca.locations.size) continue;
+    const nearby = new Set([...ca.locations].flatMap((l) => [...nestingPath(book, l).map((e) => e.id), ...idsWithin(book, l)]));
     for (let j = i + 1; j < items.length; j++) {
       const b = items[j]!;
       if (b.at.dated !== a.at.dated) continue;
@@ -189,7 +190,7 @@ export function overlaps(book: Book, timeline: StoryTimeline): Overlap[] {
       const together = b.at.start < a.at.end || b.at.start === a.at.start;
       if (!together) continue;
       const cb = cast(book, b);
-      if (!cb.locations.size || [...ca.locations].some((l) => cb.locations.has(l))) continue;
+      if (!cb.locations.size || [...cb.locations].some((l) => ca.locations.has(l) || nearby.has(l))) continue;
       for (const character of ca.characters) if (cb.characters.has(character)) out.push({ character, a, b });
     }
   }

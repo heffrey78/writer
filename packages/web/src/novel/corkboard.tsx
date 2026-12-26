@@ -1,4 +1,4 @@
-import { carrierOf, pieceSections, vocabulary, type Book, type Piece } from "@writer/core";
+import { carrierOf, filterValueText, pieceSections, vocabulary, type Book, type Piece } from "@writer/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { GripVertical } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
@@ -179,7 +179,7 @@ export function FieldFilters({ novel, filter, setFilter }: { novel: Book; filter
   return (
     <>
       {filtersOf(novel).map((d) => (
-        <FilterSelect key={d.param} label={d.label} value={filter[d.param]} onChange={(v) => setFilter(d.param, v)} options={entries(d.entityType).map((e) => [e.id, e.name])} />
+        <FilterSelect key={d.param} label={d.label} value={filter[d.param]} onChange={(v) => setFilter(d.param, v)} options={entries(d.entityType).map((e) => [e.id, filterValueText(novel, { key: d.param, value: e.id })])} />
       ))}
       <FilterSelect label="Status" value={filter["status"]} onChange={(v) => setFilter("status", v)} options={novel.kind.statuses.map((s) => [s.key, s.key])} />
     </>

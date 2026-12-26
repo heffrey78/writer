@@ -1,3 +1,4 @@
+import { idsWithin, nestingField, nestingPath } from "./nesting.ts";
 import { linksOf } from "./links.ts";
 import type { EntryPresence } from "./entry-presence.ts";
 import type { BookKind, ItemProp } from "./kinds.ts";
@@ -218,14 +219,14 @@ export function filterEntries(book: Book, entities: readonly Entity[], filters: 
   const pieces = filters.in !== undefined ? piecesInSection(book, filters.in) : undefined;
   const inSection = pieces && new Set(pieces.map((p) => p.id));
   const tags = filters.tags?.map(searchable);
-  const wanted = filters.fields?.length ? filters.fields.map((f) => ({ said: saidFor(book, f), value: searchable(f.value.trim()) })) : undefined;
+  const wanted = filters.fields?.length ? filters.fields.map((f) => ({ said: saidFor(book, f), values: new Set([f.value.trim(), ...countedWithin(book, f)].map(searchable)) })) : undefined;
   return entities.filter((e) => {
     if (filters.types?.length && !filters.types.includes(e.type)) return false;
     if (tags?.length) {
       const has = new Set(e.tags.map(searchable));
       if (!tags.every((t) => has.has(t))) return false;
     }
-    if (wanted && !wanted.every(({ said, value }) => said(e).some((x) => searchable(x) === value))) return false;
+    if (wanted && !wanted.every(({ said, values }) => said(e).some((x) => values.has(searchable(x))))) return false;
     const p = presences.get(e.id);
     if (filters.absent && (p?.count ?? 0) > 0) return false;
     if (filters.role !== undefined) {
@@ -234,6 +235,20 @@ export function filterEntries(book: Book, entities: readonly Entity[], filters: 
     } else if (inSection && !p?.scenes.some((s) => s.mark !== "absent" && inSection.has(s.scene.id))) return false;
     return true;
   });
+}
+
+/** Whether a facet's values are entries that count what's within them (D30). Not what a place contains, read back from its places: that's those directly in it. */
+const readsWithin = (book: Pick<Book, "entityTypes">, { key, detail, from }: Omit<EntryFieldFilter, "value">): boolean => detail === undefined && !(from !== undefined && nestingField(book, from)?.key === key);
+
+/** The entries a filter's value counts besides itself (D30): in Saltmere is in the Belfry too. */
+function countedWithin(book: Pick<Book, "entityTypes" | "entities">, { value, ...facet }: EntryFieldFilter): ReadonlySet<string> {
+  return readsWithin(book, facet) ? idsWithin(book, value.trim()) : new Set();
+}
+
+/** A facet's values with what each is within (D30), once each: Saltmere can be asked for where only the Belfry is named. */
+export function withOuterValues(book: Pick<Book, "entityTypes" | "entities">, facet: Omit<EntryFieldFilter, "value">, values: readonly string[]): string[] {
+  if (!readsWithin(book, facet)) return [...values];
+  return [...new Set(values.flatMap((v) => [v, ...nestingPath(book, v).map((e) => e.id)]))];
 }
 
 /**
@@ -347,15 +362,16 @@ export function filterFacets(book: Pick<Book, "kind" | "entityTypes"> & Partial<
   ];
 }
 
-/** The values a facet has among some entries, each once, by how they read. Empty values aren't offered. */
+/** The values a facet has among some entries, and what those are within (D30), each once, by how they read. Empty values aren't offered. */
 export function facetValues(book: FacetBook, entities: readonly Entity[], facet: Omit<EntryFieldFilter, "value">): string[] {
-  if (facet.detail === undefined && facet.from === undefined && facet.relationship === undefined) return fieldValues(book, entities, facet.key);
-  return distinct(entities.flatMap(saidFor(book, facet)), (value) => filterValueText(book, { ...facet, value }));
+  if (facet.detail === undefined && facet.from === undefined && facet.relationship === undefined) return distinct(withOuterValues(book, facet, fieldValues(book, entities, facet.key)), (value) => filterValueText(book, { ...facet, value }));
+  return distinct(withOuterValues(book, facet, entities.flatMap(saidFor(book, facet))), (value) => filterValueText(book, { ...facet, value }));
 }
 
-/** A filter's value as it reads: an entry's ID as its name, a scale's number as its word. */
-export function filterValueText(book: Pick<Book, "entityTypes" | "entities">, { key, value, detail, from }: EntryFieldFilter): string {
-  if (detail === undefined) return fieldText(book, value);
+/** A filter's value as it reads: an entry's ID as its name, saying where it counts what's within it ("Saltmere and within", D30); a scale's number as its word. */
+export function filterValueText(book: Pick<Book, "entityTypes" | "entities">, filter: EntryFieldFilter): string {
+  const { key, value, detail, from } = filter;
+  if (detail === undefined) return `${fieldText(book, value)}${countedWithin(book, filter).size ? " and within" : ""}`;
   const types = from === undefined ? book.entityTypes : book.entityTypes.filter((t) => t.key === from);
   const prop = types.flatMap((t) => t.fields ?? []).filter((f) => f.key === key).flatMap((f) => f.item ?? []).find((p) => p.key === detail);
   return prop?.kind === "scale" ? (prop.labels[value] ?? value) : value;
