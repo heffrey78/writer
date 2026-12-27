@@ -5,6 +5,7 @@ import type { BookKind } from "@writer/core";
 export const novel: BookKind = {
   key: "novel",
   linkFolds: novelFolds,
+  nesting: [{ type: "location", field: { key: "within", holds: "entry", type: "location", reverse: "Contains", card: true, nests: true } }],
   label: "Novel",
   plural: "Novels",
   prefix: "nv",

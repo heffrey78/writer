@@ -133,3 +133,38 @@ describe("saying a type's field nests", () => {
     await refused(bible.addLinkKind(["location"], WITHIN), /can't say what's within what yet/);
   });
 });
+
+describe("the first place put within another in a book from before (#465)", () => {
+  const plain = () => {
+    start("");
+    for (const id of [BELFRY, ROOM]) writeFileSync(join(dir, FILES[id]!), read(FILES[id]!).replace(/\nfields:\n  within: .*\n/, "\n"));
+    gitIn(dir, "commit", "-qam", "Nowhere yet");
+  };
+
+  it("declares the kind's field and writes the link in one commit, the book's other fields and comments as they were", async () => {
+    plain();
+    writeFileSync(join(dir, "book.yaml"), `${read("book.yaml")}# The end.\n`);
+    gitIn(dir, "commit", "-qam", "A comment");
+    const before = Number(commits());
+    const was = (await book()).entityTypes;
+    await bible.addLink({ kind: "location.within", from: BELFRY, to: TOWN });
+    expect(Number(commits())).toBe(before + 1);
+    expect(await within()).toEqual({ [TOWN]: undefined, [BELFRY]: TOWN, [ROOM]: undefined });
+    expect(read("book.yaml")).toContain("# The end.");
+    const now = (await book()).entityTypes;
+    const at = (types: typeof was, type: string) => types.find((t) => t.key === type)!.fields ?? [];
+    expect(at(now, "location")).toEqual([...at(was, "location"), { ...WITHIN, card: true }]);
+    expect(now.filter((t) => t.key !== "location")).toEqual(was.filter((t) => t.key !== "location"));
+    expect(validateBook(await book()).filter((d) => d.severity === "error")).toEqual([]);
+    // The next one writes only its own file.
+    await bible.addLink({ kind: "location.within", from: ROOM, to: BELFRY });
+    expect(gitIn(dir, "show", "--name-only", "--format=").trim()).toBe(FILES[ROOM]);
+  });
+
+  it("isn't offered where entries hold something else by that name, and nothing is written", async () => {
+    plain();
+    writeFileSync(join(dir, FILES[ROOM]!), `---\nid: ${ROOM}\nname: The Bell Room\nfields:\n  within: the old tower\n---\n`);
+    gitIn(dir, "commit", "-qam", "In words");
+    await refused(bible.addLink({ kind: "location.within", from: BELFRY, to: TOWN }), /no kind of link/);
+  });
+});

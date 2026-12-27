@@ -1,8 +1,8 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Page } from "@playwright/test";
-import { axe, expect, openView, palette, test, type App } from "./fixtures.ts";
+import { devices, type Page } from "@playwright/test";
+import { axe, expect, openView, palette, test, unmoved, type App } from "./fixtures.ts";
 
 /*
  * What's within a place counts as in it (D30, #464): a new campaign's NPC in the Belfry is found by
@@ -69,4 +69,151 @@ test("the map filtered on a town shows who's in its belfry (#464)", async ({ pag
   await expect(people).toHaveText([/^Old Ringer/]);
   await expect(page.getByRole("button", { name: "Remove the filter: Location: Saltmere and within" })).toBeVisible();
   await both(page);
+});
+
+/** The sample campaign, from before places could be within each other, with the Belfry named in Prep. */
+async function older(page: Page, app: App) {
+  const dir = app.bookRepo(unmoved("sample-campaign"), "older");
+  const prep = join(dir, "sessions/01-the-drowned-bell/01-session-1/01-prep.md");
+  writeFileSync(prep, `${readFileSync(prep, "utf8").trimEnd()}\n\nThe bell rings in [the Belfry](#loc_be1fry).\n`);
+  writeFileSync(join(dir, "codex/locations/room.md"), "---\nid: loc_r00m00\nname: The Bell Room\n---\n");
+  app.git(dir, "add", "-A");
+  app.git(dir, "commit", "-qm", "The bell rings");
+  await app.restart(dir);
+  await page.goto(app.launchUrl);
+  await expect(page.getByRole("textbox", { name: "Session text" })).toBeVisible();
+  const read = (file: string) => readFileSync(join(dir, file), "utf8");
+  return { dir, read, commits: () => Number(app.git(dir, "rev-list", "--count", "HEAD").trim()) };
+}
+
+/** Puts the entry that's open within another, from its path, by keyboard. */
+async function putWithin(page: Page, name: string) {
+  await page.getByRole("button", { name: /^Within/ }).press("Enter");
+  await page.keyboard.type(name);
+  await page.keyboard.press("Enter");
+}
+
+test("a place put within another in a book from before: its path, what's named within, never a circle, and taken out again (#465)", async ({ page, app }) => {
+  const { dir, read, commits } = await older(page, app);
+  const before = commits();
+  await palette(page, "location: the belfry");
+  const add = page.getByRole("button", { name: "Put it within another location" });
+  await expect(add).toBeVisible();
+  // Offered, and nothing written for it.
+  expect(app.git(dir, "status", "--porcelain")).toBe("");
+  expect(read("book.yaml")).not.toContain("nests");
+  await add.press("Enter");
+  await putWithin(page, "saltmere");
+  await both(page);
+  await page.getByRole("button", { name: "Save" }).press("Enter");
+  const path = page.getByRole("navigation", { name: "What The Belfry is within" });
+  await expect(path.getByRole("listitem")).toHaveText(["Saltmere›"]);
+  await expect(page.getByRole("button", { name: "Edit what it's within" })).toBeFocused();
+  expect(commits()).toBe(before + 1);
+  expect(read("codex/locations/belfry.md")).toContain("fields:\n  within: loc_tw0wn1\n");
+  expect(read("book.yaml")).toContain("nests: true");
+  // Said once: the path over its name, and no row of its own.
+  await expect(page.getByRole("main").getByText("Within", { exact: true })).toHaveCount(0);
+  await both(page);
+
+  // Up the path: Saltmere contains it, and what names it is a group after Saltmere's own.
+  await path.getByRole("link", { name: "Saltmere" }).press("Enter");
+  await expect(page.getByRole("region", { name: "Links" })).toContainText("ContainsThe Belfry");
+  const own = page.getByRole("list", { name: "Passages naming Saltmere" });
+  const within = page.getByRole("region", { name: "Within Saltmere · 2" });
+  await expect(own).toContainText("reach Saltmere at dusk");
+  await expect(own).not.toContainText("The bell rings in");
+  await expect(within).toContainText("The bell rings in the Belfry");
+  await both(page);
+
+  // Within the Belfry would be a circle: it says why, and what to change; nothing is saved.
+  await palette(page, "change what saltmere is within");
+  await putWithin(page, "belfry");
+  await expect(page.getByRole("alert")).toHaveText(/Saltmere can't be within The Belfry: The Belfry is within Saltmere .* Change The Belfry's “Within” first\./);
+  await page.getByRole("button", { name: "Save" }).press("Enter");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await both(page);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Put it within another location" })).toBeFocused();
+  expect(commits()).toBe(before + 1);
+
+  // Changed, then taken out.
+  await palette(page, "location: the belfry");
+  await page.getByRole("button", { name: "Edit what it's within" }).press("Enter");
+  await putWithin(page, "bell room");
+  await page.getByRole("button", { name: "Save" }).press("Enter");
+  await expect(path.getByRole("listitem")).toHaveText(["The Bell Room›"]);
+  await page.getByRole("button", { name: "Edit what it's within" }).press("Enter");
+  await putWithin(page, "nothing");
+  await page.getByRole("button", { name: "Save" }).press("Enter");
+  await expect(add).toBeVisible();
+  await expect.poll(() => read("codex/locations/belfry.md")).not.toContain("within");
+});
+
+test("from the outer one's end, the first Contains in a book from before is declared with its link (#465)", async ({ page, app }) => {
+  const { read, commits } = await older(page, app);
+  const before = commits();
+  await palette(page, "location: saltmere");
+  await page.getByRole("region", { name: "Links" }).getByRole("button", { name: "Add a link…" }).press("Enter");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox", { name: "Kind of link" }).selectOption({ label: "Contains" });
+  await dialog.getByRole("button", { name: /^With/ }).press("Enter");
+  await page.keyboard.type("belfry");
+  await page.keyboard.press("Enter");
+  await dialog.getByRole("button", { name: "Add link" }).press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Links" })).toContainText("ContainsThe Belfry");
+  expect(commits()).toBe(before + 1);
+  expect(read("book.yaml")).toContain("nests: true");
+
+  // Edited from this end: the Belfry out, the Bell Room in.
+  const row = page.getByRole("region", { name: "Links" });
+  await row.getByRole("button", { name: "Edit “Contains”" }).press("Enter");
+  await page.getByRole("button", { name: "Remove “The Belfry”" }).press("Enter");
+  await page.getByRole("button", { name: "Save" }).press("Enter");
+  await expect.poll(() => read("codex/locations/belfry.md")).not.toContain("within");
+});
+
+test("the Fields dialog lets any type's entries be within each other, by one field (#465)", async ({ page, app }) => {
+  const { read } = await older(page, app);
+  await palette(page, "codex");
+  await page.getByRole("button", { name: "Fields of items" }).press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Fields of items" });
+  await dialog.getByRole("button", { name: "Add a field" }).press("Enter");
+  await page.keyboard.type("Kept in");
+  const field = dialog.getByRole("listitem", { name: "Kept in" });
+  const nests = field.getByRole("checkbox", { name: "Says what each item is within" });
+  await field.getByRole("combobox", { name: "Holds" }).selectOption({ label: "An entry" });
+  await expect(nests).toHaveCount(0);
+  await field.getByRole("combobox", { name: "Of the type" }).selectOption({ label: "Item" });
+  await field.getByRole("checkbox", { name: /Can change/ }).check();
+  await nests.press("Space");
+  await expect(nests).toBeChecked();
+  await expect(field.getByRole("checkbox", { name: /Can change/ })).not.toBeChecked();
+  await expect(dialog.getByRole("status")).toHaveText(/^Kept in says what each item is within: it can't change/);
+  await both(page);
+  await dialog.getByRole("button", { name: "Save the fields" }).press("Enter");
+  await expect(dialog).toHaveCount(0);
+  expect(read("book.yaml")).toMatch(/kept_in[\s\S]*nests: true/);
+});
+
+test.describe("on a phone", () => {
+  const { viewport, deviceScaleFactor, userAgent } = devices["Pixel 7"]!;
+  test.use({ viewport, deviceScaleFactor, userAgent, hasTouch: true });
+
+  test("a place is put within another by touch, and its path fits (#465)", async ({ page, app }) => {
+    await older(page, app);
+    await page.goto(page.url().replace(/\/novels\/([^/]+).*$/, "/novels/$1/bible/loc_be1fry"));
+    await page.getByRole("button", { name: "Put it within another location" }).tap();
+    await page.getByRole("button", { name: /^Within/ }).tap();
+    await page.getByRole("option", { name: "Saltmere" }).tap();
+    await page.getByRole("button", { name: "Save" }).tap();
+    const up = page.getByRole("navigation", { name: "What The Belfry is within" }).getByRole("link", { name: "Saltmere" });
+    await expect(up).toBeVisible();
+    expect((await up.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+    await both(page);
+    await up.tap();
+    await expect(page.getByRole("heading", { name: "Saltmere", exact: true })).toBeVisible();
+  });
 });

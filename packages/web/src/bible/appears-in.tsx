@@ -1,5 +1,5 @@
-import { entryPresence, passagesOf, sectionById, vocabulary, type Book, type Entity, type Passage, type PresenceMark } from "@writer/core";
-import { useMemo, useState } from "react";
+import { entryPresence, idsWithin, passagesOf, passagesOfAny, sectionById, vocabulary, type Book, type Entity, type Passage, type PresenceMark } from "@writer/core";
+import { useId, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { requestPassage } from "../novel/go-to-passage.ts";
 import { useCurrentScene } from "../novel/current.ts";
@@ -15,7 +15,8 @@ import { markWords } from "./strip.tsx";
  * Appears in (#135, #153): what the book says about an entry. Every passage that names it, linked or
  * written as plain words, grouped by piece in reading order, each saying the entry's role there as
  * the strip does. Chips narrow it to a role or to the names not linked; a passage opens its piece
- * with its sentence selected, and a name not linked is linked from here (#154).
+ * with its sentence selected, and a name not linked is linked from here (#154). After its own come the
+ * passages naming what's within it (D30), as a group of their own.
  */
 
 /** Shown at first; More shows the rest. */
@@ -38,6 +39,12 @@ export function usePassages(novel: Book, id: string | undefined): Passage[] {
   }, [novel, id]);
 }
 
+/** The passages naming what's within an entry (D30), each with the entry it names. */
+export type PassageWithin = ReturnType<typeof passagesOfAny>[number];
+export function usePassagesWithin(novel: Book, id: string | undefined): PassageWithin[] {
+  return useMemo(() => (id ? passagesOfAny(novel, idsWithin(novel, id)) : []), [novel, id]);
+}
+
 type Show = "all" | "unlinked" | Exclude<PresenceMark, "absent">;
 const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -47,6 +54,7 @@ export function AppearsIn({
   entity,
   workspace,
   passages,
+  within = [],
   compact,
   id,
 }: {
@@ -55,6 +63,8 @@ export function AppearsIn({
   entity: Entity;
   workspace: Workspace;
   passages: Passage[];
+  /** What names the entries within it: a group of their own, after its own. */
+  within?: PassageWithin[];
   compact?: boolean;
   id?: string;
 }) {
@@ -63,6 +73,8 @@ export function AppearsIn({
   const current = useCurrentScene((s) => s.scene?.id);
   const [showing, setShowing] = useState<Show>("all");
   const [more, setMore] = useState(false);
+  const [moreWithin, setMoreWithin] = useState(false);
+  const withinHeading = useId();
   // Linked from here, until the book is read again with the mention in it.
   const [linked, setLinked] = useState<ReadonlySet<Passage>>(new Set());
   const show = useNotice((n) => n.show);
@@ -73,7 +85,7 @@ export function AppearsIn({
     const to = requestPassage(novelId, p);
     if (to) void navigate(to);
   };
-  const link = async (p: Passage) => {
+  const link = async (p: Passage, entity: Entity) => {
     const words = p.text.slice(...p.at);
     const undo = await linkPassage(workspace, novel, p, entity.id);
     if (!undo) {
@@ -132,6 +144,84 @@ export function AppearsIn({
     else groups.push({ piece: p.piece, passages: [p] });
   }
 
+  /** One passage: opens its piece there, and links its name where it isn't linked. `role` is read before it. */
+  const passageRow = (p: Passage, i: number, role: string, entity: Entity) => {
+    const linkedHere = isLinked(p);
+    return (
+      <li key={i} className="-mx-2 flex items-start gap-1">
+        <button
+          type="button"
+          onClick={() => open(p)}
+          onKeyDown={(e) => {
+            // Alt+Enter links it, as in the text.
+            if (e.key !== "Enter" || !e.altKey || linkedHere) return;
+            e.preventDefault();
+            void link(p, entity);
+          }}
+          title={`Open “${p.piece.title}” at this passage${linkedHere ? "" : " (Alt+Enter links the name)"}`}
+          aria-keyshortcuts={linkedHere ? undefined : "Alt+Enter"}
+          className={cn(
+            "block min-w-0 flex-1 rounded-md border-l-2 px-2 py-1 text-left font-prose hover:bg-accent-soft/60 focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none",
+            linkedHere ? "border-rule" : "border-warn/60",
+            compact ? "text-sm" : "text-[15px] leading-snug",
+          )}
+        >
+          <span className="sr-only">
+            {p.piece.title}, {role}
+            {linkedHere ? "" : ", not linked"}:{" "}
+          </span>
+          {p.text.slice(0, p.at[0])}
+          <mark className={cn("rounded-sm px-0.5 text-ink", linkedHere ? "bg-accent-soft" : "bg-warn-soft underline decoration-warn decoration-dashed underline-offset-2")}>{p.text.slice(...p.at)}</mark>
+          {p.text.slice(p.at[1])}
+        </button>
+        {!linkedHere && (
+          <button
+            type="button"
+            onClick={() => void link(p, entity)}
+            aria-label={`Link “${p.text.slice(...p.at)}” in “${p.piece.title}” to ${entity.name}`}
+            className="mt-0.5 shrink-0 rounded-md border border-warn/50 px-2 py-0.5 text-xs text-warn hover:bg-warn-soft focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
+          >
+            Link it
+          </button>
+        )}
+        {!linkedHere && judgementOf(p, entity.id) && (
+          <button
+            type="button"
+            onClick={() => void notAName(judgementOf(p, entity.id)!, p.text.slice(...p.at))}
+            aria-label={`“${p.text.slice(...p.at)}” in “${p.piece.title}” isn't ${entity.name}: not a name here`}
+            title="Not a name here: stop offering it for linking"
+            className="mt-0.5 shrink-0 rounded-md border border-rule px-2 py-0.5 text-xs text-muted hover:bg-panel hover:text-ink focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
+          >
+            Not a name here
+          </button>
+        )}
+      </li>
+    );
+  };
+
+  const byId = new Map(novel.entities.map((e) => [e.id, e]));
+  const listedWithin = moreWithin ? within : within.slice(0, FIRST);
+  const groupsWithin: { piece: Passage["piece"]; passages: PassageWithin[] }[] = [];
+  for (const x of listedWithin) {
+    const last = groupsWithin.at(-1);
+    if (last?.piece === x.passage.piece) last.passages.push(x);
+    else groupsWithin.push({ piece: x.passage.piece, passages: [x] });
+  }
+  const pieceLine = (piece: Passage["piece"], role?: string) => {
+    const section = sectionById(novel, piece.sectionId);
+    return (
+      <p className="text-sm">
+        <Link to={`/novels/${novelId}/scene/${piece.id}`} className="font-medium underline-offset-2 hover:underline">
+          {piece.title}
+        </Link>
+        <span className="text-muted">
+          {section?.title ? ` · ${section.title}` : ""}
+          {role ? ` · ${role}` : ""}
+        </span>
+      </p>
+    );
+  };
+
   return (
     <ProfileSection title={`Appears in · ${passages.length}`} {...(id ? { id } : {})}>
       {passages.length === 0 ? (
@@ -165,72 +255,12 @@ export function AppearsIn({
           )}
           <ol aria-label={`Passages naming ${entity.name}`} className="grid gap-3">
             {groups.map((g) => {
-              const section = sectionById(novel, g.piece.sectionId);
               const role = said(markOf(g.passages[0]!));
               return (
                 <li key={g.piece.id} className="grid gap-1">
-                  <p className="text-sm">
-                    <Link to={`/novels/${novelId}/scene/${g.piece.id}`} className="font-medium underline-offset-2 hover:underline">
-                      {g.piece.title}
-                    </Link>
-                    <span className="text-muted">
-                      {section?.title ? ` · ${section.title}` : ""} · {role}
-                    </span>
-                  </p>
+                  {pieceLine(g.piece, role)}
                   <ul className="grid gap-1">
-                    {g.passages.map((p, i) => {
-                      const linkedHere = isLinked(p);
-                      return (
-                        <li key={i} className="-mx-2 flex items-start gap-1">
-                          <button
-                            type="button"
-                            onClick={() => open(p)}
-                            onKeyDown={(e) => {
-                              // Alt+Enter links it, as in the text.
-                              if (e.key !== "Enter" || !e.altKey || linkedHere) return;
-                              e.preventDefault();
-                              void link(p);
-                            }}
-                            title={`Open “${g.piece.title}” at this passage${linkedHere ? "" : " (Alt+Enter links the name)"}`}
-                            aria-keyshortcuts={linkedHere ? undefined : "Alt+Enter"}
-                            className={cn(
-                              "block min-w-0 flex-1 rounded-md border-l-2 px-2 py-1 text-left font-prose hover:bg-accent-soft/60 focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none",
-                              linkedHere ? "border-rule" : "border-warn/60",
-                              compact ? "text-sm" : "text-[15px] leading-snug",
-                            )}
-                          >
-                            <span className="sr-only">
-                              {g.piece.title}, {role}
-                              {linkedHere ? "" : ", not linked"}:{" "}
-                            </span>
-                            {p.text.slice(0, p.at[0])}
-                            <mark className={cn("rounded-sm px-0.5 text-ink", linkedHere ? "bg-accent-soft" : "bg-warn-soft underline decoration-warn decoration-dashed underline-offset-2")}>{p.text.slice(...p.at)}</mark>
-                            {p.text.slice(p.at[1])}
-                          </button>
-                          {!linkedHere && (
-                            <button
-                              type="button"
-                              onClick={() => void link(p)}
-                              aria-label={`Link “${p.text.slice(...p.at)}” in “${g.piece.title}” to ${entity.name}`}
-                              className="mt-0.5 shrink-0 rounded-md border border-warn/50 px-2 py-0.5 text-xs text-warn hover:bg-warn-soft focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
-                            >
-                              Link it
-                            </button>
-                          )}
-                          {!linkedHere && judgementOf(p, entity.id) && (
-                            <button
-                              type="button"
-                              onClick={() => void notAName(judgementOf(p, entity.id)!, p.text.slice(...p.at))}
-                              aria-label={`“${p.text.slice(...p.at)}” in “${g.piece.title}” isn't ${entity.name}: not a name here`}
-                              title="Not a name here: stop offering it for linking"
-                              className="mt-0.5 shrink-0 rounded-md border border-rule px-2 py-0.5 text-xs text-muted hover:bg-panel hover:text-ink focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
-                            >
-                              Not a name here
-                            </button>
-                          )}
-                        </li>
-                      );
-                    })}
+                    {g.passages.map((p, i) => passageRow(p, i, role, entity))}
                   </ul>
                 </li>
               );
@@ -243,6 +273,26 @@ export function AppearsIn({
           )}
           {!compact && <p className="text-xs text-muted">Each passage opens its {w.piece.one} with its sentence selected.</p>}
         </>
+      )}
+      {within.length > 0 && (
+        <section aria-labelledby={withinHeading} className="grid gap-3 pt-2">
+          <h3 id={withinHeading} className="text-sm font-medium">
+            Within {entity.name} · {within.length}
+          </h3>
+          <ol aria-label={`Passages naming what's within ${entity.name}`} className="grid gap-3">
+            {groupsWithin.map((g) => (
+              <li key={g.piece.id} className="grid gap-1">
+                {pieceLine(g.piece)}
+                <ul className="grid gap-1">{g.passages.map((x, i) => passageRow(x.passage, i, byId.get(x.id)!.name, byId.get(x.id)!))}</ul>
+              </li>
+            ))}
+          </ol>
+          {within.length > listedWithin.length && (
+            <button type="button" onClick={() => setMoreWithin(true)} className="justify-self-start text-sm text-accent underline decoration-accent/35 underline-offset-[3px] hover:decoration-accent">
+              Show {within.length - listedWithin.length} more within {entity.name}
+            </button>
+          )}
+        </section>
       )}
     </ProfileSection>
   );

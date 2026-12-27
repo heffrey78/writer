@@ -1,6 +1,8 @@
 import fc from "fast-check";
+import { fileURLToPath } from "node:url";
+import { nodeSource } from "@writer/core/node";
 import { describe, expect, it } from "vitest";
-import { directlyWithin, facetValues, fieldFiltersText, filterEntries, filterValueText, idsWithin, linkWhere, loadBook, memorySource, nestingCycles, nestingField, nestingPath, nestingProblem, validate, writtenField, type Book } from "../src/index.ts";
+import { directlyWithin, facetValues, fieldFiltersText, filterEntries, filterValueText, idsWithin, linkWhere, loadBook, memorySource, nestingCycles, nestingField, nestingPath, nestingProblem, passagesOf, passagesOfAny, validate, writtenField, type Book } from "../src/index.ts";
 import "./kinds.ts";
 
 /* D30 (#406, #463): entries within entries, by a type's field that says it nests. */
@@ -200,5 +202,18 @@ describe("a filter on a place (#464)", () => {
     expect(found(b, "npc", { key: "factions", value: "fac_a00000" })).toEqual(["Voss"]);
     // Read from the factions' end, the value is a person: nobody is within one.
     expect(found(b, "faction", { key: "factions", from: "npc", value: "npc_a00000" })).toEqual(["The Low Voices"]);
+  });
+});
+
+describe("the passages naming what's within an entry (#465)", () => {
+  it("are each entry's own, together in reading order", async () => {
+    const b = await loadBook(nodeSource(fileURLToPath(new URL("../../../examples/sample-novel", import.meta.url))));
+    const ids = b.entities.map((e) => e.id);
+    const all = passagesOfAny(b, new Set(ids));
+    expect(all.length).toBeGreaterThan(20);
+    for (const id of ids) expect(all.filter((x) => x.id === id).map((x) => x.passage)).toEqual(passagesOf(b, id));
+    const at = all.map((x) => x.passage.piece.position);
+    expect(at).toEqual([...at].sort((x, y) => x - y));
+    expect(passagesOfAny(b, new Set())).toEqual([]);
   });
 });

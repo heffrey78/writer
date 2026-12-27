@@ -1,6 +1,6 @@
 import type { EntityFields, Reference } from "@writer/client";
 import { referenceText } from "./references.ts";
-import { entityOfLabel, fieldsOfType, linkChoices, notesMentioning, readFields, roleOf, vocabulary, type Entity, type Book, type Relationship } from "@writer/core";
+import { entityOfLabel, fieldsOfType, linkChoices, notesMentioning, readFields, roleOf, vocabulary, withNestingOffers, type Entity, type Book, type Relationship } from "@writer/core";
 import { useGitHubRepo } from "../github/repo.ts";
 import { EntryTasks } from "../tasks/about.tsx";
 import { useIssueList } from "../issues/use-issues.ts";
@@ -28,8 +28,9 @@ import { RelationshipArcs } from "./arcs.tsx";
 import { AddLinkDialog } from "./add-link.tsx";
 import { NotesAbout } from "../notes/notes-about.tsx";
 import { InTheStory } from "./strip.tsx";
-import { AppearsIn, usePassages } from "./appears-in.tsx";
+import { AppearsIn, usePassages, usePassagesWithin } from "./appears-in.tsx";
 import { QuotesFrom } from "./quotes-from.tsx";
+import { canBeWithin, PutWithin, WITHIN, WithinPath } from "./within.tsx";
 import { TypeSections } from "./type-sections.tsx";
 import { typeOf } from "./types.ts";
 import { useEntryNotesMove } from "../novel/new-format.tsx";
@@ -87,9 +88,13 @@ export function EntryPage({
     return () => clearTimeout(t);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const passages = usePassages(novel, rest ? entity.id : undefined);
+  // Those within it are on its page; its tab beside the text keeps to its own.
+  const passagesWithin = usePassagesWithin(novel, rest && !tab ? entity.id : undefined);
   // A book with relationships, or kinds of them: one not yet moved (#443). Any other has only links (#458).
   const unmoved = novel.relationships.length > 0 || novel.relationshipTypes.length > 0;
   const links = linkRowsOf(novel, entity.id).reduce((n, r) => n + r.links.length, 0) + novel.relationships.filter((r) => r.from === entity.id || r.to === entity.id).length;
+  // With the kind's field for entries within entries, where the book hasn't it yet: it's declared when first used.
+  const linkable = linkChoices(withNestingOffers(novel), entity.id).length > 0;
   const notes = useMemo(() => notesMentioning(novel, entity.id), [novel, entity.id]);
   const place = useInPlace(startEditing);
   // Read at one piece (#140): its fields and its relationships as they are there. Beside the text, the
@@ -160,7 +165,8 @@ export function EntryPage({
       tab
         ? []
         : [
-            ...(linkChoices(novel, entity.id).length ? [{ id: "entry.addLink", title: `Add a link to ${entity.name}…`, group: vocabulary(novel.kind).codex.One, keywords: ["link", "relationship", "member", "connect"], run: () => setAddingLink(true) }] : []),
+            ...(linkable ? [{ id: "entry.addLink", title: `Add a link to ${entity.name}…`, group: vocabulary(novel.kind).codex.One, keywords: ["link", "relationship", "member", "connect"], run: () => setAddingLink(true) }] : []),
+            ...(canBeWithin(novel, entity) ? [{ id: "entry.within", title: `Change what ${entity.name} is within…`, group: vocabulary(novel.kind).codex.One, keywords: ["inside", "part of", "contains", "move", "nest", "parent"], run: () => place.start(WITHIN) }] : []),
             { id: "entry.merge", title: `Merge ${entity.name} into another ${typeOf(novel, entity)?.label.toLowerCase() ?? vocabulary(novel.kind).entity.one}…`, group: vocabulary(novel.kind).codex.One, keywords: ["duplicate", "same", "combine"], run: () => useMergeDialog.getState().open(entity.id) },
             ...(changing ? [{ id: "entry.readAt", title: `Show ${entity.name} as of ${vocabulary(novel.kind).piece.a}…`, group: vocabulary(novel.kind).codex.One, keywords: ["read at", "then", "changes", "time"], run: () => readAtPicker() }] : []),
           ],
@@ -225,6 +231,15 @@ export function EntryPage({
             </Button>
           </div>}
 
+          <WithinPath
+            novelId={novelId}
+            novel={novel}
+            entity={entity}
+            place={place}
+            change={change}
+            addLink={(kind, to) => save(() => api.bible.addLink(novelId, { kind, from: entity.id, to }))}
+          />
+
           {place.editing === "name" ? (
             <>
               {/* Still the page's (or panel's) heading while it's edited. */}
@@ -241,6 +256,8 @@ export function EntryPage({
               <PencilButton place={place} part="name" label="name" />
             </div>
           )}
+
+          <PutWithin novel={novel} entity={entity} place={place} />
 
           {place.editing === "aliases" ? (
             <TextEditor place={place} label="Other names" hint="Separated by commas. Recognised when suggesting mentions." value={entity.aliases.join(", ")} onSave={(v) => change({ aliases: list(v) })} />
@@ -304,7 +321,7 @@ export function EntryPage({
             compact={tab}
             id={part("links")}
             action={
-              linkChoices(novel, entity.id).length > 0 ? (
+              linkable ? (
                 <Button
                   ref={(el) => {
                     addLinkButton.current = el;
@@ -371,7 +388,7 @@ export function EntryPage({
       {!tab && <EntryTasks novelId={novelId} novel={novel} entity={entity} />}
 
       <InTheStory novelId={novelId} novel={novel} entity={entity} compact={tab} id={part("story")} />
-      <AppearsIn novelId={novelId} novel={novel} entity={entity} workspace={workspace} passages={passages} compact={tab} id={part("passages")} />
+      <AppearsIn novelId={novelId} novel={novel} entity={entity} workspace={workspace} passages={passages} within={passagesWithin} compact={tab} id={part("passages")} />
       {!tab && <TypeSections novelId={novelId} novel={novel} entity={entity} workspace={workspace} />}
 
       </>}

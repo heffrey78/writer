@@ -220,6 +220,12 @@ export interface BookKind extends Noun {
    * an earlier field that say the same thing become one field, as a new book of the kind has it.
    */
   linkFolds?: LinkFolds;
+  /**
+   * The types whose entries can be within each other (D30, #465), each with the field that says so, as a
+   * new book of the kind declares it. A book from before hasn't got it: it's offered there, and declared
+   * when it's first used.
+   */
+  nesting?: readonly { type: string; field: EntryFieldDef }[];
   /** The levels of sections, outermost first. */
   levels: readonly LevelDef[];
   /** The writing unit: one file of prose (formerPrefixes as a level's). */

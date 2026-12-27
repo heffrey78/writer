@@ -1,4 +1,4 @@
-import { fieldLabel, fieldsOfType } from "./entry-fields.ts";
+import { CARD_FIELDS, fieldLabel, fieldsOfType } from "./entry-fields.ts";
 import { fieldTypes, isId, type EntryFieldDef } from "./ids.ts";
 import type { Book, Entity } from "./model.ts";
 
@@ -124,4 +124,33 @@ export function nestingProblem(book: NestingBook, parents: ReadonlyMap<string, s
     return `${name(id)} can't be within ${name(to)}: ${name(to)} is within ${name(id)} (${path.slice(0, at + 1).reverse().map(name).join(" › ")}). Change ${name(to)}'s “${label}” first.`;
   }
   return undefined;
+}
+
+type OfferingBook = NestingBook & Pick<Book, "kind">;
+
+/**
+ * The field that would let a type's entries be within each other, where the kind has one and the book
+ * hasn't yet (D30, #465): a book from before. None where the type has a field of that key, or where its
+ * entries hold something under it already: what the writer wrote isn't read as something else.
+ */
+export function nestingOffer(book: OfferingBook, type: string): EntryFieldDef | undefined {
+  const field = book.kind.nesting?.find((n) => n.type === type)?.field;
+  const fields = fieldsOfType(book, type);
+  if (!field || !book.entityTypes.some((t) => t.key === type) || fields.some((f) => f.nests || f.key === field.key)) return undefined;
+  if (book.entities.some((e) => e.type === type && e.fields[field.key] !== undefined)) return undefined;
+  // A card that's full stays as it is.
+  const { card, ...rest } = field;
+  return card && fields.filter((f) => f.card).length >= CARD_FIELDS ? rest : field;
+}
+
+const offered = new WeakMap<object, object>();
+
+/** The book as it would be with those fields declared, to say what links it could have. The book itself where there are none. */
+export function withNestingOffers<B extends OfferingBook>(book: B): B {
+  const known = offered.get(book);
+  if (known) return known as B;
+  const offers = new Map(book.entityTypes.flatMap((t) => { const f = nestingOffer(book, t.key); return f ? [[t.key, f] as const] : []; }));
+  const as = offers.size ? { ...book, entityTypes: book.entityTypes.map((t) => (offers.has(t.key) ? { ...t, fields: [...(t.fields ?? []), offers.get(t.key)!] } : t)) } : book;
+  offered.set(book, as);
+  return as;
 }

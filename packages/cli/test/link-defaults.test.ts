@@ -88,4 +88,11 @@ describe("a new book's kinds of link", () => {
     expect(await nesting("journal")).toEqual(["place.within"]);
     expect(await nesting("nonfiction")).toEqual(["concept.narrower_than"]);
   });
+
+  it("nests by the field its kind offers a book from before (#465), declared alike", async () => {
+    for (const kind of ["novel", "campaign", "journal", "nonfiction"]) {
+      const { book } = await links(kind);
+      expect(book.kind.nesting!.map((n) => [n.type, n.field])).toEqual(book.entityTypes.flatMap((t) => (t.fields ?? []).filter((f) => f.nests).map((f) => [t.key, f])));
+    }
+  });
 });
