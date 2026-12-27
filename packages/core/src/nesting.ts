@@ -106,6 +106,56 @@ export function nestingCycles(book: NestingBook): Entity[][] {
   return cycles;
 }
 
+/** An entry as a tree shows it: under what it's within, `level` from 1, its place among those beside it. */
+export interface NestingRow {
+  entity: Entity;
+  level: number;
+  /** What it's shown under. */
+  parent?: string;
+  position: number;
+  of: number;
+  /** Whether anything is under it, shown or closed away. */
+  opens: boolean;
+  /** Whether it's one of the entries asked for: what those are within is shown too, for its place. */
+  asked: boolean;
+}
+
+/**
+ * Entries of a type as a tree (#466), each under what it's within, in the order given; what they're within
+ * is there too, asked for or not, where the first of what's asked for within it would be. What's under an
+ * entry in `closed` is left out. Entries within each other in a cycle are shown under the first of them.
+ */
+export function nestingTree(book: NestingBook, entries: readonly Entity[], closed: ReadonlySet<string> = new Set()): NestingRow[] {
+  const { byId, parent } = nestingOf(book);
+  const tops = new Set(nestingCycles(book).map((c) => c[0]!.id));
+  const over = (id: string) => (tops.has(id) ? undefined : parent.get(id));
+  const at = new Map(entries.map((e, i) => [e.id, i]));
+  const place = new Map(at);
+  const under = new Map<string | undefined, string[]>();
+  const placed = new Set<string>();
+  entries.forEach((e, i) => {
+    for (let id: string | undefined = e.id; id !== undefined; id = over(id)) {
+      if (!place.has(id)) place.set(id, i);
+      if (placed.has(id)) break;
+      placed.add(id);
+      const siblings = under.get(over(id));
+      if (siblings) siblings.push(id);
+      else under.set(over(id), [id]);
+    }
+  });
+  const rows: NestingRow[] = [];
+  const add = (of: string | undefined, level: number) => {
+    const ids = (under.get(of) ?? []).sort((a, b) => place.get(a)! - place.get(b)!);
+    ids.forEach((id, i) => {
+      const opens = under.has(id);
+      rows.push({ entity: byId.get(id)!, level, ...(of === undefined ? {} : { parent: of }), position: i + 1, of: ids.length, opens, asked: at.has(id) });
+      if (opens && !closed.has(id)) add(id, level + 1);
+    });
+  };
+  add(undefined, 1);
+  return rows;
+}
+
 /**
  * Why these entries can't be put within those, said for the writer, or undefined where they can: each
  * entry's new parent by its ID (undefined takes it out). A cycle the change has no part in doesn't stop it.

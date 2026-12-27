@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { BIG_INDEX, OCCUPATIONS, writeBigIndex } from "./big-index.ts";
 import { expect, test } from "./fixtures.ts";
@@ -176,6 +178,54 @@ test("the index of a 500-entry book opens in under a second; searching, stepping
   expect(looked).toBeLessThan(BUDGET);
   expect(tidied).toBeLessThan(TIDY_BUDGET);
   expect(passages).toBeLessThan(PASSAGES_BUDGET);
+});
+
+test("a tree of 500 places, five deep, is shown, stepped through and closed within 100 ms a step (#466)", async ({ page, app }) => {
+  test.setTimeout(120_000);
+  const dir = writeBigIndex(app, { characters: 40, locations: 500 });
+  // Each place within the one a fifth of its number: a town, its quarters, and so on in.
+  const manifest = join(dir, "book.yaml");
+  writeFileSync(manifest, readFileSync(manifest, "utf8").replace(/^  location:\n/m, "$&    - { key: within, holds: entry, type: location, reverse: Contains, nests: true }\n"));
+  const folder = join(dir, "bible/locations");
+  const files = readdirSync(folder).filter((f) => f.startsWith("loc_")).sort();
+  const big = files.filter((f) => readFileSync(join(folder, f), "utf8").includes("A corner of the town by the water."));
+  big.forEach((f, i) => i > 0 && writeFileSync(join(folder, f), readFileSync(join(folder, f), "utf8").replace(/^fields:\n/m, `$&  within: ${big[Math.floor((i - 1) / 5)]!.replace(".md", "")}\n`)));
+  app.git(dir, "commit", "-qam", "Places within places");
+  await app.restart(dir);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(app.launchUrl);
+  await expect(page.getByRole("textbox", { name: "Chapter text" })).toBeFocused({ timeout: 15_000 });
+  await page.goto(new URL(page.url()).href.replace(/\/novels\/([^/]+).*$/, "/novels/$1/bible?type=location"));
+  const button = page.getByRole("button", { name: "Show locations as a tree" });
+  await expect(button).toBeVisible({ timeout: 15_000 });
+  // The index's own: the sidebar's outline is a tree too.
+  const tree = page.getByRole("tree", { name: /^Locations/ });
+  const showing: number[] = [];
+  for (let i = 0; i < 5; i++) {
+    showing.push(await clicked(page, button, '[data-entry] > [role="treeitem"]'));
+    await button.click();
+    await expect(tree).toHaveCount(0);
+  }
+  await button.click();
+  const rows = tree.getByRole("treeitem");
+  await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(500);
+  expect(await rows.evaluateAll((all) => Math.max(...all.map((r) => Number(r.getAttribute("aria-level")))))).toBeGreaterThanOrEqual(5);
+  await page.keyboard.press("j");
+  await expect(page.locator("#index-entry h2").first()).not.toBeEmpty();
+  const stepped = report("j to the next place in the tree", await timed(page, "j", 10, "#index-entry h2", "changed"));
+  // The outermost with everything under it, closed and opened: its first row in is gone, or back.
+  const top = rows.and(page.locator('[aria-expanded="true"]')).first();
+  await top.focus();
+  const inside = '[data-entry] > [role="treeitem"][aria-level="2"]';
+  const closing: number[] = [];
+  for (let i = 0; i < 5; i++) {
+    closing.push(...(await timed(page, "ArrowLeft", 1, inside, "gone")));
+    closing.push(...(await timed(page, "ArrowRight", 1, inside, "there")));
+  }
+  const closed = report("a branch closed or opened", closing);
+  expect(report("the tree shown", showing)).toBeLessThan(BUDGET);
+  expect(stepped).toBeLessThan(BUDGET);
+  expect(closed).toBeLessThan(BUDGET);
 });
 
 test("a table of 500 characters draws in under a second, sorts by a column within 100 ms and scrolls at 60 frames a second (#170)", async ({ page, app }) => {
