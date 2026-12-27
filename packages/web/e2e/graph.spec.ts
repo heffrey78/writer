@@ -181,6 +181,31 @@ test("an edge is ended at the graph's scene, or removed, from its dialog; new en
   await expect(page.getByRole("heading", { level: 1, name: "Relationships" })).toBeVisible();
 });
 
+test("a relationship's removal, slow to finish, leaves open what was opened since", async ({ page, app }) => {
+  await open(page, app);
+  await edge(page, "Ada Varn, Sibling of, Ben Varn").locator(".react-flow__edge-textbg").click();
+  await page.getByRole("dialog", { name: "Relationship" }).getByRole("button", { name: "Remove" }).click();
+  // Its answer held back: the app hears the files changed and reads the book again before it comes.
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await page.route("**/bible/relationships/*/delete", async (route) => {
+    const response = await route.fetch();
+    await held;
+    await route.fulfill({ response });
+  });
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+  await expect(edge(page, "Ada Varn, Sibling of, Ben Varn")).toHaveCount(0);
+  await page.getByRole("button", { name: "New entry" }).click();
+  const name = page.getByRole("dialog").getByRole("textbox", { name: "Name" });
+  await name.fill("Ilse Varn");
+  // Finished: the book is read once more, and then its dialog would close.
+  const read = page.waitForResponse((r) => /\/api\/novels\/[^/]+$/.test(r.url()));
+  release();
+  await read;
+  await page.waitForTimeout(300);
+  await expect(name).toHaveValue("Ilse Varn");
+});
+
 test("Play steps through the book until the end or until the author does anything", async ({ page, app }) => {
   await open(page, app);
   const slider = page.getByRole("slider", { name: "Position in the manuscript" });

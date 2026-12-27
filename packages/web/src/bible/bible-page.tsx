@@ -1,7 +1,7 @@
-import { defaultEntrySort, entryPresences, filterEntries, matchEntry, piecesMatching, sortEntries, typePlural, vocabulary, word, type Book, type Entity, type EntryPresence, type EntrySort, type Vocabulary } from "@writer/core";
+import { defaultEntrySort, entryPresences, filterEntries, matchEntry, nestingField, nestingPath, nestingTree, piecesMatching, sortEntries, typePlural, vocabulary, word, type Book, type Entity, type EntryPresence, type EntrySort, type NestingRow, type Vocabulary } from "@writer/core";
 import { findPanel } from "@writer/editor";
 import type { SpellService } from "@writer/editor/react";
-import { ChevronLeft, ChevronRight, Expand, LayoutGrid, List, PanelLeftClose, PanelLeftOpen, Plus, Search, SlidersHorizontal, Sparkles, Table2, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Expand, LayoutGrid, List, ListTree, PanelLeftClose, PanelLeftOpen, Plus, Search, SlidersHorizontal, Sparkles, Table2, X } from "lucide-react";
 import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useNavigationType } from "react-router";
 import { create } from "zustand";
@@ -9,7 +9,7 @@ import { useCommands } from "../commands.ts";
 import { useNarrow } from "../narrow.ts";
 import { moduleRecordTypes } from "../modules.tsx";
 import { NEW_TYPE } from "../novel/item-modals.tsx";
-import { fieldsTitle, useFieldsDialog } from "./fields-dialog.tsx";
+import { fieldsTitle, pluralInText, useFieldsDialog } from "./fields-dialog.tsx";
 import type { Workspace } from "../novel/workspace.ts";
 import { Button } from "../ui/button.tsx";
 import { cn } from "../ui/cn.ts";
@@ -60,8 +60,11 @@ interface IndexLayout {
   view: View;
   width: Record<View, number>;
   collapsed: boolean;
+  /** The types whose list is a tree of what's within what (#466), and the entries closed in them. */
+  trees: readonly string[];
+  closed: readonly string[];
 }
-const LAYOUT_DEFAULT: IndexLayout = { view: "list", width: { list: 352, cards: 560, table: 640 }, collapsed: false };
+const LAYOUT_DEFAULT: IndexLayout = { view: "list", width: { list: 352, cards: 560, table: 640 }, collapsed: false, trees: [], closed: [] };
 const MIN_WIDTH = 260;
 const MAX_WIDTH = 760;
 const layoutKey = (novelId: string) => `ghw:index:${novelId}`;
@@ -69,11 +72,14 @@ const layoutKey = (novelId: string) => `ghw:index:${novelId}`;
 function readLayout(novelId: string): IndexLayout {
   try {
     const saved = JSON.parse(localStorage.getItem(layoutKey(novelId)) ?? "{}") as Partial<IndexLayout>;
+    const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
     const clamp = (n: unknown, d: number) => Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Number(n) || d));
     return {
       view: saved.view === "cards" || saved.view === "table" ? saved.view : "list",
       width: { list: clamp(saved.width?.list, LAYOUT_DEFAULT.width.list), cards: clamp(saved.width?.cards, LAYOUT_DEFAULT.width.cards), table: clamp(saved.width?.table, LAYOUT_DEFAULT.width.table) },
       collapsed: saved.collapsed === true,
+      trees: strings(saved.trees),
+      closed: strings(saved.closed),
     };
   } catch {
     return LAYOUT_DEFAULT;
@@ -95,6 +101,8 @@ function useIndexLayout(novelId: string): [IndexLayout, (change: Partial<IndexLa
   };
   return [layout, set];
 }
+
+const NONE: readonly string[] = [];
 
 /** How many rows of the list are drawn at once (more than a tall screen holds), and then at a time after. */
 const FIRST = 40;
@@ -205,20 +213,37 @@ export function BiblePage({
       })),
     [query, sort, ids, filterKey], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  const byId = new Map(novel.entities.map((e) => [e.id, e]));
-  const groups = order.flatMap((g) => {
-    const type = novel.entityTypes.find((t) => t.key === g.type);
-    return type ? [{ type, count: novel.entities.filter((e) => e.type === g.type).length, shown: g.shown.flatMap((id) => byId.get(id) ?? []) }] : [];
-  });
+  // The types that can be shown as a tree: those with an entry within another.
+  const nesting = useMemo(() => new Set(novel.entityTypes.filter((t) => nestingField(novel, t.key) && novel.entities.some((e) => e.type === t.key && nestingPath(novel, e.id).length > 1)).map((t) => t.key)), [novel]);
+  const isTree = (type: string) => view === "list" && nesting.has(type) && layout.trees.includes(type);
+  // Searched or filtered, a tree starts all open, so no match is out of sight; what's closed then is only for that search.
+  const asking = !!query || filtered;
+  const askedKey = `${query}|${filterKey}`;
+  const [closedAsking, setClosedAsking] = useState<{ key: string; ids: readonly string[] }>({ key: "", ids: [] });
+  const closedIds = !asking ? layout.closed : closedAsking.key === askedKey ? closedAsking.ids : NONE;
+  const setClosed = (ids: readonly string[]) => (asking ? setClosedAsking({ key: askedKey, ids }) : setLayout({ closed: ids }));
+  const treesKey = view === "list" ? layout.trees.join(" ") : "";
+  const groups = useMemo(() => {
+    const byId = new Map(novel.entities.map((e) => [e.id, e]));
+    const closed = new Set(closedIds);
+    return order.flatMap((g) => {
+      const type = novel.entityTypes.find((t) => t.key === g.type);
+      if (!type) return [];
+      const shown = g.shown.flatMap((id) => byId.get(id) ?? []);
+      const tree = isTree(g.type) ? nestingTree(novel, shown, closed) : undefined;
+      return [{ type, count: novel.entities.filter((e) => e.type === g.type).length, shown, tree, rows: tree?.map((r) => r.entity) ?? shown }];
+    });
+  }, [novel, order, closedIds.join(" "), treesKey, nesting]); // eslint-disable-line react-hooks/exhaustive-deps
   // The Table shows one type: the one the type chip names.
   const tableType = filters.types?.length === 1 ? groups.find((g) => g.type.key === filters.types![0]) : undefined;
   const found = groups.reduce((n, g) => n + g.shown.length, 0);
-  const listed = groups.flatMap((g) => g.shown);
+  const listed = groups.flatMap((g) => g.rows);
+  const treeRow = (id: string | undefined): NestingRow | undefined => groups.flatMap((g) => g.tree ?? []).find((r) => r.entity.id === id);
 
   // A long list is drawn a stretch at a time: the first rows at once, the rest in the moments after,
   // so a search, a sort or a filter answers within a frame or two however long the bible is. The open
   // entry's row is always among those drawn.
-  const orderKey = `${query}|${sort}|${ids}|${filterKey}|${view}`;
+  const orderKey = `${query}|${sort}|${ids}|${filterKey}|${view}|${treesKey}`;
   const [progress, setProgress] = useState({ key: orderKey, limit: FIRST });
   const drawn = progress.key === orderKey ? progress.limit : FIRST;
   useEffect(() => {
@@ -278,6 +303,14 @@ export function BiblePage({
   // Back to the list from the entry opened from it: the list scrolled where it was, the entry's row in focus.
   const backTo = listAlone && (navigationType === "POP" || (arrived as { back?: boolean } | null)?.back) ? listPlace.get(novelId) : undefined;
   const place = backTo?.search === search ? backTo : undefined;
+  /** Open or close an entry in its tree; what's open beside the list may be closed away with it. */
+  const openBranch = (id: string, open: boolean) => setClosed(open ? closedIds.filter((x) => x !== id) : [...closedIds, id]);
+  const showTree = (type: string, on: boolean) => setLayout({ trees: on ? [...layout.trees.filter((t) => t !== type), type] : layout.trees.filter((t) => t !== type) });
+  // The one just opened, by whatever way, isn't left closed away in its tree.
+  useLayoutEffect(() => {
+    const over = selectedId ? new Set(nestingPath(novel, selectedId).slice(0, -1).map((e) => e.id)) : undefined;
+    if (over && closedIds.some((id) => over.has(id))) setClosed(closedIds.filter((id) => !over.has(id)));
+  }, [selectedId]); // eslint-disable-line react-hooks/exhaustive-deps
   // The one open, in view in the list; and arriving at a group (the book pane's Off the page links to #off-the-page), that group.
   useEffect(() => {
     if (selectedId) list.current?.querySelector(`[data-entry="${CSS.escape(selectedId)}"]`)?.scrollIntoView({ block: "nearest" });
@@ -288,7 +321,7 @@ export function BiblePage({
 
   // How many rows to draw now (the open entry's, or the one come back from, among them), and how many come before each group's.
   const limit = Math.max(drawn, listed.findIndex((e) => e.id === (selectedId ?? place?.id)) + 1 + STRETCH / 4);
-  const before = groups.map((_, i) => groups.slice(0, i).reduce((n, x) => n + x.shown.length, 0));
+  const before = groups.map((_, i) => groups.slice(0, i).reduce((n, x) => n + x.rows.length, 0));
 
   // The keyboard (#134): j and k (and the arrows in the list) open the next and previous entry in the
   // list's order, the focus on its row; Enter on a row moves into the entry, Escape back to its row;
@@ -298,7 +331,9 @@ export function BiblePage({
   const rowLink = (id: string) => list.current?.querySelector<HTMLElement>(`[data-entry="${CSS.escape(id)}"] a`);
   const stepTo = (by: number | "first" | "last") => {
     if (!listed.length) return;
-    const at = listed.findIndex((e) => e.id === selectedId);
+    let at = listed.findIndex((e) => e.id === selectedId);
+    // Closed away in its tree: on from what it's within, the nearest there is.
+    if (at < 0 && selectedId) for (const e of nestingPath(novel, selectedId)) at = Math.max(at, listed.indexOf(e));
     const to = by === "first" ? 0 : by === "last" ? listed.length - 1 : at < 0 ? (by > 0 ? 0 : listed.length - 1) : Math.min(listed.length - 1, Math.max(0, at + by));
     const id = listed[to]!.id;
     if (id === selectedId) return void rowLink(id)?.focus();
@@ -311,6 +346,23 @@ export function BiblePage({
       rowLink(selectedId)?.focus();
     }
   }, [selectedId]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Right and Left on a row of a tree: Right opens it, then goes in; Left closes it, then goes out. False where it isn't one. */
+  const alongTree = (id: string | undefined, key: "ArrowRight" | "ArrowLeft"): boolean => {
+    const row = treeRow(id);
+    if (!row) return false;
+    const open = row.opens && !closedIds.includes(row.entity.id);
+    const goTo = (to: string) => {
+      focusRow.current = to;
+      if (to === selectedId) rowLink(to)?.focus();
+      else void go(entryHref(to));
+    };
+    if (key === "ArrowRight") {
+      if (row.opens && !open) openBranch(row.entity.id, true);
+      else if (open) goTo(listed[listed.indexOf(row.entity) + 1]!.id);
+    } else if (open) openBranch(row.entity.id, false);
+    else if (row.parent) goTo(row.parent);
+    return true;
+  };
   const newOfType = () => add(selected && "entry" in selected ? novel.entities.find((e) => e.id === selected.entry)?.type : undefined);
   const toggleList = () => setLayout({ collapsed: !layout.collapsed });
   const editPart = () => {
@@ -326,8 +378,8 @@ export function BiblePage({
   }, [listAlone]); // eslint-disable-line react-hooks/exhaustive-deps
   const sortBy = (to: EntrySort) => setParam("sort", to === fallback ? undefined : to);
   const showAs = (as: View) => setLayout({ view: as });
-  const keys = useRef({ stepTo, newOfType, toggleList, editPart, selectedId, sortBy, showAs });
-  keys.current = { stepTo, newOfType, toggleList, editPart, selectedId, sortBy, showAs };
+  const keys = useRef({ stepTo, alongTree, showTree, newOfType, toggleList, editPart, selectedId, sortBy, showAs });
+  keys.current = { stepTo, alongTree, showTree, newOfType, toggleList, editPart, selectedId, sortBy, showAs };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || typing(e.target) || document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
@@ -341,7 +393,9 @@ export function BiblePage({
       if (e.key === "/") act(() => searchRef.current?.focus());
       else if (e.key === "j" || (inList && e.key === "ArrowDown")) act(() => k.stepTo(1));
       else if (e.key === "k" || (inList && e.key === "ArrowUp")) act(() => k.stepTo(-1));
-      else if (inList && e.key === "Home") act(() => k.stepTo("first"));
+      else if (inList && (e.key === "ArrowRight" || e.key === "ArrowLeft") && e.target instanceof Element && e.target.closest('[role="treeitem"]')) {
+        if (k.alongTree(e.target.closest<HTMLElement>("[data-entry]")?.dataset["entry"], e.key)) e.preventDefault();
+      } else if (inList && e.key === "Home") act(() => k.stepTo("first"));
       else if (inList && e.key === "End") act(() => k.stepTo("last"));
       else if (e.key === "e") act(k.editPart);
       else if (e.key === "n") act(k.newOfType);
@@ -378,9 +432,12 @@ export function BiblePage({
       { id: "index.toggleList", title: layout.collapsed ? "Show the list" : "Hide the list", group: w.codex.One, keys: "[", run: () => keys.current.toggleList() },
       // The list's view and order (#178): each a command, as its switch and its menu are.
       ...VIEWS.filter((v) => v.key !== "table" || !narrow).map((v) => ({ id: `index.view.${v.key}`, title: `Show the ${w.codex.short} as ${v.label}`, group: w.codex.One, keywords: ["view", "layout"], run: () => keys.current.showAs(v.key), isActive: () => view === v.key })),
+      ...novel.entityTypes
+        .filter((t) => view === "list" && nesting.has(t.key))
+        .map((t) => ({ id: `index.tree.${t.key}`, title: isTree(t.key) ? `Show ${pluralInText(t)} as a plain list` : `Show ${pluralInText(t)} as a tree`, group: w.codex.One, keywords: ["within", "nest", "view"], run: () => keys.current.showTree(t.key, !isTree(t.key)) })),
       ...sorts(w).map((s) => ({ id: `index.sort.${s.key}`, title: `Sort the ${w.codex.short} by ${s.label.toLowerCase()}`, group: w.codex.One, keywords: ["order"], run: () => keys.current.sortBy(s.key), isActive: () => sort === s.key })),
     ],
-    [w, layout.collapsed, view, narrow, sort],
+    [w, layout.collapsed, view, narrow, sort, nesting, treesKey],
   );
   // A new order or view, said to a screen reader (in the same words' place): the list changes under the focus without a word otherwise.
   const shownAs = useRef({ sort, view });
@@ -481,7 +538,7 @@ export function BiblePage({
         )
       ) : (
         <>
-        {groups.map(({ type, count, shown }, g) =>
+        {groups.map(({ type, count, shown, tree, rows }, g) =>
           (query || filtered) && !shown.length ? null : (
             <section key={type.key} aria-labelledby={`type-${type.key}`} className="grid gap-2">
               <div className="flex items-center justify-between gap-2">
@@ -489,6 +546,11 @@ export function BiblePage({
                   {typePlural(type)} <span className="text-sm font-normal text-muted">{count}</span>
                 </h2>
                 <div className="flex items-center gap-1">
+                  {view === "list" && nesting.has(type.key) && (
+                    <Button size="sm" variant="ghost" aria-pressed={!!tree} onClick={() => showTree(type.key, !tree)} aria-label={`Show ${pluralInText(type)} as a tree`} title="Show as a tree" className={cn(TOUCH, tree && "bg-accent-soft text-accent")}>
+                      <ListTree className="size-4" aria-hidden />
+                    </Button>
+                  )}
                   <Button size="sm" variant="ghost" onClick={() => useFieldsDialog.getState().open(type.key)} aria-label={fieldsTitle(type)} className={TOUCH}>
                     <SlidersHorizontal className="size-4" aria-hidden /> Fields
                   </Button>
@@ -498,14 +560,31 @@ export function BiblePage({
                 </div>
               </div>
               {shown.length ? (
-                <ul className={view === "cards" ? cn("grid gap-3", selected ? "grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]" : "sm:grid-cols-2 lg:grid-cols-3") : "grid gap-0.5"}>
-                  {shown.slice(0, Math.max(0, limit - before[g]!)).map((e) => (
+                <ul
+                  {...(tree ? { role: "tree", "aria-labelledby": `type-${type.key}` } : {})}
+                  className={view === "cards" ? cn("grid gap-3", selected ? "grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]" : "sm:grid-cols-2 lg:grid-cols-3") : "grid gap-0.5"}>
+                  {rows.slice(0, Math.max(0, limit - before[g]!)).map((e, i) => (
                     // A row off the screen isn't laid out until it's near (a long list's 500 rows otherwise are, whenever anything on the page changes).
-                    <li key={e.id} className={view === "cards" ? "grid" : "grid [contain-intrinsic-size:auto_3.25rem] [content-visibility:auto]"} data-entry={e.id}>
+                    <li
+                      key={e.id}
+                      {...(tree ? { role: "none", style: { paddingLeft: `${Math.min(tree[i]!.level - 1, 8) * 1.125}rem` } } : {})}
+                      className={view === "cards" ? "grid" : cn("[contain-intrinsic-size:auto_3.25rem] [content-visibility:auto]", tree ? "flex items-center" : "grid")}
+                      data-entry={e.id}
+                    >
+                      {tree && (
+                        // For a pointer or a finger; the row says whether it's open, and Right and Left open and close it.
+                        <span aria-hidden data-branch={tree[i]!.opens || undefined} onClick={tree[i]!.opens ? () => openBranch(e.id, closedIds.includes(e.id)) : undefined} className={cn("grid size-6 shrink-0 place-items-center rounded text-muted max-md:size-11", tree[i]!.opens && "cursor-pointer hover:bg-panel hover:text-ink")}>
+                          {tree[i]!.opens && (closedIds.includes(e.id) ? <ChevronRight className="size-3.5" /> : <ChevronDown className="size-3.5" />)}
+                        </span>
+                      )}
                       {view === "cards" ? (
                         <EntryCard entity={e} presence={presences.get(e.id)} href={entryHref(e.id)} current={e.id === selectedId} onOpen={onOpen} url={pictureOf(e)} marks={marksByType.get(e.type)!} w={w} book={novel} />
                       ) : (
-                        <EntryRow entity={e} presence={presences.get(e.id)} href={entryHref(e.id)} current={e.id === selectedId} onOpen={onOpen} onEnter={onEnter} match={matches.get(e.id)} url={pictureOf(e)} marks={marksByType.get(e.type)!} w={w} />
+                        <EntryRow
+                          {...(tree
+                            ? { level: tree[i]!.level, position: tree[i]!.position, of: tree[i]!.of, expanded: tree[i]!.opens ? !closedIds.includes(e.id) : undefined, unmatched: !tree[i]!.asked, tabStop: rows.some((x) => x.id === selectedId) ? e.id === selectedId : i === 0 }
+                            : {})}
+                          entity={e} presence={presences.get(e.id)} href={entryHref(e.id)} current={e.id === selectedId} onOpen={onOpen} onEnter={onEnter} match={matches.get(e.id)} url={pictureOf(e)} marks={marksByType.get(e.type)!} w={w} />
                       )}
                     </li>
                   ))}
@@ -853,7 +932,22 @@ const EntryRow = memo(function EntryRow({
   url,
   marks: words,
   w,
+  level,
+  position,
+  of,
+  expanded,
+  unmatched,
+  tabStop,
 }: {
+  /** In a tree (#466): its level there, its place among those beside it, and whether what's under it shows. */
+  level?: number;
+  position?: number;
+  of?: number;
+  expanded?: boolean | undefined;
+  /** There only for what's within it: it doesn't match what was asked. */
+  unmatched?: boolean;
+  /** The one of its tree that Tab goes to. */
+  tabStop?: boolean;
   entity: Entity;
   presence: EntryPresence | undefined;
   href: string;
@@ -871,7 +965,9 @@ const EntryRow = memo(function EntryRow({
   const shape = shapeForType(entity.type);
   const count = presence?.count ?? 0;
   const where = match && match.where !== "name" ? match : undefined;
-  const second = where?.text ? (
+  const second = unmatched ? (
+    <span className="italic">Doesn't match</span>
+  ) : where?.text ? (
     <>
       {where.text.slice(0, where.at![0])}
       <mark className="rounded-sm bg-accent-soft text-ink">{where.text.slice(...where.at!)}</mark>
@@ -891,7 +987,9 @@ const EntryRow = memo(function EntryRow({
         onEnter(entity.id);
       }}
       aria-current={current ? "page" : undefined}
+      {...(level === undefined ? {} : { role: "treeitem", "aria-level": level, "aria-posinset": position, "aria-setsize": of, "aria-expanded": expanded, "aria-selected": current, tabIndex: tabStop ? 0 : -1 })}
       className={cn(
+        level !== undefined && "min-w-0 flex-1",
         "flex items-center gap-3 rounded-md px-2 py-1.5 hover:bg-panel focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none",
         current && "bg-accent-soft shadow-[inset_2px_0_0_var(--color-accent)] hover:bg-accent-soft",
       )}
@@ -905,7 +1003,7 @@ const EntryRow = memo(function EntryRow({
         </span>
       )}
       <span className="grid min-w-0 flex-1">
-        <span className="truncate font-semibold">{entity.name}</span>
+        <span className={cn("truncate", unmatched ? "text-muted" : "font-semibold")}>{entity.name}</span>
         {second && <span className="truncate text-xs text-muted">{second}</span>}
       </span>
       <span className="flex shrink-0 flex-col items-end gap-1">

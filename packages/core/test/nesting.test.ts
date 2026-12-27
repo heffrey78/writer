@@ -2,7 +2,7 @@ import fc from "fast-check";
 import { fileURLToPath } from "node:url";
 import { nodeSource } from "@writer/core/node";
 import { describe, expect, it } from "vitest";
-import { directlyWithin, facetValues, fieldFiltersText, filterEntries, filterValueText, idsWithin, linkWhere, loadBook, memorySource, nestingCycles, nestingField, nestingPath, nestingProblem, passagesOf, passagesOfAny, validate, writtenField, type Book } from "../src/index.ts";
+import { directlyWithin, facetValues, fieldFiltersText, filterEntries, filterValueText, idsWithin, linkWhere, loadBook, memorySource, nestingCycles, nestingField, nestingPath, nestingProblem, nestingTree, passagesOf, passagesOfAny, validate, writtenField, type Book } from "../src/index.ts";
 import "./kinds.ts";
 
 /* D30 (#406, #463): entries within entries, by a type's field that says it nests. */
@@ -215,5 +215,57 @@ describe("the passages naming what's within an entry (#465)", () => {
     const at = all.map((x) => x.passage.piece.position);
     expect(at).toEqual([...at].sort((x, y) => x - y));
     expect(passagesOfAny(b, new Set())).toEqual([]);
+  });
+});
+
+describe("a type as a tree (#466)", () => {
+  const PIER = "loc_p1er00", FAR = "loc_far000";
+  const book = () => load({ ...world, ...place(PIER, "The Pier", TOWN), ...place(FAR, "Far Isle") });
+  const said = (rows: ReturnType<typeof nestingTree>) => rows.map((r) => `${"  ".repeat(r.level - 1)}${r.entity.name}${r.asked ? "" : "?"} ${r.position}/${r.of}`);
+  const byName = (b: Book) => b.entities.filter((e) => e.type === "location").sort((x, y) => x.name.localeCompare(y.name));
+
+  it("has each under what it's within, those beside each other in the order given", async () => {
+    const b = await book();
+    expect(said(nestingTree(b, byName(b)))).toEqual(["Far Isle 1/2", "The Coast 2/2", "  Saltmere 1/1", "    The Belfry 1/2", "      The Bell Room 1/1", "    The Pier 2/2"]);
+    expect(said(nestingTree(b, byName(b).reverse())).slice(0, 3)).toEqual(["The Coast 1/2", "  Saltmere 1/1", "    The Pier 1/2"]);
+  });
+
+  it("leaves out what's under one that's closed, and says it opens", async () => {
+    const b = await book();
+    const rows = nestingTree(b, byName(b), new Set([TOWN]));
+    expect(said(rows)).toEqual(["Far Isle 1/2", "The Coast 2/2", "  Saltmere 1/1"]);
+    expect(rows.map((r) => r.opens)).toEqual([false, true, true]);
+  });
+
+  it("keeps what a match is within, marked as not asked for, where the match would be", async () => {
+    const b = await book();
+    const some = [ROOM, FAR].map((id) => b.entities.find((e) => e.id === id)!);
+    expect(said(nestingTree(b, some))).toEqual(["The Coast? 1/2", "  Saltmere? 1/1", "    The Belfry? 1/1", "      The Bell Room 1/1", "Far Isle 2/2"]);
+  });
+
+  it("lists entries within each other in a cycle, once each", async () => {
+    const b = await load({ ...world, ...place(TOWN, "Saltmere", ROOM), ...place(FAR, "Far Isle", FAR), ...place(PIER, "The Pier", TOWER) });
+    const rows = nestingTree(b, byName(b));
+    expect(rows.map((r) => r.entity.name).sort()).toEqual(byName(b).map((e) => e.name));
+    expect(rows.find((r) => r.entity.id === PIER)!.parent).toBe(TOWER);
+  });
+
+  it("holds every entry once, each after its parent and a level in, whatever is within what", () => {
+    const ids = Array.from({ length: 8 }, (_, i) => `loc_n0000${i}`);
+    return fc.assert(
+      fc.asyncProperty(fc.array(fc.option(fc.nat(7), { nil: undefined }), { minLength: 8, maxLength: 8 }), fc.subarray(ids), async (over, some) => {
+        const b = await load(files(WITHIN, ...ids.map((id, i) => place(id, id, over[i] === undefined ? undefined : ids[over[i]!]))));
+        const rows = nestingTree(b, b.entities.filter((e) => some.includes(e.id)));
+        const at = rows.map((r) => r.entity.id);
+        expect(new Set(at).size).toBe(at.length);
+        expect(rows.filter((r) => r.asked).map((r) => r.entity.id).sort()).toEqual([...some].sort());
+        for (const [i, r] of rows.entries()) {
+          const parent = rows.findIndex((x) => x.entity.id === r.parent);
+          if (r.parent === undefined) expect(r.level).toBe(1);
+          else expect([parent >= 0 && parent < i, r.level]).toEqual([true, rows[parent]!.level + 1]);
+        }
+      }),
+      { numRuns: 60 },
+    );
   });
 });

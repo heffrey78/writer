@@ -19,9 +19,9 @@ const FILES: Record<string, string> = {
   "codex/npcs/pilot.md": "---\nid: npc_p1l0t0\nname: The Pilot\nfields:\n  location: loc_c0a5t0\n---\n",
 };
 
-async function open(page: Page, app: App): Promise<void> {
+async function open(page: Page, app: App, more: Record<string, string> = {}): Promise<void> {
   const dir = app.bookRepo(template, "salt-coast");
-  for (const [path, text] of Object.entries(FILES)) {
+  for (const [path, text] of Object.entries({ ...FILES, ...more })) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), text);
   }
@@ -197,6 +197,65 @@ test("the Fields dialog lets any type's entries be within each other, by one fie
   expect(read("book.yaml")).toMatch(/kept_in[\s\S]*nests: true/);
 });
 
+/** The coast, Saltmere on it, and in Saltmere the Belfry, with its bell room, and the pier. */
+async function world(page: Page, app: App) {
+  await open(page, app, {
+    "codex/locations/saltmere.md": "---\nid: loc_tw0wn1\nname: Saltmere\nfields:\n  within: loc_c0a5t0\n---\n",
+    "codex/locations/room.md": "---\nid: loc_r00m00\nname: The Bell Room\nsummary: Where the ropes hang.\nfields:\n  within: loc_be1fry\n---\n",
+    "codex/locations/pier.md": "---\nid: loc_p1er00\nname: The Pier\nfields:\n  within: loc_tw0wn1\n---\n",
+  });
+  await palette(page, "codex");
+  // The index there: before that, the palette hasn't its commands.
+  await expect(page.getByRole("button", { name: "Show locations as a tree" })).toBeVisible();
+}
+
+const tree = (page: Page) => page.getByRole("tree", { name: /^Locations/ });
+/** The tree's rows as they're announced: each one's level and name. */
+const rowsOf = (page: Page) => tree(page).getByRole("treeitem").evaluateAll((rows) => rows.map((r) => `${r.getAttribute("aria-level")} ${r.querySelector(".truncate")!.textContent}`));
+const WORLD = ["1 The Far Coast", "2 Saltmere", "3 The Belfry", "4 The Bell Room", "3 The Pier"];
+
+test("the index's places as a tree: by keyboard, remembered, and a match keeps what it's within (#466)", async ({ page, app }) => {
+  await world(page, app);
+  await palette(page, "show locations as a tree");
+  await expect.poll(() => rowsOf(page)).toEqual(WORLD);
+  await both(page);
+
+  // Down, then in and out: Left closes, then goes to what it's within; Right opens, then goes in.
+  const row = (name: string) => tree(page).getByRole("treeitem", { name: new RegExp(`^(\\w{1,2} ?)?${name}`) });
+  await row("Saltmere").click();
+  await expect(row("Saltmere")).toHaveAttribute("aria-selected", "true");
+  await expect(row("Saltmere")).toHaveAttribute("aria-expanded", "true");
+  await row("Saltmere").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(row("The Belfry")).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(row("The Belfry")).toHaveAttribute("aria-expanded", "false");
+  await expect.poll(() => rowsOf(page)).toEqual(WORLD.filter((r) => !r.includes("Room")));
+  await page.keyboard.press("ArrowDown");
+  await expect(row("The Pier")).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(row("Saltmere")).toBeFocused();
+  await both(page);
+
+  // Kept over a reload, what was closed too; and an entry come to another way is never closed away.
+  await page.reload();
+  await expect.poll(() => rowsOf(page)).toEqual(WORLD.filter((r) => !r.includes("Room")));
+  await palette(page, "location: the bell room");
+  await expect.poll(() => rowsOf(page)).toEqual(WORLD);
+
+  // Searched: the match, and what it's within, which says it doesn't match.
+  await page.getByRole("searchbox").fill("ropes");
+  await expect.poll(() => rowsOf(page)).toEqual(WORLD.filter((r) => !r.includes("Pier")));
+  await expect(tree(page).getByText("Doesn't match")).toHaveCount(3);
+  await expect(page.getByRole("status").filter({ hasText: "match" })).toHaveText(/^1 entry matches/);
+  await both(page);
+  await page.getByRole("searchbox").fill("");
+
+  // A plain list again, by its button.
+  await page.getByRole("button", { name: "Show locations as a tree" }).press("Enter");
+  await expect(tree(page)).toHaveCount(0);
+});
+
 test.describe("on a phone", () => {
   const { viewport, deviceScaleFactor, userAgent } = devices["Pixel 7"]!;
   test.use({ viewport, deviceScaleFactor, userAgent, hasTouch: true });
@@ -215,5 +274,20 @@ test.describe("on a phone", () => {
     await both(page);
     await up.tap();
     await expect(page.getByRole("heading", { name: "Saltmere", exact: true })).toBeVisible();
+  });
+
+  test("the tree's branches close and open by touch, and it fits (#466)", async ({ page, app }) => {
+    await world(page, app);
+    await page.getByRole("button", { name: "Show locations as a tree" }).tap();
+    await expect.poll(() => rowsOf(page)).toEqual(WORLD);
+    const branch = tree(page).locator('[data-entry="loc_tw0wn1"] [data-branch]');
+    const box = (await branch.boundingBox())!;
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    await branch.tap();
+    await expect.poll(() => rowsOf(page)).toEqual(WORLD.slice(0, 2));
+    await branch.tap();
+    await expect.poll(() => rowsOf(page)).toEqual(WORLD);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+    await both(page);
   });
 });
