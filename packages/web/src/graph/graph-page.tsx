@@ -123,7 +123,8 @@ export function GraphPage({ novelId, novel }: { novelId: string; novel: Book }) 
   }, [playing]);
 
   const [editing, setEditing] = useState<Editing>();
-  const close = () => setEditing(undefined);
+  // Only what was open when it was asked: a dialog's save can end after it has gone, with another opened since.
+  const close = () => setEditing((now) => (now === editing ? undefined : now));
   const editedRel = editing && "id" in editing ? novel.relationships.find((r) => r.id === editing.id) : undefined;
   const entityOf = (entityId: string) => novel.entities.find((e) => e.id === entityId);
   // A relationship drawn on the graph starts at the scene the graph is at (none: the beginning).

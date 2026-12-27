@@ -102,6 +102,8 @@ test("the novel's own Allied with is offered as one with the novel's, under its 
   const dir = app.bookRepo(unmoved("sample-novel"), "allied");
   await app.restart(dir);
   await page.goto(app.launchUrl);
+  // The book read: before that, the palette hasn't the command.
+  await expect(page.getByRole("textbox", { name: "Chapter text" })).toBeVisible();
   await palette(page, "move the relationships");
   const same = dialog(page).getByRole("group", { name: "“Allied with” is one of this kind's own links too. Make them one?" });
   await expect(same.getByRole("radio", { name: "One link, written as your “allies”" })).toBeChecked();
