@@ -1,4 +1,4 @@
-import { bookLinks, borrowedBy, changesOverBook, fieldKindKey, namesType, idsIn, isEntryItem, isListField, itemDetails, itemId, listOf, fieldsDifferingAt, fieldGroups, lendersTo, pieceName, readFrontMatter, reverseFields, fieldLabel, fieldsAt, fieldsOfType, fieldText, typePlural, uniqueId, vocabulary, type Book, type Entity, type EntryFieldDef, type FieldChange, type FieldGroup, type FieldValue, type ListItem } from "@writer/core";
+import { boundName, storyOrder, bookLinks, borrowedBy, changesOverBook, fieldKindKey, namesType, idsIn, isEntryItem, isListField, itemDetails, itemId, listOf, fieldsDifferingAt, fieldGroups, lendersTo, pieceName, readFrontMatter, reverseFields, fieldLabel, fieldsAt, fieldsOfType, fieldText, typePlural, uniqueId, vocabulary, type Book, type Entity, type EntryFieldDef, type FieldChange, type FieldGroup, type FieldValue, type ListItem } from "@writer/core";
 import { X } from "lucide-react";
 import { ApiError } from "@writer/client";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
@@ -59,12 +59,9 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
   const declared = fieldsOfType(novel, entity.type);
   const reading = fieldsAt(novel, entity, at);
   const changes = entity.changes ?? [];
-  const order = new Map(novel.pieces.map((p, i) => [p.id, i]));
-  const title = (id: string) => {
-    const p = novel.allPieces.find((x) => x.id === id);
-    return p ? pieceName(novel, p) : id;
-  };
-  /** A field's changes in reading order (those from a piece not in it last). */
+  const order = storyOrder(novel);
+  const title = (id: string) => boundName(novel, id);
+  /** A field's changes in story order (D32; those from what isn't in it last). */
   const changesOf = (key: string) => changes.filter((c) => c.field === key).sort((a, b) => (order.get(a.since) ?? Infinity) - (order.get(b.since) ?? Infinity));
   /**
    * A changing field's new value, as the profile is read: at a piece, from that piece on; over the whole

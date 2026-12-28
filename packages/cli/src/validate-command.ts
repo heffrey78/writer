@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { styleText } from "node:util";
-import { linksOf, pieceName, validate, type Book, type Diagnostic } from "@writer/core";
+import { boundName, linksOf, validate, type Book, type Diagnostic } from "@writer/core";
 import { nodeSource } from "@writer/core/node";
 
 export interface ValidateOptions {
@@ -57,8 +57,8 @@ function linksReport(book: Book, id: string, out: (s: string) => void): number {
   }
   const name = (x: string) => book.entities.find((e) => e.id === x)?.name ?? x;
   const piece = (x: string) => {
-    const p = book.allPieces.find((p) => p.id === x);
-    return p ? `“${pieceName(book, p)}”` : x;
+    const name = boundName(book, x);
+    return name === x ? x : `“${name}”`;
   };
   const mine = linksOf(book, id);
   out(`${entry.name} (${id}): ${plural(mine.length, "link")}`);

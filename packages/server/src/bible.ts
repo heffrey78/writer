@@ -33,7 +33,10 @@ import {
   linkThere,
   linkWhere,
   withNestingOffers,
-  pieceName,
+  boundName,
+  spansNaming,
+  storyOrder,
+  typesThatAre,
   type Link,
   type LinkChanges,
   type LinkRequest,
@@ -97,6 +100,16 @@ import { migrateBook, toolWrites } from "./migrate.ts";
 import { OperationError, transaction, type FileWrite, type OperationResult } from "./operations.ts";
 import { bookSource, filesPort, gitPort } from "./ports.ts";
 
+/** Whether something may start or end at `id` (D32): a piece of the book's, or an entry that's an event. */
+const isBound = (novel: Book, id: string): boolean => novel.allPieces.some((p) => p.id === id) || isEventEntry(novel, id);
+const isEventEntry = (novel: Book, id: string): boolean => {
+  const entry = novel.entities.find((e) => e.id === id);
+  return !!entry && typesThatAre(novel, "happening").includes(entry.type);
+};
+
+/** The book's tools brought up to date, where something now starts or ends at an event: older ones refuse it (D32). */
+const boundWrites = async (root: string, novel: Book, ...ids: unknown[]): Promise<FileWrite[]> => (ids.some((id) => typeof id === "string" && isEventEntry(novel, id)) ? toolWrites(root) : []);
+
 /**
  * A list in an entry's fields (an entries field, D18), or a value that changes over the book, goes with
  * the book's tools brought up to date (none when they are), so its validator reads it.
@@ -107,7 +120,7 @@ async function listWrites(root: string, novel: Book, fields: EntityFields["field
   if (!list && !changes?.length && !timed) return [];
   for (const c of changes ?? []) {
     if (!c || typeof c.field !== "string" || !/^[a-z][a-z0-9_]*$/.test(c.field)) throw new OperationError("BAD_REQUEST", "A change names a field by its key.");
-    if (!novel.allPieces.some((p) => p.id === c.since)) throw new OperationError("BAD_REQUEST", `A change holds from a ${vocabulary(novel.kind).piece.one} there is, not “${String(c.since)}”.`);
+    if (!isBound(novel, c.since)) throw new OperationError("BAD_REQUEST", `A change holds from ${vocabulary(novel.kind).piece.a} or an event there is, not “${String(c.since)}”.`);
   }
   return toolWrites(root);
 }
@@ -431,11 +444,15 @@ export class BibleOperations {
       const entity = novel.entities.find((e) => e.id === id);
       if (!entity) throw new OperationError("NOT_FOUND", `No entity “${id}”.`);
       const links = backlinks(novel, id);
+      const spans = spansNaming(novel, id);
       const references = [
         ...links.scenes.map((s) => ({ kind: "scene", id: s.scene.id, title: s.scene.title, via: s.via })),
         ...links.relationships.map((r) => ({ kind: "relationship", id: r.id, type: r.type, other: r.from === id ? r.to : r.from })),
         ...links.records.map((r) => ({ kind: r.type, id: r.id, title: r.title })),
         ...links.entries.map(({ entry, field }) => ({ kind: "entity", id: entry.id, title: entry.name, field: fieldLabel(field) })),
+        // What starts or ends at it, where it's an event (D32), and isn't said above.
+        ...spans.relationships.filter((r) => !links.relationships.includes(r)).map((r) => ({ kind: "relationship", id: r.id, type: r.type, other: r.from })),
+        ...spans.entries.filter((e) => e.id !== id && !links.entries.some((l) => l.entry === e)).map((e) => ({ kind: "entity", id: e.id, title: e.name })),
         ...mentionsOf(novel, id).filter((r) => r.kind === "note"),
       ];
       if (references.length && !confirm) {
@@ -516,7 +533,7 @@ export class BibleOperations {
       const id = uniqueId(RECORD_PREFIXES.relationship, new Set(indexById(novel).keys()));
       const record = { id, ...clean(fields) };
       const content = await this.#appendRelationship(novel, record);
-      const result = await transaction(this.root, [{ path: relationshipsFile(novel), content }], `${codex(novel)}: ${this.#describe(novel, fields)}`);
+      const result = await transaction(this.root, [{ path: relationshipsFile(novel), content }, ...(await boundWrites(this.root, novel, fields.since, fields.until))], `${codex(novel)}: ${this.#describe(novel, fields)}`);
       return { ...result, id };
     });
   }
@@ -537,7 +554,7 @@ export class BibleOperations {
       }
       const first = records[0]!;
       const message = records.length === 1 ? this.#describe(novel, first) : `${records.length} “${first.type}” relationships`;
-      return { ...(await transaction(this.root, [{ path: relationshipsFile(novel), content: content! }], `${codex(novel)}: add ${message}`)), ids };
+      return { ...(await transaction(this.root, [{ path: relationshipsFile(novel), content: content! }, ...(await boundWrites(this.root, novel, ...records.flatMap((r) => [r.since, r.until])))], `${codex(novel)}: add ${message}`)), ids };
     });
   }
 
@@ -577,7 +594,7 @@ export class BibleOperations {
         text,
         Object.entries(changes).map(([key, value]) => (value === null ? { path: ["relationships", index, key], remove: true as const } : { path: ["relationships", index, key], value })),
       );
-      return transaction(this.root, [{ path: relationshipsFile(novel), content }], `${codex(novel)}: edit ${this.#describe(novel, relationship)}`);
+      return transaction(this.root, [{ path: relationshipsFile(novel), content }, ...(await boundWrites(this.root, novel, changes.since, changes.until))], `${codex(novel)}: edit ${this.#describe(novel, relationship)}`);
     });
   }
 
@@ -602,8 +619,7 @@ export class BibleOperations {
       const newId = uniqueId(RECORD_PREFIXES.relationship, new Set(indexById(novel).keys()));
       const ended = editYaml(await this.#read(relationshipsFile(novel)), [{ path: ["relationships", index, "until"], value: at }]);
       const content = await this.#appendRelationship(novel, { id: newId, ...next }, ended);
-      const scene = novel.allPieces.find((s) => s.id === at)!;
-      const result = await transaction(this.root, [{ path: relationshipsFile(novel), content }], `${codex(novel)}: ${this.#describe(novel, relationship)} becomes ${next.type} at “${scene.title}”`);
+      const result = await transaction(this.root, [{ path: relationshipsFile(novel), content }, ...(await boundWrites(this.root, novel, at))], `${codex(novel)}: ${this.#describe(novel, relationship)} becomes ${next.type} at “${boundName(novel, at)}”`);
       return { ...result, id: newId };
     });
   }
@@ -614,8 +630,7 @@ export class BibleOperations {
       const { index, relationship } = this.#find(novel, id);
       this.#checkSpan(novel, relationship.since, at, "The end must come after the relationship starts.");
       const content = editYaml(await this.#read(relationshipsFile(novel)), [{ path: ["relationships", index, "until"], value: at }]);
-      const scene = novel.allPieces.find((s) => s.id === at)!;
-      return transaction(this.root, [{ path: relationshipsFile(novel), content }], `${codex(novel)}: ${this.#describe(novel, relationship)} ends at “${scene.title}”`);
+      return transaction(this.root, [{ path: relationshipsFile(novel), content }, ...(await boundWrites(this.root, novel, at))], `${codex(novel)}: ${this.#describe(novel, relationship)} ends at “${boundName(novel, at)}”`);
     });
   }
 
@@ -641,7 +656,7 @@ export class BibleOperations {
       const novel = first ?? book;
       const where = linkWhere(novel, req);
       if ("problem" in where) throw new OperationError("BAD_REQUEST", where.problem);
-      for (const at of [req.since, req.until]) if (at && !novel.pieces.some((p) => p.id === at)) throw new OperationError("BAD_REQUEST", `No ${vocabulary(novel.kind).piece.one} “${at}”.`);
+      for (const at of [req.since, req.until]) this.#checkBound(novel, at);
       this.#checkSpan(novel, req.since, req.until, "A link ends after it begins.");
       const there = linkThere(novel, req);
       if (there) throw new OperationError("BAD_REQUEST", `That's there already: ${linkText(novel, there, req.from)}.`);
@@ -651,14 +666,14 @@ export class BibleOperations {
         this.#checkRelationship(novel, fields);
         const id = uniqueId(RECORD_PREFIXES.relationship, new Set(indexById(novel).keys()));
         const content = await this.#appendRelationship(novel, { id, ...fields });
-        return { ...(await transaction(this.root, [{ path: relationshipsFile(novel), content }], said)), file: relationshipsFile(novel) };
+        return { ...(await transaction(this.root, [{ path: relationshipsFile(novel), content }, ...(await boundWrites(this.root, novel, req.since, req.until))], said)), file: relationshipsFile(novel) };
       }
       const edits = addLinkEdits(where.entry, where.field, req, where.other);
       if ("problem" in edits) throw new OperationError("BAD_REQUEST", edits.problem);
       const text = await this.#read(where.entry.file);
       const { entry, field } = where;
       const declares = first ? await this.#rewriteFields(book, [entry.type], (_, now) => [...now, field]) : [];
-      return { ...(await transaction(this.root, [...declares, { path: entry.file, content: editFrontMatter(text, edits), base: hashText(text) }], said)), file: entry.file };
+      return { ...(await transaction(this.root, [...declares, { path: entry.file, content: editFrontMatter(text, edits), base: hashText(text) }, ...(await boundWrites(this.root, novel, req.since, req.until))], said)), file: entry.file };
     });
   }
 
@@ -669,19 +684,19 @@ export class BibleOperations {
    */
   changeLink(id: string, changes: LinkChanges, base?: string): Promise<OperationResult> {
     return this.#linkEdit(id, base, (novel, link) => {
-      for (const at of [changes.since, changes.until]) if (at && !novel.pieces.some((p) => p.id === at)) throw new OperationError("BAD_REQUEST", `No ${vocabulary(novel.kind).piece.one} “${at}”.`);
+      // Only what's new is checked: a link's note can be changed though the event it starts at has lost its time.
+      for (const at of [changes.since === link.since ? undefined : changes.since, changes.until === link.until ? undefined : changes.until]) this.#checkBound(novel, at);
       this.#checkSpan(novel, changes.since === undefined ? link.since : changes.since, changes.until === undefined ? link.until : changes.until, "A link ends after it begins.");
       return { changes, words: `edit ${linkText(novel, link).replace(": ", " ")}` };
     });
   }
 
-  /** End a link at piece `at` (#437): it no longer holds from there. */
+  /** End a link at a piece or an event, `at` (#437, D32): it no longer holds from there. */
   endLink(id: string, at: string, base?: string): Promise<OperationResult> {
     return this.#linkEdit(id, base, (novel, link) => {
-      const piece = novel.pieces.find((p) => p.id === at);
-      if (!piece) throw new OperationError("BAD_REQUEST", `No ${vocabulary(novel.kind).piece.one} “${at}”.`);
+      this.#checkBound(novel, at);
       this.#checkSpan(novel, link.since, at, "The end must come after the link begins.");
-      return { changes: { until: at }, words: `${linkText(novel, link).replace(": ", " ")} ends at “${pieceName(novel, piece)}”` };
+      return { changes: { until: at }, words: `${linkText(novel, link).replace(": ", " ")} ends at “${boundName(novel, at)}”` };
     });
   }
 
@@ -697,6 +712,7 @@ export class BibleOperations {
       if (!link) throw new OperationError("NOT_FOUND", "That link isn't there any more.");
       const { changes, words } = plan(novel, link);
       const message = `${codex(novel)}: ${words}`;
+      const tools = changes === "remove" ? [] : await boundWrites(this.root, novel, changes.since, changes.until);
       if (link.relationship) {
         const path = relationshipsFile(novel);
         const text = await this.#read(path);
@@ -706,7 +722,7 @@ export class BibleOperations {
           changes === "remove"
             ? [{ path: at, remove: true }]
             : (["since", "until", "note"] as const).flatMap((k): YamlEdit[] => (changes[k] === undefined ? [] : changes[k] === null || changes[k] === "" ? [{ path: [...at, k], remove: true }] : [{ path: [...at, k], value: changes[k] }]));
-        return transaction(this.root, [{ path, content: editYaml(text, edits), base: hashText(text) }], message);
+        return transaction(this.root, [{ path, content: editYaml(text, edits), base: hashText(text) }, ...tools], message);
       }
       const entry = novel.entities.find((e) => e.id === link.from)!;
       const text = await this.#read(entry.file);
@@ -714,7 +730,7 @@ export class BibleOperations {
       const edits = changeLinkEdits(entry, link, changes);
       if ("problem" in edits) throw new OperationError("BAD_REQUEST", edits.problem);
       if (!edits.length) return { commit: null, files: [] };
-      return transaction(this.root, [{ path: entry.file, content: editFrontMatter(text, edits), base: hashText(text) }], message);
+      return transaction(this.root, [{ path: entry.file, content: editFrontMatter(text, edits), base: hashText(text) }, ...tools], message);
     });
   }
 
@@ -1524,18 +1540,30 @@ export class BibleOperations {
       if (!end || !novel.entities.some((e) => e.id === end)) throw new OperationError("BAD_REQUEST", `No entity “${end ?? ""}”.`);
     }
     if (!r.type || !novel.relationshipTypes.some((t) => t.key === r.type)) throw new OperationError("BAD_REQUEST", `No relationship type “${r.type ?? ""}”.`);
-    for (const scene of [r.since, r.until]) {
-      if (scene && !novel.allPieces.some((s) => s.id === scene)) throw new OperationError("BAD_REQUEST", `No ${vocabulary(novel.kind).piece.one} “${scene}”.`);
-    }
+    for (const at of [r.since, r.until]) if (at && !isBound(novel, at)) throw new OperationError("BAD_REQUEST", `No ${vocabulary(novel.kind).piece.one} or event “${at}”.`);
     this.#checkSpan(novel, r.since ?? undefined, r.until ?? undefined, "A relationship must start before it ends.");
   }
 
-  /** `first` must come strictly before `second` in reading order, where both are given. */
+  /** What a link is to start or end at: a piece in the book's order, or an event that has a time to be placed by (D32). */
+  #checkBound(novel: Book, id: string | null | undefined): void {
+    if (!id || storyOrder(novel).has(id)) return;
+    if (isEventEntry(novel, id)) throw new OperationError("BAD_REQUEST", `“${boundName(novel, id)}” has no time yet, so nothing can start or end at it: say when it happened first.`);
+    throw new OperationError("BAD_REQUEST", `No ${vocabulary(novel.kind).piece.one} or event “${id}”.`);
+  }
+
+  /** `first` must come strictly before `second` in the story (D32), where both are given and placed in it. */
   #checkSpan(novel: Book, first: string | null | undefined, second: string | null | undefined, message: string): void {
     if (!first || !second) return;
-    const a = novel.allPieces.find((s) => s.id === first)?.position ?? -1;
-    const b = novel.allPieces.find((s) => s.id === second)?.position ?? -1;
-    if (a < 0 || b < 0 || a >= b) throw new OperationError("BAD_REQUEST", message);
+    const order = storyOrder(novel);
+    const a = order.get(first) ?? -1;
+    const b = order.get(second) ?? -1;
+    // An event that has lost its time is read as if it weren't there: nothing to be before or after.
+    if ([[first, a], [second, b]].some(([id, at]) => at === -1 && isEventEntry(novel, id as string))) return;
+    if (a >= 0 && b >= 0 && a < b) return;
+    // Right by reading order: say why it isn't in the story.
+    const read = (id: string) => novel.pieces.findIndex((p) => p.id === id);
+    const flashback = a >= 0 && b >= 0 && first !== second && read(first) >= 0 && read(first) < read(second);
+    throw new OperationError("BAD_REQUEST", flashback ? `${message} “${boundName(novel, second)}” happens before “${boundName(novel, first)}”.` : message);
   }
 
   #describe(novel: Book, r: { from?: string; to?: string; type?: string }): string {

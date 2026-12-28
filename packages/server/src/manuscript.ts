@@ -1,5 +1,5 @@
 import { dirnameOf, nameOf } from "./book-paths.ts";
-import { editFrontMatter, editYaml, fieldsOfType, indexById, readFrontMatter, kindByKey, loadBook, numberedName, pieceLevel, slugify, startLevels, uniqueId, NOVEL_KIND, vocabulary, withoutTrailing, type Book, type BookKind, type LevelDef, type Piece, type Section, type YamlEdit } from "@writer/core";
+import { editFrontMatter, editYaml, fieldsOfType, indexById, readFrontMatter, kindByKey, loadBook, numberedName, pieceLevel, slugify, startLevels, storyOrder, uniqueId, NOVEL_KIND, vocabulary, withoutTrailing, type Book, type BookKind, type LevelDef, type Piece, type Section, type YamlEdit } from "@writer/core";
 import { parse, stringify } from "yaml";
 import { text as decode } from "./git-port/port.ts";
 import { bookSource, filesPort, gitPort } from "./ports.ts";
@@ -352,11 +352,15 @@ export class ManuscriptOperations {
         const pinned = n.pinned.filter((s) => !gone.has(s));
         o.set(n.file, editFrontMatter(text, [scenes.length ? { path: ["scenes"], value: scenes } : { path: ["scenes"], remove: true }, pinned.length ? { path: ["pinned"], value: pinned } : { path: ["pinned"], remove: true }]));
       }
-      // Spans at what's gone move to the piece after it, or (a start, at the very end) the piece before.
-      const order = novel.pieces.map((p) => p.id);
-      const after = order.slice(Math.max(...[...gone].map((g) => order.indexOf(g))) + 1).find((p) => !gone.has(p));
-      const before = order.slice(0, Math.min(...[...gone].map((g) => order.indexOf(g)))).at(-1);
-      await this.#moveSpans(o, novel, new Map([...gone].map((g) => [g, { since: after ?? before, until: after }])));
+      // Spans at what's gone move to the piece after it in the story (D32), or (a start, at the very end) the piece before.
+      const pieces = new Set(novel.pieces.map((p) => p.id));
+      const order = [...storyOrder(novel).keys()].filter((p) => pieces.has(p));
+      const moved = [...gone].map((g) => {
+        const after = order.slice(order.indexOf(g) + 1).find((p) => !gone.has(p));
+        const before = order.slice(0, Math.max(0, order.indexOf(g))).findLast((p) => !gone.has(p));
+        return [g, { since: after ?? before, until: after }] as const;
+      });
+      await this.#moveSpans(o, novel, new Map(moved));
       if (item.kind === "piece") {
         const holder: Container = { section: this.#holder(novel, item.piece.sectionId!) };
         o.set(item.piece.file, null);

@@ -3,6 +3,7 @@ import { fieldLabel, fieldsAt } from "./entry-fields.ts";
 import type { EntryFieldDef } from "./ids.ts";
 import type { LinkFold, LinkFolds } from "./kinds.ts";
 import type { Book, Entity, Relationship } from "./model.ts";
+import { storyOrder } from "./story-order.ts";
 
 /*
  * #442: in the move to links, what says the same thing twice becomes one field, the kind's default. A
@@ -92,8 +93,10 @@ export function foldLinks(book: Book, texts: ReadonlyMap<string, string>, choice
   const none: Folded = { relationships: new Set(), kinds: new Set(), edits: new Map(), types: new Map(), keys: new Set(), disagreements: [], unresolved: [], sameLabel: [] };
   if (!book.kind.linkFolds) return none;
   const { table, sameLabel } = withSameLabels(book, book.kind.linkFolds, labels);
-  const n = book.pieces.length;
-  const order = new Map(book.pieces.map((p, i) => [p.id, i]));
+  // The places where something may start or end, in story order (D32): the pieces and the events.
+  const order = storyOrder(book);
+  const places = [...order.keys()];
+  const n = places.length;
   const byId = new Map(book.entities.map((e) => [e.id, e]));
   const typeOf = (id: string) => byId.get(id)?.type;
   const declared = (type: string) => book.entityTypes.find((t) => t.key === type)?.fields ?? [];
@@ -101,7 +104,7 @@ export function foldLinks(book: Book, texts: ReadonlyMap<string, string>, choice
   /** A span's segments: since (the start when none) up to until (the end when none). */
   const segs = (since: string | undefined, until: string | undefined): [number, number] => [since === undefined ? 0 : (order.get(since) ?? -1) + 1, until === undefined ? n + 1 : (order.get(until) ?? n) + 1];
   /** An entry's field over the book, by segment. */
-  const over = (e: Entity, key: string): unknown[] => [e.fields[key], ...book.pieces.map((p) => fieldsAt(book, e, p.id).fields[key])];
+  const over = (e: Entity, key: string): unknown[] => [e.fields[key], ...places.map((id) => fieldsAt(book, e, id).fields[key])];
 
   const timelines = new Map<string, Timeline>();
   const timeline = (holder: string, into: string, def: EntryFieldDef) => {
@@ -130,7 +133,7 @@ export function foldLinks(book: Book, texts: ReadonlyMap<string, string>, choice
   const folding: { fold: (typeof fieldFolds)[number]; values: { e: Entity; at: unknown[] }[] }[] = [];
   for (const fold of fieldFolds) {
     const values = book.entities.filter((e) => e.type === fold.field.type).map((e) => ({ e, at: over(e, fold.field.key) }));
-    const places = values.every(({ e, at }) =>
+    const fitted = values.every(({ e, at }) =>
       at.every((v) =>
         idsOf(v).every((id) => {
           const [holder, other] = fold.side === "to" ? [id, e.id] : [e.id, id];
@@ -139,7 +142,7 @@ export function foldLinks(book: Book, texts: ReadonlyMap<string, string>, choice
         }),
       ),
     );
-    if (places) folding.push({ fold, values });
+    if (fitted) folding.push({ fold, values });
   }
   for (const { fold, values } of folding)
     for (const { e, at } of values)
@@ -192,7 +195,7 @@ export function foldLinks(book: Book, texts: ReadonlyMap<string, string>, choice
   // Where the field and the relationships disagree: runs of segments, each the writer's to choose.
   const disagreements: Disagreement[] = [];
   const unresolved: Disagreement[] = [];
-  const pieceAt = (s: number) => (s === 0 ? undefined : book.pieces[s - 1]!.id);
+  const pieceAt = (s: number) => (s === 0 ? undefined : places[s - 1]!);
   for (const t of timelines.values()) {
     const says = (s: number, from: Source) => [...t.segments[s]!].filter(([, h]) => h.from.has(from)).map(([id]) => id).sort();
     let run: { start: number; field: string[]; links: string[] } | undefined;

@@ -1,6 +1,7 @@
 import { fieldTypes, isId, LISTABLE, namesType, type EntityTypeDef, type EntryFieldDef, type FieldHolds } from "./ids.ts";
 import type { ItemProp } from "./kinds.ts";
 import type { Book, Entity, EntryItem, FieldChange, FieldValue, ListItem } from "./model.ts";
+import { storyOrder, type OrderedBook } from "./story-order.ts";
 
 /*
  * An entry's fields as its type declares them (D18, #138): what each holds, the entries a value names,
@@ -99,12 +100,12 @@ export function writtenField(f: EntryFieldDef): Record<string, unknown> {
 }
 
 /**
- * What an item of a list link says besides its details (D29): the pieces it holds from and up to. A field
+ * What an item of a list link says besides its details (D29): the pieces or events (D32) it holds from and up to. A field
  * that declares a detail of one of these names (D28 allowed a `since` time) reads that key as its detail.
  */
 export const SPAN_KEYS = ["since", "until"] as const;
 
-/** An item's own span (D29): the pieces it holds from (inclusive) and up to (exclusive), where it says them and its field's details don't take the keys. */
+/** An item's own span (D29): the pieces or events it holds from (inclusive) and up to (exclusive), where it says them and its field's details don't take the keys. */
 export function itemSpan(item: unknown, props?: readonly ItemProp[]): { since?: string; until?: string } {
   if (!isEntryItem(item)) return {};
   const own = (k: string) => {
@@ -123,8 +124,8 @@ export function itemNote(props: readonly ItemProp[] | undefined, item: unknown):
 }
 
 /**
- * Whether two spans share a piece, by their places in the reading order: none is the start (since) or
- * the end (until), and a bound naming a piece not in the order is read as none, as linksAt reads it.
+ * Whether two spans share any of the story, by their bounds' places in story order (D32): none is the start
+ * (since) or the end (until), and a bound not in the order is read as none, as linksAt reads it.
  */
 export function spansOverlap(a: { since?: string; until?: string }, b: { since?: string; until?: string }, order: ReadonlyMap<string, number>): boolean {
   const lo = (s?: string) => (s === undefined ? -Infinity : (order.get(s) ?? -Infinity));
@@ -148,9 +149,9 @@ export function itemHoldsAt(item: unknown, at: string | undefined, order: Readon
  * A value as it shows at piece `at` (at the end, without one): a list's items whose own span (D29)
  * doesn't hold there left out. For showing only: a value written back keeps every item.
  */
-export function heldValue(book: Pick<Book, "pieces">, value: FieldValue | undefined, at?: string, props?: readonly ItemProp[]): FieldValue | undefined {
+export function heldValue(book: OrderedBook, value: FieldValue | undefined, at?: string, props?: readonly ItemProp[]): FieldValue | undefined {
   if (!Array.isArray(value) || !value.some((x) => Object.keys(itemSpan(x, props)).length)) return value;
-  const order = new Map(book.pieces.map((p, i) => [p.id, i]));
+  const order = storyOrder(book);
   return value.filter((x) => itemHoldsAt(x, at, order, props));
 }
 
@@ -257,7 +258,7 @@ export const CARD_FIELDS = 4;
  * in the type's order, up to CARD_FIELDS; with none ticked, the first `otherwise` it has, as written. Each
  * with its declaration, where it has one, to read its label and its items' details.
  */
-export function cardEntries(book: Pick<Book, "entityTypes" | "pieces">, entity: Entity, at?: string, otherwise = 2): { key: string; label: string; value: FieldValue; field?: EntryFieldDef }[] {
+export function cardEntries(book: OrderedBook & Pick<Book, "entityTypes">, entity: Entity, at?: string, otherwise = 2): { key: string; label: string; value: FieldValue; field?: EntryFieldDef }[] {
   // A list link's items as they hold there (D29): a member who has left isn't on the card.
   const decls = fieldsOfType(book, entity.type);
   const fields = Object.fromEntries(Object.entries(fieldsAt(book, entity, at).fields).map(([k, v]) => [k, heldValue(book, v, at, decls.find((f) => f.key === k)?.item)!]));
@@ -276,7 +277,7 @@ export function cardEntries(book: Pick<Book, "entityTypes" | "pieces">, entity: 
 }
 
 /** What a card says of an entry's fields at a glance: each value as it reads, an entry it names by its name. */
-export function cardFields(book: Pick<Book, "entities" | "entityTypes" | "pieces">, entity: Entity, at?: string): string[] {
+export function cardFields(book: OrderedBook & Pick<Book, "entities" | "entityTypes">, entity: Entity, at?: string): string[] {
   return cardEntries(book, entity, at).map((c) => fieldText(book, c.value, ", ", c.field));
 }
 
@@ -301,7 +302,7 @@ function holdsItem(f: EntryFieldDef, x: ListItem): boolean {
   if (typeof x === "string") return isId(x);
   if (!isEntryItem(x) || !isId(x.id)) return false;
   const props = new Map((f.item ?? []).map((p) => [p.key, p]));
-  // Its own span and note (D29): pieces' IDs, and text, where no detail of the name is declared.
+  // Its own span and note (D29): pieces' and events' IDs, and text, where no detail of the name is declared.
   const own = (k: string, v: unknown) => !props.has(k) && (((SPAN_KEYS as readonly string[]).includes(k) && typeof v === "string" && isId(v)) || (k === "note" && typeof v === "string"));
   return Object.entries(x).every(([k, v]) => k === "id" || own(k, v) || holdsDetail(props.get(k), v));
 }
@@ -316,7 +317,7 @@ function holdsDetail(p: ItemProp | undefined, v: unknown): boolean {
 
 /**
  * The IDs an entries list names more than once (D28's W_FIELD_DUPLICATE), each once, in the order first
- * repeated. Given the reading order, an entry named again over a span its other items don't share
+ * repeated. Given the story order, an entry named again over a span its other items don't share
  * (D29: a member who left and came back) isn't a repeat.
  */
 export function duplicateIds(value: FieldValue | undefined, order?: ReadonlyMap<string, number>, props?: readonly ItemProp[]): string[] {
@@ -422,25 +423,25 @@ export function sharedFields(book: Pick<Book, "entities" | "entityTypes">, type:
 /** An entry's fields at a piece (#140): each with the piece its value holds from, none for the start's. */
 export interface FieldsAt {
   fields: Record<string, FieldValue>;
-  /** For each field a change set (or took off), the piece it holds from. */
+  /** For each field a change set (or took off), the piece or event it holds from. */
   from: Record<string, string>;
 }
 
 /**
  * An entry's fields as they read at piece `at`: its `fields:` (the start's), then each change whose
- * piece is at or before `at` in reading order, in that order (D18, #140). Without `at`, as they read at
- * the end of the book: every change. A change naming a piece not in the reading order is skipped.
+ * piece or event is at or before `at` in story order, in that order (D18, #140, D32). Without `at`, as
+ * they read at the end of the story: every change. A change from what isn't in the order is skipped.
  */
-export function fieldsAt(book: Pick<Book, "pieces">, entry: Entity, at?: string): FieldsAt {
+export function fieldsAt(book: OrderedBook, entry: Entity, at?: string): FieldsAt {
   const fields = { ...entry.fields };
   const from: Record<string, string> = {};
   if (!entry.changes?.length) return { fields, from };
-  const order = new Map(book.pieces.map((p, i) => [p.id, i]));
+  const order = storyOrder(book);
   const limit = at === undefined ? Infinity : (order.get(at) ?? -1);
   const applied = entry.changes
     .map((c, i) => ({ c, i, at: order.get(c.since) }))
     .filter((x): x is { c: FieldChange; i: number; at: number } => x.at !== undefined && x.at <= limit)
-    // In reading order; two at one piece, as the file lists them.
+    // In story order; two at one piece, as the file lists them.
     .sort((a, b) => a.at - b.at || a.i - b.i);
   for (const { c } of applied) {
     if (c.value === null) delete fields[c.field];
@@ -455,7 +456,7 @@ export function fieldsAt(book: Pick<Book, "pieces">, entry: Entity, at?: string)
  * The fields whose value at piece `at` isn't their latest (#286): what reading the entry there shows
  * differently from the whole book. Each with its latest value (undefined: none at the end).
  */
-export function fieldsDifferingAt(book: Pick<Book, "pieces">, entry: Entity, at: string): { key: string; latest: FieldValue | undefined }[] {
+export function fieldsDifferingAt(book: OrderedBook, entry: Entity, at: string): { key: string; latest: FieldValue | undefined }[] {
   if (!entry.changes?.length) return [];
   const there = fieldsAt(book, entry, at).fields;
   const latest = fieldsAt(book, entry).fields;
@@ -463,7 +464,7 @@ export function fieldsDifferingAt(book: Pick<Book, "pieces">, entry: Entity, at:
   return keys.filter((k) => JSON.stringify(there[k]) !== JSON.stringify(latest[k])).map((key) => ({ key, latest: latest[key] }));
 }
 
-/** Whether anything of an entry changes over the book (#286): a field's change, a list item with its own span (D29), or a relationship of its that starts or ends at a piece. */
+/** Whether anything of an entry changes over the book (#286): a field's change, a list item with its own span (D29), or a relationship of its that starts or ends at a piece or an event. */
 export function changesOverBook(book: Pick<Book, "relationships">, entry: Entity): boolean {
   if (entry.changes?.length) return true;
   if (Object.values(entry.fields).some((v) => Array.isArray(v) && v.some((x) => SPAN_KEYS.some((k) => isEntryItem(x) && isId(x[k]))))) return true;
@@ -502,7 +503,7 @@ export interface Borrowed {
 }
 
 /** The values an entry borrows (#214), read at piece `at` as the named entry's own are. None for a kind that lends none. */
-export function borrowedBy(book: Pick<Book, "kind" | "entities" | "entityTypes" | "pieces">, entry: Entity, at?: string): Borrowed[] {
+export function borrowedBy(book: OrderedBook & Pick<Book, "kind" | "entities" | "entityTypes">, entry: Entity, at?: string): Borrowed[] {
   return (book.kind.borrows ?? []).flatMap((b): Borrowed[] => {
     const field = fieldsOfType(book, entry.type).find((f) => f.key === b.field && f.holds === "entry");
     if (!field) return [];
@@ -516,7 +517,7 @@ export function borrowedBy(book: Pick<Book, "kind" | "entities" | "entityTypes" 
 }
 
 /** The entries that borrow from `entry` (#214), by what they borrow: a monster's "The stat block of", with its NPCs. */
-export function lendersTo(book: Pick<Book, "kind" | "entities" | "entityTypes" | "pieces">, entry: Entity): { of: string; field: string; entries: Entity[] }[] {
+export function lendersTo(book: OrderedBook & Pick<Book, "kind" | "entities" | "entityTypes">, entry: Entity): { of: string; field: string; entries: Entity[] }[] {
   return (book.kind.borrows ?? []).flatMap((b) => {
     const entries = entriesNaming(book, entry.id)
       .filter((x) => x.field.key === b.field && x.field.holds === "entry")

@@ -131,12 +131,15 @@ export interface Conversion {
 export const conversionsOf = (kind: BookKind): Conversion[] => modulesOf(kind).flatMap((m) => m.conversions ?? []);
 
 /**
- * Story time as the base reads it (#30): the time some pieces span. A place's profile shows it only
- * through the clock, so a kind whose modules keep none shows none.
+ * Story time as the base reads it (#30): the time some pieces span, and the order pieces and events
+ * happen in. The base reads both only through the clock, so a kind whose modules keep none shows no
+ * times and reads in reading order.
  */
 export interface StoryClock {
   /** The story time some pieces span, as read: from "Day 1, 09:10" to "Day 3". */
   span(book: Book, pieces: Piece[]): { from: string; to: string } | undefined;
+  /** The IDs of every piece in the reading order, and of the events that have a time, in the order they happen (D32). */
+  order?(book: Book): string[];
 }
 
 /** A module's diagram snapshots: files by path from the book's root, and the lines of its README section. */

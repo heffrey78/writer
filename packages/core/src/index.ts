@@ -14,6 +14,7 @@ export { LINKS_FORMAT, relationshipsMove, relationshipsMovePlan, type LinkSide, 
 export { arrangeSidebar, barPages, BASE_PAGES, sidebarOf, sidebarPages, withTasks, type SidebarFile } from "./sidebar.ts";
 export { BASE_SIDEBAR, kindByKey, knownKind, knownKinds, levelFields, levelOf, readFields, registerKind, schemaKey, shapeIn, startLevels, NOVEL_KIND, type BookKind, type FieldDef, type LinkFold, type LinkFolds, type ItemProp, type LevelDef, type Noun, type SidebarGroup, type StatusDef } from "./kinds.ts";
 export { intoTasks, plural, typePlural, typesInSentence, vocabulary, word, type Vocabulary, type Word } from "./vocabulary.ts";
+export { boundName, boundTypes, storyOrder, type OrderedBook } from "./story-order.ts";
 export { conversionsOf, defineModule, fileTypesOf, moduleFacts, moduleSnapshots, modulesOf, recordType, recordTypesOf, registerModule, storyClock, withModules, type BookModule, type Conversion, type FileTypeDef, type Finding, type ModuleCheck, type ModuleSnapshots, type RecordTypeDef, type StoryClock } from "./modules.ts";
 export { migration, type Migration, type MigrationOptions, type MigrationWrite } from "./migrate.ts";
 export { entryNotesMove, frontMatterOf, isNoteAbout, localDateTime, mentionOf, noteAbout, noteAboutText, pluralPossessive } from "./entry-notes-move.ts";
@@ -26,7 +27,7 @@ export { countText, countWords, firstWords, markdownWords, proseText, UNTITLED_N
 export { addDays, daysBetween, LONG, median, PACE_DAYS, projection, sceneWords, SHORT, streak, unbalanced, wordChange, writingDays, type CommitWords, type Projection, type Streak, type WritingDay } from "./stats.ts";
 export { merge2, merge3, resolveMerge, type MergeChunk, type MergeResult, type Resolution } from "./merge.ts";
 export { editFrontMatter, editYaml, numberedName, readFrontMatter, slugify, uniqueFileName, uniqueId, type YamlEdit, type YamlPath } from "./edit.ts";
-export { backlinks, entriesInPiece, mentionsOf, notesMentioning, notesOfScene, relationshipHistory, type Backlinks, type InPiece, type MentionedIn, type RelationshipSpan, type SceneLink } from "./queries.ts";
+export { backlinks, entriesInPiece, mentionsOf, notesMentioning, notesOfScene, relationshipHistory, spansNaming, type Backlinks, type InPiece, type MentionedIn, type RelationshipSpan, type SceneLink } from "./queries.ts";
 export { passageIssueBody, readAnchor, readTaskFooter, withoutFooters, writeAnchor, writeTaskFooter, type IssueAnchor, type PassageIssue, type TaskFooter } from "./issue-anchor.ts";
 export { resolveAnchor, type AnchorMatch, type AnchorOptions } from "./anchor-match.ts";
 export { issueKindOf, kindLabel, STOCK_LABELS, type IssueKind } from "./issue-kinds.ts";

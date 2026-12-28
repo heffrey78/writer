@@ -118,8 +118,8 @@ export function pieceInstant(book: Book, piece: Piece): StoryInstant | undefined
 export const eventTypes = (book: Book): string[] => typesThatAre(book, "happening");
 
 /** Where an event is in story time, by its entry's own `when` and `duration` (D31): undefined for one without a time, or an entry that isn't an event. */
-export function entryInstant(book: Book, entry: Entity): StoryInstant | undefined {
-  return eventTypes(book).includes(entry.type) ? storyInstant(entry.when, entry.duration, book.config?.calendar?.start) : undefined;
+export function entryInstant(book: Book, entry: Entity, types: ReadonlySet<string> = new Set(eventTypes(book))): StoryInstant | undefined {
+  return types.has(entry.type) ? storyInstant(entry.when, entry.duration, book.config?.calendar?.start) : undefined;
 }
 
 type StoryTimeFieldDef = FieldDef & { type: { kind: "story-time"; durationKey: string } };

@@ -399,8 +399,10 @@ describe("relationships", () => {
     const between = (scene: string) => relationshipsAt(novel, scene).filter((r) => [r.from, r.to].includes("char_m1re1a") && [r.from, r.to].includes(ADA)).map((r) => r.type);
     expect(between("sc_br1dg3")).toContain("allies");
     expect(between("sc_br1dg3")).not.toContain("rivals");
-    expect(between("sc_f100d0")).toContain("rivals");
-    expect(between("sc_f100d0")).not.toContain("allies");
+    expect(between("sc_0ffer5")).toContain("rivals");
+    expect(between("sc_0ffer5")).not.toContain("allies");
+    // The Flood comes after it in the book and years before it in the story (D32).
+    expect(between("sc_f100d0")).toEqual(["allies"]);
 
     await bible.endRelationship(next, "sc_r1vet8");
     expect((await valid()).relationships.find((r) => r.id === next)?.until).toBe("sc_r1vet8");
@@ -414,7 +416,9 @@ describe("relationships", () => {
   it("refuses relationships that don't fit the novel", async () => {
     await expect(bible.createRelationship({ from: ADA, to: "char_zzzzzz", type: "allies" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
     await expect(bible.createRelationship({ from: ADA, to: BEN, type: "enemies" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
-    await expect(bible.createRelationship({ from: ADA, to: BEN, type: "allies", since: "sc_f100d0", until: "sc_5tat1n" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(bible.createRelationship({ from: ADA, to: BEN, type: "allies", since: "sc_0d9wm4", until: "sc_5tat1n" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    // Before it in the story, though after it in the book (D32).
+    await expect(bible.createRelationship({ from: ADA, to: BEN, type: "allies", since: "sc_5tat1n", until: "sc_f100d0" })).rejects.toMatchObject({ code: "BAD_REQUEST", message: "A relationship must start before it ends. “The Flood” happens before “The Station”." });
   });
 
   it("writes the first relationship of an empty file as a block list", async () => {

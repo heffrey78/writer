@@ -1,5 +1,6 @@
 import { defineModule, type Book, type BookModule, type FieldDef, type Piece, type StoryClock } from "@writer/core";
 import { timeFacts } from "./facts.ts";
+import { orderInStory } from "./order.ts";
 import { timelineSnapshots } from "./snapshots.ts";
 import { cast, overlaps, pieceInstant, itemWords, storyTimeline, WHEN, type TimelineItem } from "./time.ts";
 import { itemTitle, when } from "./timeline.ts";
@@ -14,6 +15,7 @@ import { itemTitle, when } from "./timeline.ts";
 
 export * from "./facts.ts";
 export * from "./folds.ts";
+export * from "./order.ts";
 export * from "./snapshots.ts";
 export * from "./time.ts";
 export * from "./timeline.ts";
@@ -34,7 +36,7 @@ export function storySpan(novel: Book, scenes: Piece[]): { from: string; to: str
   return { from: when(dated[0]!), to: when(dated.at(-1)!) };
 }
 
-export const storyClock: StoryClock = { span: storySpan };
+export const storyClock: StoryClock = { span: storySpan, order: orderInStory };
 
 export const storyTime: BookModule = defineModule({
   id: "story-time",

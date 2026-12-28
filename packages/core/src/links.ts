@@ -2,12 +2,13 @@ import { fieldLabel, fieldsOfType, isEntryItem, itemDetails, itemId, itemNote, i
 import type { EntryFieldDef } from "./ids.ts";
 import type { Book, Entity, EntryItem, FieldValue, Relationship } from "./model.ts";
 import { relationshipStyle, SERIES, seriesSlot, type RelationshipLine, type SeriesSlot } from "./palette.ts";
+import { storyOrder } from "./story-order.ts";
 import { typePlural } from "./vocabulary.ts";
 
 /*
  * One reading of links (#403, #413): how one entry stands to another, whichever way it's written. A
  * relationship in relationships.yaml is one; so is each entry an `entry` or `entries` field names
- * (D18, D28), held in that entry's file. Each link holds over a span of pieces: a relationship's
+ * (D18, D28), held in that entry's file. Each link holds over a span of the story, read in story order (D32): a relationship's
  * `since` and `until`, a field's from its changes, and a list item's own `since` and `until` (D29). Every view that shows links (the graph, the page,
  * cards, the table, filters, search) reads them from here, so a link shows the same everywhere.
  * Nothing here is written: it's the files read another way.
@@ -26,7 +27,7 @@ export interface Link {
   reverse: string;
   /** Read the same way from both ends: a symmetric relationship type, or a two-way field (D29). */
   symmetric: boolean;
-  /** Piece IDs: it holds from `since` (inclusive; none, the start) up to `until` (exclusive; none, the end). */
+  /** The IDs of pieces, or of events (D32): it holds from `since` (inclusive; none, the start) up to `until` (exclusive; none, the end). */
   since?: string;
   until?: string;
   /** What it carries, as text: a field item's details (" (leader)"). */
@@ -128,7 +129,7 @@ export function bookLinks(book: LinkedBook): Link[] {
       relationship: r,
     };
   });
-  const order = new Map(book.pieces.map((p, i) => [p.id, i]));
+  const order = storyOrder(book);
   for (const entry of book.entities)
     for (const def of linkFields(book, entry.type)) {
       const kind = kinds.get(fieldKindKey(entry.type, def))!;
@@ -156,8 +157,8 @@ export function bookLinks(book: LinkedBook): Link[] {
 }
 
 /**
- * The spans over which a field names each entry: its value from the start, then each change in reading
- * order (D18; one naming a piece not in the order is skipped, as fieldsAt skips it). An entry named with
+ * The spans over which a field names each entry: its value from the start, then each change in story
+ * order (D18, D32; one from what isn't in the order is skipped, as fieldsAt skips it). An entry named with
  * other details from a piece on is a new span from there, so a span carries one item throughout. A list
  * item's own `since` and `until` (D29) narrow it further: one entry may be named twice, over two spans.
  */
@@ -194,7 +195,7 @@ function fieldSpans(entry: Entity, def: EntryFieldDef, order: ReadonlyMap<string
     open = next;
   }
   spans.push(...open.values());
-  // Each span within its item's own (D29), by the reading order; an own bound naming a piece not in the order is ignored, as linksAt ignores it.
+  // Each span within its item's own (D29), by the story order; an own bound that isn't in it is ignored, as linksAt ignores it.
   const pos = (id: string | undefined) => (id === undefined ? undefined : order.get(id));
   return spans.flatMap((span) => {
     const own = itemSpan(span.item, def.item);
@@ -225,14 +226,19 @@ function earlier(a: string | undefined, b: string | undefined, pos: (id: string 
 export type LinksAt = string | { start: true } | { end: true };
 
 /**
- * The links holding at a piece (`since` at or before it, `until` after it), or at the book's start (no
- * `since`) or end (no `until`). A bound naming a piece not in the reading order is ignored, as
- * relationshipsAt ignores it; a piece not in the order has none.
+ * The links holding at a piece (`since` at or before it, `until` after it), or at the book's start
+ * (just before its first piece, so one from an event before the book holds) or end (no `until`). Read
+ * in story order (D32): a bound that isn't in it (an event with no time) is ignored, as relationshipsAt
+ * ignores it; a piece that isn't has none.
  */
 export function linksAt(book: LinkedBook, at: LinksAt): Link[] {
-  const order = new Map(book.pieces.map((p, i) => [p.id, i]));
+  const order = storyOrder(book);
   const pos = (id: string | undefined) => (id === undefined ? undefined : order.get(id));
-  if (typeof at !== "string") return bookLinks(book).filter((l) => ("start" in at ? pos(l.since) === undefined : pos(l.until) === undefined));
+  if (typeof at !== "string") {
+    if ("end" in at) return bookLinks(book).filter((l) => pos(l.until) === undefined);
+    const first = pos(book.pieces[0]?.id) ?? Infinity;
+    return bookLinks(book).filter((l) => (pos(l.since) ?? -1) < first && (pos(l.until) ?? Infinity) >= first);
+  }
   const here = order.get(at);
   if (here === undefined) return [];
   return bookLinks(book).filter((l) => {
