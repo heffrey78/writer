@@ -1,8 +1,9 @@
-import { dateKnown, entriesOf, idsWithin, nestingPath, pieceValues, recordEntries, recordType, recordTypesOf, storyTimeValue, typesThatAre, word, type Book, type BookKind, type Entity, type FieldDef, type ModuleRecord, type Piece, type RecordTypeDef, type StoryTime, type Word } from "@writer/core";
+import { dateKnown, entriesNamedBy, entriesOf, idsWithin, nestingPath, pieceValues, plural, recordEntries, recordType, recordTypesOf, storyTimeValue, typePlural, typesThatAre, vocabulary, word, type Book, type BookKind, type Entity, type FieldDef, type ModuleRecord, type Piece, type RecordTypeDef, type StoryTime, type Word } from "@writer/core";
 
 /*
  * Story time (D14, #30): when each piece happens, a day of the story or a date, and how long it lasts,
- * and when the records other modules keep do (an off-page event); the book's items in that order; and
+ * and when the book's events do: its entries that are events (D31), and the records other modules keep
+ * (an off-page event); the book's items in that order; and
  * who would have to be in two places at once. A piece's time is the module's `when` field, with its
  * duration; a record's is its type's story-time field.
  */
@@ -143,20 +144,49 @@ export function recordWords(book: Book, record: ModuleRecord): Word & { aside: s
   return { ...word(type?.noun ?? { label: record.type, plural: record.type }), aside: type?.aside ?? record.type };
 }
 
-/** A scene, or a module's record with its time as written (`when`). */
-export type TimelineItem = { kind: "scene"; scene: Piece; at: StoryInstant } | { kind: "record"; record: ModuleRecord; when: StoryTime; at: StoryInstant };
+/** What an entry is called by its type's name ("Event"), in the forms sentences need. */
+export const entryWords = (book: Book, type: string): Word => {
+  const t = book.entityTypes.find((x) => x.key === type);
+  return word({ label: t?.label ?? type, plural: t ? typePlural(t) : type });
+};
+
+/** What an event on the timeline is called, and what's said of it among pieces: "off page" for a record, its type's name for an entry. */
+export function itemWords(book: Book, i: TimelineItem): Word & { aside: string } {
+  if (i.kind === "scene") return { ...vocabulary(book.kind).piece, aside: "" };
+  if (i.kind === "record") return recordWords(book, i.record);
+  const w = entryWords(book, i.entry.type);
+  return { ...w, aside: w.one };
+}
+
+/** What else than pieces the book can place in story time, each name once: its modules' records ("event" for an off-page one), and its events by their types' names. */
+export function eventNouns(book: Book): Word[] {
+  const records = timedTypes(book.kind).map((t) => (t.noun.short ? word({ label: t.noun.short, plural: plural(t.noun.short) }) : word(t.noun)));
+  const all = [...records, ...eventTypes(book).map((t) => entryWords(book, t))];
+  return all.filter((w, k) => all.findIndex((x) => x.one === w.one) === k);
+}
+
+/** A scene, or an event with its time as written (`when`): an entry, or a module's record. */
+export type TimelineItem =
+  | { kind: "scene"; scene: Piece; at: StoryInstant }
+  | { kind: "entry"; entry: Entity; when: StoryTime; at: StoryInstant }
+  | { kind: "record"; record: ModuleRecord; when: StoryTime; at: StoryInstant };
 
 export interface StoryTimeline {
-  /** Scenes and the modules' records (off-page events) with a time, in story-time order: dated first, then relative days; reading order breaks ties. */
+  /** Scenes, entries that are events and the modules' records (off-page events) with a time, in story-time order: dated first, then relative days; reading order breaks ties. */
   items: TimelineItem[];
   /** Scenes in reading order that have no time. */
   undatedScenes: Piece[];
   undatedRecords: ModuleRecord[];
+  /** Entries of an event type that have no time. */
+  undatedEntries: Entity[];
 }
 
-const itemId = (i: TimelineItem) => (i.kind === "scene" ? i.scene.id : i.record.id);
+export const itemId = (i: TimelineItem) => (i.kind === "scene" ? i.scene.id : i.kind === "entry" ? i.entry.id : i.record.id);
 
-/** The book's scenes, and the records its modules keep in story time (off-page events), in story-time order. */
+/** How much of a moment is known, least first: at the same start, 1390 comes before Jan 1390, and that before its first day. */
+const precision = (at: StoryInstant) => (at.known === "year" ? 0 : at.known === "month" ? 1 : 2);
+
+/** The book's scenes, its entries that are events, and the records its modules keep in story time (off-page events), in story-time order. */
 export function storyTimeline(novel: Book): StoryTimeline {
   const start = novel.config?.calendar?.start;
   const items: TimelineItem[] = [];
@@ -175,16 +205,39 @@ export function storyTimeline(novel: Book): StoryTimeline {
     if (at && when) items.push({ kind: "record", record, when, at });
     else undatedRecords.push(record);
   }
+  const undatedEntries: Entity[] = [];
+  const events = new Set(eventTypes(novel));
+  for (const entry of novel.entities) {
+    if (!events.has(entry.type)) continue;
+    const at = storyInstant(entry.when, entry.duration, start);
+    if (at && entry.when) items.push({ kind: "entry", entry, when: entry.when, at });
+    else undatedEntries.push(entry);
+  }
   const reading = (i: TimelineItem) => (i.kind === "scene" ? i.scene.position : Infinity);
-  items.sort((a, b) => Number(b.at.dated) - Number(a.at.dated) || a.at.start - b.at.start || reading(a) - reading(b) || itemId(a).localeCompare(itemId(b)));
-  return { items, undatedScenes, undatedRecords };
+  items.sort((a, b) => Number(b.at.dated) - Number(a.at.dated) || a.at.start - b.at.start || precision(a.at) - precision(b.at) || reading(a) - reading(b) || itemId(a).localeCompare(itemId(b)));
+  return { items, undatedScenes, undatedRecords, undatedEntries };
+}
+
+/** The entries an event's own fields name, each once, by their types. */
+export function entriesNamed(book: Book, entry: Entity): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const id of new Set(entriesNamedBy(book, entry).flatMap((n) => n.ids))) {
+    const type = book.entities.find((e) => e.id === id)?.type;
+    if (type) out.set(type, [...(out.get(type) ?? []), id]);
+  }
+  return out;
 }
 
 /**
  * Who is where in an item: the people a piece's fields name (its point of view too) and the places,
- * by their types; a record's (an event's), from its type's fields the same way.
+ * by their types; an event's, from its type's fields the same way.
  */
 export function cast(book: Book, i: TimelineItem): { characters: Set<string>; locations: Set<string> } {
+  if (i.kind === "entry") {
+    const named = entriesNamed(book, i.entry);
+    const ofType = (is: "person" | "place") => new Set(typesThatAre(book, is).flatMap((t) => named.get(t) ?? []));
+    return { characters: ofType("person"), locations: ofType("place") };
+  }
   const of = (is: "person" | "place") => new Set(typesThatAre(book, is).flatMap((t) => (i.kind === "scene" ? entriesOf(book, i.scene, t) : recordEntries(book, i.record, t))));
   return { characters: of("person"), locations: of("place") };
 }
@@ -226,7 +279,7 @@ export function overlaps(book: Book, timeline: StoryTimeline): Overlap[] {
 }
 
 /**
- * The scenes either side of a scene or a record (an event) in story time: the last one before it and the first after
+ * The scenes either side of a scene or an event in story time: the last one before it and the first after
  * it, on its own scale (dates, or relative days without a calendar). None for something undated.
  */
 export function sceneNeighbours(timeline: StoryTimeline, id: string): { before?: Piece; after?: Piece } {

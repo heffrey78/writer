@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { loadBook, memorySource, validate } from "@writer/core";
 import { nodeSource } from "@writer/core/node";
-import { apartInTime, dayOneFor, durationMs, entryInstant, eventTypes, jump, overlaps, sceneNeighbours, storyInstant, storyTimeline, timeFacts, when } from "../src/core/index.ts";
+import { apartInTime, dayOneFor, durationMs, entryInstant, eventTypes, itemTitle, jump, overlaps, sceneNeighbours, storyInstant, storyTimeline, timeFacts, when } from "../src/core/index.ts";
 
 const SAMPLE = fileURLToPath(new URL("../../../../examples/sample-novel", import.meta.url));
 const H = 3_600_000;
@@ -41,7 +41,7 @@ describe("story time", () => {
       "bible/events/backstory.md": "---\nid: evt_back99\ntitle: Backstory\nwhen:\n  at: 1999-10-16\n---\n",
       "bible/events/before.md": "---\nid: evt_bef0re\ntitle: Before\nwhen:\n  day: -100\n---\n",
     });
-    const order = (t: ReturnType<typeof storyTimeline>) => t.items.map((i) => (i.kind === "scene" ? i.scene.title : i.record.title));
+    const order = (t: ReturnType<typeof storyTimeline>) => t.items.map(itemTitle);
     const apart = storyTimeline(await loadBook(memorySource(files(""))));
     expect(order(apart)).toEqual(["Backstory", "Opening", "Before"]);
     expect(apartInTime(apart).map((i) => (i.kind === "record" ? i.record.title : ""))).toEqual(["Before"]);
@@ -74,7 +74,7 @@ describe("story time", () => {
       }),
     );
     const t = storyTimeline(book);
-    expect(t.items.map(when)).toEqual(["2 Oct 1390", "1471", "1471"]);
+    expect(t.items.map((i) => [itemTitle(i), when(i)])).toEqual([["The drowning", "Oct 1390"], ["Then", "2 Oct 1390"], ["Now", "1471"], ["Elsewhere", "1471"]]);
     // Both only "1471": nobody is known to be in two places at once.
     expect(overlaps(book, t)).toEqual([]);
     expect(book.pieces.map((p) => timeFacts(book, p))).toEqual([[], ["A flashback: 81 years before “Now”."], []]);
@@ -86,7 +86,7 @@ describe("story time", () => {
   it("orders the sample's scenes and events by story time: the flashback first", async () => {
     const novel = await loadBook(nodeSource(SAMPLE));
     const t = storyTimeline(novel);
-    const titles = t.items.map((i) => (i.kind === "scene" ? i.scene.title : `[${i.record.title}]`));
+    const titles = t.items.map((i) => (i.kind === "scene" ? i.scene.title : `[${itemTitle(i)}]`));
     expect(titles).toEqual([
       "[The flood of '09]",
       "The Flood",

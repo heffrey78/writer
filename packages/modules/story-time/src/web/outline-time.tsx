@@ -14,7 +14,8 @@ import { storyTimeline, timedTypes, when } from "../core/index.ts";
  * modules keep in story time (off-page events) placed among them, drawn so they're never taken for
  * scenes (dashed cards, italic rows, "Off the page"). Dated items first, then relative days; then the
  * undated scenes in reading order, and the undated records. Nothing moves here: it's reading order
- * that's rearranged.
+ * that's rearranged. Entries that are events aren't here: a world's history would bury the scenes, and the
+ * timeline has a way to fold it.
  */
 
 type Item = { kind: "scene"; scene: Piece; when?: string } | { kind: "record"; record: ModuleRecord; when?: string };
@@ -23,7 +24,7 @@ type Item = { kind: "scene"; scene: Piece; when?: string } | { kind: "record"; r
 function inStoryTime(novel: Book): Item[] {
   const t = storyTimeline(novel);
   return [
-    ...t.items.map((i): Item => (i.kind === "scene" ? { kind: "scene", scene: i.scene, when: when(i) } : { kind: "record", record: i.record, when: when(i) })),
+    ...t.items.flatMap((i): Item[] => (i.kind === "scene" ? [{ kind: "scene", scene: i.scene, when: when(i) }] : i.kind === "record" ? [{ kind: "record", record: i.record, when: when(i) }] : [])),
     ...t.undatedScenes.map((scene): Item => ({ kind: "scene", scene })),
     ...t.undatedRecords.map((record): Item => ({ kind: "record", record })),
   ];
