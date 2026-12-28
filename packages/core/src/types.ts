@@ -7,6 +7,7 @@ import type { EntryFieldDef } from "./ids.ts";
 /** One of the book's kind's statuses (BookKind.statuses): a novel's are idea, outlined, drafted, revised and final. */
 export type PieceStatus = string;
 
+/** When something happens: a date (`at`: its day, with a time or not, or only its year, or its year and month) or a day of the story. */
 export type StoryTime = { at: string } | { day: number; time?: string };
 
 export interface NovelFile {
@@ -39,6 +40,8 @@ export interface CustomEntityTypeFile {
   folder: string;
   label?: string;
   color?: string;
+  /** Its entries are events (D31): each has a time of its own. */
+  is?: "happening";
   /** Its entries' fields, in order (D18). */
   fields?: EntryFieldDef[];
 }

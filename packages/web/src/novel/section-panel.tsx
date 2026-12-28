@@ -10,6 +10,7 @@ import { cn } from "../ui/cn.ts";
 import { Picker } from "../ui/picker.tsx";
 import { AddInPlace } from "./add-in-place.tsx";
 import { useNotice } from "./notice.tsx";
+import { toolsForDate } from "./scene-details.tsx";
 import { dropMove, type useStructure } from "./structure.ts";
 import type { Workspace } from "./workspace.ts";
 
@@ -128,7 +129,7 @@ export function SectionPanel({ novelId, novel, workspace, section, structure, fo
           </>
         ) : null}
         {(level.fields ?? []).map((f) => (
-          <SectionField key={f.key} novel={novel} section={section} field={f} onChange={(edits, told) => void change(edits, told)} />
+          <SectionField key={f.key} novelId={novelId} novel={novel} section={section} field={f} onChange={(edits, told) => void change(edits, told)} />
         ))}
         {named.map((n) => (
           <div key={n.label} className="contents">
@@ -260,7 +261,7 @@ export function SectionPanel({ novelId, novel, workspace, section, structure, fo
 }
 
 /** One of a section's fields, read and changed in place: entries from a picker of their type; a time as a day or a date. */
-function SectionField({ novel, section, field: f, onChange }: { novel: Book; section: Section; field: FieldDef; onChange: (edits: YamlEdit[], told: string) => void }) {
+function SectionField({ novelId, novel, section, field: f, onChange }: { novelId: string; novel: Book; section: Section; field: FieldDef; onChange: (edits: YamlEdit[], told: string) => void }) {
   const id = useId();
   const [editing, setEditing] = useState(false);
   const value = section.fields[f.key];
@@ -304,9 +305,12 @@ function SectionField({ novel, section, field: f, onChange }: { novel: Book; sec
           if (e.key !== "Enter") return;
           e.preventDefault();
           const v = e.currentTarget.value.trim();
+          setEditing(false);
+          // As it was: a year alone (D31) isn't made a day of the same number.
+          if (v === text) return;
           const next = !v ? undefined : /^\d+$/.test(v) ? { day: Number(v) } : { at: v };
           onChange([next ? { path: [f.key], value: next } : { path: [f.key], remove: true }], `${f.label}: ${v || "not set"}.`);
-          setEditing(false);
+          if (next?.at !== undefined) toolsForDate(novelId, next.at);
         }}
         className="h-8 w-40 rounded-md border border-rule bg-raised px-2"
       />

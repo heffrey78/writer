@@ -72,6 +72,10 @@
             "type": "string",
             "pattern": "^[0-9a-fA-F]{6}$"
           },
+          "is": {
+            "description": "Its entries are events (D31): each has a `when` and a `duration` of its own.",
+            "const": "happening"
+          },
           "fields": {
             "$ref": "#/$defs/fieldList"
           }
@@ -371,7 +375,8 @@
               "choice",
               "entry",
               "entries",
-              "time"
+              "time",
+              "piece"
             ]
           },
           "options": {

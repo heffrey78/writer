@@ -39,6 +39,8 @@
         "additionalProperties": false
       }
     },
+    "when": { "description": "An event's (D31): when it happened, as a piece's.", "$ref": "common.schema.json#/$defs/storyTime" },
+    "duration": { "description": "An event's (D31): how long it lasted.", "$ref": "common.schema.json#/$defs/duration" },
     "tags": { "$ref": "common.schema.json#/$defs/tags" }
   },
   "required": ["id", "name"],

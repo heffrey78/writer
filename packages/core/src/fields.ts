@@ -1,6 +1,7 @@
 import { readFields, type BookKind, type FieldDef } from "./kinds.ts";
 import { pieceValues, type Book, type ModuleRecord, type Piece } from "./model.ts";
 import { recordType } from "./modules.ts";
+import type { EntityTypeDef } from "./ids.ts";
 import type { StoryTime } from "./types.ts";
 
 /*
@@ -53,7 +54,7 @@ export function carrierOf(kind: BookKind, piece: Piece): string | undefined {
 }
 
 /** The entry types whose entries are people, or places (`is` on the type): a novel's characters and locations, a campaign's NPCs and player characters. */
-export const typesThatAre = (book: Book, is: "person" | "place") => book.entityTypes.filter((t) => t.is === is).map((t) => t.key);
+export const typesThatAre = (book: Book, is: NonNullable<EntityTypeDef["is"]>) => book.entityTypes.filter((t) => t.is === is).map((t) => t.key);
 
 /** The entry types the relationship graph shows until it's filtered: the kind's `graphTypes`, else its people's. */
 export const graphTypes = (book: Book) => (book.kind.graphTypes ? book.entityTypes.filter((t) => book.kind.graphTypes!.includes(t.key)).map((t) => t.key) : typesThatAre(book, "person"));
@@ -86,13 +87,38 @@ function entriesIn(book: Book, fields: readonly FieldDef[], values: Record<strin
 /** The items of a list field's value: each a plain ID or `{ id, … }`. */
 export const itemsOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 
-/** A story-time value as written: `{ at }` (a date) or `{ day, time? }` (a day of the story); undefined for anything else. */
+/**
+ * A story-time value as written: `{ at }` (a date, or only its year, or its year and month) or
+ * `{ day, time? }` (a day of the story); undefined for anything else. A year written by hand without
+ * quotes, a number in YAML, is that year.
+ */
 export function storyTimeValue(v: unknown): StoryTime | undefined {
   if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
   const o = v as Record<string, unknown>;
-  if (typeof o["at"] === "string") return { at: o["at"] };
+  if (typeof o["at"] === "string" || typeof o["at"] === "number") return { at: String(o["at"]) };
   if (typeof o["day"] === "number") return typeof o["time"] === "string" ? { day: o["day"], time: o["time"] } : { day: o["day"] };
   return undefined;
+}
+
+/** How much of a date is known (D31), where it's less than a day: only its year, or its year and month. */
+export function dateKnown(at: string): "year" | "month" | undefined {
+  return /^\d{4}$/.test(at) ? "year" : /^\d{4}-\d{2}$/.test(at) ? "month" : undefined;
+}
+
+/**
+ * A date in story time, as story time shows dates everywhere (the Timeline, the diagrams exported to
+ * GitHub): "2 Nov 2009", or "2 Nov 2009, 23:00" with a time; "1390" or "Oct 1390" where that's all it
+ * says. Not the reader's locale: it's the book's.
+ */
+export function storyDate(at: string): string {
+  const m = /^(\d{4})(?:-(\d{2})(?:-(\d{2})(?:T(\d{2}:\d{2}))?)?)?/.exec(at);
+  if (!m) return at;
+  const [, year, month, day, time] = m;
+  if (!month) return year!;
+  const t = Date.parse(`${year}-${month}-${day ?? "01"}T00:00:00Z`);
+  if (Number.isNaN(t)) return at;
+  const date = new Date(t).toLocaleDateString("en-GB", { ...(day ? { day: "numeric" } : {}), month: "short", year: "numeric", timeZone: "UTC" });
+  return time ? `${date}, ${time}` : date;
 }
 
 /** The kind's story-time field (when a piece happens), if it has one. */

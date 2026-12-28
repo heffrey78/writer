@@ -1,4 +1,4 @@
-import { entriesOf, idsWithin, nestingPath, pieceValues, recordEntries, recordType, recordTypesOf, storyTimeValue, typesThatAre, word, type Book, type BookKind, type FieldDef, type ModuleRecord, type Piece, type RecordTypeDef, type StoryTime, type Word } from "@writer/core";
+import { dateKnown, entriesOf, idsWithin, nestingPath, pieceValues, recordEntries, recordType, recordTypesOf, storyTimeValue, typesThatAre, word, type Book, type BookKind, type Entity, type FieldDef, type ModuleRecord, type Piece, type RecordTypeDef, type StoryTime, type Word } from "@writer/core";
 
 /*
  * Story time (D14, #30): when each piece happens, a day of the story or a date, and how long it lasts,
@@ -20,6 +20,8 @@ export interface StoryInstant {
   /** start + duration, or start when there's no duration. */
   end: number;
   dated: boolean;
+  /** Only its year, or its year and month, is known (D31): `start` is where that begins, not a moment. */
+  known?: "year" | "month";
 }
 
 /** An ISO 8601 duration in milliseconds (a year as 365 days, a month as 30), or undefined if it isn't one. */
@@ -37,11 +39,12 @@ function dateMs(date: string): number | undefined {
   return Number.isNaN(t) ? undefined : t;
 }
 
-/** A story time as an instant: dates as given; day N through `calendarStart` (day 1 is that date), or on the relative scale. */
+/** A story time as an instant: dates as given (a year, or a year and a month, at its start); day N through `calendarStart` (day 1 is that date), or on the relative scale. */
 export function storyInstant(when: StoryTime | undefined, duration: string | undefined, calendarStart?: string): StoryInstant | undefined {
   if (!when) return undefined;
   let start: number | undefined;
   let dated: boolean;
+  let known: StoryInstant["known"];
   if ("at" in when) {
     // A date-time without a zone is story time, not anyone's local time: read as UTC.
     const at = /T\d{2}:\d{2}(:\d{2})?$/.test(when.at) ? `${when.at}Z` : when.at.length === 10 ? `${when.at}T00:00:00Z` : when.at;
@@ -49,13 +52,28 @@ export function storyInstant(when: StoryTime | undefined, duration: string | und
     if (Number.isNaN(t)) return undefined;
     start = t;
     dated = true;
+    known = dateKnown(when.at);
   } else {
     const [hh, mm] = (when.time ?? "00:00").split(":").map(Number) as [number, number];
     const base = calendarStart ? dateMs(calendarStart) : undefined;
     start = (base ?? 0) + (when.day - 1) * DAY + (hh * 60 + mm) * MINUTE;
     dated = base !== undefined;
   }
-  return { start, end: start + (durationMs(duration) ?? 0), dated };
+  return { start, end: start + (durationMs(duration) ?? 0), dated, ...(known ? { known } : {}) };
+}
+
+/**
+ * How far apart two moments are where one is dated only by its year or its month (D31), as far as
+ * that says: "619 years", "2 months", or "" within the same one. Undefined where both are days.
+ */
+export function roughlyApart(a: StoryInstant, b: StoryInstant): string | undefined {
+  const known = a.known === "year" || b.known === "year" ? "year" : (a.known ?? b.known);
+  if (!known) return undefined;
+  const [from, to] = a.start <= b.start ? [new Date(a.start), new Date(b.start)] : [new Date(b.start), new Date(a.start)];
+  const years = to.getUTCFullYear() - from.getUTCFullYear();
+  const months = years * 12 + to.getUTCMonth() - from.getUTCMonth();
+  const [n, unit] = known === "month" && months < 24 ? [months, "month"] : [years, "year"];
+  return n ? `${n} ${unit}${n === 1 ? "" : "s"}` : "";
 }
 
 /**
@@ -93,6 +111,14 @@ export function timeOf(piece: Piece, book?: Book): { when?: StoryTime; duration?
 export function pieceInstant(book: Book, piece: Piece): StoryInstant | undefined {
   const { when, duration } = timeOf(piece, book);
   return storyInstant(when, duration, book.config?.calendar?.start);
+}
+
+/** The entry types whose entries are events (D31): the kind's, and those a book says are. */
+export const eventTypes = (book: Book): string[] => typesThatAre(book, "happening");
+
+/** Where an event is in story time, by its entry's own `when` and `duration` (D31): undefined for one without a time, or an entry that isn't an event. */
+export function entryInstant(book: Book, entry: Entity): StoryInstant | undefined {
+  return eventTypes(book).includes(entry.type) ? storyInstant(entry.when, entry.duration, book.config?.calendar?.start) : undefined;
 }
 
 type StoryTimeFieldDef = FieldDef & { type: { kind: "story-time"; durationKey: string } };
@@ -172,19 +198,21 @@ export interface Overlap {
 /**
  * Someone in two places at once: a character in two items whose times overlap (on the same scale),
  * whose locations are given, share none, and have none within another's (D30: the Belfry is in Saltmere). Items without a duration are moments: they overlap only
- * an item running across them, or a moment at the same time.
+ * an item running across them, or a moment at the same time. One dated only by its year or its month
+ * (D31) is never in the way: where in it isn't known.
  */
 export function overlaps(book: Book, timeline: StoryTimeline): Overlap[] {
   const out: Overlap[] = [];
   const { items } = timeline;
   for (let i = 0; i < items.length; i++) {
     const a = items[i]!;
+    if (a.at.known) continue;
     const ca = cast(book, a);
     if (!ca.locations.size) continue;
     const nearby = new Set([...ca.locations].flatMap((l) => [...nestingPath(book, l).map((e) => e.id), ...idsWithin(book, l)]));
     for (let j = i + 1; j < items.length; j++) {
       const b = items[j]!;
-      if (b.at.dated !== a.at.dated) continue;
+      if (b.at.dated !== a.at.dated || b.at.known) continue;
       // Sorted by start: once b starts after a has ended (or after a's moment), nothing later overlaps a.
       if (b.at.start > a.at.end || (b.at.start === a.at.end && a.at.end > a.at.start)) break;
       const together = b.at.start < a.at.end || b.at.start === a.at.start;

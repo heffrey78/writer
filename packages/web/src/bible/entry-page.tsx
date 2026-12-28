@@ -31,6 +31,7 @@ import { InTheStory } from "./strip.tsx";
 import { AppearsIn, usePassages, usePassagesWithin } from "./appears-in.tsx";
 import { QuotesFrom } from "./quotes-from.tsx";
 import { canBeWithin, PutWithin, WITHIN, WithinPath } from "./within.tsx";
+import { EventTime, isEvent, WHEN } from "./event-time.tsx";
 import { TypeSections } from "./type-sections.tsx";
 import { typeOf } from "./types.ts";
 import { useEntryNotesMove } from "../novel/new-format.tsx";
@@ -166,6 +167,7 @@ export function EntryPage({
         ? []
         : [
             ...(linkable ? [{ id: "entry.addLink", title: `Add a link to ${entity.name}…`, group: vocabulary(novel.kind).codex.One, keywords: ["link", "relationship", "member", "connect"], run: () => setAddingLink(true) }] : []),
+            ...(isEvent(novel, entity) ? [{ id: "entry.when", title: `Change when ${entity.name} happened…`, group: vocabulary(novel.kind).codex.One, keywords: ["time", "date", "day", "year", "event", "duration"], run: () => place.start(WHEN) }] : []),
             ...(canBeWithin(novel, entity) ? [{ id: "entry.within", title: `Change what ${entity.name} is within…`, group: vocabulary(novel.kind).codex.One, keywords: ["inside", "part of", "contains", "move", "nest", "parent"], run: () => place.start(WITHIN) }] : []),
             { id: "entry.merge", title: `Merge ${entity.name} into another ${typeOf(novel, entity)?.label.toLowerCase() ?? vocabulary(novel.kind).entity.one}…`, group: vocabulary(novel.kind).codex.One, keywords: ["duplicate", "same", "combine"], run: () => useMergeDialog.getState().open(entity.id) },
             ...(changing ? [{ id: "entry.readAt", title: `Show ${entity.name} as of ${vocabulary(novel.kind).piece.a}…`, group: vocabulary(novel.kind).codex.One, keywords: ["read at", "then", "changes", "time"], run: () => readAtPicker() }] : []),
@@ -292,6 +294,8 @@ export function EntryPage({
           )}
         </div>
       </div>
+
+      {isEvent(novel, entity) && <EventTime key={entity.id} novel={novel} entity={entity} place={place} change={change} compact={tab} />}
 
       {place.editing === "summary" ? (
         <TextEditor place={place} label="Summary" multiline value={entity.summary ?? ""} onSave={(v) => change({ summary: v || null })} />

@@ -1,4 +1,4 @@
-import { countWords, itemText, pieceLevel, pieceSections, readFrontMatter, sceneFacts, vocabulary, type Book, type FieldDef, type ItemProp, type YamlEdit } from "@writer/core";
+import { countWords, dateKnown, storyDate, itemText, pieceLevel, pieceSections, readFrontMatter, sceneFacts, vocabulary, type Book, type FieldDef, type ItemProp, type YamlEdit } from "@writer/core";
 import { chapterTitle } from "@writer/core/diagrams";
 import { joinSceneFile } from "@writer/editor";
 import { ChevronLeft, ChevronRight, Pencil, Pin, Plus, X } from "lucide-react";
@@ -8,6 +8,7 @@ import { useParams } from "react-router";
 import { create, useStore } from "zustand";
 import { typePlural } from "@writer/core";
 import { MENU_ITEM } from "../layout.tsx";
+import { api } from "../api.ts";
 import { moduleDayToDate } from "../modules.tsx";
 import { Button } from "../ui/button.tsx";
 import { cn } from "../ui/cn.ts";
@@ -17,12 +18,21 @@ import { InThisPiece } from "./in-this-piece.tsx";
 import { useNotice } from "./notice.tsx";
 import type { Workspace } from "./workspace.ts";
 import { useWords } from "./kind.ts";
-import { storyDate } from "../format.ts";
 import { PieceTasks } from "../tasks/about.tsx";
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DURATION = /^P(?!$)(\d+Y)?(\d+M)?(\d+W)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+(\.\d+)?S)?)?$/;
 const AT = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$/;
+/** A date, or only its year, or its year and month (D31). */
+const DATE = /^\d{4}(-(0[1-9]|1[0-2]))?$|^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$/;
+
+/**
+ * A date written as only a year or a month: the book's own tools, vendored before they knew one (D31),
+ * are brought up to date with it, so its checks on GitHub read it. Nothing where they are already.
+ */
+export function toolsForDate(novelId: string | undefined, at: string): void {
+  if (novelId && dateKnown(at)) void api.bible.updateTools(novelId).catch(() => {});
+}
 
 type Ref = string | { id: string; [key: string]: unknown };
 const refId = (r: Ref) => (typeof r === "string" ? r : r.id);
@@ -56,7 +66,7 @@ const listOf = (fm: Record<string, unknown>, key: string): Ref[] => (Array.isArr
 export function whenOf(fm: Record<string, unknown>, keys = { when: "when", duration: "duration" }): { when: string; duration: string } {
   const value = fm[keys.when];
   const w = value && typeof value === "object" ? (value as { at?: string; day?: number; time?: string }) : undefined;
-  const when = w?.at !== undefined ? storyDate(w.at) : w?.day !== undefined ? `Day ${w.day}${w.time ? `, ${w.time}` : ""}` : "";
+  const when = w?.at !== undefined ? storyDate(String(w.at)) : w?.day !== undefined ? `Day ${w.day}${w.time ? `, ${w.time}` : ""}` : "";
   const duration = str(fm[keys.duration]);
   return { when, duration: duration && readableDuration(duration) };
 }
@@ -700,8 +710,12 @@ export function StoryTimeFields({
           label="Date"
           placeholder="YYYY-MM-DD"
           value={str(when?.at)}
-          check={(v) => AT.test(v) || "Like 1912-04-14 or 1912-04-14T23:40"}
-          onSave={(v) => edit([{ path: [keys.when, "at"], value: v }])}
+          hint="Or only a year, or a year and a month, like 1390 or 1390-10."
+          check={(v) => DATE.test(v) || "Like 1912-04-14, 1912-04-14T23:40, 1912-04 or 1912"}
+          onSave={(v) => {
+            edit([{ path: [keys.when, "at"], value: v }]);
+            toolsForDate(novelId, v);
+          }}
         />
       )}
       {novel && novelId && wasDay !== undefined && whenKind === "date" && when?.at && AT.test(when.at) &&

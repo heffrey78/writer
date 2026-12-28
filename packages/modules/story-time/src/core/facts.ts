@@ -1,5 +1,5 @@
 import { vocabulary, type Book, type Piece } from "@writer/core";
-import { pieceInstant, recordWords, storyTimeline } from "./time.ts";
+import { pieceInstant, recordWords, roughlyApart, storyTimeline, type StoryInstant } from "./time.ts";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -33,12 +33,16 @@ export function timeFacts(novel: Book, scene: Piece): string[] {
   // flashback the one it went back from), on the same scale.
   const here = pieceInstant(novel, scene);
   if (!here) return facts;
-  let latest: { title: string; start: number; end: number } | undefined;
+  let latest: (StoryInstant & { title: string }) | undefined;
   for (const before of scenes.slice(0, at)) {
     const then = pieceInstant(novel, before);
     if (then && then.dated === here.dated && (!latest || then.end >= latest.end)) latest = { title: before.title, ...then };
   }
-  if (latest) {
+  // One dated only by its year or its month (D31): the years or months between, and nothing within the same one.
+  const rough = latest && roughlyApart(latest, here);
+  if (latest && rough !== undefined) {
+    if (rough) facts.push(here.start < latest.start ? `A flashback: ${rough} before “${latest.title}”.` : `${rough} after “${latest.title}”.`);
+  } else if (latest) {
     if (here.start < latest.start) facts.push(`A flashback: ${readableSpan(latest.start - here.start)} before “${latest.title}”.`);
     else if (here.start < latest.end) facts.push(`Overlaps “${latest.title}” ${vocabulary(novel.kind).time.in}.`);
     else if (here.start === latest.end) facts.push(`Follows straight on from “${latest.title}”.`);
@@ -56,11 +60,16 @@ export function timeFacts(novel: Book, scene: Piece): string[] {
   };
   const before = neighbour(i - 1);
   const after = neighbour(i + 1);
-  if (before) {
+  const roughly = (x: NonNullable<ReturnType<typeof neighbour>>, side: "after" | "before") => {
+    const apart = roughlyApart(x, here);
+    if (apart) facts.push(`${apart} ${side} the ${x.what.one} “${x.title}”.`);
+    return apart !== undefined;
+  };
+  if (before && !roughly(before, "after")) {
     if (here.start < before.end) facts.push(`During the ${before.what.one} “${before.title}”.`);
     else if (here.start === before.end) facts.push(`Straight after the ${before.what.one} “${before.title}”.`);
     else facts.push(`${readableSpan(here.start - before.end)} after the ${before.what.one} “${before.title}”.`);
   }
-  if (after) facts.push(after.start <= here.end ? `The ${after.what.one} “${after.title}” begins during it.` : `${readableSpan(after.start - here.end)} before the ${after.what.one} “${after.title}”.`);
+  if (after && !roughly(after, "before")) facts.push(after.start <= here.end ? `The ${after.what.one} “${after.title}” begins during it.` : `${readableSpan(after.start - here.end)} before the ${after.what.one} “${after.title}”.`);
   return facts;
 }

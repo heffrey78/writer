@@ -4,6 +4,7 @@ import type { BookKind } from "./kinds.ts";
 import type { Day, Rule } from "./recurrence.ts";
 import type { Remind, Time } from "./reminders.ts";
 import type {
+  StoryTime,
   CompileFile,
   Diagnostic,
   NovelFile,
@@ -139,6 +140,9 @@ export interface Entity {
   fields: Record<string, FieldValue>;
   /** Its fields' changes over the book (format 3), as its file lists them: `fields` is the start's. */
   changes?: FieldChange[];
+  /** When it happened, and for how long, as its file has them (D31): an event's, whose type says it is one (`is: "happening"`). */
+  when?: StoryTime;
+  duration?: string;
   tags: string[];
   body: string;
   bodyLine: number;

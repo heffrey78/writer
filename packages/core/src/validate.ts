@@ -47,6 +47,7 @@ export const RULES: Readonly<Record<string, Severity>> = {
   W_FIELD_VALUE: "warning",
   W_FIELD_CHANGE: "warning",
   W_FIELD_DUPLICATE: "warning",
+  W_ENTRY_TIME: "warning",
   W_LINK_RANGE: "warning",
   W_CARD_FIELDS: "warning",
   W_ENTRY_BODY: "warning",
@@ -219,10 +220,12 @@ export function validateBook(novel: Book): Diagnostic[] {
   function fieldValue(e: (typeof novel.entities)[number], f: EntryFieldDef | undefined, value: FieldValue, at: string, name: string) {
     if (f && !holdsValue(f, value)) {
       if (Array.isArray(value) && isListField(f)) {
-        for (const i of badItems(f, value)) push("warning", "W_FIELD_VALUE", e.file, `${name}.${i} is ${JSON.stringify(value[i])}, but ${fieldLabel(f)} holds ${holdsText(f, typeLabel)}`, { pointer: `${at}/${i}` });
-      } else push("warning", "W_FIELD_VALUE", e.file, `${name} is ${JSON.stringify(value)}, but ${fieldLabel(f)} holds ${holdsText(f, typeLabel)}`, { pointer: at });
+        for (const i of badItems(f, value)) push("warning", "W_FIELD_VALUE", e.file, `${name}.${i} is ${JSON.stringify(value[i])}, but ${fieldLabel(f)} holds ${holdsText(f, typeLabel, vocabulary(kind).piece.one)}`, { pointer: `${at}/${i}` });
+      } else push("warning", "W_FIELD_VALUE", e.file, `${name} is ${JSON.stringify(value)}, but ${fieldLabel(f)} holds ${holdsText(f, typeLabel, vocabulary(kind).piece.one)}`, { pointer: at });
     }
     if (f?.holds === "entries") for (const id of duplicateIds(value, pieceOrder, f.item)) push("warning", "W_FIELD_DUPLICATE", e.file, `${name} names ${id} more than once`, { pointer: at });
+    // The piece it names (D31: the one that dramatizes an event).
+    if (f?.holds === "piece" && typeof value === "string" && isId(value)) return ref(value, [kind.piece.key], e.file, at, name);
     // Only what names an entry is a reference: a text list's words aren't, even ones shaped like IDs.
     if (f && f.holds !== "entry" && f.holds !== "entries") return;
     // A list link's items' own spans (D29): from a piece there is, ending after they start.
@@ -259,6 +262,11 @@ export function validateBook(novel: Book): Diagnostic[] {
   // Bible entries: their fields, and mentions in notes.
   for (const e of novel.entities) {
     entryFields(e);
+    // A time is an event's (D31): on any other type's entry nothing reads it.
+    const type = typeByKey.get(e.type);
+    if (type?.is !== "happening")
+      for (const key of ["when", "duration"] as const)
+        if (e[key] !== undefined) push("warning", "W_ENTRY_TIME", e.file, `${e.name} has a time (${key}), but its type, ${type?.label ?? e.type}, isn't one of events`, { pointer: `/${key}` });
     // An entry has no notes of its own (D20): text left in its file, kept and shown, until it's moved into a note about it.
     if (e.body.trim()) push("warning", "W_ENTRY_BODY", e.file, `${e.name} has notes in its file; ${vocabulary(novel.kind).entity.a}'s notes are the book's notes about it now: run writer migrate to move them`, { line: e.bodyLine });
     for (const m of mentions(e.body)) ref(m.id, MENTIONABLE, e.file, "", `Mention "${m.text}"`, e.bodyLine + m.line - 1);

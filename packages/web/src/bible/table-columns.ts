@@ -145,6 +145,7 @@ export function sortRows(table: TableBook, rows: readonly Entity[], column: Colu
           const at = column.field.options?.indexOf(v) ?? -1;
           return at < 0 ? (column.field.options?.length ?? 0) : at;
         }
+        if (column.field.holds === "piece") return position.get(String(v)) ?? position.size;
         return fieldText(book, typeof v === "object" ? v.id : v);
       }
       default:
