@@ -1,18 +1,19 @@
 import { defineModule, type Book, type BookModule, type FieldDef, type Piece, type StoryClock } from "@writer/core";
 import { timeFacts } from "./facts.ts";
 import { timelineSnapshots } from "./snapshots.ts";
-import { cast, overlaps, pieceInstant, recordWords, storyTimeline, WHEN, type TimelineItem } from "./time.ts";
-import { when } from "./timeline.ts";
+import { cast, overlaps, pieceInstant, itemWords, storyTimeline, WHEN, type TimelineItem } from "./time.ts";
+import { itemTitle, when } from "./timeline.ts";
 
 /*
  * Story time (D14, #30): when each piece happens, a day of the story or a date, and for how long; Day
  * 1's date (calendar.start in the book's settings); the timeline, as a tab of the story map and a
  * snapshot; the outline in story time; how a piece sits in time among its facts; and the warning for
- * someone in two places at once. The records other modules keep with a time of their own (off-page
- * events, #33) are placed among the pieces.
+ * someone in two places at once. The book's entries that are events (D31), and the records other
+ * modules keep with a time of their own (off-page events, #33), are placed among the pieces.
  */
 
 export * from "./facts.ts";
+export * from "./folds.ts";
 export * from "./snapshots.ts";
 export * from "./time.ts";
 export * from "./timeline.ts";
@@ -45,9 +46,9 @@ export const storyTime: BookModule = defineModule({
       severity: "warning",
       find: (book) => {
         const entityName = (id: string) => book.entities.find((e) => e.id === id)?.name ?? id;
-        const where = (i: TimelineItem) => `at ${[...cast(book, i).locations].map(entityName).join(" and ")} in ${i.kind === "scene" ? `“${i.scene.title}”` : `the ${recordWords(book, i.record).short} “${i.record.title}”`}`;
+        const where = (i: TimelineItem) => `at ${[...cast(book, i).locations].map(entityName).join(" and ")} in ${i.kind === "scene" ? `“${i.scene.title}”` : `the ${itemWords(book, i).short} “${itemTitle(i)}”`}`;
         return overlaps(book, storyTimeline(book)).map((o) => ({
-          file: o.a.kind === "scene" ? o.a.scene.file : o.a.record.file,
+          file: o.a.kind === "scene" ? o.a.scene.file : o.a.kind === "entry" ? o.a.entry.file : o.a.record.file,
           message: `${entityName(o.character)} is ${where(o.a)} and ${where(o.b)} at the same time`,
         }));
       },

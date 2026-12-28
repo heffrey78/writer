@@ -1,5 +1,6 @@
-import { vocabulary, type Book, type Piece } from "@writer/core";
-import { pieceInstant, recordWords, roughlyApart, storyTimeline, type StoryInstant } from "./time.ts";
+import { itemId, listOf, vocabulary, type Book, type Piece } from "@writer/core";
+import { pieceInstant, itemWords, roughlyApart, storyTimeline, type StoryInstant } from "./time.ts";
+import { itemTitle } from "./timeline.ts";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -23,7 +24,7 @@ export function readableSpan(ms: number): string {
 
 /**
  * What story time says about a piece, among its facts (heffrey78/gh-writer#154): how it sits against
- * the piece before, and another module's record (an off-page event) right before or after it.
+ * the piece before, and an event (an entry, or another module's off-page one) right before or after it.
  */
 export function timeFacts(novel: Book, scene: Piece): string[] {
   const scenes = novel.pieces;
@@ -49,14 +50,15 @@ export function timeFacts(novel: Book, scene: Piece): string[] {
     else facts.push(`${readableSpan(here.start - latest.end)} after “${latest.title}”.`);
   }
 
-  // An off-page event right before or after it in story time, with no scene between, unless it's the
+  // An event right before or after it in story time, with no scene between, unless it's the
   // one this piece dramatizes (heffrey78/gh-writer#165).
   const items = storyTimeline(novel).items;
   const i = items.findIndex((x) => x.kind === "scene" && x.scene.id === scene.id);
   const neighbour = (j: number) => {
     const x = items[j];
-    if (x?.kind !== "record" || x.at.dated !== here.dated || Object.values(x.record.fields).includes(scene.id)) return undefined;
-    return { title: x.record.title, what: recordWords(novel, x.record), ...x.at };
+    if (!x || x.kind === "scene" || x.at.dated !== here.dated) return undefined;
+    if (x.kind === "record" ? Object.values(x.record.fields).includes(scene.id) : Object.values(x.entry.fields).some((v) => listOf(v).some((one) => itemId(one) === scene.id))) return undefined;
+    return { title: itemTitle(x), what: itemWords(novel, x), ...x.at };
   };
   const before = neighbour(i - 1);
   const after = neighbour(i + 1);

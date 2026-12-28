@@ -1,4 +1,4 @@
-import { dateKnown, plural, storyDate, vocabulary, word, type Book } from "@writer/core";
+import { dateKnown, storyDate, vocabulary, type Book } from "@writer/core";
 import type { OperationResult } from "@writer/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useMemo, useState } from "react";
@@ -7,15 +7,15 @@ import { AddButton, EditorButtons, EditorFrame, PencilButton, useInPlace, type I
 import { useNotice } from "@writer/web/novel/notice.tsx";
 import { Button } from "@writer/web/ui/button.tsx";
 import { Picker } from "@writer/web/ui/picker.tsx";
-import { apartInTime, dayOneFor, storyTimeline, timedTypes, timeOf } from "../core/index.ts";
+import { apartInTime, dayOneFor, eventNouns, storyTimeline, timeOf } from "../core/index.ts";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** What's placed in story time, as "scene or event" (one) and "scenes and events" (many): the pieces, and other modules' records. */
+/** What's placed in story time, as "scene or event" (one) and "scenes and events" (many): the pieces, and events. */
 function things(novel: Book): { one: string; many: string } {
   const piece = vocabulary(novel.kind).piece;
-  const shorts = timedTypes(novel.kind).map((t) => t.noun.short ?? t.noun.label);
-  return { one: [piece.one, ...shorts.map((s) => word({ label: s, plural: plural(s) }).one)].join(" or "), many: [piece.many, ...shorts.map((s) => word({ label: s, plural: plural(s) }).many)].join(" and ") };
+  const events = eventNouns(novel);
+  return { one: [piece.one, ...events.map((e) => e.one)].join(" or "), many: [piece.many, ...events.map((e) => e.many)].join(" and ") };
 }
 
 /** 2026-10-10 as "10 Oct 2026", as story time shows dates. */
