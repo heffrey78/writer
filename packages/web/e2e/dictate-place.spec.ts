@@ -2,7 +2,7 @@ import { appendFileSync, existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
-import { asDesktop, axe, expect, hear, launch, shelfAdd, test, type App } from "./fixtures.ts";
+import { asDesktop, axe, calls, expect, hear, launch, shelfAdd, test, type App } from "./fixtures.ts";
 
 /**
  * Where a dictation goes (#254, #259): every book on the shelf, then a place in its kind's own words;
@@ -143,6 +143,45 @@ test("with the keyboard alone: a new note made of a dictation", async ({ page, a
   await said(page, "Made a new note in The Bridge at Varn.");
   await expect.poll(() => filesWith(join(books.novel, "notes"), "Ask the ferryman about the toll.").length).toBe(1);
   expect(kept(app)).toEqual([]);
+});
+
+test("made a new to-do, its title the words; a longer one added to the end of an open one (#478)", async ({ page, app }) => {
+  const books = await twoBooks(page, app);
+  const bookChoice = page.getByRole("group", { name: "Book" });
+  const where = page.getByRole("group", { name: "Where in A Year at the Estuary" });
+  await dictate(page, app, "Fill the feeders.");
+  await bookChoice.getByRole("radio", { name: /A Year at the Estuary/ }).check();
+  await where.getByRole("radio", { name: "A new to-do" }).check();
+  await expect(page.getByRole("textbox", { name: "The new to-do's title" })).toHaveValue("Fill the feeders");
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await axe(page);
+  }
+  await page.getByRole("button", { name: "Make a new to-do" }).click();
+  await said(page, "Made a new to-do in A Year at the Estuary.");
+  const file = join(books.journal, "tasks/fill-the-feeders.md");
+  const made = readFileSync(file, "utf8");
+  expect(made).toMatch(/^---\nid: task_\w{6}\ntitle: Fill the feeders\ncreated: [\dT:-]+\n---\n$/);
+  expect(kept(app)).toEqual([]);
+
+  await dictate(page, app, "The niger seed is in the shed.");
+  await bookChoice.getByRole("radio", { name: /A Year at the Estuary/ }).check();
+  await where.getByRole("radio", { name: "Add to a to-do" }).check();
+  await page.getByRole("button", { name: "Choose the to-do" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Choose the to-do the words go in.");
+  await page.getByRole("searchbox", { name: "Search To do" }).fill("feed");
+  await page.getByRole("radio", { name: "Fill the feeders" }).check();
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await axe(page);
+  }
+  await page.getByRole("button", { name: "Add to the end of ‘Fill the feeders’" }).click();
+  await said(page, "Added to the end of ‘Fill the feeders’ in A Year at the Estuary.");
+  expect(readFileSync(file, "utf8")).toBe(`${made}The niger seed is in the shed.\n`);
+  expect(kept(app)).toEqual([]);
+  await page.getByRole("button", { name: "Open where the words went" }).click();
+  // In the desktop app the book has a window of its own, opened on the to-do.
+  await expect.poll(() => calls(page, "open_novel")).toEqual([{ id: expect.stringMatching(/^lib_/), path: `tasks/${/task_\w{6}/.exec(made)![0]}` }]);
 });
 
 test("a dictation that isn't on the device: the page says it couldn't open it", async ({ page, app }) => {
