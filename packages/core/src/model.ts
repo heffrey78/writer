@@ -3,6 +3,7 @@ import type { EntityTypeDef } from "./ids.ts";
 import type { BookKind } from "./kinds.ts";
 import type { Day, Rule } from "./recurrence.ts";
 import type { Remind, Time } from "./reminders.ts";
+import { storyOrder } from "./story-order.ts";
 import type {
   StoryTime,
   CompileFile,
@@ -402,22 +403,18 @@ export const fieldAt = (book: Book, piece: Piece, key: string): unknown => piece
 /** A section's label in the book's kind: "Part", "Chapter". */
 export const levelLabel = (book: Book, level: string) => book.kind.levels.find((l) => l.key === level)?.label ?? level;
 
-function positionOf(novel: Book, sceneId: string | undefined): number | undefined {
-  if (sceneId === undefined) return undefined;
-  const p = pieceById(novel, sceneId)?.position;
-  return p === undefined || p < 0 ? undefined : p;
-}
-
 /**
  * Relationships in effect at a scene: `since` is inclusive, `until` exclusive.
- * A bound that does not resolve to an ordered scene is ignored (the validator reports it).
+ * Read in story order (D32); a bound that isn't in it is ignored (the validator reports it).
  */
 export function relationshipsAt(novel: Book, sceneId: string): Relationship[] {
-  const at = positionOf(novel, sceneId);
+  const order = storyOrder(novel);
+  const place = (id: string | undefined) => (id === undefined ? undefined : order.get(id));
+  const at = place(sceneId);
   if (at === undefined) return [];
   return novel.relationships.filter((r) => {
-    const since = positionOf(novel, r.since);
-    const until = positionOf(novel, r.until);
+    const since = place(r.since);
+    const until = place(r.until);
     return (since === undefined || since <= at) && (until === undefined || at < until);
   });
 }

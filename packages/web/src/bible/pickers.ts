@@ -11,6 +11,12 @@ export function sceneItems(novel: Book): PickerItem[] {
   });
 }
 
+/** The scenes, and the event a link starts or ends at already (D32), so its picker names it. */
+export function boundItems(novel: Book, at: string | undefined): PickerItem[] {
+  const event = novel.entities.find((e) => e.id === at);
+  return event ? [{ value: event.id, label: event.name, group: novel.entityTypes.find((t) => t.key === event.type)?.label ?? "", keywords: event.aliases }, ...sceneItems(novel)] : sceneItems(novel);
+}
+
 /** Every entry, under its type, findable by name or alias. */
 export function entityItems(novel: Book, except?: string): PickerItem[] {
   return novel.entityTypes.flatMap((t) =>

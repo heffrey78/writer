@@ -4,6 +4,7 @@ import { namesType, type EntryFieldDef } from "./ids.ts";
 import { bookLinks, linkKinds, type Link, type LinkKind } from "./links.ts";
 import type { Book, Entity, EntryItem, ListItem } from "./model.ts";
 import { nestingProblem } from "./nesting.ts";
+import { storyOrder } from "./story-order.ts";
 
 /*
  * Writing a link (D29, #437): the writer says what kind of link and between whom, never where it's
@@ -103,12 +104,12 @@ export function linkWhere(book: WritingBook, req: Pick<LinkRequest, "kind" | "fr
 }
 
 /**
- * The link of a kind between two entries already there over a span sharing a piece with `span`, if
+ * The link of a kind between two entries already there over a span sharing any of the story with `span`, if
  * any: read from either end for a two-way kind, whichever file it's written in.
  */
 export function linkThere(book: WritingBook, req: Pick<LinkRequest, "kind" | "from" | "to" | "since" | "until">): Link | undefined {
   const kind = linkKinds(book).find((k) => k.key === req.kind);
-  const order = new Map(book.pieces.map((p, i) => [p.id, i]));
+  const order = storyOrder(book);
   return bookLinks(book).find(
     (l) =>
       l.kind === req.kind &&
@@ -140,7 +141,7 @@ export function addLinkEdits(entry: Entity, field: EntryFieldDef, req: LinkReque
     if (entry.fields[field.key] !== undefined) return { problem: `${entry.name} has a ${fieldLabel(field).toLowerCase()} already: change it or end it there.` };
     return [{ path: ["fields", field.key], value: other }];
   }
-  if (!field.changes) return { problem: `${fieldLabel(field)} doesn't change over the book, so it can't begin or end at a piece.` };
+  if (!field.changes) return { problem: `${fieldLabel(field)} doesn't change over the book, so it can't begin or end partway.` };
   const changes = [...(entry.changes ?? []), ...(req.since ? [{ field: field.key, value: other, since: req.since }] : []), ...(req.until ? [{ field: field.key, value: null, since: req.until }] : [])];
   return [{ path: ["changes"], value: changes }];
 }

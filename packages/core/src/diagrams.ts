@@ -18,8 +18,8 @@ export function describeRelationship(novel: Book, id: string, r: Relationship): 
   const forward = r.from === id;
   const label = (forward || type?.symmetric ? type?.label : (type?.inverse_label ?? type?.label)) ?? r.type;
   const other = novel.entities.find((e) => e.id === (forward ? r.to : r.from))?.name ?? (forward ? r.to : r.from);
-  const scene = (sceneId?: string) => novel.allPieces.find((s) => s.id === sceneId)?.title;
-  const when = [r.since && `from “${scene(r.since) ?? r.since}”`, r.until && `until “${scene(r.until) ?? r.until}”`].filter(Boolean).join(", ");
+  const at = (id: string) => novel.allPieces.find((s) => s.id === id)?.title ?? novel.entities.find((e) => e.id === id)?.name ?? id;
+  const when = [r.since && `from “${at(r.since)}”`, r.until && `until “${at(r.until)}”`].filter(Boolean).join(", ");
   return `${label} ${other}${when ? `, ${when}` : ""}${r.note ? ` (${r.note})` : ""}`;
 }
 
@@ -27,8 +27,8 @@ export function describeRelationship(novel: Book, id: string, r: Relationship): 
 export function describeLink(novel: Book, link: Link): string {
   if (link.relationship) return `${novel.entities.find((e) => e.id === link.from)?.name ?? link.from}: ${describeRelationship(novel, link.from, link.relationship)}`;
   const name = (id: string) => novel.entities.find((e) => e.id === id)?.name ?? id;
-  const scene = (sceneId?: string) => novel.allPieces.find((s) => s.id === sceneId)?.title;
-  const when = [link.since && `from “${scene(link.since) ?? link.since}”`, link.until && `until “${scene(link.until) ?? link.until}”`].filter(Boolean).join(", ");
+  const at = (id: string) => novel.allPieces.find((s) => s.id === id)?.title ?? novel.entities.find((e) => e.id === id)?.name ?? id;
+  const when = [link.since && `from “${at(link.since)}”`, link.until && `until “${at(link.until)}”`].filter(Boolean).join(", ");
   return `${name(link.from)}: ${link.label} ${name(link.to)}${link.details}${when ? `, ${when}` : ""}`;
 }
 

@@ -1,9 +1,10 @@
-import { entriesNaming } from "./entry-fields.ts";
+import { entriesNaming, fieldsOfType, itemSpan } from "./entry-fields.ts";
 import { carryingField, entryIds, roleOf } from "./fields.ts";
 import type { EntryFieldDef } from "./ids.ts";
 import { levelFields, readFields, type FieldDef } from "./kinds.ts";
 import { mentions, pieceById, pieceValues, type Note, type Book, type Entity, type EntryItem, type ModuleRecord, type Relationship, type Piece } from "./model.ts";
 import { recordType, recordTypesOf } from "./modules.ts";
+import { storyOrder } from "./story-order.ts";
 
 /** How a scene refers to an entity: by a field of its kind, by key ("pov", "characters"), or a mention in its prose. */
 export type SceneLink = string;
@@ -72,8 +73,24 @@ export function mentionsOf(novel: Book, id: string): MentionedIn[] {
   ];
 }
 
+/**
+ * The entries and relationships with something that starts or ends at a piece or an event (D32): a field's
+ * change, a link's span. For an event's delete to list, as nothing would say when they do without it.
+ */
+export function spansNaming(book: Book, id: string): { entries: Entity[]; relationships: Relationship[] } {
+  const bounds = (x: { since?: string; until?: string }) => x.since === id || x.until === id;
+  return {
+    entries: book.entities.filter(
+      (e) =>
+        e.changes?.some(bounds) ||
+        fieldsOfType(book, e.type).some((f) => f.holds === "entries" && [e.fields[f.key], ...(e.changes ?? []).filter((c) => c.field === f.key).map((c) => c.value)].some((v) => Array.isArray(v) && v.some((x: unknown) => bounds(itemSpan(x, f.item))))),
+    ),
+    relationships: book.relationships.filter(bounds),
+  };
+}
+
 export interface RelationshipSpan {
-  /** The span starts at this scene (null: the book's start)… */
+  /** The span starts at this scene or event (null: the book's start)… */
   from: string | null;
   /** …and runs up to, not including, this one (null: the book's end). */
   until: string | null;
@@ -83,17 +100,16 @@ export interface RelationshipSpan {
 
 /**
  * How an entity's relationships (or, with `other`, those between the two) change through the book:
- * consecutive spans of reading order, split at every scene where one starts or ends. Bounds that
- * don't resolve to an ordered scene are ignored, as in relationshipsAt.
+ * consecutive spans of story order (D32), split at every scene or event where one starts or ends. Bounds
+ * that aren't in it are ignored, as in relationshipsAt.
  */
 export function relationshipHistory(novel: Book, id: string, other?: string): RelationshipSpan[] {
   const involved = novel.relationships.filter(
     (r) => (r.from === id || r.to === id) && (other === undefined || r.from === other || r.to === other),
   );
-  const position = (sceneId: string | undefined) => {
-    const p = sceneId === undefined ? undefined : pieceById(novel, sceneId)?.position;
-    return p === undefined || p < 0 ? undefined : p;
-  };
+  const order = storyOrder(novel);
+  const ids = [...order.keys()];
+  const position = (id: string | undefined) => (id === undefined ? undefined : order.get(id));
   const cuts = [...new Set(involved.flatMap((r) => [position(r.since), position(r.until)]).filter((p): p is number => p !== undefined))].sort((a, b) => a - b);
   const starts = [undefined, ...cuts];
   return starts.map((start, i) => {
@@ -105,8 +121,8 @@ export function relationshipHistory(novel: Book, id: string, other?: string): Re
       return (since === undefined || since <= from) && (until === undefined || from < until);
     });
     return {
-      from: start === undefined ? null : novel.pieces[start]!.id,
-      until: end === undefined ? null : novel.pieces[end]!.id,
+      from: start === undefined ? null : ids[start]!,
+      until: end === undefined ? null : ids[end]!,
       relationships: holds,
     };
   });
