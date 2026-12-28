@@ -1,5 +1,5 @@
-import { carrierOf, carryingField, entryIds, filterEntries, pieceValues, readFields, type Book, type BookKind, type EntryFieldFilter, type FieldDef } from "@writer/core";
-import { recordWords, storyTimeline, timeOf, type StoryInstant, type TimelineItem } from "./time.ts";
+import { carrierOf, carryingField, dateKnown, entryIds, filterEntries, pieceValues, readFields, storyDate, type Book, type BookKind, type EntryFieldFilter, type FieldDef } from "@writer/core";
+import { recordWords, roughlyApart, storyTimeline, timeOf, type StoryInstant, type TimelineItem } from "./time.ts";
 
 /*
  * The timeline's data (D14, #30): the book's items in story time, in lanes, with the jumps between
@@ -51,6 +51,8 @@ const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`;
 /** How far apart two moments in story time are, in words: "same time", "3 hours later", "4 days later", "14 years later". */
 export function jump(from: StoryInstant, to: StoryInstant): string {
   if (from.dated !== to.dated) return "";
+  const rough = roughlyApart(from, to);
+  if (rough !== undefined) return rough && `${rough} later`;
   const ms = to.start - from.start;
   if (ms <= 0) return "same time";
   const hours = Math.round(ms / 3_600_000);
@@ -65,6 +67,7 @@ export function jump(from: StoryInstant, to: StoryInstant): string {
 /** When, in words: a date (and time), or "Day 3, 18:30" (with its date when the calendar gives one). */
 export function when(i: TimelineItem): string {
   const w = i.kind === "scene" ? timeOf(i.scene).when : i.when;
+  if (w && "at" in w && dateKnown(w.at)) return storyDate(w.at);
   const date = new Date(i.at.start);
   const day = date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   const time = date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });

@@ -40,8 +40,15 @@
       "type": "string",
       "pattern": "^P(?!$)(\\d+Y)?(\\d+M)?(\\d+W)?(\\d+D)?(T(?=\\d)(\\d+H)?(\\d+M)?(\\d+(\\.\\d+)?S)?)?$"
     },
+    "storyDate": {
+      "description": "A date in story time (D31): an ISO date or date-time, or only its year, or its year and month. A year may be written as a number.",
+      "type": ["string", "integer"],
+      "pattern": "^\\d{4}(-(0[1-9]|1[0-2])|-\\d{2}-\\d{2}(T\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?(Z|[+-]\\d{2}:\\d{2})?)?)?$",
+      "minimum": 1000,
+      "maximum": 9999
+    },
     "storyTime": {
-      "description": "Either an absolute ISO date/date-time, or a relative day with optional HH:MM time.",
+      "description": "Either an absolute date (its day, with a time or not, or only its year, or its year and month), or a relative day with optional HH:MM time.",
       "type": "object",
       "if": {
         "required": [
@@ -51,7 +58,7 @@
       "then": {
         "properties": {
           "at": {
-            "$ref": "#/$defs/dateTime"
+            "$ref": "#/$defs/storyDate"
           }
         },
         "required": [

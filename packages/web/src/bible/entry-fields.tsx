@@ -13,6 +13,7 @@ import { ListEditor } from "./list-editor.tsx";
 import { rebased, relinked } from "./reverse-links.ts";
 import { fieldEdit } from "./table-columns.ts";
 import { saidByPath } from "./within.tsx";
+import { sceneItems } from "./pickers.ts";
 import { listRows, listValue, type ListRow } from "./list-items.ts";
 import { AddButton, EditorButtons, EditorFrame, FieldRows, PencilButton, readField, type InPlace } from "./profile.tsx";
 
@@ -344,8 +345,20 @@ function BorrowedFrom({ novelId, novel, borrowed: b, compact, Sub }: { novelId: 
   );
 }
 
+/** A piece a field names (D31), as a link to it; as written where there's none of that ID. */
+function PieceLink({ novelId, novel, id }: { novelId: string; novel: Book; id: string }) {
+  const piece = novel.allPieces.find((p) => p.id === id);
+  if (!piece) return <>{id}</>;
+  return (
+    <Link to={`/novels/${novelId}/scene/${id}`} className="text-accent underline decoration-accent/35 underline-offset-[3px] hover:decoration-accent">
+      “{piece.title}”
+    </Link>
+  );
+}
+
 /** A value as the profile reads it: an entry it names as a link to it, a list as links, each with its details (“ (leader)”). */
 function shown(novelId: string, novel: Book, f: EntryFieldDef, value: FieldValue): ReactNode {
+  if (f.holds === "piece" && typeof value === "string") return <PieceLink novelId={novelId} novel={novel} id={value} />;
   if ((f.holds !== "entry" && f.holds !== "entries") || typeof value === "number" || typeof value === "boolean") return readField(value, novel, f);
   return listOf(value).map((item, i) => {
     const id = itemId(item) ?? String(item);
@@ -409,7 +422,7 @@ function ValueEditor({
   const id = useId();
   const label = fieldLabel(f);
   const [text, setText] = useState(value === undefined || Array.isArray(value) ? "" : String(value));
-  const [ids, setIds] = useState<string[]>(typeof value === "string" && f.holds === "entry" ? [value] : []);
+  const [ids, setIds] = useState<string[]>(typeof value === "string" && (f.holds === "entry" || f.holds === "piece") ? [value] : []);
   // A list's items (D28, #391): entries with their details, or values, in the author's order.
   const listing = isListField(f);
   const [rows, setRows] = useState<ListRow[]>(() => listRows(listOf(value)));
@@ -428,6 +441,7 @@ function ValueEditor({
     if (listing) return listValue(rows);
     switch (f.holds) {
       case "entry":
+      case "piece":
         return ids[0];
       case "number": {
         if (!t) return undefined;
@@ -495,6 +509,11 @@ function ValueEditor({
           setIds(v ? [v] : []);
           void save({ v });
         }} placeholder={`Choose ${type ? `${/^[aeiou]/i.test(type.label) ? "an" : "a"} ${type.label.toLowerCase()}` : vocabulary(novel.kind).entity.a}…`} allowNone {...(create ? { create } : {})} />;
+  } else if (f.holds === "piece") {
+    control = <Picker label={label} items={sceneItems(novel)} value={ids[0]} onChange={(v) => {
+          setIds(v ? [v] : []);
+          void save({ v });
+        }} placeholder={`Choose ${vocabulary(novel.kind).piece.a}…`} allowNone />;
   } else if (listing) {
     control = (
       <ListEditor

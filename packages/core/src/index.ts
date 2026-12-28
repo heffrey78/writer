@@ -7,7 +7,7 @@ export { addLinkEdits, changeLinkEdits, linkChoices, linkItem, linkItemIndex, li
 export { canNest, directlyWithin, idsWithin, nestingCycles, nestingField, nestingOffer, nestingPath, nestingProblem, nestingTree, withNestingOffers, type NestingRow } from "./nesting.ts";
 export { appendPicture, bookPictures, pictureMarkdown, pictureUses, removePictureFromText, replacePictureInText, type BookPicture, type PictureUse, type PictureUseKind } from "./pictures.ts";
 export { kindOf, loadBook } from "./load.ts";
-export { carrierOf, carryingField, entriesOf, entryIds, fieldName, itemsOf, itemText, recordEntries, roleOf, storyTimeField, storyTimeValue, graphTypes, typesThatAre } from "./fields.ts";
+export { carrierOf, carryingField, entriesOf, entryIds, fieldName, itemsOf, itemText, recordEntries, roleOf, storyDate, storyTimeField, storyTimeValue, dateKnown, graphTypes, typesThatAre } from "./fields.ts";
 export { FIRST_FORMAT, inOlderFormat, MANIFEST, OLDER_FORMAT, readManifest, SCHEMA_VERSION, type Manifest } from "./manifest.ts";
 export { foldLinks, type Disagreement, type FoldChoice, type Folded, type LabelFold, type SameLabel } from "./link-folds.ts";
 export { LINKS_FORMAT, relationshipsMove, relationshipsMovePlan, type LinkSide, type RelationshipsMovePlan, type SideableKind, type RelationshipReference, type RelationshipsMove, type RelationshipsMoveOptions } from "./relationships-move.ts";

@@ -52,6 +52,8 @@ function holdsWords(f: EntryFieldDef): string {
       return "a number";
     case "time":
       return "a time";
+    case "piece":
+      return "one from the text";
     default:
       return "text";
   }

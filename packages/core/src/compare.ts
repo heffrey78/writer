@@ -4,7 +4,7 @@ import { gfmFromMarkdown } from "mdast-util-gfm";
 import { toString } from "mdast-util-to-string";
 import { gfm } from "micromark-extension-gfm";
 import { chapterTitle, describeRelationship } from "./diagrams.ts";
-import { entryIds, fieldName, itemsOf, itemText } from "./fields.ts";
+import { entryIds, fieldName, itemsOf, itemText, storyTimeValue } from "./fields.ts";
 import { fieldsOfType, fieldText } from "./entry-fields.ts";
 import type { FieldDef } from "./kinds.ts";
 import { pieceSections, sectionById, type Section, type Entity, type Book, type ModuleRecord, type Relationship, type Piece } from "./model.ts";
@@ -286,7 +286,7 @@ function sceneFields(novelA: Book, a: Piece | undefined, novelB: Book, b: Piece 
     field("Status", a.status, b.status),
     ...novelB.kind.fields.flatMap((f) =>
       f.type.kind === "story-time"
-        ? [field(f.label, when(a.fields[f.key] as StoryTime | undefined), when(b.fields[f.key] as StoryTime | undefined)), field("Duration", str(a.fields[f.type.durationKey]), str(b.fields[f.type.durationKey]))]
+        ? [field(f.label, when(storyTimeValue(a.fields[f.key])), when(storyTimeValue(b.fields[f.key]))), field("Duration", str(a.fields[f.type.durationKey]), str(b.fields[f.type.durationKey]))]
         : [field(fieldName(f), read(novelA, a, f), read(novelB, b, f))],
     ),
     field("Tags", a.tags.join(", "), b.tags.join(", ")),
@@ -313,6 +313,8 @@ function compareEntries(before: Book, after: Book): EntryComparison[] {
       field("Other names", x?.aliases.join(", "), y?.aliases.join(", "), both),
       field("Summary", x?.summary, y?.summary, both),
       ...keys.map((k) => field(k, x?.fields[k] === undefined ? undefined : fieldText(before, x.fields[k], ", ", declared(before, x, k)), y?.fields[k] === undefined ? undefined : fieldText(after, y.fields[k], ", ", declared(after, y, k)), both)),
+      field("When", when(x?.when), when(y?.when), both),
+      field("Duration", x?.duration, y?.duration, both),
       field("Tags", x?.tags.join(", "), y?.tags.join(", "), both),
       field("Image", x?.image, y?.image, both),
       field("Notes", x?.body.trim(), y?.body.trim(), both),

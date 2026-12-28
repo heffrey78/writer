@@ -4,7 +4,7 @@
  */
 
 import type { Comparison, ParagraphDiff } from "@writer/core/compare";
-import type { FoldChoice, LabelFold, LinkSide, RelationshipsMovePlan, LinkChanges, LinkRequest, Day, EntryFieldDef, PictureUse, Noun, FieldChange, FieldValue, SetPlan, NoteColor, NotName, SeriesSlot, SidebarFile, Standing, Task, TaskStatus, TaskTick, WritingDay } from "@writer/core";
+import type { FoldChoice, LabelFold, LinkSide, RelationshipsMovePlan, LinkChanges, LinkRequest, Day, EntryFieldDef, PictureUse, Noun, FieldChange, FieldValue, SetPlan, NoteColor, NotName, SeriesSlot, SidebarFile, Standing, StoryTime, Task, TaskStatus, TaskTick, WritingDay } from "@writer/core";
 
 /** GET /stats: the open version's writing days, the manuscript's words now, and book.yaml's target. */
 /** How a relationship type is drawn: a palette slot and a line. */
@@ -264,6 +264,9 @@ export interface EntityFields {
   fields?: Record<string, FieldValue>;
   /** Its fields' values from pieces on (D18, format 3), the whole list; null removes it. */
   changes?: FieldChange[] | null;
+  /** When it happened, and for how long (D31): an event's; null removes it. */
+  when?: StoryTime | null;
+  duration?: string | null;
   tags?: string[];
 }
 
@@ -1078,13 +1081,15 @@ function bibleApi(root: (novelId: string) => string, request: Request, upload: <
       call<OperationResult>("POST", novelId, "/link-kinds/change", { kind, changes }),
     /** Refused while links of it are written, saying how many. */
     removeLinkKind: (novelId: string, kind: string) => call<OperationResult>("POST", novelId, "/link-kinds/delete", { kind }),
-    createEntityType: (novelId: string, fields: { key: string; prefix: string; label: string; folder?: string; color?: string }) =>
+    createEntityType: (novelId: string, fields: { key: string; prefix: string; label: string; folder?: string; color?: string; is?: "happening" }) =>
       call<OperationResult>("POST", novelId, "/entity-types", fields),
     updateEntityType: (novelId: string, key: string, changes: { label?: string; color?: string | null }) =>
       call<OperationResult>("PATCH", novelId, `/entity-types/${encodeURIComponent(key)}`, changes),
-    /** A type's fields, the whole list in order (D18); `renames` moves a field's values to its new key in every entry of the type. */
-    setTypeFields: (novelId: string, type: string, fields: EntryFieldDef[], renames: { from: string; to: string }[] = []) =>
-      call<OperationResult>("PUT", novelId, `/entity-types/${encodeURIComponent(type)}/fields`, { fields, renames }),
+    /** The book's own tools brought up to date, before something they mightn't read. No commit where they are already. */
+    updateTools: (novelId: string) => call<OperationResult>("POST", novelId, "/tools"),
+    /** A type's fields, the whole list in order (D18); `renames` moves a field's values to its new key in every entry of the type; `events`: whether its entries are events (D31). */
+    setTypeFields: (novelId: string, type: string, fields: EntryFieldDef[], renames: { from: string; to: string }[] = [], events?: boolean) =>
+      call<OperationResult>("PUT", novelId, `/entity-types/${encodeURIComponent(type)}/fields`, { fields, renames, ...(events === undefined ? {} : { events }) }),
     /** The sets of types the book's kind has (#196), each with what adding it would do now. */
     sets: (novelId: string) => call<{ sets: { key: string; label: string; description: string; plan: SetPlan }[] }>("GET", novelId, "/sets"),
     /** Add a set of types in one commit; `use` names fields (`type.key`) to take as the set has them. */

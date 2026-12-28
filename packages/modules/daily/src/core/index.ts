@@ -1,4 +1,4 @@
-import { defineModule, type Book, type BookModule, type Piece } from "@writer/core";
+import { dateKnown, defineModule, type Book, type BookModule, type Piece } from "@writer/core";
 import { timeOf } from "@writer/module-story-time/core";
 
 /*
@@ -31,10 +31,10 @@ const monthOf = (day: Day) => MONTHS[at(day).getUTCMonth()]!;
 /** A day as a new entry's title: "Tuesday, 20 October". */
 export const entryTitle = (day: Day) => `${WEEKDAYS[at(day).getUTCDay()]}, ${at(day).getUTCDate()} ${monthOf(day)}`;
 
-/** The day a piece is dated, from its `when` (a date, or a date and time), if it has one. */
+/** The day a piece is dated, from its `when` (a date, or a date and time), if it has one: only a year or a month (D31) is no day. */
 export function dayOf(piece: Piece): Day | undefined {
   const when = timeOf(piece).when;
-  return when && "at" in when ? when.at.slice(0, 10) : undefined;
+  return when && "at" in when && !dateKnown(when.at) ? when.at.slice(0, 10) : undefined;
 }
 
 /** The book's entry for a day: the first piece dated that day. */

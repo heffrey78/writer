@@ -12,7 +12,7 @@ import type { Book, Entity, EntryItem, FieldChange, FieldValue, ListItem } from 
 export type { FieldValue };
 
 /** What a field may hold, in the order a type's Fields dialog offers them. */
-export const HOLDS: readonly FieldHolds[] = ["text", "long-text", "number", "yes-no", "choice", "entry", "entries", "time"];
+export const HOLDS: readonly FieldHolds[] = ["text", "long-text", "number", "yes-no", "choice", "entry", "entries", "time", "piece"];
 
 /** A field's label: its own, else its key in words ("kind_of_place" → "Kind of place"). */
 export function fieldLabel(f: Pick<EntryFieldDef, "key" | "label">): string {
@@ -237,11 +237,11 @@ function itemNaming(entry: Entity, key: string, id: string): EntryItem | undefin
 }
 
 /**
- * How a value reads: an entry's ID as its name, a list as its items joined, yes/no as Yes or No. Given
+ * How a value reads: an entry's ID as its name, a piece's as its title, a list as its items joined, yes/no as Yes or No. Given
  * its field, an entries item reads with what it carries ("Ada (leader)", D28).
  */
-export function fieldText(book: Pick<Book, "entities">, value: FieldValue, join = ", ", field?: Pick<EntryFieldDef, "item">): string {
-  const name = (v: string) => (isId(v) ? (book.entities.find((e) => e.id === v)?.name ?? v) : v);
+export function fieldText(book: Pick<Book, "entities"> & Partial<Pick<Book, "allPieces">>, value: FieldValue, join = ", ", field?: Pick<EntryFieldDef, "item">): string {
+  const name = (v: string) => (isId(v) ? (book.entities.find((e) => e.id === v)?.name ?? book.allPieces?.find((p) => p.id === v)?.title ?? v) : v);
   // A plain ID carries nothing, but its details' defaults still read (a member is a "member").
   const item = (x: ListItem) => (typeof x === "number" ? String(x) : typeof x === "string" ? name(x) + (isId(x) ? itemDetails(field?.item, x) : "") : name(x.id) + itemDetails(field?.item, x));
   if (Array.isArray(value)) return value.map(item).join(join);
@@ -343,6 +343,7 @@ function holdsOne(f: EntryFieldDef, value: FieldValue | ListItem): boolean {
     case "choice":
       return typeof value === "string" && (f.options ?? []).includes(value);
     case "entry":
+    case "piece":
       return typeof value === "string" && isId(value);
     case "entries":
       return false;
@@ -352,7 +353,7 @@ function holdsOne(f: EntryFieldDef, value: FieldValue | ListItem): boolean {
 }
 
 /** What a field holds, in words, for a message: "a number", "one of alive, dead, missing or unknown", "a faction". */
-export function holdsText(f: EntryFieldDef, typeLabel: (key: string) => string | undefined): string {
+export function holdsText(f: EntryFieldDef, typeLabel: (key: string) => string | undefined, piece = "piece"): string {
   if (f.list && LISTABLE.includes(f.holds)) {
     if (f.holds === "choice") return `a list of ${(f.options ?? []).join(", ")}`;
     return f.holds === "number" ? "a list of numbers" : f.holds === "time" ? "a list of times, as text" : "a list of text";
@@ -376,6 +377,8 @@ export function holdsText(f: EntryFieldDef, typeLabel: (key: string) => string |
     }
     case "time":
       return "a time, as text";
+    case "piece":
+      return `the ID of one ${piece}`;
     default:
       return "text";
   }

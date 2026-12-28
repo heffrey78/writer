@@ -194,9 +194,10 @@ export function bibleRoutes(routes: Hono<Env>): void {
   routes.post("/:id/bible/entity-types", async (c) => operation(c, async () => bible(c).createEntityType((await body(c)) as never), 201));
   routes.patch("/:id/bible/entity-types/:key", async (c) => operation(c, async () => bible(c).updateEntityType(c.req.param("key"), (await body(c)) as never)));
   routes.put("/:id/bible/entity-types/:key/fields", async (c) => {
-    const { fields, renames } = await body(c);
-    return operation(c, () => bible(c).setTypeFields(c.req.param("key"), fields as never, (renames ?? []) as never));
+    const { fields, renames, events } = await body(c);
+    return operation(c, () => bible(c).setTypeFields(c.req.param("key"), fields as never, (renames ?? []) as never, typeof events === "boolean" ? events : undefined));
   });
+  routes.post("/:id/bible/tools", async (c) => operation(c, () => bible(c).updateTools()));
   routes.get("/:id/bible/sets", async (c) => c.json({ sets: await bible(c).sets() }));
   routes.post("/:id/bible/sets/:key", async (c) => {
     const { use } = await body(c);

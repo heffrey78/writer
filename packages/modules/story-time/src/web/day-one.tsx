@@ -1,10 +1,9 @@
-import { plural, vocabulary, word, type Book } from "@writer/core";
+import { dateKnown, plural, storyDate, vocabulary, word, type Book } from "@writer/core";
 import type { OperationResult } from "@writer/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useMemo, useState } from "react";
 import { api, keys } from "@writer/web/api.ts";
 import { AddButton, EditorButtons, EditorFrame, PencilButton, useInPlace, type InPlace } from "@writer/web/bible/profile.tsx";
-import { storyDate } from "@writer/web/format.ts";
 import { useNotice } from "@writer/web/novel/notice.tsx";
 import { Button } from "@writer/web/ui/button.tsx";
 import { Picker } from "@writer/web/ui/picker.tsx";
@@ -74,7 +73,7 @@ function DayOneEditor({ novelId, novel, place }: { novelId: string; novel: Book;
   const setDayOne = useSetDayOne(novelId);
   const dated = novel.pieces.flatMap((s) => {
     const { when } = timeOf(s, novel);
-    return when && "at" in when ? [{ scene: s, at: when.at }] : [];
+    return when && "at" in when && !dateKnown(when.at) ? [{ scene: s, at: when.at }] : [];
   });
   const id = useId();
   const [draft, setDraft] = useState(start ?? "");

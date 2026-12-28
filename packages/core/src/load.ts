@@ -1,6 +1,7 @@
 import { canNest } from "./nesting.ts";
 import { LISTABLE, reservedPrefixes, type EntityTypeDef, type EntryFieldDef } from "./ids.ts";
 import { fieldLabel, HOLDS } from "./entry-fields.ts";
+import { storyTimeValue } from "./fields.ts";
 import { kindByKey, knownKind, shapeIn, startLevels, NOVEL_KIND, type BookKind, type ItemProp, type LevelDef } from "./kinds.ts";
 import { fileTypesOf, recordTypesOf, withModules } from "./modules.ts";
 import { inOlderFormat, LINKS_FORMAT, MANIFEST, OLDER_FORMAT, readManifest, SCHEMA_VERSION } from "./manifest.ts";
@@ -425,6 +426,7 @@ export async function loadBook(source: FileSource, kind?: BookKind): Promise<Boo
       const value = v === null || typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? v : listValue(v) ? v : undefined;
       return field && since && value !== undefined ? [{ field, value, since }] : [];
     });
+    const when = storyTimeValue(d["when"]), duration = str(d["duration"]);
     novel.entities.push({
       id: str(d["id"])!,
       type,
@@ -435,6 +437,8 @@ export async function loadBook(source: FileSource, kind?: BookKind): Promise<Boo
       imageFocus: focus(d["image_focus"]),
       fields,
       ...(changes.length ? { changes } : {}),
+      ...(when ? { when } : {}),
+      ...(duration ? { duration } : {}),
       tags: strList(d["tags"]),
       body: md.body,
       bodyLine: md.bodyLine,
@@ -487,7 +491,7 @@ function entityTypes(raw: unknown, diagnostics: Diagnostic[], kind: BookKind, fi
       diagnostics.push({ ...error("E_ENTITY_TYPE", file, `Entity type ${clash} is reserved or already used`), pointer: `/entity_types/${i}` });
       return;
     }
-    types.push({ key, prefix, folder, label: str(t["label"]) ?? key, color: str(t["color"]), builtin: false, ...(t["fields"] !== undefined ? { fields: fieldDecls(t["fields"], key) } : {}) });
+    types.push({ key, prefix, folder, label: str(t["label"]) ?? key, color: str(t["color"]), builtin: false, ...(t["is"] === "happening" ? { is: "happening" as const } : {}), ...(t["fields"] !== undefined ? { fields: fieldDecls(t["fields"], key) } : {}) });
   });
   return types;
 }

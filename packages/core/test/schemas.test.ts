@@ -91,7 +91,7 @@ describe("format spec examples", () => {
     ["The manifest: `book.yaml`", ["book", "entity", "entity", "entity"]],
     ["Order files", ["manuscript-order", "manuscript-order", "part", "chapter"]],
     ["Scenes", ["scene"]],
-    ["Bible entries", ["entity"]],
+    ["Bible entries", ["entity", "entity"]],
     ["`bible/relationships.yaml`", ["relationships"]],
     ["Off-page events: `bible/events/`", ["event"]],
     ["Notes: `notes/`", ["note"]],
