@@ -76,7 +76,7 @@ function RaiseTask({ novelId, novel, passage, close }: { novelId: string; novel:
       >
         <Field label="Title" value={title} onChange={(e) => setTitle(e.target.value)} required />
         <fieldset className="grid gap-1.5">
-          <legend className="mb-1.5 font-medium">Kind</legend>
+          <legend className="mb-1.5 font-medium">Type</legend>
           <div className="flex flex-wrap gap-1.5">
             {[{ key: "", label: "None", color: undefined as string | undefined }, ...novel.kind.issueKinds].map((k) => (
               <label key={k.key} className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-rule bg-raised px-2.5 py-1 has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent/40">
@@ -90,7 +90,7 @@ function RaiseTask({ novelId, novel, passage, close }: { novelId: string; novel:
         <Field label="Due" type="date" value={due} onChange={(e) => setDue(e.target.value)} hint="Optional." />
         <div className="grid gap-1.5">
           <label htmlFor={ids.note} className="font-medium">
-            Note
+            Details
           </label>
           <textarea id={ids.note} value={note} onChange={(e) => setNote(e.target.value)} rows={4} className="rounded-md border border-rule bg-raised px-3 py-2" placeholder="Optional" />
         </div>

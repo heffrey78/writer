@@ -195,7 +195,7 @@ img.ProseMirror-separator {
   color: var(--ghw-muted);
 }
 
-.ghw-prose li > p {
+.ghw-prose :is(li, .ghw-check-text) > p {
   margin: 0 0 0.3em;
 }
 

@@ -1,5 +1,4 @@
 import { vocabulary, type Book, type Day } from "@writer/core";
-import { Plus } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { create } from "zustand";
@@ -33,12 +32,7 @@ export function TasksPage({ novelId, novel, workspace }: { novelId: string; nove
   const row = (r: Row) => <TaskRow key={r.key} novelId={novelId} novel={novel} workspace={workspace} row={r} today={today} />;
   return (
     <div className={cn(PAGE, "grid max-w-3xl content-start gap-6")}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold">{w.task.Many}</h1>
-        <Button variant="primary" onClick={() => useNewTask.getState().open()}>
-          <Plus className="size-4" aria-hidden /> New {w.task.one}
-        </Button>
-      </div>
+      <h1 className="text-xl font-semibold">{w.task.Many}</h1>
       <BringIssuesIn novelId={novelId} novel={novel} />
       <QuickAdd noun={w.task} today={today} add={async (fields) => !!(await changes.create(fields))} onEscape={() => document.getElementById("main")?.focus()} />
       {list.isError ? (
@@ -124,7 +118,7 @@ function TaskRow({ novelId, novel, workspace, row, today }: { novelId: string; n
   );
 }
 
-/** A new task being named, from the page's button or the palette. */
+/** A new task being named, from the palette. */
 export const useNewTask = create<{ opened: boolean; open: () => void; close: () => void }>((set) => ({ opened: false, open: () => set({ opened: true }), close: () => set({ opened: false }) }));
 
 /** A new task: its title, and a due day if it has one; the rest on its page, which it opens. */
