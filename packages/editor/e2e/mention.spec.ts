@@ -48,6 +48,7 @@ test("a name the bible doesn't have: New <type> by keyboard, and Enter is still 
     "New location “Mira Kostova”",
     "New plotline “Mira Kostova”",
     "New theme “Mira Kostova”",
+    "New event “Mira Kostova”",
     "New artifact “Mira Kostova”",
   ]);
   await expect(listbox(page).getByRole("option", { selected: true })).toHaveCount(0);

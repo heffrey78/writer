@@ -63,10 +63,10 @@ When things happen in the story, next to where they come in the book.
 ```mermaid
 timeline
   title Story time
-  2 Nov 2009 : The flood of '09 (off page)
+  2 Nov 2009 : The flood of '09 (event)
   2 Nov 2009, 23∶00 : The Flood (6th in the book, a flashback)
-  1 Sept 2012 : Ada leaves for the polytechnic (off page)
-  Day -5 (24 Feb 2024) : The plans are stolen (off page)
+  1 Sept 2012 : Ada leaves for the polytechnic (event)
+  Day -5 (24 Feb 2024) : The plans are stolen (event)
   Day 1, 09∶10 (1 Mar 2024) : The Station (1st in the book)
   Day 1, 17∶40 (1 Mar 2024) : Walking the Span (2nd in the book)
   Day 2, 10∶00 (2 Mar 2024) : Tomas's Workshop (3rd in the book)

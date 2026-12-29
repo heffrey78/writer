@@ -319,7 +319,7 @@ test("As of says what it does: nothing of an entry changes yet and how to set a 
   await expect(readAt).toHaveCount(0);
   await profile.getByRole("button", { name: "As of the latest…" }).press("Enter");
   await expect(readAt).toBeFocused();
-  await expect(said).toHaveText("Nothing of Voss changes over the campaign yet. To set a change, show it as of a scene and edit a field: its new value holds from that scene on.");
+  await expect(said).toHaveText("Nothing of Voss changes over the campaign yet. To set a change, show it as of a scene and edit a field: its new value holds from then on.");
   await readAt.selectOption({ label: "Prep, in Session 1" });
   await expect(said).toContainText("As of “Prep, in Session 1”: nothing here differs from the latest.");
   await expect(profile.locator("[data-differs]")).toHaveCount(0);

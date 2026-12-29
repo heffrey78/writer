@@ -33,7 +33,10 @@ import {
   linkThere,
   linkWhere,
   withNestingOffers,
-  pieceName,
+  boundName,
+  spansNaming,
+  storyOrder,
+  typesThatAre,
   type Link,
   type LinkChanges,
   type LinkRequest,
@@ -45,6 +48,11 @@ import {
   loadBook,
   localDateTime,
   noteAboutText,
+  mentionOf,
+  proseAsSummary,
+  entriesNamedBy,
+  recordTypesOf,
+  writtenField,
   nextSeriesSlot,
   SERIES,
   ID_PATTERN,
@@ -82,7 +90,9 @@ import {
   unionLines,
   type FieldValue,
   type ItemProp,
+  type EntityTypeDef,
   type Relationship,
+  type StoryTime,
   type SeriesSlot,
   type SidebarFile,
   type YamlEdit,
@@ -95,16 +105,27 @@ import { migrateBook, toolWrites } from "./migrate.ts";
 import { OperationError, transaction, type FileWrite, type OperationResult } from "./operations.ts";
 import { bookSource, filesPort, gitPort } from "./ports.ts";
 
+/** Whether something may start or end at `id` (D32): a piece of the book's, or an entry that's an event. */
+const isBound = (novel: Book, id: string): boolean => novel.allPieces.some((p) => p.id === id) || isEventEntry(novel, id);
+const isEventEntry = (novel: Book, id: string): boolean => {
+  const entry = novel.entities.find((e) => e.id === id);
+  return !!entry && typesThatAre(novel, "happening").includes(entry.type);
+};
+
+/** The book's tools brought up to date, where something now starts or ends at an event: older ones refuse it (D32). */
+const boundWrites = async (root: string, novel: Book, ...ids: unknown[]): Promise<FileWrite[]> => (ids.some((id) => typeof id === "string" && isEventEntry(novel, id)) ? toolWrites(root) : []);
+
 /**
  * A list in an entry's fields (an entries field, D18), or a value that changes over the book, goes with
  * the book's tools brought up to date (none when they are), so its validator reads it.
  */
-async function listWrites(root: string, novel: Book, fields: EntityFields["fields"], changes?: EntityFields["changes"]): Promise<FileWrite[]> {
+async function listWrites(root: string, novel: Book, fields: EntityFields["fields"], changes?: EntityFields["changes"], timed = false): Promise<FileWrite[]> {
   const list = Object.entries(fields ?? {}).find(([, v]) => Array.isArray(v));
-  if (!list && !changes?.length) return [];
+  // An event's time (D31): only its front matter can hold one, and older tools don't know it does.
+  if (!list && !changes?.length && !timed) return [];
   for (const c of changes ?? []) {
     if (!c || typeof c.field !== "string" || !/^[a-z][a-z0-9_]*$/.test(c.field)) throw new OperationError("BAD_REQUEST", "A change names a field by its key.");
-    if (!novel.allPieces.some((p) => p.id === c.since)) throw new OperationError("BAD_REQUEST", `A change holds from a ${vocabulary(novel.kind).piece.one} there is, not “${String(c.since)}”.`);
+    if (!isBound(novel, c.since)) throw new OperationError("BAD_REQUEST", `A change holds from ${vocabulary(novel.kind).piece.a} or an event there is, not “${String(c.since)}”.`);
   }
   return toolWrites(root);
 }
@@ -153,6 +174,19 @@ function listEdits(path: YamlPath, before: unknown, after: unknown): YamlEdit[] 
   const added = after.slice(kept.length).map((value: unknown, i): YamlEdit => ({ path: [...path, before.length + i], value }));
   const removed = was.flatMap((k, i) => (now.includes(k) ? [] : [i])).reverse().map((i): YamlEdit => ({ path: [...path, i], remove: true }));
   return [...changed, ...added, ...removed];
+}
+
+/** Refuse a time on an entry whose type isn't one of events (D31): nothing would read it. Taking one off is always allowed. */
+function checkTime(type: EntityTypeDef | undefined, fields: EntityFields): void {
+  if ((fields.when || fields.duration) && type?.is !== "happening") throw new OperationError("BAD_REQUEST", `Only an event has a time: ${type ? `${typePlural(type)} aren't events` : "this isn't one"}.`);
+}
+
+/** An event's time from `before` to `after`: only what changed of a date, or of a day and its time, so a comment beside the rest stays. */
+function whenEdits(before: StoryTime | undefined, after: StoryTime | null): YamlEdit[] {
+  if (!after) return before ? [{ path: ["when"], remove: true }] : [];
+  if (!before || "at" in before !== "at" in after) return [{ path: ["when"], value: after }];
+  const [was, now] = [before as Record<string, unknown>, after as Record<string, unknown>];
+  return ["at", "day", "time"].flatMap((k): YamlEdit[] => (was[k] === now[k] ? [] : now[k] === undefined ? [{ path: ["when", k], remove: true }] : [{ path: ["when", k], value: now[k] }]));
 }
 
 /** A type's field declarations as the app sends them, checked and written plainly: only what each says. */
@@ -242,6 +276,9 @@ export interface EntityFields {
   fields?: Record<string, FieldValue>;
   /** Its fields' values from pieces on (D18, format 3), the whole list; null removes it. */
   changes?: FieldChange[] | null;
+  /** When it happened, and for how long (D31): an event's; null removes it. */
+  when?: StoryTime | null;
+  duration?: string | null;
   tags?: string[];
 }
 
@@ -273,6 +310,8 @@ export interface EntityTypeFields {
   label: string;
   folder?: string;
   color?: string;
+  /** Its entries are events (D31): each has a time of its own. */
+  is?: "happening";
 }
 
 export interface RelationshipTypeFields {
@@ -325,7 +364,8 @@ export class BibleOperations {
       const def = novel.entityTypes.find((t) => t.key === type);
       if (!def) throw new OperationError("BAD_REQUEST", `No entity type “${type}”.`);
       const name = required(fields.name, "name");
-      const tools = await listWrites(this.root, novel, fields.fields);
+      checkTime(def, fields);
+      const tools = await listWrites(this.root, novel, fields.fields, null, !!(fields.when || fields.duration));
       const ids = new Set(indexById(novel).keys());
       if (wanted !== undefined) {
         const made = novel.entities.find((e) => e.id === wanted);
@@ -338,8 +378,92 @@ export class BibleOperations {
       const file = `${folder}/${uniqueFileName(slugify(name), ".md", taken)}`;
       const front = stringify({ id, ...clean({ ...fields, name }) }, { lineWidth: 0 });
       const content = `---\n${front}---\n${notes ? `\n${notes.trimEnd()}\n` : ""}`;
-      const result = await transaction(this.root, [{ path: file, content, base: null }, ...tools], `${codex(novel)}: add ${name}`);
+      const first = await this.#firstUse(novel, def);
+      const result = await transaction(this.root, [{ path: file, content, base: null }, ...(first.length ? first : tools)], `${codex(novel)}: add ${name}`);
       return { ...result, id, file };
+    });
+  }
+
+  /**
+   * The first entry of a type the book's kind gained after the book was written (EntityTypeDef.later: its
+   * events) writes the type's fields in book.yaml, with the book's tools, which don't know the type yet.
+   */
+  async #firstUse(novel: Book, def: EntityTypeDef): Promise<FileWrite[]> {
+    if (!def.later || novel.config?.entity_fields?.[def.key] !== undefined) return [];
+    const manifest = await this.#read(novel.manifest);
+    const content = editYaml(manifest, [{ path: ["entity_fields", def.key], value: (def.fields ?? []).map(writtenField) }]);
+    return [{ path: novel.manifest, content, base: hashText(manifest) }, ...(await toolWrites(this.root))];
+  }
+
+  /** An event of the book's, or why not. */
+  #event(novel: Book, id: string): Entity {
+    const event = novel.entities.find((e) => e.id === id);
+    if (!event || !isEventEntry(novel, id)) throw new OperationError("NOT_FOUND", `No event “${id}”.`);
+    return event;
+  }
+
+  /**
+   * Write an event as a piece (D31): a new one at the end of `section`, with the event's name as its title,
+   * its summary as the synopsis, its time, and the entries it names in the piece's fields of their types.
+   * The event is kept, its field that holds a piece naming the new one (declared first where its type
+   * has none), or removed: refused (REFERENCED) while anything refers to it.
+   */
+  writeEvent(id: string, { section, keep }: { section: string; keep: boolean }, manuscript: ManuscriptOperations): Promise<OperationResult & { piece: string; file: string }> {
+    return this.#run(async (novel) => {
+      const event = this.#event(novel, id);
+      if (!keep) {
+        const references = this.#references(novel, id);
+        if (references.length) throw new OperationError("REFERENCED", `“${event.name}” is referred to in ${references.length} place${references.length === 1 ? "" : "s"}, so it's kept.`, { references });
+      }
+      const named = [...new Set(entriesNamedBy(novel, event).flatMap((n) => n.ids))].flatMap((x) => novel.entities.find((e) => e.id === x) ?? []);
+      const builtin = new Set(novel.entityTypes.filter((t) => t.builtin).map((t) => t.key));
+      const front: Record<string, unknown> = { synopsis: event.summary };
+      for (const { key, type } of novel.kind.fields) {
+        // A kind that keeps the time on a section (a campaign's session) has none on its pieces: the section's holds.
+        if (type.kind === "story-time") Object.assign(front, { [key]: event.when, [type.durationKey]: event.duration });
+        else if (type.kind === "entities" || type.kind === "own-entities") front[key] = named.filter((e) => (type.kind === "entities" ? e.type === type.entityType : !builtin.has(e.type))).map((e) => e.id);
+      }
+      const piece = await manuscript.sceneWrites(novel, section, { title: event.name, front: clean(front) });
+      const text = await this.#read(event.file);
+      const writes: FileWrite[] = [...piece.writes];
+      if (!keep) writes.push({ path: event.file, content: null, base: hashText(text) });
+      else {
+        const fields = novel.entityTypes.find((t) => t.key === event.type)?.fields ?? [];
+        let holder = fields.find((f) => f.holds === "piece")?.key;
+        if (!holder) {
+          holder = "written_as";
+          for (let n = 2; fields.some((f) => f.key === holder); n++) holder = `written_as_${n}`;
+          writes.push(...(await this.#rewriteFields(novel, [event.type], (_, now) => [...now, { key: holder!, holds: "piece" }])));
+        }
+        writes.push({ path: event.file, content: editFrontMatter(text, [{ path: ["fields", holder], value: piece.id }]), base: hashText(text) });
+      }
+      const message = `${vocabulary(novel.kind).content.One}: write “${event.name}” as ${vocabulary(novel.kind).piece.a}${keep ? "" : ", removing the event"}`;
+      return { ...(await transaction(this.root, writes, message)), piece: piece.id, file: piece.file };
+    });
+  }
+
+  /**
+   * Make a note an event of the type `type` (D31): its title the event's name. A note of one plain line
+   * is the event's summary, and the note is kept, naming the event, or removed. A longer one is always
+   * kept, as what's said about the event: it starts with a mention of it (D20).
+   */
+  eventFromNote(noteId: string, { type, keep }: { type: string; keep: boolean }): Promise<OperationResult & { id: string; file: string }> {
+    return this.#run(async (novel) => {
+      const note = this.findNote(novel, noteId);
+      const def = novel.entityTypes.find((t) => t.key === type && t.is === "happening");
+      if (!def) throw new OperationError("BAD_REQUEST", `No type of event “${type}”.`);
+      const id = uniqueId(def.prefix, new Set(indexById(novel).keys()));
+      const summary = proseAsSummary(note.body);
+      const folder = `${novel.kind.folders.codex}/${def.folder}`;
+      const taken = new Set(novel.entities.filter((e) => e.file.startsWith(`${folder}/`)).map((e) => e.file.slice(folder.length + 1)));
+      const file = `${folder}/${uniqueFileName(slugify(note.title), ".md", taken)}`;
+      // An untitled note's title is its first words: not said twice.
+      const front = stringify({ id, name: note.title, ...(summary && summary !== note.title ? { summary } : {}) }, { lineWidth: 0 });
+      const longer = !!note.body.trim() && summary === undefined;
+      const became = await this.noteBecame(novel, (path) => this.#read(path), noteId, id, keep || longer);
+      if (longer) became.content = withProse(became.content as string, `${mentionOf({ id, name: note.title })}\n\n${note.body.replace(/^(?:[ \t]*\r?\n)+/, "")}`);
+      const writes: FileWrite[] = [{ path: file, content: `---\n${front}---\n`, base: null }, became, ...(await this.#firstUse(novel, def))];
+      return { ...(await transaction(this.root, writes, `Notes: make “${note.title}” an event${became.content === null ? ", removing the note" : ""}`)), id, file };
     });
   }
 
@@ -350,7 +474,7 @@ export class BibleOperations {
       if (!entity) throw new OperationError("NOT_FOUND", `No entity “${id}”.`);
       const { writes, file } = await this.#entityWrites(novel, entity, base, changes);
       this.#checkNesting(novel, [{ entity, fields: changes.fields }]);
-      writes.push(...(await listWrites(this.root, novel, changes.fields, changes.changes)));
+      writes.push(...(await listWrites(this.root, novel, changes.fields, changes.changes, !!(changes.when || changes.duration))));
       const message = changes.name && changes.name !== entity.name ? `${codex(novel)}: rename ${entity.name} to ${changes.name}` : `${codex(novel)}: edit ${entity.name}`;
       return { ...(await transaction(this.root, writes, message)), file };
     });
@@ -375,8 +499,8 @@ export class BibleOperations {
       // Together: two that swap places make no cycle, though one alone would.
       this.#checkNesting(novel, edits.map((e, i) => ({ entity: entries[i]!, fields: e.changes?.fields })));
       // The book's tools once, however many entries hold a list.
-      const lists = edits.find((e) => Object.values(e.changes?.fields ?? {}).some(Array.isArray) || e.changes?.changes?.length);
-      if (lists) writes.push(...(await listWrites(this.root, novel, lists.changes.fields, lists.changes.changes)));
+      const lists = edits.find((e) => Object.values(e.changes?.fields ?? {}).some(Array.isArray) || e.changes?.changes?.length || e.changes?.when || e.changes?.duration);
+      if (lists) writes.push(...(await listWrites(this.root, novel, lists.changes.fields, lists.changes.changes, true)));
       return transaction(this.root, writes, `${codex(novel)}: ${describeEdits(novel, edits, entries)}`);
     });
   }
@@ -386,8 +510,9 @@ export class BibleOperations {
     const text = await this.#read(entity.file);
     if (hashText(text) !== base) throw new OperationError("STALE", `“${entity.name}” changed since it was read.`, { path: entity.file });
     if (changes.name !== undefined) required(changes.name, "name");
+    checkTime(novel.entityTypes.find((t) => t.key === entity.type), changes);
     const edits = Object.entries(changes).flatMap(([key, value]): YamlEdit[] =>
-      value === null ? [{ path: [key], remove: true }] : key === "fields" ? fieldEdits(entity.fields, value as Record<string, unknown>) : [{ path: [key], value }],
+      key === "when" ? whenEdits(entity.when, value as StoryTime | null) : value === null ? [{ path: [key], remove: true }] : key === "fields" ? fieldEdits(entity.fields, value as Record<string, unknown>) : [{ path: [key], value }],
     );
     const content = editFrontMatter(text, edits);
     if (changes.name && changes.name !== entity.name) {
@@ -399,6 +524,24 @@ export class BibleOperations {
     return { writes: [{ path: entity.file, content, base }], file: entity.file };
   }
 
+  /** Everything that refers to an entry: pieces, links, records, other entries, what starts or ends at it, and notes. */
+  #references(novel: Book, id: string) {
+    const links = backlinks(novel, id);
+    const spans = spansNaming(novel, id);
+    return [
+      ...links.scenes.map((s) => ({ kind: "scene", id: s.scene.id, title: s.scene.title, via: s.via })),
+      ...links.relationships.map((r) => ({ kind: "relationship", id: r.id, type: r.type, other: r.from === id ? r.to : r.from })),
+      ...links.records.map((r) => ({ kind: r.type, id: r.id, title: r.title })),
+      ...links.entries.map(({ entry, field }) => ({ kind: "entity", id: entry.id, title: entry.name, field: fieldLabel(field) })),
+      // What starts or ends at it, where it's an event (D32), and isn't said above.
+      ...spans.relationships.filter((r) => !links.relationships.includes(r)).map((r) => ({ kind: "relationship", id: r.id, type: r.type, other: r.from })),
+      ...spans.entries.filter((e) => e.id !== id && !links.entries.some((l) => l.entry === e)).map((e) => ({ kind: "entity", id: e.id, title: e.name })),
+      ...mentionsOf(novel, id).filter((r) => r.kind === "note"),
+      // A note made into it, where it's an event.
+      ...novel.notes.filter((n) => n.became === id && !mentionsOf(novel, id).some((r) => r.id === n.id)).map((n) => ({ kind: "note", id: n.id, title: n.title })),
+    ];
+  }
+
   /**
    * Remove an entity's file. If anything refers to it (scenes, prose, relationships, modules' records), it's
    * refused with every reference unless `confirm`; references are then left for the validator to report.
@@ -407,14 +550,7 @@ export class BibleOperations {
     return this.#run(async (novel) => {
       const entity = novel.entities.find((e) => e.id === id);
       if (!entity) throw new OperationError("NOT_FOUND", `No entity “${id}”.`);
-      const links = backlinks(novel, id);
-      const references = [
-        ...links.scenes.map((s) => ({ kind: "scene", id: s.scene.id, title: s.scene.title, via: s.via })),
-        ...links.relationships.map((r) => ({ kind: "relationship", id: r.id, type: r.type, other: r.from === id ? r.to : r.from })),
-        ...links.records.map((r) => ({ kind: r.type, id: r.id, title: r.title })),
-        ...links.entries.map(({ entry, field }) => ({ kind: "entity", id: entry.id, title: entry.name, field: fieldLabel(field) })),
-        ...mentionsOf(novel, id).filter((r) => r.kind === "note"),
-      ];
+      const references = this.#references(novel, id);
       if (references.length && !confirm) {
         throw new OperationError("REFERENCED", `“${entity.name}” is referred to in ${references.length} place${references.length === 1 ? "" : "s"}.`, { references });
       }
@@ -493,7 +629,7 @@ export class BibleOperations {
       const id = uniqueId(RECORD_PREFIXES.relationship, new Set(indexById(novel).keys()));
       const record = { id, ...clean(fields) };
       const content = await this.#appendRelationship(novel, record);
-      const result = await transaction(this.root, [{ path: relationshipsFile(novel), content }], `${codex(novel)}: ${this.#describe(novel, fields)}`);
+      const result = await transaction(this.root, [{ path: relationshipsFile(novel), content }, ...(await boundWrites(this.root, novel, fields.since, fields.until))], `${codex(novel)}: ${this.#describe(novel, fields)}`);
       return { ...result, id };
     });
   }
@@ -514,7 +650,7 @@ export class BibleOperations {
       }
       const first = records[0]!;
       const message = records.length === 1 ? this.#describe(novel, first) : `${records.length} “${first.type}” relationships`;
-      return { ...(await transaction(this.root, [{ path: relationshipsFile(novel), content: content! }], `${codex(novel)}: add ${message}`)), ids };
+      return { ...(await transaction(this.root, [{ path: relationshipsFile(novel), content: content! }, ...(await boundWrites(this.root, novel, ...records.flatMap((r) => [r.since, r.until])))], `${codex(novel)}: add ${message}`)), ids };
     });
   }
 
@@ -554,7 +690,7 @@ export class BibleOperations {
         text,
         Object.entries(changes).map(([key, value]) => (value === null ? { path: ["relationships", index, key], remove: true as const } : { path: ["relationships", index, key], value })),
       );
-      return transaction(this.root, [{ path: relationshipsFile(novel), content }], `${codex(novel)}: edit ${this.#describe(novel, relationship)}`);
+      return transaction(this.root, [{ path: relationshipsFile(novel), content }, ...(await boundWrites(this.root, novel, changes.since, changes.until))], `${codex(novel)}: edit ${this.#describe(novel, relationship)}`);
     });
   }
 
@@ -579,8 +715,7 @@ export class BibleOperations {
       const newId = uniqueId(RECORD_PREFIXES.relationship, new Set(indexById(novel).keys()));
       const ended = editYaml(await this.#read(relationshipsFile(novel)), [{ path: ["relationships", index, "until"], value: at }]);
       const content = await this.#appendRelationship(novel, { id: newId, ...next }, ended);
-      const scene = novel.allPieces.find((s) => s.id === at)!;
-      const result = await transaction(this.root, [{ path: relationshipsFile(novel), content }], `${codex(novel)}: ${this.#describe(novel, relationship)} becomes ${next.type} at “${scene.title}”`);
+      const result = await transaction(this.root, [{ path: relationshipsFile(novel), content }, ...(await boundWrites(this.root, novel, at))], `${codex(novel)}: ${this.#describe(novel, relationship)} becomes ${next.type} at “${boundName(novel, at)}”`);
       return { ...result, id: newId };
     });
   }
@@ -591,8 +726,7 @@ export class BibleOperations {
       const { index, relationship } = this.#find(novel, id);
       this.#checkSpan(novel, relationship.since, at, "The end must come after the relationship starts.");
       const content = editYaml(await this.#read(relationshipsFile(novel)), [{ path: ["relationships", index, "until"], value: at }]);
-      const scene = novel.allPieces.find((s) => s.id === at)!;
-      return transaction(this.root, [{ path: relationshipsFile(novel), content }], `${codex(novel)}: ${this.#describe(novel, relationship)} ends at “${scene.title}”`);
+      return transaction(this.root, [{ path: relationshipsFile(novel), content }, ...(await boundWrites(this.root, novel, at))], `${codex(novel)}: ${this.#describe(novel, relationship)} ends at “${boundName(novel, at)}”`);
     });
   }
 
@@ -618,7 +752,7 @@ export class BibleOperations {
       const novel = first ?? book;
       const where = linkWhere(novel, req);
       if ("problem" in where) throw new OperationError("BAD_REQUEST", where.problem);
-      for (const at of [req.since, req.until]) if (at && !novel.pieces.some((p) => p.id === at)) throw new OperationError("BAD_REQUEST", `No ${vocabulary(novel.kind).piece.one} “${at}”.`);
+      for (const at of [req.since, req.until]) this.#checkBound(novel, at);
       this.#checkSpan(novel, req.since, req.until, "A link ends after it begins.");
       const there = linkThere(novel, req);
       if (there) throw new OperationError("BAD_REQUEST", `That's there already: ${linkText(novel, there, req.from)}.`);
@@ -628,14 +762,14 @@ export class BibleOperations {
         this.#checkRelationship(novel, fields);
         const id = uniqueId(RECORD_PREFIXES.relationship, new Set(indexById(novel).keys()));
         const content = await this.#appendRelationship(novel, { id, ...fields });
-        return { ...(await transaction(this.root, [{ path: relationshipsFile(novel), content }], said)), file: relationshipsFile(novel) };
+        return { ...(await transaction(this.root, [{ path: relationshipsFile(novel), content }, ...(await boundWrites(this.root, novel, req.since, req.until))], said)), file: relationshipsFile(novel) };
       }
       const edits = addLinkEdits(where.entry, where.field, req, where.other);
       if ("problem" in edits) throw new OperationError("BAD_REQUEST", edits.problem);
       const text = await this.#read(where.entry.file);
       const { entry, field } = where;
       const declares = first ? await this.#rewriteFields(book, [entry.type], (_, now) => [...now, field]) : [];
-      return { ...(await transaction(this.root, [...declares, { path: entry.file, content: editFrontMatter(text, edits), base: hashText(text) }], said)), file: entry.file };
+      return { ...(await transaction(this.root, [...declares, { path: entry.file, content: editFrontMatter(text, edits), base: hashText(text) }, ...(await boundWrites(this.root, novel, req.since, req.until))], said)), file: entry.file };
     });
   }
 
@@ -646,19 +780,19 @@ export class BibleOperations {
    */
   changeLink(id: string, changes: LinkChanges, base?: string): Promise<OperationResult> {
     return this.#linkEdit(id, base, (novel, link) => {
-      for (const at of [changes.since, changes.until]) if (at && !novel.pieces.some((p) => p.id === at)) throw new OperationError("BAD_REQUEST", `No ${vocabulary(novel.kind).piece.one} “${at}”.`);
+      // Only what's new is checked: a link's note can be changed though the event it starts at has lost its time.
+      for (const at of [changes.since === link.since ? undefined : changes.since, changes.until === link.until ? undefined : changes.until]) this.#checkBound(novel, at);
       this.#checkSpan(novel, changes.since === undefined ? link.since : changes.since, changes.until === undefined ? link.until : changes.until, "A link ends after it begins.");
       return { changes, words: `edit ${linkText(novel, link).replace(": ", " ")}` };
     });
   }
 
-  /** End a link at piece `at` (#437): it no longer holds from there. */
+  /** End a link at a piece or an event, `at` (#437, D32): it no longer holds from there. */
   endLink(id: string, at: string, base?: string): Promise<OperationResult> {
     return this.#linkEdit(id, base, (novel, link) => {
-      const piece = novel.pieces.find((p) => p.id === at);
-      if (!piece) throw new OperationError("BAD_REQUEST", `No ${vocabulary(novel.kind).piece.one} “${at}”.`);
+      this.#checkBound(novel, at);
       this.#checkSpan(novel, link.since, at, "The end must come after the link begins.");
-      return { changes: { until: at }, words: `${linkText(novel, link).replace(": ", " ")} ends at “${pieceName(novel, piece)}”` };
+      return { changes: { until: at }, words: `${linkText(novel, link).replace(": ", " ")} ends at “${boundName(novel, at)}”` };
     });
   }
 
@@ -674,6 +808,7 @@ export class BibleOperations {
       if (!link) throw new OperationError("NOT_FOUND", "That link isn't there any more.");
       const { changes, words } = plan(novel, link);
       const message = `${codex(novel)}: ${words}`;
+      const tools = changes === "remove" ? [] : await boundWrites(this.root, novel, changes.since, changes.until);
       if (link.relationship) {
         const path = relationshipsFile(novel);
         const text = await this.#read(path);
@@ -683,7 +818,7 @@ export class BibleOperations {
           changes === "remove"
             ? [{ path: at, remove: true }]
             : (["since", "until", "note"] as const).flatMap((k): YamlEdit[] => (changes[k] === undefined ? [] : changes[k] === null || changes[k] === "" ? [{ path: [...at, k], remove: true }] : [{ path: [...at, k], value: changes[k] }]));
-        return transaction(this.root, [{ path, content: editYaml(text, edits), base: hashText(text) }], message);
+        return transaction(this.root, [{ path, content: editYaml(text, edits), base: hashText(text) }, ...tools], message);
       }
       const entry = novel.entities.find((e) => e.id === link.from)!;
       const text = await this.#read(entry.file);
@@ -691,7 +826,7 @@ export class BibleOperations {
       const edits = changeLinkEdits(entry, link, changes);
       if ("problem" in edits) throw new OperationError("BAD_REQUEST", edits.problem);
       if (!edits.length) return { commit: null, files: [] };
-      return transaction(this.root, [{ path: entry.file, content: editFrontMatter(text, edits), base: hashText(text) }], message);
+      return transaction(this.root, [{ path: entry.file, content: editFrontMatter(text, edits), base: hashText(text) }, ...tools], message);
     });
   }
 
@@ -977,10 +1112,18 @@ export class BibleOperations {
         throw new OperationError("BAD_REQUEST", `The prefix “${fields.prefix}” is taken.`);
       }
       const folder = fields.folder ?? `${key}s`;
-      const def = clean({ key, prefix: fields.prefix, folder, label: required(fields.label, "label"), color: fields.color });
+      if ([...novel.entityTypes, ...recordTypesOf(novel.kind)].some((t) => t.folder === folder)) {
+        throw new OperationError("BAD_REQUEST", `Another type keeps its ${vocabulary(novel.kind).entity.many} in “${folder}” already.${recordTypesOf(novel.kind).some((t) => t.folder === folder) ? ` ${novel.kind.moveOn ? `${novel.kind.moveOn.label.replace(/…$/, "")} first, and the ${vocabulary(novel.kind).book.one} has events.` : ""}` : ""}`);
+      }
+      const def = clean({ key, prefix: fields.prefix, folder, label: required(fields.label, "label"), color: fields.color, is: fields.is === "happening" ? fields.is : undefined });
       const content = await this.#appendToList(novel.manifest, "entity_types", def);
-      return transaction(this.root, [{ path: novel.manifest, content }], `${codex(novel)}: add the ${fields.label} type`);
+      return transaction(this.root, [{ path: novel.manifest, content }, ...(def.is ? await toolWrites(this.root) : [])], `${codex(novel)}: add the ${fields.label} type`);
     });
+  }
+
+  /** The book's own tools brought up to date, where they aren't: written with what older ones don't read (a date that's only a year, D31). */
+  updateTools(): Promise<OperationResult> {
+    return this.#run(async () => transaction(this.root, await toolWrites(this.root), "Update Writer's tools"));
   }
 
   /** Change a custom entity type's label or colour. */
@@ -999,9 +1142,10 @@ export class BibleOperations {
    * entity_types, a kind's type's under entity_fields, the whole list. `renames` moves a field's values
    * to its new key in every entry of the type that has one, in place. One commit, with the book's tools
    * brought up to date so its Action reads the declarations. A book in an older format is refused: it
-   * has no place for them.
+   * has no place for them. `events` says whether the type's entries are events (D31), for one of the
+   * book's own; left out, it stays as it is.
    */
-  setTypeFields(type: string, fields: EntryFieldDef[], renames: { from: string; to: string }[] = []): Promise<OperationResult> {
+  setTypeFields(type: string, fields: EntryFieldDef[], renames: { from: string; to: string }[] = [], events?: boolean): Promise<OperationResult> {
     return this.#run(async (novel) => {
       const def = novel.entityTypes.find((t) => t.key === type);
       if (!def) throw new OperationError("NOT_FOUND", `No entity type “${type}”.`);
@@ -1010,7 +1154,10 @@ export class BibleOperations {
       for (const r of renames) if (!keys.has(r.to) || r.from === r.to) throw new OperationError("BAD_REQUEST", `“${r.from}” can only be renamed to one of the type's fields.`);
       this.#checkNests(novel, type, list, renames);
       const at = def.builtin ? ["entity_fields", type] : ["entity_types", (novel.config?.entity_types ?? []).findIndex((t) => t.key === type), "fields"];
-      const writes: FileWrite[] = [{ path: novel.manifest, content: editYaml(await this.#read(novel.manifest), [{ path: at, value: list }]) }];
+      const happens = def.is === "happening";
+      if (events !== undefined && events !== happens && def.builtin) throw new OperationError("BAD_REQUEST", `Whether ${typePlural(def)} are events is the kind of book's to say.`);
+      const is: YamlEdit[] = events === undefined || events === happens ? [] : [events ? { path: [...at.slice(0, -1), "is"], value: "happening" } : { path: [...at.slice(0, -1), "is"], remove: true }];
+      const writes: FileWrite[] = [{ path: novel.manifest, content: editYaml(await this.#read(novel.manifest), [...is, { path: at, value: list }]) }];
       for (const entity of novel.entities.filter((e) => e.type === type)) {
         const moves = renames.filter((r) => entity.fields[r.from] !== undefined && entity.fields[r.to] === undefined);
         if (!moves.length) continue;
@@ -1254,7 +1401,7 @@ export class BibleOperations {
    * prose, pieces' fields, entries' fields and changes, modules' records, notes, relationships, the
    * diagrams' layouts and the index's judgements) made one to `keep`, a list naming both left with one;
    * relationships between the two, and those that become twins of another, dropped. `keep` gains
-   * `other`'s name and other names as other names, its tags, the fields it lacks, and its summary and
+   * `other`'s name and other names as other names, its tags, the fields it lacks, and its summary, time and
    * picture if it has none; `other`'s file goes. Neither has notes of its own (D20): notes that mention
    * `other` mention `keep` instead, and notes still in `other`'s file, not yet moved, become a note about
    * `keep`. One commit, refused if either entry's file changed since `bases` were read; undone by undo().
@@ -1291,6 +1438,7 @@ export class BibleOperations {
       const tags = [...new Set([...k.tags, ...o.tags])];
       if (tags.length !== k.tags.length) edits.push({ path: ["tags"], value: tags });
       if (!k.summary?.trim() && o.summary?.trim()) edits.push({ path: ["summary"], value: o.summary });
+      if (!k.when && o.when) edits.push({ path: ["when"], value: o.when }, ...(!k.duration && o.duration ? [{ path: ["duration"], value: o.duration }] : []));
       if (!k.image && o.image) edits.push({ path: ["image"], value: o.image }, ...(o.imageFocus ? [{ path: ["image_focus"], value: o.imageFocus }] : []));
       // Merged with one it was within, or one within it, at any depth, the one kept has the outer one's place (D30): never its own.
       const nests = nestingField(novel, k.type)?.key;
@@ -1491,18 +1639,30 @@ export class BibleOperations {
       if (!end || !novel.entities.some((e) => e.id === end)) throw new OperationError("BAD_REQUEST", `No entity “${end ?? ""}”.`);
     }
     if (!r.type || !novel.relationshipTypes.some((t) => t.key === r.type)) throw new OperationError("BAD_REQUEST", `No relationship type “${r.type ?? ""}”.`);
-    for (const scene of [r.since, r.until]) {
-      if (scene && !novel.allPieces.some((s) => s.id === scene)) throw new OperationError("BAD_REQUEST", `No ${vocabulary(novel.kind).piece.one} “${scene}”.`);
-    }
+    for (const at of [r.since, r.until]) if (at && !isBound(novel, at)) throw new OperationError("BAD_REQUEST", `No ${vocabulary(novel.kind).piece.one} or event “${at}”.`);
     this.#checkSpan(novel, r.since ?? undefined, r.until ?? undefined, "A relationship must start before it ends.");
   }
 
-  /** `first` must come strictly before `second` in reading order, where both are given. */
+  /** What a link is to start or end at: a piece in the book's order, or an event that has a time to be placed by (D32). */
+  #checkBound(novel: Book, id: string | null | undefined): void {
+    if (!id || storyOrder(novel).has(id)) return;
+    if (isEventEntry(novel, id)) throw new OperationError("BAD_REQUEST", `“${boundName(novel, id)}” has no time yet, so nothing can start or end at it: say when it happened first.`);
+    throw new OperationError("BAD_REQUEST", `No ${vocabulary(novel.kind).piece.one} or event “${id}”.`);
+  }
+
+  /** `first` must come strictly before `second` in the story (D32), where both are given and placed in it. */
   #checkSpan(novel: Book, first: string | null | undefined, second: string | null | undefined, message: string): void {
     if (!first || !second) return;
-    const a = novel.allPieces.find((s) => s.id === first)?.position ?? -1;
-    const b = novel.allPieces.find((s) => s.id === second)?.position ?? -1;
-    if (a < 0 || b < 0 || a >= b) throw new OperationError("BAD_REQUEST", message);
+    const order = storyOrder(novel);
+    const a = order.get(first) ?? -1;
+    const b = order.get(second) ?? -1;
+    // An event that has lost its time is read as if it weren't there: nothing to be before or after.
+    if ([[first, a], [second, b]].some(([id, at]) => at === -1 && isEventEntry(novel, id as string))) return;
+    if (a >= 0 && b >= 0 && a < b) return;
+    // Right by reading order: say why it isn't in the story.
+    const read = (id: string) => novel.pieces.findIndex((p) => p.id === id);
+    const flashback = a >= 0 && b >= 0 && first !== second && read(first) >= 0 && read(first) < read(second);
+    throw new OperationError("BAD_REQUEST", flashback ? `${message} “${boundName(novel, second)}” happens before “${boundName(novel, first)}”.` : message);
   }
 
   #describe(novel: Book, r: { from?: string; to?: string; type?: string }): string {

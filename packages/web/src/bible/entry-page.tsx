@@ -6,7 +6,7 @@ import { EntryTasks } from "../tasks/about.tsx";
 import { useIssueList } from "../issues/use-issues.ts";
 import { useNotice } from "../novel/notice.tsx";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Merge, Plus, Trash2 } from "lucide-react";
+import { Merge, PenLine, Plus, Trash2 } from "lucide-react";
 import { AlertDialog } from "radix-ui";
 import { startTransition, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
@@ -31,6 +31,8 @@ import { InTheStory } from "./strip.tsx";
 import { AppearsIn, usePassages, usePassagesWithin } from "./appears-in.tsx";
 import { QuotesFrom } from "./quotes-from.tsx";
 import { canBeWithin, PutWithin, WITHIN, WithinPath } from "./within.tsx";
+import { EventTime, isEvent, WHEN } from "./event-time.tsx";
+import { WriteEventDialog } from "./write-event.tsx";
 import { TypeSections } from "./type-sections.tsx";
 import { typeOf } from "./types.ts";
 import { useEntryNotesMove } from "../novel/new-format.tsx";
@@ -152,6 +154,8 @@ export function EntryPage({
 
   const [references, setReferences] = useState<Reference[]>();
   const [addingLink, setAddingLink] = useState(false);
+  const [writingIt, setWritingIt] = useState(false);
+  const piece = vocabulary(novel.kind).piece;
   const addLinkButton = useRef<HTMLButtonElement>(null);
   // On GitHub, the entry's label (if it's there): offered for removal when the entry goes.
   const repo = useGitHubRepo(novelId);
@@ -166,6 +170,8 @@ export function EntryPage({
         ? []
         : [
             ...(linkable ? [{ id: "entry.addLink", title: `Add a link to ${entity.name}…`, group: vocabulary(novel.kind).codex.One, keywords: ["link", "relationship", "member", "connect"], run: () => setAddingLink(true) }] : []),
+            ...(isEvent(novel, entity) ? [{ id: "entry.when", title: `Change when ${entity.name} happened…`, group: vocabulary(novel.kind).codex.One, keywords: ["time", "date", "day", "year", "event", "duration"], run: () => place.start(WHEN) }] : []),
+            ...(isEvent(novel, entity) ? [{ id: "entry.writeAsPiece", title: `Write ${entity.name} as ${piece.a}…`, group: vocabulary(novel.kind).codex.One, keywords: ["event", "dramatize", piece.one], run: () => setWritingIt(true) }] : []),
             ...(canBeWithin(novel, entity) ? [{ id: "entry.within", title: `Change what ${entity.name} is within…`, group: vocabulary(novel.kind).codex.One, keywords: ["inside", "part of", "contains", "move", "nest", "parent"], run: () => place.start(WITHIN) }] : []),
             { id: "entry.merge", title: `Merge ${entity.name} into another ${typeOf(novel, entity)?.label.toLowerCase() ?? vocabulary(novel.kind).entity.one}…`, group: vocabulary(novel.kind).codex.One, keywords: ["duplicate", "same", "combine"], run: () => useMergeDialog.getState().open(entity.id) },
             ...(changing ? [{ id: "entry.readAt", title: `Show ${entity.name} as of ${vocabulary(novel.kind).piece.a}…`, group: vocabulary(novel.kind).codex.One, keywords: ["read at", "then", "changes", "time"], run: () => readAtPicker() }] : []),
@@ -199,6 +205,7 @@ export function EntryPage({
   const Heading = embedded && !embedded.modal ? "h2" : "h1";
   return (
     <div className={embedded ? (tab ? "grid gap-4" : "grid gap-5") : "mx-auto grid w-full max-w-[calc(var(--ghw-prose-measure)+3rem)] gap-5 px-6 py-6"}>
+      {writingIt && <WriteEventDialog novelId={novelId} novel={novel} event={entity} before={base} onClose={() => setWritingIt(false)} />}
       <div id={part("profile")} className="flex scroll-mt-12 flex-wrap items-start gap-4">
         {tab ? (
           picture && <Picture src={picture} alt={pictureAlt(shape, entity.name)} focus={entity.imageFocus} className={shape.key === "wide" ? "aspect-video w-32 shrink-0 rounded-md" : "h-[110px] w-[88px] shrink-0 rounded-md"} />
@@ -292,6 +299,19 @@ export function EntryPage({
           )}
         </div>
       </div>
+
+      {isEvent(novel, entity) && (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <div className="min-w-0 max-w-full flex-1 basis-60">
+            <EventTime key={entity.id} novel={novel} entity={entity} place={place} change={change} compact={tab} />
+          </div>
+          {!tab && (
+            <Button variant="ghost" size="sm" onClick={() => setWritingIt(true)} className="max-md:min-h-11">
+              <PenLine className="size-4" aria-hidden /> Write it as {piece.a}
+            </Button>
+          )}
+        </div>
+      )}
 
       {place.editing === "summary" ? (
         <TextEditor place={place} label="Summary" multiline value={entity.summary ?? ""} onSave={(v) => change({ summary: v || null })} />

@@ -1,18 +1,20 @@
-import { pieceLevel, pieceSections, vocabulary, type Book, type Note } from "@writer/core";
+import { pieceLevel, pieceSections, proseAsSummary, vocabulary, word, type Book, type Note } from "@writer/core";
 import { chapterTitle } from "@writer/core/diagrams";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Dialog } from "radix-ui";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { api, keys } from "../api.ts";
+import { plural } from "../bible/types.ts";
 import { moduleRecordTypes } from "../modules.tsx";
 import type { Workspace } from "../novel/workspace.ts";
 import { ErrorAlert } from "../ui/alert.tsx";
 import { Button } from "../ui/button.tsx";
 
 /**
- * Turn a note into story (heffrey78/gh-writer#205): what the kind's modules make of one (an off-page event, its prose
- * the event's note) or a scene at the end of a chapter (its prose the synopsis), keeping the note
+ * Turn a note into story (heffrey78/gh-writer#205): an event of the book's (D31, its prose the summary, or a
+ * longer note kept as what's said about it), what the kind's modules make of one (an off-page event, its
+ * prose the event's note) or a scene at the end of a chapter (its prose the synopsis), keeping the note
  * (naming what it became) or removing it. What it became opens.
  */
 export function PromoteNoteDialog({ novelId, novel, workspace, note, flush, open, onOpenChange }: { novelId: string; novel: Book; workspace: Workspace; note: Note; flush: () => Promise<void>; open: boolean; onOpenChange: (o: boolean) => void }) {
@@ -22,8 +24,20 @@ export function PromoteNoteDialog({ novelId, novel, workspace, note, flush, open
   const w = vocabulary(novel.kind);
   const section = w.level(pieceLevel(novel));
   const view = { novelId, novel, workspace };
-  // What it can become: each of the modules' records that a note can be made into, then a piece.
-  const targets = moduleRecordTypes(novel.kind).flatMap((t) => (t.fromNote ? [{ type: t.type, ...t.fromNote }] : []));
+  // A note of more than a line can't be an event's summary: it stays, as a note about the event.
+  const longer = !!note.body.trim() && proseAsSummary(note.body) === undefined;
+  // What it can become: each of the book's types of event, and of the modules' records that a note can be made into, then a piece.
+  const targets: { type: string; label: string; action: string; at: string; stays?: boolean; hint?: (v: typeof view) => ReactNode; make: (v: typeof view, note: Note, keep: boolean) => Promise<string> }[] = [
+    ...eventTypesOf(novel).map(({ key, words }) => ({
+      type: key,
+      label: longer ? `${words.A}, and the note about it` : note.body.trim() && !note.untitled ? `${words.A}, the note as its summary` : words.A,
+      action: `Make the ${words.one}`,
+      at: "bible",
+      stays: longer,
+      make: async (_: typeof view, n: Note, k: boolean) => (await api.notes.toEvent(novelId, n.id, key, { keep: k })).id,
+    })),
+    ...moduleRecordTypes(novel.kind).flatMap((t) => (t.fromNote ? [{ type: t.type, at: t.type, ...t.fromNote }] : [])),
+  ];
   const [to, setTo] = useState<string>(targets[0]?.type ?? "scene");
   const target = targets.find((t) => t.type === to);
   const [chapter, setChapter] = useState(pieceSections(novel).at(-1)?.id ?? "");
@@ -31,12 +45,12 @@ export function PromoteNoteDialog({ novelId, novel, workspace, note, flush, open
   const promote = useMutation({
     mutationFn: async () => {
       await flush();
-      return target ? { id: await target.make(view, note, keep) } : api.notes.promote(novelId, note.id, chapter, { keep });
+      return target ? { id: await target.make(view, note, keep || !!target.stays) } : api.notes.promote(novelId, note.id, chapter, { keep });
     },
     onSuccess: async ({ id: made }) => {
       await queryClient.invalidateQueries({ queryKey: keys.novel(novelId) });
       onOpenChange(false);
-      void navigate(`/novels/${novelId}/${target ? target.type : "scene"}/${made}`);
+      void navigate(`/novels/${novelId}/${target ? target.at : "scene"}/${made}`);
     },
   });
   const submit = (e: FormEvent) => {
@@ -81,13 +95,18 @@ export function PromoteNoteDialog({ novelId, novel, workspace, note, flush, open
             <fieldset className="grid gap-1.5">
               <legend className="mb-1 font-medium">The note</legend>
               <label className="flex items-center gap-2">
-                <input type="radio" name={`${id}-keep`} checked={keep} onChange={() => setKeep(true)} />
-                Keep it, noting what it became
+                <input type="radio" name={`${id}-keep`} checked={keep || !!target?.stays} onChange={() => setKeep(true)} />
+                {target?.stays ? "Keep it, as what's said about the event" : "Keep it, noting what it became"}
               </label>
               <label className="flex items-center gap-2">
-                <input type="radio" name={`${id}-keep`} checked={!keep} onChange={() => setKeep(false)} />
+                <input type="radio" name={`${id}-keep`} checked={!keep && !target?.stays} disabled={target?.stays} aria-describedby={target?.stays ? `${id}-stays` : undefined} onChange={() => setKeep(false)} />
                 Remove it
               </label>
+              {target?.stays && (
+                <p id={`${id}-stays`} className="text-xs text-muted">
+                  It says more than a summary holds, so it&apos;s kept. It will start with a mention of the event.
+                </p>
+              )}
             </fieldset>
             {target?.hint?.(view)}
             {promote.isError && <ErrorAlert title={`Couldn't make it part of the ${w.content.one}`}>{promote.error.message}</ErrorAlert>}
@@ -105,3 +124,6 @@ export function PromoteNoteDialog({ novelId, novel, workspace, note, flush, open
     </Dialog.Root>
   );
 }
+
+/** The book's types of event (D31), as sentences call one: "an event". */
+export const eventTypesOf = (novel: Book) => novel.entityTypes.filter((t) => t.is === "happening").map((t) => ({ key: t.key, words: word({ label: t.label, plural: plural(t.label) }) }));

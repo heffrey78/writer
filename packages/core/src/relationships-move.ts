@@ -10,6 +10,7 @@ import type { Book } from "./model.ts";
 import { parseYaml } from "./parse.ts";
 import { bookLinks, fieldKindKey, linkKinds, linkStyle } from "./links.ts";
 import { overlaySource, type FileSource } from "./source.ts";
+import { storyOrder } from "./story-order.ts";
 
 /*
  * D29 (#441): a link is a field of the entry it says most about. The move, once: each relationship
@@ -197,8 +198,8 @@ export async function relationshipsMove(source: FileSource, { sides = {}, choice
   }
 
   // Each relationship an item of its holder's field, in the order they're written. The same pair
-  // twice over spans that share a piece, which a field can't hold, is one item over both, its notes joined.
-  const order = new Map(book.pieces.map((p, i) => [p.id, i]));
+  // twice over spans that share some of the story, which a field can't hold, is one item over both, its notes joined.
+  const order = storyOrder(book);
   const at = (piece: string | undefined, none: number) => (piece === undefined ? none : (order.get(piece) ?? none));
   const sharing = (list: Span[], l: Span) => list.find((x) => x.id === l.id && at(x.since, -Infinity) < at(l.until, Infinity) && at(l.since, -Infinity) < at(x.until, Infinity));
   const items = new Map<string, Map<string, Span[]>>();

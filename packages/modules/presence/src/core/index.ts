@@ -15,7 +15,7 @@ import { gridSvg, shadedOf, type Dot } from "@writer/core/snapshots";
 export function presenceTypes(book: Book): EntityTypeDef[] {
   const listed = new Set(readFields(book.kind).flatMap((f) => ("entityType" in f.type ? [f.type.entityType] : [])));
   const own = readFields(book.kind).some((f) => f.type.kind === "own-entities");
-  const kinds = new Set(book.kind.entityTypes.map((t) => t.key));
+  const kinds = new Set(book.entityTypes.filter((t) => t.builtin).map((t) => t.key));
   return book.entityTypes.filter((t) => listed.has(t.key) || (own && !kinds.has(t.key)));
 }
 
@@ -26,7 +26,7 @@ export function presenceTypes(book: Book): EntityTypeDef[] {
 export function listFieldOf(book: Book, type: string): FieldDef | undefined {
   const fields = book.kind.fields;
   const list = fields.find((f) => f.type.kind === "entities" && f.type.entityType === type);
-  if (list || book.kind.entityTypes.some((t) => t.key === type)) return list;
+  if (list || book.entityTypes.some((t) => t.builtin && t.key === type)) return list;
   return fields.find((f) => f.type.kind === "own-entities");
 }
 

@@ -1,4 +1,4 @@
-import { pieceName, vocabulary, type Book, type Disagreement, type FoldChoice, type LabelFold, type LinkSide, type SameLabel, type SideableKind } from "@writer/core";
+import { boundName, vocabulary, type Book, type Disagreement, type FoldChoice, type LabelFold, type LinkSide, type SameLabel, type SideableKind } from "@writer/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Dialog } from "radix-ui";
 import { useState } from "react";
@@ -44,10 +44,7 @@ function Asking({ novelId, novel, onClose }: { novelId: string; novel: Book; onC
   const plan = useQuery({ queryKey: [...keys.novel(novelId), "links-move", sides, choices, labels], queryFn: () => api.linksMove(novelId, { sides, choices, labels }), placeholderData: (p) => p });
   const w = vocabulary(novel.kind);
   const name = (id: string) => novel.entities.find((e) => e.id === id)?.name ?? id;
-  const piece = (id: string | undefined) => {
-    const p = id && novel.allPieces.find((x) => x.id === id);
-    return p ? pieceName(novel, p) : id;
-  };
+  const piece = (id: string | undefined) => id && boundName(novel, id);
   const p = plan.data;
   const leaveOut = (p?.unused ?? []).map((k) => k.key).filter((k) => !keep.has(k));
   const open = (p?.disagreements ?? []).filter((d) => !choices[d.choice]);

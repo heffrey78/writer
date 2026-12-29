@@ -141,9 +141,9 @@ test("notes are made from the palette, made into an event or a scene, and delete
   // The event, beside the Story bible's list (#134).
   const event = page.getByRole("region", { name: "What if Ben never sold the plans?" });
   await expect(event.getByRole("heading", { level: 2, name: "What if Ben never sold the plans?" })).toBeVisible();
-  await expect(event.getByText("Story bible · Off the page")).toBeVisible();
+  await expect(event.getByText("Story bible · Event")).toBeVisible();
   await palette(page, "note: what if ben");
-  await expect(page.getByText("Became the off-page event “What if Ben never sold the plans?”.")).toBeVisible();
+  await expect(page.getByText("Became the event “What if Ben never sold the plans?”.")).toBeVisible();
 
   // A scene, the note removed.
   await palette(page, "note: a toll");
@@ -217,7 +217,7 @@ test("an entry's and an event's profiles list the notes that mention them", asyn
   await expect(section.getByRole("link")).toHaveText(["Ada Varn", "What if Ben never sold the plans?"]);
   await expect(section).toContainText("ending, ben");
   await axe(page);
-  await palette(page, "off the page: the flood");
+  await palette(page, "event: the flood");
   await expect(page.getByRole("region", { name: "The flood of '09" })).toBeVisible();
   await expect(page.getByRole("region", { name: "In your notes" }).getByRole("link")).toHaveText(["What if Ben never sold the plans?"]);
   await palette(page, "character: tomas");

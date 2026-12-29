@@ -18,7 +18,7 @@ export const RECORD_PREFIXES = {
  * What an entry's field holds (D18): its value in `fields:` is text, a number, yes/no, one of its options, an entry's ID, a list of IDs or a time.
  * Text, a number, a choice and a time may be a list of them (`list`, D28).
  */
-export type FieldHolds = "text" | "long-text" | "number" | "yes-no" | "choice" | "entry" | "entries" | "time";
+export type FieldHolds = "text" | "long-text" | "number" | "yes-no" | "choice" | "entry" | "entries" | "time" | "piece";
 
 /**
  * A field a type declares for its entries (D18, #138): the key in an entry's `fields:`, what it holds,
@@ -84,15 +84,25 @@ export interface EntityTypeDef {
   plural?: string;
   color?: string;
   builtin: boolean;
-  /** What its entries are, where a feature needs to know: people (who can't be in two places at once) or places. */
-  is?: "person" | "place";
+  /**
+   * What its entries are, where a feature needs to know: people (who can't be in two places at once),
+   * places, or happenings (D31: events, placed in story time by a `when` and `duration` of their own;
+   * writers read "event"). A book says the last of its own types; the first two are a kind's.
+   */
+  is?: "person" | "place" | "happening";
   /** Prefixes its entries' IDs may still have from before the book was of its kind: a journal's people, once a novel's characters (char). */
   formerPrefixes?: readonly string[];
+  /**
+   * A built-in type its kind gained after books of the kind were written (D31: the Novel's and the
+   * Campaign's events). It steps aside in a book with a type of its own of the same key, prefix or
+   * folder. The first entry of it writes its fields to the book's `entity_fields`, and nothing before does.
+   */
+  later?: true;
   /** Its entries' fields, in order (D18): the kind's defaults for a built-in type, unless the book declares its own. */
   fields?: readonly EntryFieldDef[];
 }
 
-/** Prefixes a book's own entry types may not use: its kind's (former ones too), its modules' records' and every kind's records'. */
+/** Prefixes a book's own entry types may not use: its kind's (former ones too, but not those of a type that steps aside), its modules' records' and every kind's records'. */
 export function reservedPrefixes(kind: BookKind): ReadonlySet<string> {
   return new Set([
     kind.prefix,
@@ -103,7 +113,7 @@ export function reservedPrefixes(kind: BookKind): ReadonlySet<string> {
     ...Object.values(RECORD_PREFIXES),
     ...recordTypesOf(kind).map((t) => t.prefix),
     ...fileTypesOf(kind).map((t) => t.prefix),
-    ...kind.entityTypes.flatMap((t) => [t.prefix, ...(t.formerPrefixes ?? [])]),
+    ...kind.entityTypes.flatMap((t) => (t.later ? [] : [t.prefix, ...(t.formerPrefixes ?? [])])),
   ]);
 }
 

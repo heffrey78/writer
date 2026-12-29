@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { styleText } from "node:util";
-import { linksOf, pieceName, validate, type Book, type Diagnostic } from "@writer/core";
+import { boundName, spanAside, linksOf, validate, type Book, type Diagnostic } from "@writer/core";
 import { nodeSource } from "@writer/core/node";
 
 export interface ValidateOptions {
@@ -57,15 +57,15 @@ function linksReport(book: Book, id: string, out: (s: string) => void): number {
   }
   const name = (x: string) => book.entities.find((e) => e.id === x)?.name ?? x;
   const piece = (x: string) => {
-    const p = book.allPieces.find((p) => p.id === x);
-    return p ? `“${pieceName(book, p)}”` : x;
+    const name = boundName(book, x);
+    return name === x ? x : `“${name}”`;
   };
   const mine = linksOf(book, id);
   out(`${entry.name} (${id}): ${plural(mine.length, "link")}`);
   for (const { link, other, label } of mine) {
     const file = link.relationship?.file ?? book.entities.find((e) => e.id === link.from)?.file ?? "";
     const span = [link.since ? `from ${piece(link.since)}` : "", link.until ? `until ${piece(link.until)}` : ""].filter(Boolean).join(" ");
-    out(`  ${label} ${name(other)}${link.details}${span ? `, ${span}` : ""}${link.note ? ` (${link.note})` : ""}  ${styleText("dim", file)}`);
+    out(`  ${label} ${name(other)}${link.details}${span ? `, ${span}${spanAside(book, link)}` : ""}${link.note ? ` (${link.note})` : ""}  ${styleText("dim", file)}`);
   }
   return 0;
 }

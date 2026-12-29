@@ -50,7 +50,7 @@ export async function migration(source: FileSource, { entryNotes = false, now, s
   const manifest = await readManifest(source);
   if (!manifest) return { status: "refused", reason: (await inOlderFormat(source)) ? OLDER_FORMAT : `There's no ${MANIFEST} here.` };
   if (manifest.version > SCHEMA_VERSION) return { status: "refused", reason: `This book is in format v${manifest.version}, newer than this Writer (v${SCHEMA_VERSION}).` };
-  const moved = shape ? await shapeMove(source) : undefined;
+  const moved = shape ? await shapeMove(source, now) : undefined;
   const writes: MigrationWrite[] = moved?.moved ? moved.writes : [];
   const move = entryNotes ? await entryNotesMove(overlaySource(source, writes), now) : undefined;
   if (move?.moved) writes.push(...move.writes);

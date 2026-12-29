@@ -8,7 +8,7 @@ import { ErrorAlert } from "../ui/alert.tsx";
 import { Button } from "../ui/button.tsx";
 import { Field } from "../ui/field.tsx";
 import { Picker } from "../ui/picker.tsx";
-import { entityItems, sceneItems } from "./pickers.ts";
+import { boundItems, boundNoun, entityItems } from "./pickers.ts";
 
 /** A way to relate this entry to another: a type, read from this entry's side. */
 interface Role {
@@ -97,8 +97,8 @@ export function AddRelationshipDialog({
       <form onSubmit={submit} className="grid gap-3">
         <RoleSelect options={options} value={chosen} onChange={setRole} />
         <Picker label="With" items={entityItems(novel, entity.id)} value={other} onChange={setOther} placeholder={`Choose ${vocabulary(novel.kind).entity.a}…`} />
-        <Picker label="From" items={sceneItems(novel)} value={since} onChange={setSince} placeholder="The beginning" allowNone />
-        <Picker label="Until" items={sceneItems(novel)} value={until} onChange={setUntil} placeholder="The end" allowNone />
+        <Picker label="From" items={boundItems(novel)} value={since} onChange={setSince} placeholder="The beginning" allowNone />
+        <Picker label="Until" items={boundItems(novel)} value={until} onChange={setUntil} placeholder="The end" allowNone />
         <Field label="Note" value={note} onChange={(e) => setNote(e.target.value)} />
         {add.isError && <ErrorAlert title="Couldn't add it">{add.error.message}</ErrorAlert>}
         <div className="flex justify-end gap-2">
@@ -159,7 +159,7 @@ export function RelationshipAtSceneDialog({
         }}
         className="grid gap-3"
       >
-        <Picker label={kind === "end" ? "It no longer holds from" : "It changes at"} items={sceneItems(novel)} value={at} onChange={setAt} placeholder={`Choose ${vocabulary(novel.kind).piece.a}…`} />
+        <Picker label={kind === "end" ? "It no longer holds from" : "It changes at"} items={boundItems(novel)} value={at} onChange={setAt} placeholder={`Choose ${boundNoun(novel)}…`} />
         {kind === "change" && (
           <>
             <RoleSelect options={options} value={chosen} onChange={setRole} label="From then on" />

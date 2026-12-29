@@ -1,4 +1,4 @@
-import { fieldLabel, fieldsAt, fieldsOfType, fieldText, isEntryItem, isId, isListField, linksOf, listOf, vocabulary, type Book, type Entity, type EntryFieldDef, type EntryPresence, type FieldValue } from "@writer/core";
+import { storyOrder, type OrderedBook, fieldLabel, fieldsAt, fieldsOfType, fieldText, isEntryItem, isId, isListField, linksOf, listOf, vocabulary, type Book, type Entity, type EntryFieldDef, type EntryPresence, type FieldValue } from "@writer/core";
 
 /*
  * The index's Table (#139, #168): one type's entries as rows, and as columns its name, the fields its
@@ -145,6 +145,7 @@ export function sortRows(table: TableBook, rows: readonly Entity[], column: Colu
           const at = column.field.options?.indexOf(v) ?? -1;
           return at < 0 ? (column.field.options?.length ?? 0) : at;
         }
+        if (column.field.holds === "piece") return position.get(String(v)) ?? position.size;
         return fieldText(book, typeof v === "object" ? v.id : v);
       }
       default:
@@ -176,9 +177,9 @@ export function tableText(table: TableBook, rows: readonly Entity[], columns: re
  * the whole book makes it: a field that changes over the book gets its latest change's value; any
  * other, its value in `fields:`. Read at piece `at`, a field that changes holds it from there on.
  */
-export function fieldEdit(book: Pick<Book, "pieces">, entity: Entity, field: EntryFieldDef, value: FieldValue | undefined, at?: string): { fields: Record<string, FieldValue> } | { changes: NonNullable<Entity["changes"]> } {
+export function fieldEdit(book: OrderedBook, entity: Entity, field: EntryFieldDef, value: FieldValue | undefined, at?: string): { fields: Record<string, FieldValue> } | { changes: NonNullable<Entity["changes"]> } {
   if (at !== undefined && field.changes) return { changes: [...(entity.changes ?? []).filter((c) => !(c.field === field.key && c.since === at)), { field: field.key, value: value ?? null, since: at }] };
-  const order = new Map(book.pieces.map((p, i) => [p.id, i]));
+  const order = storyOrder(book);
   const last = (entity.changes ?? []).filter((c) => c.field === field.key).sort((a, b) => (order.get(a.since) ?? Infinity) - (order.get(b.since) ?? Infinity)).at(-1);
   if (last) return { changes: entity.changes!.map((c) => (c === last ? { ...c, value: value ?? null } : c)) };
   const fields = { ...entity.fields };

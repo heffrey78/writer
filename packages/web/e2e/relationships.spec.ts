@@ -28,7 +28,8 @@ const panel = (page: Page) => page.getByRole("region", { name: "Relationships" }
 /** A relationship's bar, by what it says; it opens a menu of changes. */
 const bar = (page: Page, said: RegExp) => panel(page).getByRole("button", { name: said });
 async function act(page: Page, said: RegExp, action: string) {
-  await bar(page, said).click();
+  // Its first bar: one that a flashback breaks has several, each opening the same changes.
+  await bar(page, said).first().click();
   await page.getByRole("menuitem", { name: action }).click();
 }
 /** Move the marker to a scene, by keyboard. */
@@ -69,15 +70,18 @@ test("allies until the betrayal, rivals after it: recorded as two spans and show
   ]);
   expect(app.git(novel.dir, "log", "-1", "--format=%s").trim()).toBe("Bible: Ada Varn allies Mirela Kost becomes rivals at “The Betrayal”");
 
-  // Two arcs on Mirela's row, meeting at The Betrayal.
+  // Two arcs on Mirela's row, meeting at The Betrayal, and each broken by The Flood, years before it in the story (D32).
   const mirela = panel(page).getByRole("list", { name: "All relationships" }).getByRole("listitem").filter({ hasText: "Mirela Kost" });
-  await expect(mirela.getByRole("button")).toHaveText([/^Allied with/, /^Rivals with/]);
+  await expect(mirela.getByRole("button")).toHaveText([/^Allied with/, /^Rivals with/, /^Allied with/, /^Rivals with/]);
   // As of an earlier scene they're allies; at a later one, rivals.
   await readAt(page, "Walking the Span");
   const at = () => panel(page).getByRole("region", { name: /^At “/ });
   await expect(at()).toContainText("Allied with Mirela Kost");
   await expect(at()).not.toContainText("Rivals with Mirela Kost");
   await readAt(page, "The Flood");
+  await expect(at()).toContainText("Allied with Mirela Kost");
+  await expect(at()).not.toContainText("Rivals with Mirela Kost");
+  await readAt(page, "Mirela's Offer");
   await expect(at()).toContainText("Rivals with Mirela Kost");
   await expect(at()).not.toContainText("Allied with Mirela Kost");
 
@@ -158,18 +162,21 @@ test("a kind of relationship's colour and line are chosen by keyboard, saved in 
 test("relationships as arcs over the scenes, in their kinds' colours and lines, read at a scene and removed from their bar", async ({ page, app }) => {
   const novel = await openEntry(page, app, ADA);
   const list = panel(page).getByRole("list", { name: "All relationships" });
-  // By who they're with; Ben's row holds sibling throughout, allied until The Betrayal, rivals from it to The Last Rivet, allied again.
+  // By who they're with; Ben's row holds sibling throughout, allied until The Betrayal, rivals from it to The Last Rivet, allied again;
+  // and at The Flood, years before (D32), still allied.
   await expect(list.getByRole("listitem").getByRole("link")).toHaveText(["Ben Varn", "Tomas Hale"]);
   const ben = list.getByRole("listitem").filter({ hasText: "Ben Varn" });
-  await expect(ben.getByRole("button")).toHaveCount(4);
-  const span = async (said: RegExp) =>
-    bar(page, said).evaluate((b) => [getComputedStyle(b).gridColumnStart, getComputedStyle(b).gridColumnEnd, getComputedStyle(b).borderTopStyle, getComputedStyle(b).borderTopColor]);
+  await expect(ben.getByRole("button")).toHaveCount(6);
+  const span = async (said: RegExp, nth = 0) =>
+    bar(page, said).nth(nth).evaluate((b) => [getComputedStyle(b).gridColumnStart, getComputedStyle(b).gridColumnEnd, getComputedStyle(b).borderTopStyle, getComputedStyle(b).borderTopColor]);
   expect(await span(/^Sibling of Ben Varn/)).toEqual(["1", "9", "solid", "rgb(42, 120, 214)"]);
   expect(await span(/^Allied with Ben Varn, until/)).toEqual(["1", "5", "solid", "rgb(0, 131, 0)"]);
-  expect(await span(/^Rivals with Ben Varn/)).toEqual(["5", "8", "dashed", "rgb(227, 73, 72)"]);
+  expect(await span(/^Rivals with Ben Varn/)).toEqual(["5", "6", "dashed", "rgb(227, 73, 72)"]);
+  expect(await span(/^Allied with Ben Varn, until/, 1)).toEqual(["6", "7", "solid", "rgb(0, 131, 0)"]);
+  expect(await span(/^Rivals with Ben Varn/, 1)).toEqual(["7", "8", "dashed", "rgb(227, 73, 72)"]);
   expect(await span(/^Allied with Ben Varn, from/)).toEqual(["8", "9", "solid", "rgb(0, 131, 0)"]);
   // Each bar names its kind and the note: colour is never the only difference.
-  await expect(bar(page, /^Rivals with Ben Varn/)).toContainText("Rivals with · After the bridge betrayal.");
+  await expect(bar(page, /^Rivals with Ben Varn/).first()).toContainText("Rivals with · After the bridge betrayal.");
   await axe(page);
   await page.emulateMedia({ colorScheme: "dark" });
   await axe(page);
@@ -178,7 +185,7 @@ test("relationships as arcs over the scenes, in their kinds' colours and lines, 
   await readAt(page, "The Betrayal");
   await expect(panel(page).getByRole("region", { name: "At “The Betrayal”" }).getByRole("listitem")).toHaveText([
     "Sibling of Ben Varn",
-    "Rivals with Ben Varn, from “The Betrayal”, until “The Last Rivet” (After the bridge betrayal.)",
+    "Rivals with Ben Varn, from “The Betrayal”, until “The Last Rivet”, but not in “The Flood” (After the bridge betrayal.)",
     "Mentee of Tomas Hale",
   ]);
 

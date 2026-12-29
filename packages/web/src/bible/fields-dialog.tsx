@@ -38,7 +38,7 @@ export const pluralInText = (type: { label: string; plural?: string }) => {
 export const fieldsTitle = (type: { label: string; plural?: string }) => `Fields of ${pluralInText(type)}`;
 
 /** What a field may hold, in words. */
-const HOLDS_WORDS: Record<FieldHolds, string> = {
+const holdsWords = (piece: string): Record<FieldHolds, string> => ({
   text: "Text",
   "long-text": "Long text",
   number: "A number",
@@ -47,7 +47,8 @@ const HOLDS_WORDS: Record<FieldHolds, string> = {
   entry: "An entry",
   entries: "Entries",
   time: "A time",
-};
+  piece: piece.charAt(0).toUpperCase() + piece.slice(1),
+});
 
 /** The rows in the order they're shown: those under no heading, then each heading's (D22). */
 const grouped = (rows: Row[]): Row[] => fieldGroups(rows).flatMap((g) => g.fields);
@@ -94,7 +95,9 @@ export function FieldsDialog({ novelId, novel }: { novelId: string; novel: Book 
 function Editing({ novelId, novel, type, close }: { novelId: string; novel: Book; type: Book["entityTypes"][number]; close: () => void }) {
   const queryClient = useQueryClient();
   const w = vocabulary(novel.kind);
+  const HOLDS_WORDS = holdsWords(w.piece.a);
   const plural = pluralInText(type);
+  const [events, setEvents] = useState(type.is === "happening");
   const [rows, setRows] = useState<Row[]>(() => grouped(fieldsOfType(novel, type.key).map((f) => row(f, f.key))));
   const focusDetail = useRef<number | undefined>(undefined);
   const [said, setSaid] = useState("");
@@ -187,6 +190,7 @@ function Editing({ novelId, novel, type, close }: { novelId: string; novel: Book
         type.key,
         grouped(rows).map(declared),
         renamed.filter((r) => renaming[r.id] !== false).map((r) => ({ from: r.was!, to: r.key })),
+        events === (type.is === "happening") ? undefined : events,
       ),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: keys.novel(novelId) });
@@ -307,6 +311,11 @@ function Editing({ novelId, novel, type, close }: { novelId: string; novel: Book
       <p className="text-sm text-muted">
         The fields every {type.label.toLowerCase()} has, in order. An entry's value is written to its file once it's filled; removing a field here keeps the values, shown under Other.
       </p>
+      {!type.builtin && (
+        <label className="flex items-center gap-1.5 text-sm">
+          <input type="checkbox" checked={events} onChange={(e) => setEvents(e.target.checked)} /> These are events, each with a time of its own
+        </label>
+      )}
       <p role="status" className="sr-only">
         {said}
       </p>

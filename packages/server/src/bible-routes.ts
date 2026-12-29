@@ -26,6 +26,7 @@ export async function body(c: Context): Promise<Record<string, unknown>> {
 /**
  * POST  /:id/bible/entities                    { type, name, …fields, notes?, id? } → 201 { id, file, commit }
  * PATCH /:id/bible/entities/:entity            { base, changes } → { file, commit }
+ * POST  /:id/bible/entities/:entity/piece      { section, keep } → 201 { piece, file }: an event written as a piece at the section's end; kept (naming it) or removed (D31)
  * POST  /:id/bible/entities/:entity/delete     { base, confirm? } → { commit }, or 409 REFERENCED { references }
  * POST  /:id/bible/entities/edit               { edits: [{ id, base, changes }] } → { commit, files }: many entries, one commit
  * POST  /:id/bible/relationships/add           { relationships: [{ from, to, type, … }] } → { ids, commit }: several, one commit
@@ -54,6 +55,7 @@ export async function body(c: Context): Promise<Record<string, unknown>> {
  * POST  /:id/notes/:note/pin                   { scene, pinned }: pinned to the top of the scene's notes (its other unpinned), or not
  * POST  /:id/notes/:note/delete                { base? }
  * POST  /:id/notes/:note/promote               { chapter, keep } → 201 { id, file }: the scene it became (what a module makes of one is the module's route)
+ * POST  /:id/notes/:note/event                 { type, keep } → 201 { id, file }: the note made an event of the type (D31)
  * POST  /:id/migrate                           { shape?, entryNotes?, links?, sides?, choices?, labels?, leaveOut? } → { migrated, commit }: the book moved on, one commit: its kind's newest shape (D23), entries' notes into its notes (D20), its relationships into its entries as links (D29, format 4), as asked
  * POST  /:id/migrate/links                     { sides?, choices?, labels?, leaveOut? } → { plan }: what moving its relationships would do (#443); plan null when there are none to move
  * POST  /:id/convert                           { to } → { commit, files, notes }: the book made a book of the kind `to`, by its kind's modules' conversion, one commit (#39)
@@ -109,6 +111,10 @@ export function bibleRoutes(routes: Hono<Env>): void {
   routes.post("/:id/bible/different/delete", async (c) => {
     const { a, b } = await body(c);
     return operation(c, () => bible(c).forgetDifferent(String(a ?? ""), String(b ?? "")));
+  });
+  routes.post("/:id/bible/entities/:entity/piece", async (c) => {
+    const { section, keep } = await body(c);
+    return operation(c, () => bible(c).writeEvent(c.req.param("entity"), { section: String(section ?? ""), keep: keep === true }, c.var.ws.manuscript), 201);
   });
   routes.post("/:id/bible/entities/:entity/delete", async (c) => {
     const { base, confirm } = await body(c);
@@ -173,6 +179,10 @@ export function bibleRoutes(routes: Hono<Env>): void {
     const { chapter, keep } = await body(c);
     return operation(c, () => bible(c).promoteNote(c.req.param("note"), String(chapter ?? ""), { keep: keep === true }, c.var.ws.manuscript), 201);
   });
+  routes.post("/:id/notes/:note/event", async (c) => {
+    const { type, keep } = await body(c);
+    return operation(c, () => bible(c).eventFromNote(c.req.param("note"), { type: String(type ?? ""), keep: keep === true }), 201);
+  });
   routes.post("/:id/migrate", async (c) => {
     const { entryNotes, shape, links, sides, choices, labels, leaveOut } = await body(c);
     return operation(c, () => bible(c).migrate({ entryNotes: entryNotes === true, shape: shape === true, links: links === true, ...linkOptions(sides, choices, labels, leaveOut) }));
@@ -194,9 +204,10 @@ export function bibleRoutes(routes: Hono<Env>): void {
   routes.post("/:id/bible/entity-types", async (c) => operation(c, async () => bible(c).createEntityType((await body(c)) as never), 201));
   routes.patch("/:id/bible/entity-types/:key", async (c) => operation(c, async () => bible(c).updateEntityType(c.req.param("key"), (await body(c)) as never)));
   routes.put("/:id/bible/entity-types/:key/fields", async (c) => {
-    const { fields, renames } = await body(c);
-    return operation(c, () => bible(c).setTypeFields(c.req.param("key"), fields as never, (renames ?? []) as never));
+    const { fields, renames, events } = await body(c);
+    return operation(c, () => bible(c).setTypeFields(c.req.param("key"), fields as never, (renames ?? []) as never, typeof events === "boolean" ? events : undefined));
   });
+  routes.post("/:id/bible/tools", async (c) => operation(c, () => bible(c).updateTools()));
   routes.get("/:id/bible/sets", async (c) => c.json({ sets: await bible(c).sets() }));
   routes.post("/:id/bible/sets/:key", async (c) => {
     const { use } = await body(c);

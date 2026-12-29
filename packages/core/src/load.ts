@@ -1,6 +1,7 @@
 import { canNest } from "./nesting.ts";
 import { LISTABLE, reservedPrefixes, type EntityTypeDef, type EntryFieldDef } from "./ids.ts";
 import { fieldLabel, HOLDS } from "./entry-fields.ts";
+import { storyTimeValue } from "./fields.ts";
 import { kindByKey, knownKind, shapeIn, startLevels, NOVEL_KIND, type BookKind, type ItemProp, type LevelDef } from "./kinds.ts";
 import { fileTypesOf, recordTypesOf, withModules } from "./modules.ts";
 import { inOlderFormat, LINKS_FORMAT, MANIFEST, OLDER_FORMAT, readManifest, SCHEMA_VERSION } from "./manifest.ts";
@@ -21,7 +22,7 @@ export async function kindOf(source: Pick<FileSource, "read"> & Partial<Pick<Fil
   const manifest = await readManifest(source);
   const kind = manifest?.kind === undefined ? undefined : knownKind(manifest.kind);
   // In the shape its files are in (D23), where the source can say.
-  return kind && source.list ? shapeIn(source as Pick<FileSource, "list">, kind) : kind;
+  return kind && source.list ? shapeIn(source as Pick<FileSource, "list" | "read">, kind) : kind;
 }
 
 /**
@@ -41,8 +42,8 @@ export async function loadBook(source: FileSource, kind?: BookKind): Promise<Boo
   const bookKind = await shapeIn(source, withModules(kind ?? named ?? kindByKey(NOVEL_KIND)));
   const { content, codex, notes: notesFolder } = bookKind.folders;
   const recordTypes = recordTypesOf(bookKind);
-  // The front-matter keys of the kind's fields (story time's two).
-  const fieldKeys = bookKind.fields.flatMap((f) => (f.type.kind === "story-time" ? [f.key, f.type.durationKey] : [f.key]));
+  // The front-matter keys of the kind's fields (story time's three).
+  const fieldKeys = bookKind.fields.flatMap((f) => (f.type.kind === "story-time" ? [f.key, f.type.durationKey, ...(f.type.apartKey ? [f.type.apartKey] : [])] : [f.key]));
   const order = `${content}/_order.yaml`;
   const novel: Book = {
     kind: bookKind,
@@ -107,7 +108,7 @@ export async function loadBook(source: FileSource, kind?: BookKind): Promise<Boo
     if (!manifest) diagnostics.push(error("E_MISSING_FILE", MANIFEST, `${MANIFEST} is missing`));
   } else {
     novel.config = config as unknown as NovelFile;
-    novel.entityTypes = entityTypes(config["entity_types"], diagnostics, bookKind, file);
+    novel.entityTypes = entityTypes(config["entity_types"], diagnostics, bookKind, file, isObject(config["entity_fields"]) ? config["entity_fields"] : {});
     // A built-in type's fields, declared for this book (format 3: book.yaml's schema has it), in place of its kind's.
     if (isObject(config["entity_fields"])) {
       for (const [key, list] of Object.entries(config["entity_fields"])) {
@@ -425,6 +426,7 @@ export async function loadBook(source: FileSource, kind?: BookKind): Promise<Boo
       const value = v === null || typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? v : listValue(v) ? v : undefined;
       return field && since && value !== undefined ? [{ field, value, since }] : [];
     });
+    const when = storyTimeValue(d["when"]), duration = str(d["duration"]);
     novel.entities.push({
       id: str(d["id"])!,
       type,
@@ -435,6 +437,8 @@ export async function loadBook(source: FileSource, kind?: BookKind): Promise<Boo
       imageFocus: focus(d["image_focus"]),
       fields,
       ...(changes.length ? { changes } : {}),
+      ...(when ? { when } : {}),
+      ...(duration ? { duration } : {}),
       tags: strList(d["tags"]),
       body: md.body,
       bodyLine: md.bodyLine,
@@ -473,12 +477,15 @@ export async function loadBook(source: FileSource, kind?: BookKind): Promise<Boo
   }
 }
 
-function entityTypes(raw: unknown, diagnostics: Diagnostic[], kind: BookKind, file: string): EntityTypeDef[] {
+function entityTypes(raw: unknown, diagnostics: Diagnostic[], kind: BookKind, file: string, declared: Record<string, unknown>): EntityTypeDef[] {
   const types = [...kind.entityTypes];
   const reserved = reservedPrefixes(kind);
   objList(raw).forEach((t, i) => {
     const key = str(t["key"]), prefix = str(t["prefix"]), folder = str(t["folder"]);
     if (!key || !prefix || !folder) return;
+    // A type the kind gained later steps aside for one the book had already, unless the book uses it.
+    const aside = types.findIndex((x) => x.later && declared[x.key] === undefined && (x.key === key || x.prefix === prefix || x.folder === folder));
+    if (aside >= 0) types.splice(aside, 1);
     const clash =
       types.find((x) => x.key === key) ? `key "${key}"` :
       reserved.has(prefix) || types.find((x) => x.prefix === prefix) ? `prefix "${prefix}"` :
@@ -487,7 +494,7 @@ function entityTypes(raw: unknown, diagnostics: Diagnostic[], kind: BookKind, fi
       diagnostics.push({ ...error("E_ENTITY_TYPE", file, `Entity type ${clash} is reserved or already used`), pointer: `/entity_types/${i}` });
       return;
     }
-    types.push({ key, prefix, folder, label: str(t["label"]) ?? key, color: str(t["color"]), builtin: false, ...(t["fields"] !== undefined ? { fields: fieldDecls(t["fields"], key) } : {}) });
+    types.push({ key, prefix, folder, label: str(t["label"]) ?? key, color: str(t["color"]), builtin: false, ...(t["is"] === "happening" ? { is: "happening" as const } : {}), ...(t["fields"] !== undefined ? { fields: fieldDecls(t["fields"], key) } : {}) });
   });
   return types;
 }

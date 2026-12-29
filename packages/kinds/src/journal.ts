@@ -49,7 +49,7 @@ export const journal: BookKind = {
       ],
     },
     { key: "place", prefix: "pl", folder: "places", label: "Place", color: "2ca02c", builtin: true, is: "place", formerPrefixes: ["loc"] },
-    { key: "event", prefix: "ev", folder: "events", label: "Event", color: "ff7f0e", builtin: true },
+    { key: "event", prefix: "ev", folder: "events", label: "Event", color: "ff7f0e", builtin: true, is: "happening" },
     { key: "value", prefix: "val", folder: "values", label: "Value", color: "9467bd", builtin: true, formerPrefixes: ["theme"] },
   ],
   statuses: [

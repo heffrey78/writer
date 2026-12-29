@@ -34,7 +34,7 @@ test("Back and Forward by button and by Alt+Left/Right, but not in text", async 
   // An entry and an event open beside the Story bible's list (#134); the keys walk them too, away from text.
   await palette(page, "character: ada");
   await expect(page.getByRole("region", { name: "Ada Varn" })).toBeVisible();
-  await palette(page, "off the page: the flood");
+  await palette(page, "event: the flood");
   await expect(page.getByRole("region", { name: "The flood of '09" })).toBeVisible();
   await page.getByRole("heading", { level: 2, name: "The flood of '09" }).click();
   await page.keyboard.press("Alt+ArrowLeft");

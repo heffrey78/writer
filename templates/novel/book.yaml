@@ -36,3 +36,9 @@ entity_fields:
     - { key: within, holds: entry, type: location, reverse: Contains, card: true, nests: true }
   plotline:
     - { key: explores, holds: entries, type: theme, reverse: Explored by }
+  # What happens off the page: backstory, and between the scenes.
+  event:
+    - { key: characters, label: Who, holds: entries, type: character, reverse: Part of, card: true, graph: false }
+    - { key: locations, label: Where, holds: entries, type: location, reverse: Happened here, card: true, graph: false }
+    - { key: plotlines, holds: entries, type: plotline, reverse: Events, graph: false }
+    - { key: scene, label: Written as, holds: piece }

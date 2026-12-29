@@ -408,6 +408,8 @@ export function NovelPage() {
                 <Route path="tasks" element={<TasksPage novelId={novelId} novel={book} workspace={workspace} />} />
                 <Route path="tasks/:taskId" element={<TaskRoute novelId={novelId} novel={book} workspace={workspace} spell={spell} />} />
                 {moduleRoutes({ novelId, novel: book, workspace, spell, entries })}
+                {/* A module's record since moved into the entries, with its ID (an off-page event, D31): its old address opens its entry. */}
+                <Route path=":was/:id" element={<Moved novelId={novelId} novel={book} />} />
                 <Route path="*" element={<Missing what="page" />} />
               </Routes>
             </ErrorBoundary>
@@ -494,6 +496,11 @@ function SceneRoute(props: RouteProps) {
 function TaskRoute({ novelId, novel, workspace, spell }: RouteProps) {
   const { taskId } = useParams();
   return <TaskPage key={taskId} novelId={novelId} novel={novel} workspace={workspace} id={taskId ?? ""} spell={spell} />;
+}
+
+function Moved({ novelId, novel }: { novelId: string; novel: Book }) {
+  const { id } = useParams();
+  return novel.entities.some((e) => e.id === id) ? <Navigate to={`/novels/${novelId}/bible/${id}`} replace /> : <Missing what="page" />;
 }
 
 function Missing({ what }: { what: string }) {

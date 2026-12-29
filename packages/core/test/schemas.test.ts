@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { checkSchema, type SchemaKind } from "../src/schemas.ts";
+import { kindByKey } from "../src/kinds.ts";
 import { ID_PATTERN, newId } from "../src/ids.ts";
 
 const codes = (kind: SchemaKind, data: unknown) => checkSchema(kind, data).map((d) => d.code);
@@ -86,12 +87,12 @@ describe("format spec examples", () => {
     );
   }
 
-  // An off-page event's is its module's, which the Novel lists.
+  // An off-page event's is its module's, which the Novel lists while its events are in files of their own (#474).
   const cases: [string, (SchemaKind | "book" | "event")[]][] = [
     ["The manifest: `book.yaml`", ["book", "entity", "entity", "entity"]],
     ["Order files", ["manuscript-order", "manuscript-order", "part", "chapter"]],
     ["Scenes", ["scene"]],
-    ["Bible entries", ["entity"]],
+    ["Bible entries", ["entity", "entity"]],
     ["`bible/relationships.yaml`", ["relationships"]],
     ["Off-page events: `bible/events/`", ["event"]],
     ["Notes: `notes/`", ["note"]],
@@ -101,7 +102,7 @@ describe("format spec examples", () => {
   it.each(cases)("examples under %s are valid", (heading, kinds) => {
     const found = blocks(heading);
     expect(found).toHaveLength(kinds.length);
-    found.forEach((text, i) => expect(checkSchema(kinds[i]!, parse(text))).toEqual([]));
+    found.forEach((text, i) => expect(checkSchema(kinds[i]!, parse(text), undefined, kinds[i] === "event" ? kindByKey("novel").before : undefined)).toEqual([]));
   });
 });
 

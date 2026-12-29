@@ -19,7 +19,7 @@ import { StripHeader } from "./strip.tsx";
 
 /*
  * Relationships as arcs (heffrey78/gh-writer#160): each of an entry's relationships a bar over the same scenes as its
- * strip, from the scene it starts to the scene it ends, in its type's colour and line, named on the
+ * strip, those it holds in, in its type's colour and line, named on the
  * bar. Bars are grouped by who the relationship is with, stacked where they overlap. A marker under
  * them (arrow keys, or a click) reads what holds at one scene. A bar opens its changes.
  */
@@ -82,9 +82,22 @@ export function RelationshipArcs({
   // By who it's with (in the order they first appear), each in lanes where they overlap.
   const groups = useMemo(() => {
     const index = new Map(novel.pieces.map((s, i) => [s.id, i]));
+    const holds = novel.pieces.map((p) => new Set(relationshipsAt(novel, p.id)));
+    /** The runs of scenes it holds in: more than one where a flashback is from before or after it (D32). One that holds in none is drawn where it starts, to be opened. */
+    const runs = (r: Relationship): { start: number; end: number }[] => {
+      const out: { start: number; end: number }[] = [];
+      holds.forEach((there, i) => {
+        if (!there.has(r)) return;
+        const last = out.at(-1);
+        if (last?.end === i) last.end++;
+        else out.push({ start: i, end: i + 1 });
+      });
+      const at = Math.min(r.since ? (index.get(r.since) ?? 0) : 0, Math.max(0, n - 1));
+      return out.length ? out : [{ start: at, end: at + 1 }];
+    };
     const mine = novel.relationships
       .filter((r) => r.from === entity.id || r.to === entity.id)
-      .map((r) => ({ r, start: r.since ? (index.get(r.since) ?? 0) : 0, end: r.until ? (index.get(r.until) ?? n) : n }))
+      .flatMap((r) => runs(r).map((run) => ({ r, ...run })))
       // The longest first where they start together, so a lasting one heads its row.
       .sort((a, b) => a.start - b.start || b.end - a.end);
     const byOther = new Map<string, Lane[]>();
@@ -144,14 +157,14 @@ export function RelationshipArcs({
                           const { slot, line } = relationshipStyle(novel, r.type);
                           const said = describe(novel, entity.id, r);
                           return (
-                            <DropdownMenu.Root key={r.id} modal={false}>
+                            <DropdownMenu.Root key={`${r.id}:${start}`} modal={false}>
                               <DropdownMenu.Trigger asChild>
                                 <button
                                   type="button"
                                   title={said}
                                   onFocus={(e) => (opener.current = e.currentTarget)}
                                   style={{
-                                    gridColumn: `${start + 1} / ${Math.max(end, start + 1) + 1}`,
+                                    gridColumn: `${start + 1} / ${end + 1}`,
                                     borderColor: `var(--ghw-${slot})`,
                                     borderStyle: BORDER[line],
                                     background: `color-mix(in srgb, var(--ghw-${slot}) 16%, transparent)`,

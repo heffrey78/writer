@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { loadBook, memorySource, validate } from "@writer/core";
 import { nodeSource } from "@writer/core/node";
-import { apartInTime, dayOneFor, durationMs, overlaps, sceneNeighbours, storyInstant, storyTimeline } from "../src/core/index.ts";
+import { apartInTime, dayOneFor, durationMs, entryInstant, eventTypes, itemTitle, jump, overlaps, sceneNeighbours, storyInstant, storyTimeline, timeFacts, when } from "../src/core/index.ts";
 
 const SAMPLE = fileURLToPath(new URL("../../../../examples/sample-novel", import.meta.url));
 const H = 3_600_000;
@@ -41,7 +41,7 @@ describe("story time", () => {
       "bible/events/backstory.md": "---\nid: evt_back99\ntitle: Backstory\nwhen:\n  at: 1999-10-16\n---\n",
       "bible/events/before.md": "---\nid: evt_bef0re\ntitle: Before\nwhen:\n  day: -100\n---\n",
     });
-    const order = (t: ReturnType<typeof storyTimeline>) => t.items.map((i) => (i.kind === "scene" ? i.scene.title : i.record.title));
+    const order = (t: ReturnType<typeof storyTimeline>) => t.items.map(itemTitle);
     const apart = storyTimeline(await loadBook(memorySource(files(""))));
     expect(order(apart)).toEqual(["Backstory", "Opening", "Before"]);
     expect(apartInTime(apart).map((i) => (i.kind === "record" ? i.record.title : ""))).toEqual(["Before"]);
@@ -51,10 +51,42 @@ describe("story time", () => {
     expect(apartInTime(together)).toEqual([]);
   });
 
+  it("places a year, or a year and a month, at its start, shows it as written, and says only the years or months between (D31, #471)", async () => {
+    expect(storyInstant({ at: "1390" }, undefined)).toEqual({ start: Date.UTC(1390, 0, 1), end: Date.UTC(1390, 0, 1), dated: true, known: "year" });
+    expect(storyInstant({ at: "1390-10" }, "P1D")).toEqual({ start: Date.UTC(1390, 9, 1), end: Date.UTC(1390, 9, 2), dated: true, known: "month" });
+    const at = (d: string) => storyInstant({ at: d }, undefined)!;
+    expect([["1390", "1390-10-02"], ["1390", "1391-01-01"], ["1390", "2009"], ["1390-10", "1390-12-01"], ["1390-10", "1390-10-30"], ["1390-10", "1471-02"], ["1390-10-02", "1390-10-05"]].map(([a, b]) => jump(at(a!), at(b!)))).toEqual(["", "1 year later", "619 years later", "2 months later", "", "81 years later", "3 days later"]);
+
+    const scene = (id: string, title: string, date: string, more = "") => `---\nid: ${id}\ntitle: ${title}\nwhen: { at: ${date} }\n${more}---\nText.\n`;
+    const book = await loadBook(
+      memorySource({
+        "book.yaml": "schema_version: 3\nkind: novel\nid: nv_aaaaaa\ntitle: T\nentity_types:\n  - { key: happening, prefix: hap, folder: happenings, label: Event, is: happening }\n",
+        "manuscript/_order.yaml": "chapters: [ch_aaaaaa]\n",
+        "manuscript/01-one/_chapter.yaml": "id: ch_aaaaaa\nscenes: [sc_aaaaaa, sc_bbbbbb, sc_cccccc]\n",
+        "manuscript/01-one/01-a.md": scene("sc_aaaaaa", "Now", "1471", "characters: [char_aaaaaa]\nlocations: [loc_aaaaaa]\n"),
+        "manuscript/01-one/02-b.md": scene("sc_bbbbbb", "Then", "1390-10-02"),
+        "manuscript/01-one/03-c.md": scene("sc_cccccc", "Elsewhere", "1471", "characters: [char_aaaaaa]\nlocations: [loc_bbbbbb]\n"),
+        "bible/characters/a.md": "---\nid: char_aaaaaa\nname: A\nwhen: { at: 1390 }\n---\n",
+        "bible/locations/a.md": "---\nid: loc_aaaaaa\nname: Here\n---\n",
+        "bible/locations/b.md": "---\nid: loc_bbbbbb\nname: There\n---\n",
+        "bible/happenings/d.md": "---\nid: hap_aaaaaa\nname: The drowning\nwhen: { at: 1390-10 }\nduration: P1D\n---\n",
+        "bible/happenings/e.md": "---\nid: hap_bbbbbb\nname: Some time\n---\n",
+      }),
+    );
+    const t = storyTimeline(book);
+    expect(t.items.map((i) => [itemTitle(i), when(i)])).toEqual([["The drowning", "Oct 1390"], ["Then", "2 Oct 1390"], ["Now", "1471"], ["Elsewhere", "1471"]]);
+    // Both only "1471": nobody is known to be in two places at once.
+    expect(overlaps(book, t)).toEqual([]);
+    expect(book.pieces.map((p) => timeFacts(book, p))).toEqual([[], ["A flashback: 81 years before “Now”."], []]);
+    // An event's own time places it; the same on an entry that isn't an event places nothing.
+    expect(eventTypes(book)).toEqual(["event", "happening"]);
+    expect(Object.fromEntries(book.entities.filter((e) => entryInstant(book, e)).map((e) => [e.name, entryInstant(book, e)]))).toEqual({ "The drowning": storyInstant({ at: "1390-10" }, "P1D") });
+  });
+
   it("orders the sample's scenes and events by story time: the flashback first", async () => {
     const novel = await loadBook(nodeSource(SAMPLE));
     const t = storyTimeline(novel);
-    const titles = t.items.map((i) => (i.kind === "scene" ? i.scene.title : `[${i.record.title}]`));
+    const titles = t.items.map((i) => (i.kind === "scene" ? i.scene.title : `[${itemTitle(i)}]`));
     expect(titles).toEqual([
       "[The flood of '09]",
       "The Flood",

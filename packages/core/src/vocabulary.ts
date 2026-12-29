@@ -40,7 +40,7 @@ export interface Vocabulary {
   /** The story map, by its name in the kind: "Story map". */
   map: Word;
   /** Story time, in the kind's words: "Story time", and how sentences say it. */
-  time: { One: string; in: string; In: string; order: string };
+  time: { One: string; in: string; In: string; order: string; flashback?: string };
   /** What's being told, inside a sentence: "story". */
   subject: string;
   /** A task (D26): "Task"; a journal's "To-do", its page "To do". */
@@ -99,7 +99,7 @@ export function vocabulary(kind: BookKind): Vocabulary {
       codex: word(kind.words.codex),
       entity: word(kind.words.entity),
       map: word(kind.words.map ?? { label: "Map", plural: "Maps" }),
-      time: { One: time.label, in: time.in, In: time.in.charAt(0).toUpperCase() + time.in.slice(1), order: time.order },
+      time: { One: time.label, in: time.in, In: time.in.charAt(0).toUpperCase() + time.in.slice(1), order: time.order, ...(time.flashback ? { flashback: time.flashback } : {}) },
       subject: kind.words.subject ?? word(kind).one,
       task: word(kind.words.tasks ?? { label: "Task", plural: "Tasks" }),
       now: kind.words.now ?? "Now",

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
 import { kindByKey, loadBook, memorySource, type Book, type BookKind } from "@writer/core";
-import { novel } from "@writer/kinds";
+import { novelEventFiles } from "@writer/kinds";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router";
@@ -35,7 +35,7 @@ const book = (kind: BookKind) =>
     kind,
   );
 /** The Novel without off-page events. */
-const plain: BookKind = { ...novel, key: "plain-web", modules: ["point-of-view", "plotlines", "presence", "story-time"] };
+const plain: BookKind = { ...novelEventFiles, key: "plain-web", modules: ["point-of-view", "plotlines", "presence", "story-time"] };
 
 const page = (b: Book, children: ReactNode) =>
   render(

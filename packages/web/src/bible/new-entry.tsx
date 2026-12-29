@@ -98,14 +98,16 @@ export function NewTypeDialog({ novelId, novel, open, onOpenChange }: { novelId:
   const queryClient = useQueryClient();
   const [label, setLabel] = useState("");
   const [prefix, setPrefix] = useState<string>();
+  const [events, setEvents] = useState(false);
   const key = slugify(label).replace(/-/g, "_");
   const suggested = key.replace(/[^a-z]/g, "").slice(0, 4).padEnd(2, "x");
   const create = useMutation({
-    mutationFn: () => api.bible.createEntityType(novelId, { key, prefix: prefix ?? suggested, label: label.trim(), folder: `${slugify(label)}s` }),
+    mutationFn: () => api.bible.createEntityType(novelId, { key, prefix: prefix ?? suggested, label: label.trim(), folder: `${slugify(label)}s`, ...(events ? { is: "happening" as const } : {}) }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: keys.novel(novelId) });
       setLabel("");
       setPrefix(undefined);
+      setEvents(false);
       onOpenChange(false);
     },
   });
@@ -127,6 +129,9 @@ export function NewTypeDialog({ novelId, novel, open, onOpenChange }: { novelId:
           hint={`${vocabulary(novel.kind).entity.Many} get IDs like ${(prefix ?? suggested) || "art"}_4k8h2c. 2 to 8 letters, not used by another type.`}
           pattern="[a-z]{2,8}"
         />
+        <label className="flex items-center gap-1.5 text-sm">
+          <input type="checkbox" checked={events} onChange={(e) => setEvents(e.target.checked)} /> These are events, each with a time of its own
+        </label>
         {taken && <p className="text-sm text-danger">There's already a type called that.</p>}
         {create.isError && <ErrorAlert title="Couldn't add the type">{create.error instanceof ApiError ? create.error.message : String(create.error)}</ErrorAlert>}
         <div className="flex justify-end gap-2">

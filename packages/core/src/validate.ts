@@ -1,3 +1,4 @@
+import { typesThatAre } from "./fields.ts";
 import { canNest, nestingCycles, nestingField } from "./nesting.ts";
 import { badItems, CARD_FIELDS, duplicateIds, fieldLabel, holdsText, holdsValue, isEntryItem, isListField, itemId, itemSpan, spansOverlap } from "./entry-fields.ts";
 import { fieldTypes, idPrefix, isId, RECORD_PREFIXES, type EntryFieldDef } from "./ids.ts";
@@ -7,6 +8,7 @@ import { fileTypesOf, moduleDiagnostics, recordTypesOf } from "./modules.ts";
 import { occursOn } from "./recurrence.ts";
 import { allRecords, levelLabel, mentions, pieceLevel, picturePath, pictures, sectionsAt, type Book, type FieldValue, type Picture, type RecordRef } from "./model.ts";
 import { DONE_FILE } from "./tasks.ts";
+import { boundTypes, storyOrder } from "./story-order.ts";
 import { sidebarOf, sidebarPages, type SidebarFile } from "./sidebar.ts";
 import type { FileSource } from "./source.ts";
 import type { Diagnostic, Severity } from "./types.ts";
@@ -47,7 +49,9 @@ export const RULES: Readonly<Record<string, Severity>> = {
   W_FIELD_VALUE: "warning",
   W_FIELD_CHANGE: "warning",
   W_FIELD_DUPLICATE: "warning",
+  W_ENTRY_TIME: "warning",
   W_LINK_RANGE: "warning",
+  W_SPAN_TIME: "warning",
   W_CARD_FIELDS: "warning",
   W_ENTRY_BODY: "warning",
   W_JUDGEMENT: "warning",
@@ -122,9 +126,29 @@ export function validateBook(novel: Book): Diagnostic[] {
     const what = describe(target);
     const custom = target.kind === "entity" && !builtinTypes.has(what);
     if (!allowed.includes(what) && !(allowed.includes("*entity") && target.kind === "entity") && !(allowed.includes("*custom") && custom)) {
-      const wanted = allowed.map((a) => (a === "*entity" ? `an entry of the ${vocabulary(kind).codex.one}` : a === "*custom" ? "an entry of a custom type" : `a ${a}`)).join(" or ");
+      const wanted = allowed.map((a) => (a === "*entity" ? `an entry of the ${vocabulary(kind).codex.one}` : a === "*custom" ? "an entry of a custom type" : article(a))).join(" or ");
       push("error", "E_REF_TYPE", file, `${field} must be ${wanted}, but ${id} is ${article(describe(target))}`, where);
     }
+  }
+
+  // What spans are read by (D32): where each piece and event is in the story, and in the reading order.
+  const order = storyOrder(novel);
+  const reading = new Map(novel.pieces.map((p, i) => [p.id, i]));
+  const bounds = boundTypes(novel);
+  /** What a span starts or ends at: a piece, or an event, which nothing can be placed by until it has a time. */
+  function bound(id: string | undefined, file: string, pointer: string, field: string) {
+    ref(id, bounds, file, pointer, field);
+    if (id === undefined || order.has(id)) return;
+    const event = novel.entities.find((e) => e.id === id && bounds.includes(e.type));
+    if (event) push("warning", "W_SPAN_TIME", file, `${field} names “${event.name}”, which has no time, so it's read as if it weren't there`, { pointer });
+  }
+  /** Whether a span ends at or before it starts, and whether that's only by when its pieces happen: by reading order it's the right way round. */
+  function backwards(since: string | undefined, until: string | undefined): { byTime: boolean } | undefined {
+    const place = (o: ReadonlyMap<string, number>, id: string | undefined) => (id === undefined ? undefined : o.get(id));
+    const s = place(order, since), u = place(order, until);
+    if (s === undefined || u === undefined || u > s) return undefined;
+    const from = place(reading, since), to = place(reading, until);
+    return { byTime: from !== undefined && to !== undefined && to > from };
   }
 
   /** A picture in prose must be under /images/, written from the repository root as github.com reads it (D10). */
@@ -210,7 +234,6 @@ export function validateBook(novel: Book): Diagnostic[] {
    * stops a book opening.
    */
   const typeLabel = (key: string) => typeByKey.get(key)?.label;
-  const pieceOrder = new Map(novel.pieces.map((p, i) => [p.id, i]));
   /**
    * A value against its field (D18, D28): not what it holds is a warning, item by item for a list, so
    * one stray item doesn't hide the rest; an entries list naming an entry twice is a warning; the
@@ -219,21 +242,22 @@ export function validateBook(novel: Book): Diagnostic[] {
   function fieldValue(e: (typeof novel.entities)[number], f: EntryFieldDef | undefined, value: FieldValue, at: string, name: string) {
     if (f && !holdsValue(f, value)) {
       if (Array.isArray(value) && isListField(f)) {
-        for (const i of badItems(f, value)) push("warning", "W_FIELD_VALUE", e.file, `${name}.${i} is ${JSON.stringify(value[i])}, but ${fieldLabel(f)} holds ${holdsText(f, typeLabel)}`, { pointer: `${at}/${i}` });
-      } else push("warning", "W_FIELD_VALUE", e.file, `${name} is ${JSON.stringify(value)}, but ${fieldLabel(f)} holds ${holdsText(f, typeLabel)}`, { pointer: at });
+        for (const i of badItems(f, value)) push("warning", "W_FIELD_VALUE", e.file, `${name}.${i} is ${JSON.stringify(value[i])}, but ${fieldLabel(f)} holds ${holdsText(f, typeLabel, vocabulary(kind).piece.one)}`, { pointer: `${at}/${i}` });
+      } else push("warning", "W_FIELD_VALUE", e.file, `${name} is ${JSON.stringify(value)}, but ${fieldLabel(f)} holds ${holdsText(f, typeLabel, vocabulary(kind).piece.one)}`, { pointer: at });
     }
-    if (f?.holds === "entries") for (const id of duplicateIds(value, pieceOrder, f.item)) push("warning", "W_FIELD_DUPLICATE", e.file, `${name} names ${id} more than once`, { pointer: at });
+    if (f?.holds === "entries") for (const id of duplicateIds(value, order, f.item)) push("warning", "W_FIELD_DUPLICATE", e.file, `${name} names ${id} more than once`, { pointer: at });
+    // The piece it names (D31: the one that dramatizes an event).
+    if (f?.holds === "piece" && typeof value === "string" && isId(value)) return ref(value, [kind.piece.key], e.file, at, name);
     // Only what names an entry is a reference: a text list's words aren't, even ones shaped like IDs.
     if (f && f.holds !== "entry" && f.holds !== "entries") return;
-    // A list link's items' own spans (D29): from a piece there is, ending after they start.
+    // A list link's items' own spans (D29): from a piece or an event there is, ending after they start.
     if (f?.holds === "entries" && Array.isArray(value))
       value.forEach((x: unknown, i) => {
         if (!isEntryItem(x)) return;
         const { since, until } = itemSpan(x, f.item);
-        ref(since, [kind.piece.key], e.file, `${at}/${i}/since`, `${name}.${i}.since`);
-        ref(until, [kind.piece.key], e.file, `${at}/${i}/until`, `${name}.${i}.until`);
-        const s = since === undefined ? undefined : pieceOrder.get(since), u = until === undefined ? undefined : pieceOrder.get(until);
-        if (s !== undefined && u !== undefined && u <= s) push("warning", "W_LINK_RANGE", e.file, `${name}.${i} ends (until ${until}) at or before it starts (since ${since})`, { pointer: `${at}/${i}` });
+        bound(since, e.file, `${at}/${i}/since`, `${name}.${i}.since`);
+        bound(until, e.file, `${at}/${i}/until`, `${name}.${i}.until`);
+        if (backwards(since, until)) push("warning", "W_LINK_RANGE", e.file, `${name}.${i} ends (until ${until}) at or before it starts (since ${since}) in the story`, { pointer: `${at}/${i}` });
       });
     const allowed = f ? [...(fieldTypes(f) ?? ["*entity"])] : ["*entity"];
     if (Array.isArray(value)) value.forEach((x: unknown, i) => { const id = itemId(x); if (id !== undefined && isId(id)) ref(id, allowed, e.file, `${at}/${i}${typeof x === "string" ? "" : "/id"}`, name); });
@@ -242,11 +266,11 @@ export function validateBook(novel: Book): Diagnostic[] {
   function entryFields(e: (typeof novel.entities)[number]) {
     const decls = new Map<string, EntryFieldDef>((typeByKey.get(e.type)?.fields ?? []).map((f) => [f.key, f]));
     for (const [key, value] of Object.entries(e.fields)) fieldValue(e, decls.get(key), value, `/fields/${key}`, `fields.${key}`);
-    // Its changes at pieces (#140): from a piece there is, of a field that changes, once per piece.
+    // Its changes over the book (#140): from a piece or an event there is, of a field that changes, once per piece.
     const at = new Set<string>();
     (e.changes ?? []).forEach((c, i) => {
       const where = `/changes/${i}`;
-      ref(c.since, [kind.piece.key], e.file, `${where}/since`, "changes.since");
+      bound(c.since, e.file, `${where}/since`, "changes.since");
       const f = decls.get(c.field);
       if (!f?.changes) push("warning", "W_FIELD_CHANGE", e.file, `${f ? fieldLabel(f) : `“${c.field}”`} changes at ${c.since}, but ${f ? "it isn't" : "the type doesn't declare it as"} a field that can change`, { pointer: `${where}/field` });
       if (at.has(`${c.field}\0${c.since}`)) push("warning", "W_FIELD_CHANGE", e.file, `${c.field} changes twice at ${c.since}: the later one is read`, { pointer: where });
@@ -259,6 +283,11 @@ export function validateBook(novel: Book): Diagnostic[] {
   // Bible entries: their fields, and mentions in notes.
   for (const e of novel.entities) {
     entryFields(e);
+    // A time is an event's (D31): on any other type's entry nothing reads it.
+    const type = typeByKey.get(e.type);
+    if (type?.is !== "happening")
+      for (const key of ["when", "duration"] as const)
+        if (e[key] !== undefined) push("warning", "W_ENTRY_TIME", e.file, `${e.name} has a time (${key}), but its type, ${type?.label ?? e.type}, isn't one of events`, { pointer: `/${key}` });
     // An entry has no notes of its own (D20): text left in its file, kept and shown, until it's moved into a note about it.
     if (e.body.trim()) push("warning", "W_ENTRY_BODY", e.file, `${e.name} has notes in its file; ${vocabulary(novel.kind).entity.a}'s notes are the book's notes about it now: run writer migrate to move them`, { line: e.bodyLine });
     for (const m of mentions(e.body)) ref(m.id, MENTIONABLE, e.file, "", `Mention "${m.text}"`, e.bodyLine + m.line - 1);
@@ -275,7 +304,7 @@ export function validateBook(novel: Book): Diagnostic[] {
         if (!other || other.id === e.id || other.id < e.id) return;
         const back = other.fields[f.key];
         const theirs = typeByKey.get(other.type)?.fields?.find((g) => g.key === f.key)?.symmetric && Array.isArray(back) ? back : [];
-        if (theirs.some((y) => itemId(y) === e.id && spansOverlap(itemSpan(x, f.item), itemSpan(y, f.item), pieceOrder)))
+        if (theirs.some((y) => itemId(y) === e.id && spansOverlap(itemSpan(x, f.item), itemSpan(y, f.item), order)))
           push("warning", "W_FIELD_DUPLICATE", e.file, `${e.name} and ${other.name} each say they're ${fieldLabel(f)} the other: a two-way link is written in one of their files`, { pointer: `/fields/${f.key}/${i}` });
       });
     }
@@ -297,9 +326,9 @@ export function validateBook(novel: Book): Diagnostic[] {
     for (const m of mentions(r.body)) ref(m.id, MENTIONABLE, r.file, "", `Mention "${m.text}"`, r.bodyLine + m.line - 1);
     for (const pic of pictures(r.body)) outsideImages(pic, r.file, r.bodyLine);
   }
-  // Notes (D12): their mentions, and what they became: a piece, or a module's record.
+  // Notes (D12): their mentions, and what they became: a piece, an event, or a module's record.
   for (const n of novel.notes) {
-    ref(n.became, [...recordTypes.map((t) => t.key), kind.piece.key], n.file, "/became", "became");
+    ref(n.became, [...recordTypes.map((t) => t.key), ...typesThatAre(novel, "happening"), kind.piece.key], n.file, "/became", "became");
     n.scenes.forEach((id, i) => ref(id, [kind.piece.key], n.file, `/scenes/${i}`, "scenes"));
     n.pinned.forEach((id, i) => {
       ref(id, [kind.piece.key], n.file, `/pinned/${i}`, "pinned");
@@ -364,13 +393,12 @@ export function validateBook(novel: Book): Diagnostic[] {
   }
 
   // Relationships.
-  const scenePos = new Map(novel.pieces.map((s) => [s.id, s.position]));
   for (const r of novel.relationships) {
     const p = `/relationships/${r.index}`;
     ref(r.from, ["*entity"], r.file, `${p}/from`, "from");
     ref(r.to, ["*entity"], r.file, `${p}/to`, "to");
-    ref(r.since, [kind.piece.key], r.file, `${p}/since`, "since");
-    ref(r.until, [kind.piece.key], r.file, `${p}/until`, "until");
+    bound(r.since, r.file, `${p}/since`, "since");
+    bound(r.until, r.file, `${p}/until`, "until");
     if (r.from === r.to) push("warning", "W_REL_SELF", r.file, `Relationship ${r.id} connects ${r.from} to itself`, { pointer: p });
 
     const type = relTypes.get(r.type);
@@ -385,11 +413,11 @@ export function validateBook(novel: Book): Diagnostic[] {
         }
       }
     }
-    const since = r.since === undefined ? undefined : scenePos.get(r.since);
-    const until = r.until === undefined ? undefined : scenePos.get(r.until);
-    if (since !== undefined && until !== undefined && until <= since) {
-      push("error", "E_REL_RANGE", r.file, `Relationship ${r.id} ends (until ${r.until}) at or before it starts (since ${r.since})`, { pointer: p });
-    }
+    // One that's backwards only by when its pieces happen (D32: it ends at a flashback) was right before
+    // spans were read by that, so it's a warning: it holds nowhere, but the book still opens and compiles.
+    const range = backwards(r.since, r.until);
+    if (range)
+      push(range.byTime ? "warning" : "error", range.byTime ? "W_LINK_RANGE" : "E_REL_RANGE", r.file, `Relationship ${r.id} ends (until ${r.until}) at or before it starts (since ${r.since})${range.byTime ? " in the story" : ""}`, { pointer: p });
   }
 
   // Cosmetic NN- prefixes against reading order.

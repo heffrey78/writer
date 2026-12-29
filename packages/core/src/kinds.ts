@@ -1,6 +1,6 @@
 import type { EntityTypeDef, EntryFieldDef } from "./ids.ts";
 import type { IssueKind } from "./issue-kinds.ts";
-import { withModules } from "./modules.ts";
+import { modulesOf, withModules } from "./modules.ts";
 import type { FileSource } from "./source.ts";
 
 /*
@@ -110,8 +110,11 @@ export interface FieldDef {
     | { kind: "entities"; entityType: string; item?: readonly ItemProp[] }
     /** Entries of the book's own types (not its kind's), all in one list: a row on the card for each type. */
     | { kind: "own-entities" }
-    /** When it happens (`{ at }` or `{ day, time }`), with how long under `durationKey`, read and edited together. */
-    | { kind: "story-time"; durationKey: string };
+    /**
+     * When it happens (`{ at }` or `{ day, time }`), with how long under `durationKey`, read and edited
+     * together. A kind with a word for a flashback keeps under `apartKey` the one a piece isn't part of.
+     */
+    | { kind: "story-time"; durationKey: string; apartKey?: string };
   /** Whether mentioning an entry in a piece's prose adds it here, so the list keeps up with the text. */
   mentionAdds?: boolean;
   /**
@@ -265,6 +268,8 @@ export interface BookKind extends Noun {
       label: string;
       /** How a sentence says a thing is ordered by it: "in story time", "by date". */
       in: string;
+      /** What a piece set back in it is called: "flashback". Without it, the kind's pieces are never asked whether they're part of one. */
+      flashback?: string;
       /** The order it gives: "story-time order", "date order". */
       order: string;
     };
@@ -341,7 +346,7 @@ export interface BookKind extends Noun {
    * In a kind's `before` shape: the command that moves a book to the kind's newest (D23), what it says
    * it does first, and what adding a piece of the new level asks for ("Add a scene…").
    */
-  moveOn?: { label: string; says: string; adding: string };
+  moveOn?: { label: string; says: string; adding?: string; /** What's said once it's done, where the label doesn't say. */ done?: string };
 }
 
 /** The novel kind's key: what the base falls back on where a book can't say its kind (a folder with no book.yaml). */
@@ -397,11 +402,15 @@ export const schemaKey = (kind: Pick<BookKind, "key" | "shape">): string => (kin
 
 /**
  * The shape a book of `kind` is in (D23): its `before` for a book not yet moved to the kind's
- * innermost level (no _<level>.yaml of it anywhere, but pieces in its sections), else the kind.
+ * innermost level (no _<level>.yaml of it anywhere, but pieces in its sections), or whose files one of
+ * its modules says it has yet to move on (BookModule.moveOn), else the kind.
  */
-export async function shapeIn(source: Pick<FileSource, "list">, kind: BookKind): Promise<BookKind> {
+export async function shapeIn(source: Pick<FileSource, "list" | "read">, kind: BookKind): Promise<BookKind> {
   const before = kind.before;
   if (!before) return kind;
+  // A shape a module moves books on from (a novel's off-page events in files of their own): the module says which are in it.
+  const move = modulesOf(before).find((m) => m.moveOn)?.moveOn;
+  if (move) return (await move.needed(source, before)) ? withModules(before) : kind;
   const inner = `_${kind.levels.at(-1)!.key}.yaml`;
   const outer = `_${before.levels.at(-1)!.key}.yaml`;
   let pieces = false;

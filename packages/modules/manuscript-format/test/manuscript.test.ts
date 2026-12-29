@@ -9,7 +9,7 @@ import { MANUSCRIPT, numberWords } from "../src/core/index.ts";
 
 const sample = fileURLToPath(new URL("../../../../examples/sample-novel/", import.meta.url));
 /** The Novel without manuscript format. */
-const plain: BookKind = { ...novelKind, key: "plain-compile", modules: ["point-of-view", "plotlines", "presence", "off-page-events", "story-time"] };
+const plain: BookKind = { ...novelKind, key: "plain-compile", modules: ["point-of-view", "plotlines", "presence", "story-time"] };
 
 describe("manuscript format", () => {
   it("is the Novel's layout: numbered chapters and parts, the submission title page and header, double-spaced, THE END", async () => {

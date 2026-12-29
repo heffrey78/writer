@@ -86,4 +86,28 @@ describe("a link's span follows its pieces", () => {
     expect(read(ADA)).toContain(`  allies:\n    - { id: char_b3n0vs, until: ${WORKSHOP} }\n    - { id: char_t0ma5h, since: ${WORKSHOP} }\n`);
     await clean();
   });
+
+  it("a field naming the scene that tells it (D31) names the one it was merged into, and none once it's deleted", async () => {
+    writeFileSync(join(dir, "book.yaml"), read("book.yaml").replace("    - { key: allies", "    - { key: told_in, holds: piece, changes: true }\n    - { key: also_in, holds: piece }\n    - { key: allies"));
+    writeFileSync(join(dir, ADA), read(ADA).replace(/\nfields:\n[\s\S]*?\n---\n/, "\n---\n"));
+    give(`fields:\n  told_in: ${BRIDGE} # her first\n  also_in: ${WORKSHOP}\nchanges:\n  - { field: told_in, value: ${BRIDGE}, since: ${WORKSHOP} }\n`);
+    await ops().merge(STATION);
+    expect(read(ADA)).toContain(`fields:\n  told_in: ${STATION} # her first\n  also_in: ${WORKSHOP}\nchanges:\n  - { field: told_in, value: ${STATION}, since: ${WORKSHOP} }\n`);
+    await ops().delete(WORKSHOP);
+    expect(read(ADA)).toContain(`fields:\n  told_in: ${STATION} # her first\nchanges:\n`);
+    await ops().delete(STATION, { notes: "delete" });
+    expect(read(ADA)).not.toContain("fields:\n");
+    expect(read(ADA)).toContain(`{ field: told_in, value: null, since: ${LEDGER} }`);
+    await clean();
+  });
+
+  it("a chapter deleted with every scene an entry names takes the fields off, not leaving an empty list of them", async () => {
+    writeFileSync(join(dir, "book.yaml"), read("book.yaml").replace("    - { key: allies", "    - { key: told_in, holds: piece }\n    - { key: also_in, holds: piece }\n    - { key: allies"));
+    writeFileSync(join(dir, ADA), read(ADA).replace(/\nfields:\n[\s\S]*?\n---\n/, "\n---\n"));
+    const before = read(ADA);
+    give(`fields:\n  told_in: ${STATION}\n  also_in: ${BRIDGE}\n`);
+    await ops().delete("ch_arr1va", { notes: "delete" });
+    expect(read(ADA)).toBe(before);
+    await clean();
+  });
 });

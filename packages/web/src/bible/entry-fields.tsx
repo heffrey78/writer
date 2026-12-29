@@ -1,7 +1,7 @@
-import { bookLinks, borrowedBy, changesOverBook, fieldKindKey, namesType, idsIn, isEntryItem, isListField, itemDetails, itemId, listOf, fieldsDifferingAt, fieldGroups, lendersTo, pieceName, readFrontMatter, reverseFields, fieldLabel, fieldsAt, fieldsOfType, fieldText, typePlural, uniqueId, vocabulary, type Book, type Entity, type EntryFieldDef, type FieldChange, type FieldGroup, type FieldValue, type ListItem } from "@writer/core";
+import { boundName, spanAside, storyOrder, bookLinks, borrowedBy, changesOverBook, fieldKindKey, namesType, idsIn, isEntryItem, isListField, itemDetails, itemId, listOf, fieldsDifferingAt, fieldGroups, lendersTo, pieceName, readFrontMatter, reverseFields, fieldLabel, fieldsAt, fieldsOfType, fieldText, typePlural, uniqueId, vocabulary, type Book, type Entity, type EntryFieldDef, type FieldChange, type FieldGroup, type FieldValue, type ListItem } from "@writer/core";
 import { X } from "lucide-react";
 import { ApiError } from "@writer/client";
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 import { api } from "../api.ts";
 import { Button } from "../ui/button.tsx";
@@ -13,6 +13,7 @@ import { ListEditor } from "./list-editor.tsx";
 import { rebased, relinked } from "./reverse-links.ts";
 import { fieldEdit } from "./table-columns.ts";
 import { saidByPath } from "./within.tsx";
+import { boundEvents, boundNoun, sceneItems } from "./pickers.ts";
 import { listRows, listValue, type ListRow } from "./list-items.ts";
 import { AddButton, EditorButtons, EditorFrame, FieldRows, PencilButton, readField, type InPlace } from "./profile.tsx";
 
@@ -58,12 +59,9 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
   const declared = fieldsOfType(novel, entity.type);
   const reading = fieldsAt(novel, entity, at);
   const changes = entity.changes ?? [];
-  const order = new Map(novel.pieces.map((p, i) => [p.id, i]));
-  const title = (id: string) => {
-    const p = novel.allPieces.find((x) => x.id === id);
-    return p ? pieceName(novel, p) : id;
-  };
-  /** A field's changes in reading order (those from a piece not in it last). */
+  const order = storyOrder(novel);
+  const title = (id: string) => boundName(novel, id);
+  /** A field's changes in story order (D32; those from what isn't in it last). */
   const changesOf = (key: string) => changes.filter((c) => c.field === key).sort((a, b) => (order.get(a.since) ?? Infinity) - (order.get(b.since) ?? Infinity));
   /**
    * A changing field's new value, as the profile is read: at a piece, from that piece on; over the whole
@@ -82,6 +80,7 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
   const changesAnything = changesOverBook(novel, entity);
   const [asked, setAsked] = useState(false);
   const quiet = changing && !changesAnything && !asked;
+  const events = useMemo(() => (changing ? boundEvents(novel) : []), [novel, changing]);
   const picker = useRef<HTMLSelectElement>(null);
   useEffect(() => {
     if (asked) picker.current?.focus();
@@ -166,10 +165,10 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
           )}
           {history.length > 0 && place.editing !== part && (
             <ul aria-label={`Changes of ${label.toLowerCase()}`} className="grid gap-0.5 text-[13px] text-muted">
-              {history.map((c) => (
+              {history.map((c, i) => (
                 <li key={`${c.since}:${String(c.value)}`} className="flex items-center gap-1">
                   <span className="min-w-0 flex-1">
-                    From “{title(c.since)}”: {c.value === null ? "nothing" : readField(c.value, novel, f)}
+                    From “{title(c.since)}”{spanAside(novel, { since: c.since, until: history[i + 1]?.since })}: {c.value === null ? "nothing" : readField(c.value, novel, f)}
                   </span>
                   <button
                     type="button"
@@ -209,6 +208,16 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
                 {p.title ? pieceName(novel, p) : `Untitled ${w.piece.one}`}
               </option>
             ))}
+            {/* A change may start at an event as well (D32): the entry as it was once that had happened. */}
+            {events.length > 0 && (
+              <optgroup label="Events">
+                {events.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
         </div>
       )}
@@ -226,7 +235,7 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
           ) : null}
           {!changesAnything && (
             <p className="text-muted">
-              Nothing of {entity.name} changes over the {w.book.one} yet. To set a change, show it as of {w.piece.a} and edit a field: its new value holds from that {w.piece.one} on.
+              Nothing of {entity.name} changes over the {w.book.one} yet. To set a change, show it as of {boundNoun(novel)} and edit a field: its new value holds from then on.
             </p>
           )}
         </div>
@@ -344,8 +353,20 @@ function BorrowedFrom({ novelId, novel, borrowed: b, compact, Sub }: { novelId: 
   );
 }
 
+/** A piece a field names (D31), as a link to it; as written where there's none of that ID. */
+function PieceLink({ novelId, novel, id }: { novelId: string; novel: Book; id: string }) {
+  const piece = novel.allPieces.find((p) => p.id === id);
+  if (!piece) return <>{id}</>;
+  return (
+    <Link to={`/novels/${novelId}/scene/${id}`} className="text-accent underline decoration-accent/35 underline-offset-[3px] hover:decoration-accent">
+      “{piece.title}”
+    </Link>
+  );
+}
+
 /** A value as the profile reads it: an entry it names as a link to it, a list as links, each with its details (“ (leader)”). */
 function shown(novelId: string, novel: Book, f: EntryFieldDef, value: FieldValue): ReactNode {
+  if (f.holds === "piece" && typeof value === "string") return <PieceLink novelId={novelId} novel={novel} id={value} />;
   if ((f.holds !== "entry" && f.holds !== "entries") || typeof value === "number" || typeof value === "boolean") return readField(value, novel, f);
   return listOf(value).map((item, i) => {
     const id = itemId(item) ?? String(item);
@@ -409,7 +430,7 @@ function ValueEditor({
   const id = useId();
   const label = fieldLabel(f);
   const [text, setText] = useState(value === undefined || Array.isArray(value) ? "" : String(value));
-  const [ids, setIds] = useState<string[]>(typeof value === "string" && f.holds === "entry" ? [value] : []);
+  const [ids, setIds] = useState<string[]>(typeof value === "string" && (f.holds === "entry" || f.holds === "piece") ? [value] : []);
   // A list's items (D28, #391): entries with their details, or values, in the author's order.
   const listing = isListField(f);
   const [rows, setRows] = useState<ListRow[]>(() => listRows(listOf(value)));
@@ -428,6 +449,7 @@ function ValueEditor({
     if (listing) return listValue(rows);
     switch (f.holds) {
       case "entry":
+      case "piece":
         return ids[0];
       case "number": {
         if (!t) return undefined;
@@ -495,6 +517,11 @@ function ValueEditor({
           setIds(v ? [v] : []);
           void save({ v });
         }} placeholder={`Choose ${type ? `${/^[aeiou]/i.test(type.label) ? "an" : "a"} ${type.label.toLowerCase()}` : vocabulary(novel.kind).entity.a}…`} allowNone {...(create ? { create } : {})} />;
+  } else if (f.holds === "piece") {
+    control = <Picker label={label} items={sceneItems(novel)} value={ids[0]} onChange={(v) => {
+          setIds(v ? [v] : []);
+          void save({ v });
+        }} placeholder={`Choose ${vocabulary(novel.kind).piece.a}…`} allowNone />;
   } else if (listing) {
     control = (
       <ListEditor

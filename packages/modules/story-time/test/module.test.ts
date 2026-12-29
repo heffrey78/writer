@@ -47,7 +47,7 @@ describe("story time", () => {
   it("runs lanes by the entry that carries a piece, where a kind has one, else by its first lanes field", async () => {
     const book = await loadBook(nodeSource(sample));
     expect(defaultLanes(book.kind)).toBe("carrier");
-    expect(timeline(book, "carrier").lanes.map((l) => l.name)).toContain("Off page");
+    expect(timeline(book, "carrier").lanes.map((l) => l.name)).toContain("Events");
     const without = withModules({ ...novelKind, key: "unseen", modules: ["story-time"] });
     expect(laneModes(without)).toEqual(["location"]);
     expect(defaultLanes(without)).toBe("location");
@@ -58,7 +58,7 @@ describe("story time", () => {
     expect(t.split("\n").slice(0, 4)).toEqual([
       "timeline",
       "  title Story time",
-      "  2 Nov 2009 : The flood of '09 (off page)",
+      "  2 Nov 2009 : The flood of '09 (event)",
       "  2 Nov 2009, 23∶00 : The Flood (6th in the book, a flashback)",
     ]);
     expect(t).toContain("  Day 3, 18∶30 (3 Mar 2024) : The Betrayal (5th in the book)");

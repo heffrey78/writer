@@ -222,6 +222,16 @@ describe("many entries at once (#167)", () => {
   });
 });
 
+describe("merging two events (D31, #471)", () => {
+  it("gives the one kept the other's time where it has none", async () => {
+    await bible.createEntityType({ key: "happening", prefix: "hap", label: "Event", is: "happening" });
+    const kept = await bible.createEntity("happening", { name: "The drowning" });
+    const other = await bible.createEntity("happening", { name: "The flood", when: { at: "1390" }, duration: "P1D" });
+    await bible.mergeEntries(kept.id, other.id, { keep: hash(kept.file), other: hash(other.file) });
+    expect((await valid()).entities.find((e) => e.id === kept.id)).toMatchObject({ when: { at: "1390" }, duration: "P1D" });
+  });
+});
+
 describe("merging two entries (#173)", () => {
   const BENJ = "char_b3nj4m";
   const STATION = "manuscript/01-return/01-arrival/01-the-station.md";
@@ -389,8 +399,10 @@ describe("relationships", () => {
     const between = (scene: string) => relationshipsAt(novel, scene).filter((r) => [r.from, r.to].includes("char_m1re1a") && [r.from, r.to].includes(ADA)).map((r) => r.type);
     expect(between("sc_br1dg3")).toContain("allies");
     expect(between("sc_br1dg3")).not.toContain("rivals");
-    expect(between("sc_f100d0")).toContain("rivals");
-    expect(between("sc_f100d0")).not.toContain("allies");
+    expect(between("sc_0ffer5")).toContain("rivals");
+    expect(between("sc_0ffer5")).not.toContain("allies");
+    // The Flood comes after it in the book and years before it in the story (D32).
+    expect(between("sc_f100d0")).toEqual(["allies"]);
 
     await bible.endRelationship(next, "sc_r1vet8");
     expect((await valid()).relationships.find((r) => r.id === next)?.until).toBe("sc_r1vet8");
@@ -404,7 +416,9 @@ describe("relationships", () => {
   it("refuses relationships that don't fit the novel", async () => {
     await expect(bible.createRelationship({ from: ADA, to: "char_zzzzzz", type: "allies" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
     await expect(bible.createRelationship({ from: ADA, to: BEN, type: "enemies" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
-    await expect(bible.createRelationship({ from: ADA, to: BEN, type: "allies", since: "sc_f100d0", until: "sc_5tat1n" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(bible.createRelationship({ from: ADA, to: BEN, type: "allies", since: "sc_0d9wm4", until: "sc_5tat1n" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    // Before it in the story, though after it in the book (D32).
+    await expect(bible.createRelationship({ from: ADA, to: BEN, type: "allies", since: "sc_5tat1n", until: "sc_f100d0" })).rejects.toMatchObject({ code: "BAD_REQUEST", message: "A relationship must start before it ends. “The Flood” happens before “The Station”." });
   });
 
   it("writes the first relationship of an empty file as a block list", async () => {
@@ -445,6 +459,38 @@ describe("types", () => {
     await expect(bible.setTypeFields("vehicle", [{ key: "a", holds: "choice" }])).rejects.toMatchObject({ code: "BAD_REQUEST" });
     await expect(bible.setTypeFields("vehicle", [{ key: "a", holds: "entry", type: "ship" }])).rejects.toMatchObject({ code: "BAD_REQUEST" });
     await expect(bible.setTypeFields("vehicle", [{ key: "a", holds: "text" }, { key: "a", holds: "text" }])).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    clean();
+  });
+
+  it("makes a type one of events, whose entries have a time (D31, #471), and refuses a time anywhere else", async () => {
+    await bible.createEntityType({ key: "happening", prefix: "hap", label: "Event", is: "happening" });
+    expect(read("book.yaml")).toContain("    label: Event\n    is: happening\n");
+    const { id, file } = await bible.createEntity("happening", { name: "The drowning", when: { at: "1390" } });
+    expect(read(file)).toBe(`---\nid: ${id}\nname: The drowning\nwhen:\n  at: "1390"\n---\n`);
+    writeFileSync(join(dir, file), read(file).replace('"1390"', '"1390" # or 1391'));
+    await bible.updateEntity(id, hash(file), { when: { at: "1390-10" }, duration: "P1D" });
+    expect(read(file)).toBe(`---\nid: ${id}\nname: The drowning\nwhen:\n  at: "1390-10" # or 1391\nduration: P1D\n---\n`);
+    await valid();
+    await bible.updateEntity(id, hash(file), { when: { day: 3, time: "06:00" } });
+    await bible.updateEntity(id, hash(file), { when: { day: 4 } });
+    expect((await model()).entities.find((e) => e.id === id)).toMatchObject({ when: { day: 4 }, duration: "P1D" });
+    expect(read(file)).not.toContain("time:");
+    await bible.updateEntity(id, hash(file), { when: null, duration: null });
+    expect(read(file)).toBe(`---\nid: ${id}\nname: The drowning\n---\n`);
+
+    await expect(bible.updateEntity(ADA, hash(ADA_FILE), { when: { at: "1390" } })).rejects.toMatchObject({ code: "BAD_REQUEST", message: "Only an event has a time: Characters aren't events." });
+    await expect(bible.createEntity("character", { name: "Zed", duration: "P1D" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+
+    // A type already there, made one, and made not one again; the kind's own types aren't the book's to change.
+    const before = read("book.yaml");
+    await bible.setTypeFields("happening", [{ key: "told_in", holds: "piece" }], [], false);
+    expect(read("book.yaml")).not.toContain("is: happening");
+    await bible.setTypeFields("happening", [{ key: "told_in", holds: "piece" }]);
+    expect(read("book.yaml")).not.toContain("is: happening");
+    await bible.setTypeFields("happening", [{ key: "told_in", holds: "piece" }], [], true);
+    expect((await valid()).entityTypes.find((t) => t.key === "happening")).toMatchObject({ is: "happening", fields: [{ key: "told_in", holds: "piece" }] });
+    expect(read("book.yaml").startsWith(before.slice(0, before.indexOf("entity_types")))).toBe(true);
+    await expect(bible.setTypeFields("character", [], [], true)).rejects.toMatchObject({ code: "BAD_REQUEST" });
     clean();
   });
 

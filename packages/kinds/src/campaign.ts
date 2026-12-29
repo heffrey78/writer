@@ -136,6 +136,22 @@ export const campaignSessions: BookKind = {
         { key: "given_by", label: "Given by", holds: "entry", type: "npc", card: true },
       ],
     },
+    // The world's history (D31), and what happens away from the table.
+    {
+      key: "event",
+      prefix: "evt",
+      folder: "events",
+      label: "Event",
+      color: "ff7f0e",
+      builtin: true,
+      later: true,
+      is: "happening",
+      fields: [
+        { key: "who", holds: "entries", type: ["npc", "pc", "faction"], reverse: "Part of", card: true, graph: false },
+        { key: "where", holds: "entries", type: "location", reverse: "Happened here", card: true, graph: false },
+        { key: "scene", label: "Played in", holds: "piece" },
+      ],
+    },
   ],
   statuses: STATUSES,
   fields: [PARTY, ...IN_PLAY],

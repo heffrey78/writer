@@ -1,5 +1,5 @@
 import { dirnameOf, nameOf } from "./book-paths.ts";
-import { editFrontMatter, editYaml, fieldsOfType, indexById, readFrontMatter, kindByKey, loadBook, numberedName, pieceLevel, slugify, startLevels, uniqueId, NOVEL_KIND, vocabulary, withoutTrailing, type Book, type BookKind, type LevelDef, type Piece, type Section, type YamlEdit } from "@writer/core";
+import { editFrontMatter, editYaml, fieldsOfType, indexById, readFrontMatter, kindByKey, loadBook, numberedName, pieceLevel, slugify, startLevels, storyOrder, uniqueId, NOVEL_KIND, vocabulary, withoutTrailing, type Book, type BookKind, type LevelDef, type Piece, type Section, type YamlEdit } from "@writer/core";
 import { parse, stringify } from "yaml";
 import { text as decode } from "./git-port/port.ts";
 import { bookSource, filesPort, gitPort } from "./ports.ts";
@@ -352,11 +352,15 @@ export class ManuscriptOperations {
         const pinned = n.pinned.filter((s) => !gone.has(s));
         o.set(n.file, editFrontMatter(text, [scenes.length ? { path: ["scenes"], value: scenes } : { path: ["scenes"], remove: true }, pinned.length ? { path: ["pinned"], value: pinned } : { path: ["pinned"], remove: true }]));
       }
-      // Spans at what's gone move to the piece after it, or (a start, at the very end) the piece before.
-      const order = novel.pieces.map((p) => p.id);
-      const after = order.slice(Math.max(...[...gone].map((g) => order.indexOf(g))) + 1).find((p) => !gone.has(p));
-      const before = order.slice(0, Math.min(...[...gone].map((g) => order.indexOf(g)))).at(-1);
-      await this.#moveSpans(o, novel, new Map([...gone].map((g) => [g, { since: after ?? before, until: after }])));
+      // Spans at what's gone move to the piece after it in the story (D32), or (a start, at the very end) the piece before.
+      const pieces = new Set(novel.pieces.map((p) => p.id));
+      const order = [...storyOrder(novel).keys()].filter((p) => pieces.has(p));
+      const moved = [...gone].map((g) => {
+        const after = order.slice(order.indexOf(g) + 1).find((p) => !gone.has(p));
+        const before = order.slice(0, Math.max(0, order.indexOf(g))).findLast((p) => !gone.has(p));
+        return [g, { since: after ?? before, until: after }] as const;
+      });
+      await this.#moveSpans(o, novel, new Map(moved));
       if (item.kind === "piece") {
         const holder: Container = { section: this.#holder(novel, item.piece.sectionId!) };
         o.set(item.piece.file, null);
@@ -594,7 +598,7 @@ export class ManuscriptOperations {
       const pinned = [...new Set(n.pinned.flatMap((s) => (s !== from ? [s] : pinnedThere ? [] : [to])))];
       o.set(n.file, editFrontMatter((await o.read(n.file)) ?? "", [{ path: ["scenes"], value: scenes }, pinned.length ? { path: ["pinned"], value: pinned } : { path: ["pinned"], remove: true }]));
     }
-    await this.#moveSpans(o, novel, new Map([[from, { since: to, until: to }]]));
+    await this.#moveSpans(o, novel, new Map([[from, { since: to, until: to, piece: to }]]));
   }
 
   /**
@@ -602,8 +606,9 @@ export class ManuscriptOperations {
    * relationships.yaml, link items in entry files and a field's changes, so none names a piece that
    * isn't there. A bound moved to none is taken off: an end then holds to the end. A key the field
    * declares as a detail of its items (a member's own `until`) is the field's, not a span, and is left.
+   * A field that holds a piece (D31) names the one it was merged into (`piece`), and none where it was deleted.
    */
-  async #moveSpans(o: Overlay, novel: Book, moved: Map<string, { since: string | undefined; until: string | undefined }>): Promise<void> {
+  async #moveSpans(o: Overlay, novel: Book, moved: Map<string, { since: string | undefined; until: string | undefined; piece?: string }>): Promise<void> {
     const edit = (bound: "since" | "until", at: unknown, path: (string | number)[]): YamlEdit[] => {
       if (typeof at !== "string" || !moved.has(at)) return [];
       const next = moved.get(at)![bound];
@@ -621,8 +626,15 @@ export class ManuscriptOperations {
       const data = readFrontMatter(was) ?? {};
       const edits: YamlEdit[] = [];
       const fields = (data["fields"] ?? {}) as Record<string, unknown>;
+      const isPiece = new Set(fieldsOfType(novel, entry.type).flatMap((f) => (f.holds === "piece" ? [f.key] : [])));
       for (const f of fieldsOfType(novel, entry.type)) {
         const items = fields[f.key];
+        if (f.holds === "piece" && typeof items === "string" && moved.has(items)) {
+          const to = moved.get(items)!.piece;
+          const others = Object.entries(fields).some(([k, v]) => k !== f.key && !(isPiece.has(k) && typeof v === "string" && moved.has(v) && !moved.get(v)!.piece));
+          edits.push(to ? { path: ["fields", f.key], value: to } : { path: others ? ["fields", f.key] : ["fields"], remove: true });
+          continue;
+        }
         if (f.holds !== "entries" || !Array.isArray(items)) continue;
         const details = new Set((f.item ?? []).map((p) => p.key));
         items.forEach((item, i) => {
@@ -634,6 +646,8 @@ export class ManuscriptOperations {
       if (Array.isArray(changes))
         changes.forEach((c, i) => {
           // A change is from a piece on: one with nowhere to start is left for the writer to see.
+          const value = c !== null && typeof c === "object" ? (c as Record<string, unknown>)["value"] : undefined;
+          if (typeof value === "string" && moved.has(value) && isPiece.has(String((c as Record<string, unknown>)["field"]))) edits.push({ path: ["changes", i, "value"], value: moved.get(value)!.piece ?? null });
           if (c !== null && typeof c === "object") edits.push(...edit("since", (c as Record<string, unknown>)["since"], ["changes", i, "since"]).filter((e) => "value" in e));
         });
       if (edits.length) o.set(entry.file, editFrontMatter(was, edits));

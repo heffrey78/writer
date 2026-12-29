@@ -15,7 +15,7 @@ const plain: BookKind = { ...novelKind, key: "plain", modules: ["point-of-view"]
 describe("plotlines", () => {
   it("are the Novel's: its type and field where they were, lanes and a thread, a section of the diagrams", async () => {
     const kind = kindByKey("novel");
-    expect(kind.entityTypes.map((t) => t.key)).toEqual(["character", "location", "plotline", "theme"]);
+    expect(kind.entityTypes.map((t) => t.key)).toEqual(["character", "location", "plotline", "theme", "event"]);
     expect(kind.fields.map((f) => f.key)).toEqual(["pov", "locations", "characters", "when", "plotlines", "entities", "themes"]);
     expect(kind.fields.find((f) => f.key === "plotlines")).toMatchObject({ lanes: true, threads: true });
     const book = await loadBook(nodeSource(sample));

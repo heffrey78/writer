@@ -520,7 +520,7 @@ function CellEditor({ book, entity, column, onDone, onSave }: { book: Book; enti
   const label = field ? fieldLabel(field) : column.label;
   const initial = field ? fieldValue(book, entity, field) : entity.tags;
   const [text, setText] = useState(initial === undefined ? "" : Array.isArray(initial) ? (field ? "" : initial.join(", ")) : String(initial));
-  const [ids, setIds] = useState<string[]>(typeof initial === "string" && field?.holds === "entry" ? [initial] : []);
+  const [ids, setIds] = useState<string[]>(typeof initial === "string" && (field?.holds === "entry" || field?.holds === "piece") ? [initial] : []);
   // A list's items (D28), edited as on the entry's page, entries with their details.
   const listing = field !== undefined && isListField(field);
   const [rows, setRows] = useState<ListRow[]>(() => (listing ? listRows(listOf(initial)) : []));
@@ -540,6 +540,7 @@ function CellEditor({ book, entity, column, onDone, onSave }: { book: Book; enti
     if (listing) return JSON.stringify(rows.map((r) => r.item)) === JSON.stringify(listOf(initial)) ? initial : listValue(rows);
     switch (field.holds) {
       case "entry":
+      case "piece":
         return ids[0];
       case "number": {
         if (!t) return undefined;
@@ -594,13 +595,13 @@ function CellEditor({ book, entity, column, onDone, onSave }: { book: Book; enti
   };
   const common = { id, "aria-label": `${label} of ${entity.name}`, "aria-invalid": problem ? true : undefined, "aria-describedby": problem ? `${id}-problem` : undefined, autoFocus: true, "aria-busy": saving || undefined };
   const input = "h-8 w-full min-w-28 rounded border border-rule bg-raised px-2 text-sm aria-invalid:border-danger";
-  const items = book.entities
+  const items = field?.holds === "piece" ? book.allPieces.map((p) => ({ value: p.id, label: p.title, keywords: [] as string[] })) : book.entities
     .filter((e) => e.id !== entity.id && (!field || namesType(field, e.type)))
     .sort((a, b) => a.name.localeCompare(b.name))
     .map((e) => ({ value: e.id, label: e.name, keywords: e.aliases }));
 
   let control: ReactNode;
-  if (field?.holds === "entry") {
+  if (field?.holds === "entry" || field?.holds === "piece") {
     control = (
       <select {...common} value={ids[0] ?? ""} onChange={(e) => setIds(e.target.value ? [e.target.value] : [])} onKeyDown={keys} className={input}>
         <option value="">—</option>
@@ -889,10 +890,10 @@ function BulkDialog({ mode, novelId, novel, type, entries, columns, onClose, foc
         </select>
       ) : isListField(field) ? (
         <textarea id={ids.value} rows={3} value={v} onChange={one} placeholder="One on each line" className={cn(input, "h-auto py-1")} />
-      ) : field.holds === "entry" || field.holds === "choice" || field.holds === "yes-no" ? (
+      ) : field.holds === "entry" || field.holds === "piece" || field.holds === "choice" || field.holds === "yes-no" ? (
         <select id={ids.value} value={v} onChange={one} className={input}>
           <option value="">Choose…</option>
-          {field.holds === "entry" ? entryOptions(field.type) : field.holds === "yes-no" ? [<option key="t" value="true">Yes</option>, <option key="f" value="false">No</option>] : (field.options ?? []).map((o) => <option key={o} value={o}>{o}</option>)}
+          {field.holds === "entry" ? entryOptions(field.type) : field.holds === "piece" ? novel.allPieces.map((p) => <option key={p.id} value={p.id}>{p.title}</option>) : field.holds === "yes-no" ? [<option key="t" value="true">Yes</option>, <option key="f" value="false">No</option>] : (field.options ?? []).map((o) => <option key={o} value={o}>{o}</option>)}
         </select>
       ) : field.holds === "long-text" ? (
         <textarea id={ids.value} rows={3} value={v} onChange={one} className={cn(input, "h-auto py-1")} />

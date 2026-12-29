@@ -265,7 +265,7 @@ export function EventPage({
         </Link>
       )}
 
-      {writing && <WriteAsSceneDialog novelId={novelId} novel={novel} event={event} open onOpenChange={setWriting} />}
+      {writing && <WriteAsSceneDialog novelId={novelId} novel={novel} event={event} onClose={() => setWriting(false)} />}
       <AlertDialog.Root open={references !== undefined} onOpenChange={(o) => !o && setReferences(undefined)}>
         <AlertDialog.Portal>
           <AlertDialog.Overlay className="fixed inset-0 z-[60] bg-black/40" />
