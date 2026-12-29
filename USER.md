@@ -65,7 +65,7 @@ A journal opens on its **Journal** page: today at the top, then every earlier en
 - **Today.** Today's place is ready to type in. Your first words make the entry, in its month, with the date as its title. If you leave without typing, nothing is made. **Today's entry** takes you there from the palette, from the book's tile on the shelf and from the desktop app's menu.
 - **Earlier entries** are written in where they are, with everything the writing view has: `@` mentions, find, pictures, footnotes, and the right sidebar following the entry the caret is in. **Alt+PageDown** and **Alt+PageUp** go to the next and previous entry, and more come as you scroll. An entry's title opens it alone.
 - **Reading**, at the top of the page, shows the same entries as text only, with names linking to their index entries. Writer remembers your choice on this device.
-- **Calendar** shows a month's entries as a calendar.
+- **Calendar** shows a month's entries and to-dos, each on its day. Tick a to-do there; *2 more*, or a day's count on a phone, lists that day's under the calendar. A repeating to-do shows on the days you ticked it, the one to do now and those to come.
 
 An entry's date is its *when*, so the Timeline shows your days and who was where. A person or place you mention is added to the entry's details.
 
@@ -129,6 +129,8 @@ Beside the text, the right sidebar has three tabs: **Scene**, **Notes** and **En
 **Dictate** (Ctrl+Shift+D, ⌘⇧D on a Mac; the palette, the right-click menu, the desktop app's Edit menu, or the microphone in the bar above a phone's keyboard) and speak. The words show greyed at the caret as they're heard. When you pause, the phrase settles into the text, with its spacing and capitals, and saves like typing. One Undo takes back one phrase. Say "new paragraph" or "new line" on their own to start one. Names are spelled as your index spells them.
 
 You can type and move the caret while dictating: the phrase goes where the caret is when it settles. **Escape**, **Stop dictating**, or Dictate again stops it, and so does opening another page, hiding the app, or a stretch of silence. Whatever was heard so far is written first, and if something goes wrong, a message says what to do next.
+
+Words dictated from the shelf wait until you say where they go: in the text, in a note, or as a to-do, new or already on your list.
 
 **It stays on your device.** Dictation hears with a speech model on your computer or phone, and works offline once it's there. The first time, Writer offers to download it (about 208 MB). Audio is never saved or sent anywhere, and what you say isn't logged. **Dictation…** in the ⋯ menu shows the model and lets you remove it, chooses the microphone on a computer (a Bluetooth headset's can stall some computers, and it says so), sets how long a silence stops listening, and says whether a screen reader reads out each phrase.
 
@@ -288,7 +290,7 @@ On the **Board**, **Put this board on GitHub** makes a GitHub project for the no
 
 Tasks are the work around the book: plot holes, research questions, fact checks, a journal keeper's habits, a game master's preparation. (Story facts belong in the index.) Each kind says it its own way: a novel and a non-fiction book have **Tasks**, a journal and a campaign **To do**. Each task is a file in the book's `tasks/` folder, so it works offline and without GitHub, and syncs to your other devices with the book.
 
-- **Tasks** in the views lists what's due now, the next seven days and what has no day. *Add a task…* makes one; on its page it can have a due day, a repeat (`daily`, `on mon, thu`, `monthly`…), a time and reminders. Tick one with Space.
+- **Tasks** in the views lists what's due now, the next seven days and what has no day. Type in the line at the top and press Enter to add one. On its page it can have a due day, a time, a repeat (`daily`, `on mon, thu`, `monthly`…) and reminders; its **Details** are for the rest, with the formatting buttons over them for a checklist or a list. Tick one with Space. **Cancel task** takes one you won't do out of the lists without deleting it, and **Reopen** on its page brings it back. Writer doesn't ask what type a task is. One that already has a type, from an older Writer or a label on GitHub, keeps it: the list shows it, and its page can change or clear it.
 - **About a passage**: select some text and right-click, *Add a task about this…*. A marker in the margin shows it.
 - **On GitHub, if you want it**: *Mirror tasks to GitHub* (in the palette) makes each open task an issue and keeps the two in step at each sync. A change made both here and on GitHub to the same thing waits for you to choose which to keep.
 
@@ -297,7 +299,7 @@ Tasks are the work around the book: plot holes, research questions, fact checks,
 A book that was on GitHub before it had tasks still has its issues there. Nothing happens to them until you choose: the Tasks page lists how many are open, with a link to them on github.com, and offers **Bring your GitHub issues in as tasks** (also in the palette). That makes a task of each open issue, in one step you'll see in the book's history:
 
 - its title and text become the task's, without Writer's hidden note at the end;
-- its kind label (`kind/research`) becomes the task's kind, and the labels of people, places and other entries become the entries it's about;
+- its kind label (`kind/research`) becomes the task's type, and the labels of people, places and other entries become the entries it's about;
 - an issue about a passage becomes a task about that passage;
 - each issue gets the task's ID in its hidden note, and the mirror to GitHub is turned on, so each task and its issue stay in step from then on.
 

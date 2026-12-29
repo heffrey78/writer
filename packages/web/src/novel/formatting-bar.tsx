@@ -86,9 +86,10 @@ const keepFocus = (e: MouseEvent) => e.preventDefault();
 
 /**
  * The bar, for `editor` (the text last written in). `phone`: on the bar above the keyboard, a
- * finger's size; elsewhere smaller, with a button to hide it.
+ * finger's size; elsewhere smaller, with a button to hide it. `always`: on a page that always shows it
+ * (a to-do's, #477), with nothing to hide it.
  */
-export function FormattingBar({ editor, phone = false, className }: { editor: Editor | undefined; phone?: boolean; className?: string }) {
+export function FormattingBar({ editor, phone = false, always = false, className }: { editor: Editor | undefined; phone?: boolean; always?: boolean; className?: string }) {
   useEditorChanges(editor);
   const live = editor && !editor.isDestroyed && editor.isEditable ? editor : undefined;
   const formats = live ? formatsAt(live.state) : undefined;
@@ -143,7 +144,7 @@ export function FormattingBar({ editor, phone = false, className }: { editor: Ed
           </button>
         );
       })}
-      {!phone && (
+      {!phone && !always && (
         <button
           type="button"
           aria-label="Hide the formatting bar"

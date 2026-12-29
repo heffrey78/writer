@@ -333,7 +333,7 @@ export function IssuesState({ status, onRefresh, onDiscard }: { status: IssuesSt
             GitHub refused “{f.description}”: {f.error}
           </span>
           <Button size="sm" onClick={() => onDiscard(f.id)}>
-            Drop it
+            Discard
           </Button>
         </div>
       ))}

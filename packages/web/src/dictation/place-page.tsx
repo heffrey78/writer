@@ -8,16 +8,19 @@ import { desktop, useOpenNovel } from "../desktop.ts";
 import { Shell } from "../layout.tsx";
 import { webModulesByIds, type PlaceTarget } from "../modules.tsx";
 import { NotePicker } from "../share/save-to-writer.tsx";
+import { taskTitle } from "../tasks/lists.ts";
 import { ErrorAlert } from "../ui/alert.tsx";
 import { Button } from "../ui/button.tsx";
 import { cn } from "../ui/cn.ts";
 import { dictationKeys, forgetDictation } from "./dictations.ts";
-import { addToNote, addToPiece, bookNow, type Where } from "./place.ts";
+import { addToNote, addToPiece, addToTask, bookNow, type Where } from "./place.ts";
+import { taskOf, titleOffered } from "./to-do.ts";
 
 /**
  * Where a dictation goes (#254, #259): a book on the shelf, the one used last first; then a place in
  * it, in its kind's own words: the places its modules offer (Today's entry, in a journal), a piece
- * at its start or end, a new piece in a section, a new note or the end of one. The main button says
+ * at its start or end, a new piece in a section, a new note or the end of one, a new task or the end
+ * of an open one (#478). The main button says
  * the whole of what it will do. Placed, the dictation is deleted from the device only once the book's
  * file has its words (D25); Leave it for later keeps it waiting on the shelf.
  */
@@ -41,7 +44,7 @@ export function PlacePage() {
   );
 }
 
-type Kind = { kind: "module"; target: PlaceTarget } | { kind: "piece" } | { kind: "new-piece" } | { kind: "new-note" } | { kind: "note" };
+type Kind = { kind: "module"; target: PlaceTarget } | { kind: "piece" } | { kind: "new-piece" } | { kind: "new-note" } | { kind: "note" } | { kind: "new-task" } | { kind: "task" };
 
 const FIELD = "min-h-10 w-full rounded-md border border-rule bg-raised px-3 text-ink";
 
@@ -49,7 +52,7 @@ function Picker({ id, text, books }: { id: string; text: string; books: LibraryE
   const navigate = useNavigate();
   const openNovel = useOpenNovel();
   const queryClient = useQueryClient();
-  const ids = { book: useId(), place: useId(), piece: useId(), where: useId(), section: useId(), title: useId(), search: useId(), notes: useId() };
+  const ids = { book: useId(), place: useId(), piece: useId(), where: useId(), section: useId(), title: useId(), search: useId(), notes: useId(), taskTitle: useId(), task: useId() };
   // The book used last comes first: the shelf lists them so.
   const [bookId, setBookId] = useState(books[0]?.id);
   const entry = books.find((b) => b.id === bookId);
@@ -58,8 +61,10 @@ function Picker({ id, text, books }: { id: string; text: string; books: LibraryE
   const w = novel ? vocabulary(novel.kind) : undefined;
   const targets = useMemo(() => webModulesByIds(entry?.modules ?? []).flatMap((m) => m.placeTargets ?? []), [entry]);
   const sections = useMemo(() => (novel ? listedOrder(novel, pieceSections(novel)) : []), [novel]);
+  // Open tasks, those due first, as they come.
+  const tasks = useMemo(() => (novel?.tasks ?? []).filter((t) => t.status === "open").sort((a, b) => (a.due ?? "9").localeCompare(b.due ?? "9") || taskTitle(a).localeCompare(taskTitle(b))), [novel]);
   const canMake = !!novel && !novel.kind.piece.madeByDate && sections.length > 0;
-  const places: Kind[] = [...targets.map((target): Kind => ({ kind: "module", target })), ...(novel?.pieces.length ? [{ kind: "piece" } as const] : []), ...(canMake ? [{ kind: "new-piece" } as const] : []), { kind: "new-note" }, ...(novel?.notes.length ? [{ kind: "note" } as const] : [])];
+  const places: Kind[] = [...targets.map((target): Kind => ({ kind: "module", target })), ...(novel?.pieces.length ? [{ kind: "piece" } as const] : []), ...(canMake ? [{ kind: "new-piece" } as const] : []), { kind: "new-note" }, ...(novel?.notes.length ? [{ kind: "note" } as const] : []), { kind: "new-task" }, ...(tasks.length ? [{ kind: "task" } as const] : [])];
   const [placeKey, setPlaceKey] = useState<string>();
   const place = places.find((p) => key(p) === placeKey) ?? places[0];
   // A new book: its first place, and nothing chosen in the last.
@@ -69,6 +74,8 @@ function Picker({ id, text, books }: { id: string; text: string; books: LibraryE
   const [sectionId, setSectionId] = useState<string>();
   const [title, setTitle] = useState("");
   const [noteId, setNoteId] = useState<string>();
+  const [taskName, setTaskName] = useState(() => titleOffered(text));
+  const [taskId, setTaskId] = useState<string>();
   const [query, setQuery] = useState("");
   const [placing, setPlacing] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -77,6 +84,8 @@ function Picker({ id, text, books }: { id: string; text: string; books: LibraryE
   const q = query.trim().toLowerCase();
   const shown = (q ? pieces.filter((p) => p.title.toLowerCase().includes(q)) : pieces).slice(0, 60);
   const piece = pieces.find((p) => p.id === pieceId);
+  const tasksShown = q ? tasks.filter((t) => taskTitle(t).toLowerCase().includes(q)) : tasks;
+  const task = tasks.find((t) => t.id === taskId);
   const section = sections.find((s) => s.id === (sectionId ?? sections.at(-1)?.id)) ?? sections.at(-1);
 
   const label = (p: Kind): string => {
@@ -85,6 +94,8 @@ function Picker({ id, text, books }: { id: string; text: string; books: LibraryE
     if (p.kind === "piece") return `In ${w.piece.a}`;
     if (p.kind === "new-piece") return `A new ${w.piece.one}`;
     if (p.kind === "new-note") return "A new note";
+    if (p.kind === "new-task") return `A new ${w.task.one}`;
+    if (p.kind === "task") return `Add to ${w.task.a}`;
     return "Add to a note";
   };
   const named = (p: Piece) => `‘${p.title || `Untitled ${w?.piece.one}`}’`;
@@ -94,6 +105,8 @@ function Picker({ id, text, books }: { id: string; text: string; books: LibraryE
     if (place.kind === "piece") return !piece ? `Choose ${w.piece.a}` : where === "choose" ? `Open ${named(piece)} to choose the place` : `Add to the ${where} of ${named(piece)}`;
     if (place.kind === "new-piece") return `Make a new ${w.piece.one}${section?.title ? ` in ‘${section.title}’` : ""}`;
     if (place.kind === "new-note") return "Make a new note of it";
+    if (place.kind === "new-task") return `Make a new ${w.task.one}`;
+    if (place.kind === "task") return task ? `Add to the end of ‘${taskTitle(task)}’` : `Choose the ${w.task.one}`;
     const note = novel?.notes.find((n) => n.id === noteId);
     return note ? `Add to the end of the note ‘${note.title}’` : "Choose the note";
   };
@@ -103,6 +116,7 @@ function Picker({ id, text, books }: { id: string; text: string; books: LibraryE
     if (!bookId || !novel || !w || !place || placing) return;
     if (place.kind === "piece" && !piece) return setProblem(`Choose the ${w.piece.one} the words go in.`);
     if (place.kind === "note" && !noteId) return setProblem("Choose the note the words go in.");
+    if (place.kind === "task" && !task) return setProblem(`Choose the ${w.task.one} the words go in.`);
     if (place.kind === "new-piece" && !title.trim()) return setProblem(`Give the new ${w.piece.one} a title.`);
     setProblem(undefined);
     setPlacing(true);
@@ -135,6 +149,14 @@ function Picker({ id, text, books }: { id: string; text: string; books: LibraryE
         const { id: made } = await api.notes.create(bookId, { note: text.trim() });
         open = `note/${made}`;
         said = `Made a new note in ${entry!.title}.`;
+      } else if (place.kind === "new-task") {
+        const { id: made } = await api.tasks.create(bookId, taskOf(text, taskName));
+        open = `tasks/${made}`;
+        said = `Made a new ${w.task.one} in ${entry!.title}.`;
+      } else if (place.kind === "task") {
+        await addToTask(bookId, task!.id, text);
+        open = `tasks/${task!.id}`;
+        said = `Added to the end of ‘${taskTitle(task!)}’ in ${entry!.title}.`;
       } else {
         await addToNote(bookId, noteId!, text);
         open = `note/${noteId}`;
@@ -142,7 +164,7 @@ function Picker({ id, text, books }: { id: string; text: string; books: LibraryE
       }
       // The book has the words: only now does the device let them go (D25).
       await api.dictations.remove(id).catch(() => {});
-      await Promise.all([forgetDictation(queryClient), queryClient.invalidateQueries({ queryKey: keys.novel(bookId) })]);
+      await Promise.all([forgetDictation(queryClient), queryClient.invalidateQueries({ queryKey: keys.novel(bookId) }), queryClient.invalidateQueries({ queryKey: ["tasks"] })]);
       void navigate("/", { state: { said, open: { book: bookId, path: open } } });
     } catch (err) {
       setProblem(`The words weren't placed, and they're still kept: ${err instanceof Error ? err.message : String(err)}`);
@@ -248,6 +270,37 @@ function Picker({ id, text, books }: { id: string; text: string; books: LibraryE
                     </label>
                     <input id={ids.title} value={title} onChange={(e) => setTitle(e.target.value)} className={FIELD} />
                   </div>
+                </>
+              )}
+
+              {place?.kind === "new-task" && (
+                <div className="grid gap-1">
+                  <label htmlFor={ids.taskTitle} className="text-sm font-medium">
+                    The new {w.task.one}'s title
+                  </label>
+                  <input id={ids.taskTitle} value={taskName} onChange={(e) => setTaskName(e.target.value)} className={FIELD} />
+                  {taskOf(text, taskName).body && <p className="text-sm text-muted">All the words go in its details.</p>}
+                </div>
+              )}
+
+              {place?.kind === "task" && (
+                <>
+                  <div className="grid gap-1">
+                    <label htmlFor={ids.search} className="text-sm font-medium">
+                      Search {w.task.Many}
+                    </label>
+                    <input id={ids.search} type="search" value={query} onChange={(e) => setQuery(e.target.value)} className={FIELD} />
+                  </div>
+                  <fieldset className="grid max-h-72 gap-0.5 overflow-y-auto rounded-md border border-rule p-1">
+                    <legend className="sr-only">The {w.task.one}</legend>
+                    {tasksShown.map((t) => (
+                      <label key={t.id} className={cn("flex min-h-10 cursor-pointer items-center gap-2 rounded px-2 text-sm", t.id === taskId && "bg-accent-soft")}>
+                        <input type="radio" name={ids.task} checked={t.id === taskId} onChange={() => setTaskId(t.id)} className="size-4" />
+                        <span className="truncate">{taskTitle(t)}</span>
+                      </label>
+                    ))}
+                    {!tasksShown.length && <p className="px-2 py-1 text-sm text-muted">No {w.task.one} matches.</p>}
+                  </fieldset>
                 </>
               )}
 

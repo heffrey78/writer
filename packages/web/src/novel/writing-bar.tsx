@@ -52,10 +52,11 @@ const keepFocus = (e: MouseEvent) => e.preventDefault();
  * On a phone, while writing (#96): what's wanted at hand, on top of the keyboard, without leaving the
  * text. Commands (the palette), then `dictate` where the device can hear, Undo, Redo, then @ to
  * mention and a picture where pictures can go (#203), or, while there's a selection, its actions in
- * their place; Aa, the formatting bar (#274), shown above this one; last, Hide the keyboard. Every
+ * their place; Aa, the formatting bar (#274), shown above this one (not where the page always shows
+ * that bar: `formatting` false); last, Hide the keyboard. Every
  * target is 48 px high, a finger's, and 44 px wide or more: they fit a 390 px phone.
  */
-export function WritingBar({ editor, dictate, selection, picture }: { editor: Editor | undefined; dictate?: ReactNode; selection: BarAction[]; picture?: (file: File) => void }) {
+export function WritingBar({ editor, dictate, selection, picture, formatting = true }: { editor: Editor | undefined; dictate?: ReactNode; selection: BarAction[]; picture?: (file: File) => void; formatting?: boolean }) {
   useEditorChanges(editor);
   const live = editor && !editor.isDestroyed ? editor : undefined;
   const selected = !!live && !live.state.selection.empty;
@@ -80,7 +81,7 @@ export function WritingBar({ editor, dictate, selection, picture }: { editor: Ed
         selection.map((a) => (
           <BarButton key={a.label} label={a.label} icon={a.icon ?? MessageSquarePlus} onPress={a.run} wide={selection.length === 1} />
         ))}
-      {!choosing && <FormattingToggle bar />}
+      {!choosing && formatting && <FormattingToggle bar />}
       {/* The keyboard put away, and the book's bar back (#100): the sign phones' keyboards use for it. */}
       <button
         type="button"

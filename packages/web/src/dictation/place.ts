@@ -4,7 +4,7 @@ import { splitSceneFile } from "@writer/editor";
 import { api } from "../api.ts";
 
 /*
- * Putting words into a book's file (#259, #205): at the start or the end of a piece or a note, the
+ * Putting words into a book's file (#259, #205, #478): at the start or the end of a piece, a note or a task, the
  * rest of the file as it is, byte for byte. Written as autosave writes, only over the file as read:
  * changed meanwhile (typed into in another window), the words go into what's there now, so no word
  * of either is lost.
@@ -44,6 +44,13 @@ export async function addToNote(bookId: string, noteId: string, markdown: string
   if (!note) throw new Error("That note is gone.");
   await addToFile(bookId, note.file, markdown, "end");
   return noteId;
+}
+
+/** `markdown` at the end of the task `taskId`'s details (#478). */
+export async function addToTask(bookId: string, taskId: string, markdown: string): Promise<void> {
+  const task = (await bookNow(bookId)).tasks.find((t) => t.id === taskId);
+  if (!task) throw new Error("It's gone from the book.");
+  await addToFile(bookId, task.file, markdown, "end");
 }
 
 /** `markdown` at `where` in the piece `pieceId`. */
