@@ -1,6 +1,7 @@
 import { Hono, type Context, type Next } from "hono";
-import type { BookKind } from "@writer/core";
+import { shapeIn, type BookKind } from "@writer/core";
 import type { Env } from "./bible-routes.ts";
+import { bookSource } from "./ports.ts";
 import type { NovelWorkspace } from "./workspace.ts";
 
 /*
@@ -47,6 +48,13 @@ export function moduleServices(kind: BookKind, ws: NovelWorkspace): Map<string, 
   return out;
 }
 
+/** Whether the book's kind lists the module, in the shape its files are in now (D23): an earlier shape may have one its newest hasn't. */
+async function lists({ kind, root }: NovelWorkspace, id: string): Promise<boolean> {
+  if (!kind.before || !(kind.before.modules?.includes(id) || kind.modules?.includes(id))) return !!kind.modules?.includes(id);
+  if (kind.modules?.includes(id) && kind.before.modules?.includes(id)) return true;
+  return !!(await shapeIn(bookSource(root), kind)).modules?.includes(id);
+}
+
 /** Each registered module's routes under a book, for books whose kind lists it. */
 export function moduleRoutes(routes: Hono<Env>): void {
   for (const module of registry.values()) {
@@ -54,7 +62,7 @@ export function moduleRoutes(routes: Hono<Env>): void {
     const own = new Hono<Env>();
     module.routes(own);
     const only = async (c: Context<Env>, next: Next) => {
-      if (!c.var.ws.kind.modules?.includes(module.id)) return c.json({ code: "NOT_FOUND", error: `A ${c.var.ws.kind.label.toLowerCase()} has no ${module.id}.` }, 404);
+      if (!(await lists(c.var.ws, module.id))) return c.json({ code: "NOT_FOUND", error: `A ${c.var.ws.kind.label.toLowerCase()} has no ${module.id}.` }, 404);
       await next();
     };
     // The module's own address, and everything under it.

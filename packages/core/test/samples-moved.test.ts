@@ -22,13 +22,15 @@ beforeAll(() => registerKind(fieldGuide));
 function colours(book: Book): Record<string, string[]> {
   const out: Record<string, string[]> = {};
   for (const l of bookLinks(book)) (out[[l.from, l.to].sort().join(" ~ ")] ??= []).push(linkStyle(book, l.kind).slot);
-  return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, v.sort()]));
+  return Object.fromEntries(Object.entries(out).flatMap(([k, v]) => (/\bevt_/.test(k) ? [] : [[k, v.sort()]])));
 }
+
+// An event's links are left out of both: the novel's were its off-page events' lists, and the campaign had none (#474).
 
 /** The pairs of entries linked at every piece, at the start and at the end, whichever end writes each and whatever it's called. */
 function pairs(book: Book): Record<string, string[]> {
   const ats: [string, LinksAt][] = [["start", { start: true }], ...book.pieces.map((p): [string, LinksAt] => [p.id, p.id]), ["end", { end: true }]];
-  return Object.fromEntries(ats.map(([name, at]) => [name, [...new Set(linksAt(book, at).map((l) => [l.from, l.to].sort().join(" ~ ")))].sort()]));
+  return Object.fromEntries(ats.map(([name, at]) => [name, [...new Set(linksAt(book, at).map((l) => [l.from, l.to].sort().join(" ~ ")))].filter((p) => !/\bevt_/.test(p)).sort()]));
 }
 
 describe("the sample books, moved (#444)", () => {

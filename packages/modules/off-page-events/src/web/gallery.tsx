@@ -2,6 +2,7 @@ import { proseText, vocabulary, type Book } from "@writer/core";
 import { Plus } from "lucide-react";
 import { Link } from "react-router";
 import { useNewRecord } from "@writer/web/modules.tsx";
+import { useShapeMove } from "@writer/web/novel/new-format.tsx";
 import { whenOf } from "@writer/web/novel/scene-details.tsx";
 import { Button } from "@writer/web/ui/button.tsx";
 import { EVENT, eventsInTime } from "../core/index.ts";
@@ -28,6 +29,14 @@ export function EventCards({ novelId, novel, query, sort }: { novelId: string; n
           <Plus className="size-4" aria-hidden /> New
         </Button>
       </div>
+      {!q && novel.kind.moveOn && (
+        <p className="text-sm text-muted">
+          They can be entries like the others now, with links and fields of their own.{" "}
+          <button type="button" onClick={() => useShapeMove.getState().ask()} className="cursor-pointer text-accent underline decoration-accent/35 underline-offset-[3px] hover:decoration-accent max-md:min-h-11">
+            {novel.kind.moveOn.label}
+          </button>
+        </p>
+      )}
       {shown.length ? (
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {shown.map((e) => {

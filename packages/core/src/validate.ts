@@ -1,3 +1,4 @@
+import { typesThatAre } from "./fields.ts";
 import { canNest, nestingCycles, nestingField } from "./nesting.ts";
 import { badItems, CARD_FIELDS, duplicateIds, fieldLabel, holdsText, holdsValue, isEntryItem, isListField, itemId, itemSpan, spansOverlap } from "./entry-fields.ts";
 import { fieldTypes, idPrefix, isId, RECORD_PREFIXES, type EntryFieldDef } from "./ids.ts";
@@ -325,9 +326,9 @@ export function validateBook(novel: Book): Diagnostic[] {
     for (const m of mentions(r.body)) ref(m.id, MENTIONABLE, r.file, "", `Mention "${m.text}"`, r.bodyLine + m.line - 1);
     for (const pic of pictures(r.body)) outsideImages(pic, r.file, r.bodyLine);
   }
-  // Notes (D12): their mentions, and what they became: a piece, or a module's record.
+  // Notes (D12): their mentions, and what they became: a piece, an event, or a module's record.
   for (const n of novel.notes) {
-    ref(n.became, [...recordTypes.map((t) => t.key), kind.piece.key], n.file, "/became", "became");
+    ref(n.became, [...recordTypes.map((t) => t.key), ...typesThatAre(novel, "happening"), kind.piece.key], n.file, "/became", "became");
     n.scenes.forEach((id, i) => ref(id, [kind.piece.key], n.file, `/scenes/${i}`, "scenes"));
     n.pinned.forEach((id, i) => {
       ref(id, [kind.piece.key], n.file, `/pinned/${i}`, "pinned");

@@ -1,16 +1,16 @@
 import { fileURLToPath } from "node:url";
 import { kindByKey, loadBook, memorySource, sceneFacts, validate, validateBook, withModules, type BookKind, type Diagnostic } from "@writer/core";
 import { nodeSource } from "@writer/core/node";
-import { novel as novelKind } from "@writer/kinds";
+import { novelEventFiles } from "@writer/kinds";
 import { storyTimeline } from "@writer/module-story-time/core";
 import { describe, expect, it } from "vitest";
 import { around, EVENT, eventFields, eventsInTime, eventsOf } from "../src/core/index.ts";
 
-/** Off-page events as a module (#33): the Novel's as before, and a kind without it has no events. */
+/** Off-page events as a module (#33), for a novel that has yet to move them into its entries (#474): as before, and a kind without it has no events. */
 
-const sample = fileURLToPath(new URL("../../../../examples/sample-novel/", import.meta.url));
+const sample = fileURLToPath(new URL("../../../core/test/fixtures/format-3/sample-novel/", import.meta.url));
 /** The Novel without off-page events. */
-const plain: BookKind = { ...novelKind, key: "plain-events", modules: ["point-of-view", "plotlines", "presence", "story-time"] };
+const plain: BookKind = { ...novelEventFiles, key: "plain-events", modules: ["point-of-view", "plotlines", "presence", "story-time"] };
 
 const NOVEL = `schema_version: 3
 kind: novel
@@ -45,7 +45,7 @@ const only = (ds: Diagnostic[]) => ds.map((d) => d.code);
 
 describe("off-page events", () => {
   it("are the Novel's: a record type in the codex's events/, with the kind's time and lists, needing story time", async () => {
-    const kind = kindByKey("novel");
+    const kind = withModules(novelEventFiles);
     expect(eventFields(kind).map((f) => [f.key, f.label])).toEqual([["when", "When"], ["characters", "Characters"], ["locations", "Where"], ["plotlines", "Plotlines"]]);
     const book = await loadBook(nodeSource(sample));
     expect(eventsOf(book).map((e) => e.title).sort()).toEqual(["Ada leaves for the polytechnic", "The flood of '09", "The plans are stolen"]);
@@ -74,7 +74,7 @@ describe("off-page events", () => {
   });
 
   it("need story time: a kind that lists them without it is a mistake", () => {
-    expect(() => withModules({ ...novelKind, key: "untimed", modules: ["off-page-events"] })).toThrow(/needs “story-time”/);
+    expect(() => withModules({ ...novelEventFiles, key: "untimed", modules: ["off-page-events"] })).toThrow(/needs “story-time”/);
   });
 
   it("say which event a scene dramatizes, among its facts", async () => {
@@ -120,9 +120,10 @@ describe("off-page events", () => {
       expect(eventsOf(r.novel).map((e) => e.id)).toEqual(["sc_dddddd"]);
     });
 
-    it("events is no custom type's folder", async () => {
+    it("events can be a type of the book's own's folder: the Novel's events, which the book doesn't use, step aside", async () => {
       const r = await fixture({ "book.yaml": `${NOVEL}entity_types:\n  - {key: happening, prefix: hap, folder: events, label: Happening}\n` });
-      expect(only(r.diagnostics)).toEqual(["E_ENTITY_TYPE"]);
+      expect(only(r.diagnostics)).toEqual([]);
+      expect(r.novel.entityTypes.filter((t) => t.folder === "events").map((t) => t.key)).toEqual(["happening"]);
     });
   });
 

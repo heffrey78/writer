@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Off-page events (D14, #33): backstory and what happens between pieces, a file each in the codex, placed in story time; their pages, gallery and modals, writing one as a piece, a note made into one, and format v1's events.yaml with its move to files.",
+  "description": "Off-page events (D14, #33): backstory and what happens between pieces, a file each in the codex, placed in story time; their pages, gallery and modals, writing one as a piece, a note made into one, format v1's events.yaml with its move to files, and the move of a novel's into its entries (D31, #474).",
   "exports": {
     "./core": "./src/core/index.ts",
     "./server": "./src/server/index.ts",

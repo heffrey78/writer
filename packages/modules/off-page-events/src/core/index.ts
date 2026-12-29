@@ -14,6 +14,7 @@ import {
   type YamlEdit,
 } from "@writer/core";
 import { sceneNeighbours, storyTimeline } from "@writer/module-story-time/core";
+import { eventsMove, inFiles } from "./move.ts";
 import eventSchema from "../../schemas/event.schema.json" with { type: "json" };
 
 /*
@@ -21,6 +22,9 @@ import eventSchema from "../../schemas/event.schema.json" with { type: "json" };
  * in the codex (bible/events/<slug>.md in a novel), placed in story time among the pieces. Prose may
  * mention one, as it does an entry; one can be written as a piece, and a note made into one (D11).
  * It needs story time: an event's time is what places it.
+ *
+ * Since D31 an event is an entry. This module is for the books written before, which read as they did
+ * until the writer moves them (move.ts): only the Novel's earlier shape lists it.
  */
 
 /**
@@ -128,6 +132,8 @@ export function eventsInTime(book: Book): StoryEvent[] {
   return [...t.items.flatMap((i) => (i.kind === "record" ? at(i.record) : [])), ...t.undatedRecords.flatMap(at)];
 }
 
+export { eventAsEntry, eventsMove, inFiles } from "./move.ts";
+
 /** The pieces either side of an event in story time, on its own scale. */
 export const around = (book: Book, id: string): { before?: Piece; after?: Piece } => sceneNeighbours(storyTimeline(book), id);
 
@@ -146,6 +152,7 @@ export const offPageEvents: BookModule = defineModule({
   label: "Off-page events",
   needs: ["story-time"],
   records: [EVENT],
+  moveOn: { needed: inFiles, run: eventsMove },
   // The event a piece was written from, and kept (heffrey78/gh-writer#165).
   facts: (book, piece) => eventsOf(book).flatMap((e) => (e.scene === piece.id ? [`Dramatizes the off-page event “${e.title}”.`] : [])),
 });

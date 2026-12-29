@@ -316,13 +316,13 @@ describe("writer migrate", () => {
 
     const r = spawnSync("node", [main, "migrate", novel], { encoding: "utf8", env: { ...env(), ...date } });
     expect(r.status, r.stdout + r.stderr).toBe(0);
-    const message = "An entry's notes moved into the book's notes, each in a note that mentions it; and 8 relationships moved into 5 entries as links";
+    const message = "Bible: 3 off-page events moved into the entries; and An entry's notes moved into the book's notes, each in a note that mentions it; and 8 relationships moved into 5 entries as links";
     expect(r.stdout).toMatch(new RegExp(`^Moved, in commit [0-9a-f]{7}: “${message}”\\.\\n`));
     expect(git("log", "-1", "--format=%s")).toBe(`${message}\n`);
     expect(git("status", "--porcelain")).toBe("");
-    // Each entry a relationship moved into, written with its links (D29); the rest as listed.
+    // Each entry a relationship moved into, written with its links (D29); the rest as listed. And the three off-page events moved in place (#474).
     const shown = git("show", "--name-status", "--format=", "HEAD").split("\n").filter(Boolean);
-    expect(shown.filter((l) => /^M\tbible\/(?!characters\/ada\.md)/.test(l))).toHaveLength(4);
+    expect(shown.filter((l) => /^M\tbible\/(?!characters\/ada\.md)/.test(l))).toHaveLength(7);
     expect(shown.filter((l) => !/^M\tbible\/(?!characters\/ada\.md)/.test(l)).sort()).toEqual([
       "A\t.github/writer/compile.mjs",
       ...["LICENSE-LiberationSerif.txt", "LiberationSerif-Bold.ttf", "LiberationSerif-BoldItalic.ttf", "LiberationSerif-Italic.ttf", "LiberationSerif-Regular.ttf"].map((f) => `A\t.github/writer/fonts/${f}`),

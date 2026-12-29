@@ -8,7 +8,6 @@ import { axe, expect, palette, sample, test, type App } from "./fixtures.ts";
  * stretch of them in one column until it's opened, by click, touch, key and command.
  */
 
-const TYPE = "  - key: event\n    prefix: hap\n    folder: happenings\n    label: Event\n    is: happening\n    fields:\n      - { key: place, label: Place, holds: entry, type: location }\n";
 const YEARS: [string, string, string?][] = [
   ["1204", "The ford is found", "loc_aaaaaa"],
   ["1231", "The first toll"],
@@ -28,15 +27,13 @@ const YEARS: [string, string, string?][] = [
 
 async function open(page: Page, app: App, lanes = "") {
   const dir = app.bookRepo(sample, "varn");
-  const book = join(dir, "book.yaml");
-  writeFileSync(book, readFileSync(book, "utf8").replace("entity_types:\n", `entity_types:\n${TYPE}`));
   const write = (path: string, text: string) => {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), text);
   };
-  YEARS.forEach(([at, name, place], k) => write(`bible/happenings/e${k}.md`, `---\nid: hap_aaaaa${"abcdefghjkmnpq"[k]}\nname: ${name}\nwhen: { at: "${at}" }\n${place ? `fields:\n  place: ${place}\n` : ""}---\n`));
+  YEARS.forEach(([at, name, place], k) => write(`bible/events/e${k}.md`, `---\nid: evt_aaaaa${"abcdefghjkmnpq"[k]}\nname: ${name}\nwhen: { at: "${at}" }\n${place ? `fields:\n  locations: [${place}]\n` : ""}---\n`));
   write("bible/locations/ford.md", "---\nid: loc_aaaaaa\nname: The ford\n---\n");
-  write("bible/happenings/undated.md", "---\nid: hap_bbbbbb\nname: The oath\n---\n");
+  write("bible/events/undated.md", "---\nid: evt_bbbbbb\nname: The oath\n---\n");
   app.git(dir, "add", "-A");
   app.git(dir, "commit", "-qm", "As it was");
   await app.restart(dir);
@@ -55,7 +52,7 @@ const both = async (page: Page) => {
   await page.emulateMedia({ colorScheme: "light" });
 };
 
-// The sample's own off-page flood of 2009 comes straight after them, before its first scene.
+// The sample's own flood of 2009 comes straight after them, before its first scene.
 const ALL = "1204 to 2009, 15 events";
 
 test("a long history is one column, opened into its centuries and their events, and folded again, by keyboard (#472)", async ({ page, app }) => {

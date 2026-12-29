@@ -10,9 +10,9 @@ Each book stands on your shelf: a novel is one book, and so is a journal or a ca
 
 | Kind | Its structure | Its index | What it has of its own |
 |---|---|---|---|
-| **Novel** | Parts, chapters and scenes | Story bible: characters, locations, plotlines, themes | Point of view, plotlines, off-page events, a drafting board, standard manuscript format |
+| **Novel** | Parts, chapters and scenes | Story bible: characters, locations, plotlines, themes, events | Point of view, plotlines, events off the page, a drafting board, standard manuscript format |
 | **Journal** | Years (if you want them), months and entries | Index: people, places, events, values | Today's entry, the Journal page, a calendar |
-| **Campaign** | Arcs and sessions | Codex: NPCs, player characters, locations, factions, items, quests | A prep sheet for every session, notes from the table |
+| **Campaign** | Arcs and sessions | Codex: NPCs, player characters, locations, factions, items, quests, events | A prep sheet for every session, notes from the table |
 | **Non-fiction book** | Parts (if you want them), chapters and sections | Index: sources, people, concepts, claims | Citations from footnotes, and a bibliography |
 
 Writer doesn't try to be everything to everyone. A feature that only some kinds want is a module those kinds use, not a part of every book ([D14](https://github.com/heffrey78/writer/issues/10)). A journal keeper never sees the word "scene".
@@ -78,7 +78,7 @@ Examples here are from the sample novel, *The Bridge at Varn*. Unless it says ot
 - **An index** of entries of your kind's types and types you invent, as a list beside each entry or a gallery of cards, searched and filtered by anything an entry says, and a profile for each entry, read first and edited in place: where it is across the book, piece by piece, every sentence that names it (each opening the text there), and its relationships as arcs that start and end at particular pieces, in colours that stay readable for colour-blind readers. The same relationships are drawn as a **relationship graph** with a slider to step through the book and watch alliances change.
 - **A map** of the book's elements against its pieces, exportable as SVG (and some as Mermaid): a novel's Story map, a Journal map, a Campaign map, a Book map. Which tabs it has depends on the kind:
   - **presence** of people, places and ideas in each piece (every kind);
-  - a **timeline** setting when things happen against reading order, flashbacks, off-page events and a world's history included, its long stretches folded until you open them (novel, journal and campaign);
+  - a **timeline** setting when things happen against reading order, flashbacks, events off the page and a world's history included, its long stretches folded until you open them (novel, journal and campaign);
   - **plotlines** showing each one's beats scene by scene, and where one goes quiet (novel).
 - **A sidebar you can arrange.** Each kind has its own groups and order. Move or hide pages from *Arrange the sidebar…*, and the arrangement is kept in the book, so it's the same on every device.
 

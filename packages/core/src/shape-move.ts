@@ -2,7 +2,7 @@ import { editFrontMatter, editYaml, uniqueId } from "./edit.ts";
 import { kindByKey, levelFields, type BookKind } from "./kinds.ts";
 import { loadBook } from "./load.ts";
 import { indexById, type Book } from "./model.ts";
-import { recordTypesOf } from "./modules.ts";
+import { modulesOf, recordTypesOf } from "./modules.ts";
 import type { FileSource } from "./source.ts";
 import { vocabulary } from "./vocabulary.ts";
 
@@ -17,12 +17,12 @@ import { vocabulary } from "./vocabulary.ts";
  */
 
 /** What the move writes, or that there's nothing to move. */
-export type ShapeMove = { moved: false } | { moved: true; writes: { path: string; content: string | null }[]; message: string; firsts: Map<string, string> };
+export type ShapeMove = { moved: false } | { moved: true; writes: { path: string; content: string | null }[]; message: string; /** Each piece's first piece in its new section, by the piece's ID. */ firsts: Map<string, string> };
 
 const FRONT = /^(﻿?---[ \t]*\r?\n)([\s\S]*?)(^---[ \t]*(?:\r?\n|$))/m;
 
 /** The top-level keys of a YAML mapping's text, each with its lines: comments and blank lines above a key go with it. */
-function blocks(yaml: string): { key: string | undefined; text: string }[] {
+export function blocks(yaml: string): { key: string | undefined; text: string }[] {
   const out: { key: string | undefined; text: string }[] = [];
   let above = "";
   for (const line of yaml.split(/(?<=\n)/)) {
@@ -41,10 +41,15 @@ function blocks(yaml: string): { key: string | undefined; text: string }[] {
 }
 
 /** What moving the book in `source` (in its kind's `before` shape) would write. Nothing for a book already in its kind's shape. */
-export async function shapeMove(source: FileSource): Promise<ShapeMove> {
+export async function shapeMove(source: FileSource, now = new Date()): Promise<ShapeMove> {
   const book = await loadBook(source);
   const kind = kindByKey(book.kind.key);
   if (!kind.before || book.kind.shape !== kind.before.shape) return { moved: false };
+  const move = modulesOf(book.kind).find((m) => m.moveOn)?.moveOn;
+  if (move) {
+    const { writes, message } = await move.run(source, book, now);
+    return writes.length ? { moved: true, writes, message, firsts: new Map() } : { moved: false };
+  }
   return moveTo(book, kind, source);
 }
 

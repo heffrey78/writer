@@ -6,7 +6,7 @@ import { defineModule, editFrontMatter, editYaml, MANIFEST, parseYaml, readFront
  * so mentions, relationships and notes still point where they did. The folders take the Journal's
  * names, the scenes' lists their fields', and each entry is dated: from its `when` where it has one,
  * else from its title where that reads as a date ("Tuesday, 10/20/2026"). What a journal has no place
- * for (a point of view, plotlines, off-page events) is refused, never dropped.
+ * for (a point of view, plotlines, events) is refused, never dropped.
  */
 
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
@@ -61,6 +61,18 @@ function renameKeys(text: string, names: Record<string, string>): string {
 /** A YAML file's top-level keys renamed, every other byte kept. */
 const renameTop = (text: string, names: Record<string, string>) => text.replace(/^([a-z_]+):/gm, (all, key: string) => (names[key] ? `${names[key]}:` : all));
 
+/** A field as book.yaml declares it: the types of entry it links to. */
+interface Declared {
+  type?: string | string[];
+}
+
+/** book.yaml with the types under entity_fields called what the journal's are, every other byte kept. */
+const renameDeclared = (text: string) =>
+  text.replace(/^entity_fields:[^\n]*\n(?:(?:[ \t#][^\n]*)?(?:\n|$))*/m, (block) => {
+    const indent = /^([ \t]+)[^\s#]/m.exec(block)?.[1] ?? "  ";
+    return block.replace(new RegExp(`^${indent}([a-z_]+)(?=\\s*:)`, "gm"), (_, key: string) => indent + (TYPES[key] ?? key));
+  });
+
 export const toJournal: Conversion = {
   to: "journal",
   label: "Make this book a journal…",
@@ -75,16 +87,35 @@ export const toJournal: Conversion = {
     const plotlines = book.entities.filter((e) => e.type === "plotline");
     if (threads.length || plotlines.length) return { refused: "The novel has plotlines, which a journal has no place for. Remove them, then convert." };
     if (book.moduleRecords.length) return { refused: "The novel has off-page events, which a journal has no place for. Remove them (or write them as scenes), then convert." };
+    if (book.entities.some((e) => book.entityTypes.some((t) => t.key === e.type && t.is === "happening" && t.builtin))) return { refused: "The novel has events, whose people, places and plotlines a journal's don't have. Remove them (or write them as scenes), then convert." };
     const untitled = book.allSections.filter((s) => !s.title);
     if (untitled.length) return { refused: `A journal's months and years have titles: give ${untitled.length === 1 ? "this chapter one" : "these chapters ones"} (${untitled.map((s) => s.id).join(", ")}), then convert.` };
 
     const manifest = (await source.read(MANIFEST)) ?? "";
-    const config = (parseYaml(manifest, MANIFEST).data ?? {}) as { relationship_types?: { key?: string; from_types?: string[]; to_types?: string[] }[] };
+    const config = (parseYaml(manifest, MANIFEST).data ?? {}) as { relationship_types?: { key?: string; from_types?: string[]; to_types?: string[] }[]; entity_fields?: Record<string, Declared[]>; entity_types?: { fields?: Declared[] }[] };
     const used = new Set(book.relationships.map((r) => r.type));
     const edits: YamlEdit[] = [{ path: ["kind"], value: "journal" }];
     const types = config.relationship_types ?? [];
     // A kind of relationship that names a type a journal hasn't: dropped if nothing uses it, else refused.
     const gone = (list: string[] | undefined) => (list ?? []).some((t) => !(t in TYPES) && book.kind.entityTypes.some((k) => k.key === t));
+    // The fields the book declares for its types: theirs by the journal's types, those of a type a journal
+    // hasn't (no entry is of one: refused above) gone, with any field that only names such a type.
+    const fieldsAt = (path: (string | number)[], list: Declared[] | undefined) => {
+      const none: YamlEdit[] = [];
+      for (const [i, f] of (Array.isArray(list) ? list : []).entries()) {
+        if (f?.type === undefined) continue;
+        const types = [f.type].flat();
+        const kept = types.filter((t) => !gone([t])).map((t) => TYPES[t] ?? t);
+        if (!kept.length) none.unshift({ path: [...path, i], remove: true });
+        else if (kept.join() !== types.join()) edits.push({ path: [...path, i, "type"], value: Array.isArray(f.type) ? kept : kept[0]! });
+      }
+      edits.push(...none);
+    };
+    for (const [key, list] of Object.entries(config.entity_fields ?? {})) {
+      if (gone([key])) edits.push({ path: ["entity_fields", key], remove: true });
+      else fieldsAt(["entity_fields", key], list);
+    }
+    for (const [i, t] of (config.entity_types ?? []).entries()) fieldsAt(["entity_types", i, "fields"], t?.fields);
     const drop: number[] = [];
     for (const [i, t] of types.entries()) {
       if (gone(t.from_types) || gone(t.to_types)) {
@@ -96,7 +127,7 @@ export const toJournal: Conversion = {
     }
     for (const i of drop.reverse()) edits.push({ path: ["relationship_types", i], remove: true });
 
-    const writes: { path: string; content: string | null }[] = [{ path: MANIFEST, content: editYaml(manifest, edits) }];
+    const writes: { path: string; content: string | null }[] = [{ path: MANIFEST, content: renameDeclared(editYaml(manifest, edits)) }];
     const notes: string[] = [];
     const move = (from: string, to: string, text: string) => {
       writes.push({ path: from, content: null });

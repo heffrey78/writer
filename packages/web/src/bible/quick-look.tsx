@@ -85,7 +85,8 @@ export function QuickLook({ novelId, novel, workspace }: { novelId: string; nove
       .flatMap((e) => {
         const m = matchEntry(e, query, { book: novel });
         if (!m) return [];
-        const rank = named(e).some((n) => n.startsWith(q) || n.split(/\s+/).some((x) => x.startsWith(q))) ? 0 : m.where === "name" || m.where === "alias" ? 1 : 2 + m.rank;
+        // One called just that (a name or another name) before those it only starts: "ada" is Ada, not "Ada leaves home".
+        const rank = named(e).includes(q) ? -1 : named(e).some((n) => n.startsWith(q) || n.split(/\s+/).some((x) => x.startsWith(q))) ? 0 : m.where === "name" || m.where === "alias" ? 1 : 2 + m.rank;
         return [{ e, rank }];
       })
       .sort((a, b) => a.rank - b.rank || a.e.name.localeCompare(b.e.name))

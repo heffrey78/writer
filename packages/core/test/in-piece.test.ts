@@ -6,6 +6,8 @@ import { nodeSource } from "../src/node.ts";
 const sample = (name: string) => loadBook(nodeSource(fileURLToPath(new URL(`../../../examples/sample-${name}/`, import.meta.url))));
 const novel = await sample("novel");
 const campaign = await sample("campaign");
+/** The novel with its off-page events not moved into its entries. */
+const inFiles = await loadBook(nodeSource(fileURLToPath(new URL("./fixtures/format-3/sample-novel/", import.meta.url))));
 
 /** A piece's entries by name, with their roles. */
 const inPiece = (book: Book, title: string) => {
@@ -34,9 +36,9 @@ describe("entriesInPiece", () => {
 
   it("adds what the prose only mentions, an off-page event among them, after the entries", () => {
     const piece = novel.pieces[0]!;
-    const event = novel.moduleRecords.find((r) => r.type === "event")!;
+    const event = inFiles.moduleRecords.find((r) => r.type === "event")!;
     const changed = { ...piece, body: `[Tomas](#char_t0ma5h) and [the flood](#${event.id}) and [nobody](#char_n0b0dy).\n` } as Piece;
-    const book: Book = { ...novel, pieces: [changed, ...novel.pieces.slice(1)], allPieces: novel.allPieces.map((p) => (p.id === piece.id ? changed : p)) };
+    const book: Book = { ...inFiles, pieces: [changed, ...inFiles.pieces.slice(1)], allPieces: inFiles.allPieces.map((p) => (p.id === piece.id ? changed : p)) };
     const listed = inPiece(book, piece.title);
     expect(listed).toContainEqual(["Tomas Hale", "mentioned"]);
     expect(listed.at(-1)).toEqual([event.title, "mentioned"]);

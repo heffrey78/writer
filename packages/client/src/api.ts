@@ -664,6 +664,9 @@ export function createApi({ baseUrl = "", headers = {}, fetch = globalThis.fetch
       /** To a scene at the end of `chapter`; the note kept (naming it) or removed. What a module makes of a note is its route's. */
       promote: (id: string, note: string, chapter: string, { keep }: { keep: boolean }) =>
         request<OperationResult & { id: string; file: string }>("POST", `/api/novels/${encodeURIComponent(id)}/notes/${encodeURIComponent(note)}/promote`, { chapter, keep }).then((r) => r.data),
+      /** To an event of a type (D31): one plain line its summary, the note kept (naming it) or removed; a longer note is always kept, mentioning it. */
+      toEvent: (id: string, note: string, type: string, { keep }: { keep: boolean }) =>
+        request<OperationResult & { id: string; file: string }>("POST", `/api/novels/${encodeURIComponent(id)}/notes/${encodeURIComponent(note)}/event`, { type, keep }).then((r) => r.data),
     },
     /** Make the book a book of the kind `to` (#39), one commit; `notes` say what it did that the writer should know. */
     convert: async (id: string, to: string) => (await request<OperationResult & { notes: string[] }>("POST", `/api/novels/${encodeURIComponent(id)}/convert`, { to })).data,
@@ -1052,6 +1055,9 @@ function bibleApi(root: (novelId: string) => string, request: Request, upload: <
     areDifferent: (novelId: string, a: string, b: string) => call<OperationResult>("POST", novelId, "/different", { a, b }),
     forgetDifferent: (novelId: string, a: string, b: string) => call<OperationResult>("POST", novelId, "/different/delete", { a, b }),
     /** Refused (not thrown) when something refers to it: the references come back; pass confirm to delete anyway. */
+    /** An event written as a piece at the end of `section` (D31): kept (naming it) or removed; refused (REFERENCED) where something refers to it. */
+    writeEvent: (novelId: string, id: string, { section, keep }: { section: string; keep: boolean }) =>
+      call<OperationResult & { piece: string; file: string }>("POST", novelId, `/entities/${encodeURIComponent(id)}/piece`, { section, keep }),
     deleteEntity: async (novelId: string, id: string, base: string, confirm = false): Promise<DeleteResult> => {
       const { status, data } = await request<OperationResult & { references?: Reference[] }>(
         "POST",

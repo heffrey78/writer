@@ -15,7 +15,7 @@ export function mentionEdits(novel: Book, file: string, before: string, after: s
   const fm = readFrontMatter(file) ?? {};
   const fields = novel.kind.fields.filter((f) => f.mentionAdds);
   const lists = new Map(fields.map((f) => [f.key, [...asList(fm[f.key])]]));
-  const kindTypes = new Set(novel.kind.entityTypes.map((t) => t.key));
+  const kindTypes = new Set(novel.entityTypes.filter((t) => t.builtin).map((t) => t.key));
   /** The field an entry of `type` is listed in: a list of its type, else (one of the book's own types) the own-entities field. */
   const fieldFor = (type: string) =>
     fields.find((f) => f.type.kind === "entities" && f.type.entityType === type) ?? (kindTypes.has(type) ? undefined : fields.find((f) => f.type.kind === "own-entities"));

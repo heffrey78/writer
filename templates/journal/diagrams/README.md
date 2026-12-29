@@ -12,4 +12,4 @@ Nothing to show yet: it needs people or values, and entries.
 
 ## Timeline
 
-No entry has a time yet.
+No entry or event has a time yet.

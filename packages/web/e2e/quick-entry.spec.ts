@@ -124,7 +124,7 @@ test("right after @, New <type>… asks for the name in a dialog, then mentions 
   await caretInStation(page);
   await page.keyboard.type(" @");
   const rows = listbox(page).getByRole("group", { name: "New entry" }).getByRole("option");
-  await expect(rows).toHaveText(["New character…", "New location…", "New plotline…", "New theme…", "New artifact…"]);
+  await expect(rows).toHaveText(["New character…", "New location…", "New plotline…", "New theme…", "New event…", "New artifact…"]);
   await rows.filter({ hasText: "New location…" }).click();
   const dialog = page.getByRole("dialog", { name: "New location" });
   await expect(dialog.getByRole("textbox", { name: "Name" })).toBeFocused();

@@ -50,6 +50,14 @@ export interface BookModule {
   compile?: CompileHooks;
   /** What a book of the kind can be made instead (a novel kept as a journal, a Journal): one commit each. */
   conversions?: readonly Conversion[];
+  /**
+   * For a module only an earlier shape of a kind lists (D23, `before`): whether a book is still in that
+   * shape, by its files, and the move out of it, a pure function of them. The base commits what it writes.
+   */
+  moveOn?: {
+    needed(source: Pick<FileSource, "list" | "read">, kind: BookKind): Promise<boolean>;
+    run(source: FileSource, book: Book, now: Date): Promise<{ writes: { path: string; content: string | null }[]; message: string }>;
+  };
 }
 
 /**

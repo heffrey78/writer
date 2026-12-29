@@ -17,7 +17,7 @@ export { intoTasks, plural, typePlural, typesInSentence, vocabulary, word, type 
 export { boundName, boundTypes, storyOrder, type OrderedBook } from "./story-order.ts";
 export { conversionsOf, defineModule, fileTypesOf, moduleFacts, moduleSnapshots, modulesOf, recordType, recordTypesOf, registerModule, storyClock, withModules, type BookModule, type Conversion, type FileTypeDef, type Finding, type ModuleCheck, type ModuleSnapshots, type RecordTypeDef, type StoryClock } from "./modules.ts";
 export { migration, type Migration, type MigrationOptions, type MigrationWrite } from "./migrate.ts";
-export { entryNotesMove, frontMatterOf, isNoteAbout, localDateTime, mentionOf, noteAbout, noteAboutText, pluralPossessive } from "./entry-notes-move.ts";
+export { entryNotesMove, frontMatterOf, isNoteAbout, localDateTime, mentionOf, noteAbout, noteAboutText, pluralPossessive, proseAsSummary } from "./entry-notes-move.ts";
 export { parseMarkdown, parseYaml } from "./parse.ts";
 export { AJV_OPTIONS, checkSchema, schemaFingerprint, schemaFor, SCHEMAS, schemasOf, useCompiledSchemas, type SchemaKind } from "./schemas.ts";
 export { joinPath, memorySource, type DirEntry, type FileSource } from "./source.ts";
@@ -48,4 +48,4 @@ export { mentionEdits } from "./mention-sync.ts";
 export { foldName, mightBeTheSame, tidyCounts, tidyReport, type SameBecause, type TidyCounts, type TidyReport } from "./tidy.ts";
 export { mergeReach, swapEdits, swapMentions, swapped, type MergeReach } from "./merge-entries.ts";
 export { knownSet, manifestWithSet, planSet, readmeWithSet, registerSet, setsFor, type FieldDiffers, type SetPlan, type TypeSet } from "./sets.ts";
-export { shapeMove, type ShapeMove } from "./shape-move.ts";
+export { blocks, shapeMove, type ShapeMove } from "./shape-move.ts";

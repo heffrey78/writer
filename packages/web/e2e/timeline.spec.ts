@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { axe, expect, test, type App, openView } from "./fixtures.ts";
+import { axe, expect, test, type App, openView, unmoved } from "./fixtures.ts";
 
 const STATION = "manuscript/01-return/01-arrival/01-the-station.md";
 
@@ -61,7 +61,7 @@ test("someone in two places at once is named, with both scenes", async ({ page, 
 });
 
 test("an off-page event is added from the timeline, made in its modal, and the timeline's warnings follow", async ({ page, app }) => {
-  const dir = app.novelRepo("varn");
+  const dir = app.bookRepo(unmoved("sample-novel"), "varn");
   await app.restart(dir);
   const file = join(dir, "bible/events/ada-at-the-station-again.md");
   const event = () => (existsSync(file) ? readFileSync(file, "utf8") : "");

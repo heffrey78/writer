@@ -10,6 +10,8 @@ const strip = (id: string) =>
     .scenes.map((s) => ({ carries: "C", present: "p", mentioned: "m", absent: "." })[s.mark])
     .join("");
 
+const inFiles = await loadBook(nodeSource(fileURLToPath(new URL("./fixtures/format-3/sample-novel/", import.meta.url))));
+
 describe("entryPresence", () => {
   it("marks each scene as the Presence view does, with what carries a scene by type", () => {
     // A character carries her point of view.
@@ -35,7 +37,8 @@ describe("entryPresence", () => {
     const ada = entryPresence(novel, "char_7f3k2q")!;
     expect(ada).toMatchObject({ count: 8, carries: 7, first: { title: "The Station" }, last: { title: "The Last Rivet" } });
     expect(ada.longestAbsence).toBeUndefined();
-    expect(ada.records.map((e) => e.title).sort()).toEqual(["Ada leaves for the polytechnic", "The flood of '09"]);
+    // Its off-page events, in a book that has yet to move them into its entries.
+    expect(entryPresence(inFiles, "char_7f3k2q")!.records.map((e) => e.title).sort()).toEqual(["Ada leaves for the polytechnic", "The flood of '09"]);
     const workshop = entryPresence(novel, "loc_w0rk5p")!;
     expect(workshop.longestAbsence).toMatchObject({ scenes: 3, from: { title: "Ben's Ledger" }, to: { title: "The Flood" } });
     expect(workshop.chapters.map((c) => [c.title, c.span])).toEqual([["Arrival", 2], ["Old Debts", 2], ["Night Crossing", 2], ["Varn Holds", 2]]);

@@ -1,4 +1,4 @@
-import { itemId, listOf, vocabulary, type Book, type Piece } from "@writer/core";
+import { fieldsOfType, itemId, listOf, typesThatAre, vocabulary, type Book, type Piece } from "@writer/core";
 import { pieceInstant, itemWords, roughlyApart, storyTimeline, type StoryInstant } from "./time.ts";
 import { itemTitle } from "./timeline.ts";
 
@@ -29,7 +29,8 @@ export function readableSpan(ms: number): string {
 export function timeFacts(novel: Book, scene: Piece): string[] {
   const scenes = novel.pieces;
   const at = scenes.findIndex((s) => s.id === scene.id);
-  const facts: string[] = [];
+  // An event it was written from, or that says it happens here (its field that holds a piece).
+  const facts = novel.entities.flatMap((e) => (typesThatAre(novel, "happening").includes(e.type) && fieldsOfType(novel, e.type).some((f) => f.holds === "piece" && e.fields[f.key] === scene.id) ? [`Shows the event “${e.name}”.`] : []));
   // Against the latest point the story had reached before it (the scene before, or after a
   // flashback the one it went back from), on the same scale.
   const here = pieceInstant(novel, scene);
