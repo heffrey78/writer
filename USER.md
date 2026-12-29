@@ -290,7 +290,7 @@ On the **Board**, **Put this board on GitHub** makes a GitHub project for the no
 
 Tasks are the work around the book: plot holes, research questions, fact checks, a journal keeper's habits, a game master's preparation. (Story facts belong in the index.) Each kind says it its own way: a novel and a non-fiction book have **Tasks**, a journal and a campaign **To do**. Each task is a file in the book's `tasks/` folder, so it works offline and without GitHub, and syncs to your other devices with the book.
 
-- **Tasks** in the views lists what's due now, the next seven days and what has no day. Type in the line at the top and press Enter to add one. On its page it can have a due day, a time, a repeat (`daily`, `on mon, thu`, `monthly`…) and reminders; its **Details** are for the rest, with the formatting buttons over them for a checklist or a list. Tick one with Space. **Cancel task** takes one you won't do out of the lists without deleting it, and **Reopen** on its page brings it back.
+- **Tasks** in the views lists what's due now, the next seven days and what has no day. Type in the line at the top and press Enter to add one. On its page it can have a due day, a time, a repeat (`daily`, `on mon, thu`, `monthly`…) and reminders; its **Details** are for the rest, with the formatting buttons over them for a checklist or a list. Tick one with Space. **Cancel task** takes one you won't do out of the lists without deleting it, and **Reopen** on its page brings it back. Writer doesn't ask what type a task is. One that already has a type, from an older Writer or a label on GitHub, keeps it: the list shows it, and its page can change or clear it.
 - **About a passage**: select some text and right-click, *Add a task about this…*. A marker in the margin shows it.
 - **On GitHub, if you want it**: *Mirror tasks to GitHub* (in the palette) makes each open task an issue and keeps the two in step at each sync. A change made both here and on GitHub to the same thing waits for you to choose which to keep.
 
@@ -299,7 +299,7 @@ Tasks are the work around the book: plot holes, research questions, fact checks,
 A book that was on GitHub before it had tasks still has its issues there. Nothing happens to them until you choose: the Tasks page lists how many are open, with a link to them on github.com, and offers **Bring your GitHub issues in as tasks** (also in the palette). That makes a task of each open issue, in one step you'll see in the book's history:
 
 - its title and text become the task's, without Writer's hidden note at the end;
-- its kind label (`kind/research`) becomes the task's kind, and the labels of people, places and other entries become the entries it's about;
+- its kind label (`kind/research`) becomes the task's type, and the labels of people, places and other entries become the entries it's about;
 - an issue about a passage becomes a task about that passage;
 - each issue gets the task's ID in its hidden note, and the mirror to GitHub is turned on, so each task and its issue stay in step from then on.
 

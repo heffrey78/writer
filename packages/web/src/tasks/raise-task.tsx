@@ -10,7 +10,7 @@ import { useTaskChanges } from "./use-tasks.ts";
 
 /**
  * Add a task about the selected passage (D26), beside the text, as issues once were
- * raised: its kind, a title, a due day and a note. The task keeps the passage as `piece` and `quote`,
+ * raised: a title, a due day and its details. The task keeps the passage as `piece` and `quote`,
  * and a marker shows it in the margin.
  */
 export function RaiseTaskPanel({ novelId, novel }: { novelId: string; novel: Book }) {
@@ -24,7 +24,6 @@ function RaiseTask({ novelId, novel, passage, close }: { novelId: string; novel:
   const show = useNotice((n) => n.show);
   const w = vocabulary(novel.kind);
   const changes = useTaskChanges(novelId, w.task.one);
-  const [kind, setKind] = useState("");
   const [title, setTitle] = useState("");
   const [due, setDue] = useState("");
   const [note, setNote] = useState("");
@@ -36,7 +35,7 @@ function RaiseTask({ novelId, novel, passage, close }: { novelId: string; novel:
   const add = async () => {
     if (!title.trim() || busy) return;
     setBusy(true);
-    const made = await changes.create({ title: title.trim(), piece: passage.scene, quote: passage.quote, ...(due ? { due } : {}), ...(kind ? { kind } : {}), ...(note.trim() ? { body: `${note.trim()}\n` } : {}) });
+    const made = await changes.create({ title: title.trim(), piece: passage.scene, quote: passage.quote, ...(due ? { due } : {}), ...(note.trim() ? { body: `${note.trim()}\n` } : {}) });
     setBusy(false);
     if (!made) return;
     close();
@@ -75,18 +74,6 @@ function RaiseTask({ novelId, novel, passage, close }: { novelId: string; novel:
         }}
       >
         <Field label="Title" value={title} onChange={(e) => setTitle(e.target.value)} required />
-        <fieldset className="grid gap-1.5">
-          <legend className="mb-1.5 font-medium">Type</legend>
-          <div className="flex flex-wrap gap-1.5">
-            {[{ key: "", label: "None", color: undefined as string | undefined }, ...novel.kind.issueKinds].map((k) => (
-              <label key={k.key} className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-rule bg-raised px-2.5 py-1 has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent/40">
-                <input type="radio" name="task-kind" value={k.key} checked={kind === k.key} onChange={() => setKind(k.key)} className="sr-only" />
-                {k.color && <span className="inline-block size-2 rounded-full" style={{ background: `#${k.color}` }} aria-hidden />}
-                {k.label}
-              </label>
-            ))}
-          </div>
-        </fieldset>
         <Field label="Due" type="date" value={due} onChange={(e) => setDue(e.target.value)} hint="Optional." />
         <div className="grid gap-1.5">
           <label htmlFor={ids.note} className="font-medium">

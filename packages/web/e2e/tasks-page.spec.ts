@@ -1,3 +1,5 @@
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { devices } from "@playwright/test";
 import { caretAtEnd, expect, hear, palette, selectionSettled, test } from "./fixtures.ts";
 import { audit, fits, openToDos, PACK } from "./to-dos.ts";
@@ -52,6 +54,35 @@ test("the To do page has one way to add: its line, with the palette's", async ({
   await expect(page.getByRole("button", { name: "New to-do" })).toHaveCount(0);
   await palette(page, "Add a to-do…");
   await expect(page.getByRole("dialog", { name: "New to-do" })).toBeVisible();
+});
+
+test("a to-do's type is never asked for, but one in its file is shown, kept, cleared and put back", async ({ page, app }) => {
+  const { read } = await openToDos(page, app, "tasks/task_p0st00");
+  await expect(page.getByRole("heading", { level: 2, name: "Details" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Type" })).toHaveCount(0);
+
+  await page.goto(page.url().replace("task_p0st00", "task_pack00"));
+  const type = page.getByRole("combobox", { name: "Type" });
+  await expect(type).toHaveValue("follow-up");
+  // Another change leaves it alone.
+  await page.getByLabel("Due", { exact: true }).fill("2026-10-17");
+  await expect.poll(() => read("pack-for-the-count.md")).toBe(PACK.replace("2026-10-16", "2026-10-17"));
+  await type.selectOption("");
+  await expect.poll(() => read("pack-for-the-count.md")).not.toContain("kind:");
+  // The field stays while the page is open, so it can be put back.
+  await expect(type).toHaveValue("");
+  await type.selectOption("follow-up");
+  await expect.poll(() => read("pack-for-the-count.md")).toContain("kind: follow-up\n");
+});
+
+test("a type this kind of book doesn't have is shown as it's written, and kept", async ({ page, app }) => {
+  const { dir, read } = await openToDos(page, app, "tasks");
+  const text = PACK.replace("follow-up", "plot-hole");
+  writeFileSync(join(dir, "tasks", "pack-for-the-count.md"), text);
+  await page.goto(page.url() + "/task_pack00");
+  await expect(page.getByRole("combobox", { name: "Type" })).toHaveValue("plot-hole");
+  await page.getByLabel("Due", { exact: true }).fill("2026-10-17");
+  await expect.poll(() => read("pack-for-the-count.md")).toBe(text.replace("2026-10-16", "2026-10-17"));
 });
 
 test("words dictated into a to-do's details are in its file", async ({ page, app }) => {

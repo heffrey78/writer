@@ -127,6 +127,8 @@ for (const { name, words, now, piece, pieceTab, passage } of [
     const panel = page.getByRole("complementary", { name: `Add a ${words.one} about this` });
     await expect(panel).toContainText(passage);
     await expect(panel.getByRole("textbox", { name: "Title" })).toBeFocused();
+    // No type is asked for (#476).
+    await expect(panel.getByRole("radio")).toHaveCount(0);
     await audit(page);
     await page.keyboard.type("Check the count");
     await page.keyboard.press("Enter");

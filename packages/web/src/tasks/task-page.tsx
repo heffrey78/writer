@@ -75,6 +75,10 @@ function TaskForm({ novelId, novel, workspace, data, today, spell }: { novelId: 
   // Cancelled: kept in the book as `dropped` (D26), out of every list.
   const off = task.status === "dropped";
   const title = taskTitle(task);
+  // Writer doesn't ask for a type (#476), but keeps one the file has. Once shown, its field stays while
+  // the page is open, so clearing it neither loses the keyboard's place nor the way to put it back.
+  const [typed, setTyped] = useState(!!task.kind);
+  if (task.kind && !typed) setTyped(true);
 
   /**
    * Write a change: what's typed in the prose first, so the change starts from it. Changes go one at a
@@ -214,19 +218,22 @@ function TaskForm({ novelId, novel, workspace, data, today, spell }: { novelId: 
         ) : (
           <p className="col-span-2 text-xs text-muted sm:self-end sm:pb-2.5">With a due day, it can have a time and reminders.</p>
         )}
-        <div className="grid gap-1">
-          <label htmlFor={ids.kind} className="text-sm font-medium">
-            Type
-          </label>
-          <select id={ids.kind} value={task.kind ?? ""} onChange={(e) => void save({ kind: e.target.value || null })} className={input}>
-            <option value="">None</option>
-            {novel.kind.issueKinds.map((k) => (
-              <option key={k.key} value={k.key}>
-                {k.label}
-              </option>
-            ))}
-          </select>
-        </div>
+        {typed && (
+          <div className="grid gap-1">
+            <label htmlFor={ids.kind} className="text-sm font-medium">
+              Type
+            </label>
+            <select id={ids.kind} value={task.kind ?? ""} onChange={(e) => void save({ kind: e.target.value || null })} className={input}>
+              <option value="">None</option>
+              {task.kind && !novel.kind.issueKinds.some((k) => k.key === task.kind) && <option value={task.kind}>{task.kind}</option>}
+              {novel.kind.issueKinds.map((k) => (
+                <option key={k.key} value={k.key}>
+                  {k.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </section>
 
       <section aria-labelledby={ids.prose} className="grid grid-cols-1 gap-1">
