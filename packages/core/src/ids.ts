@@ -92,11 +92,17 @@ export interface EntityTypeDef {
   is?: "person" | "place" | "happening";
   /** Prefixes its entries' IDs may still have from before the book was of its kind: a journal's people, once a novel's characters (char). */
   formerPrefixes?: readonly string[];
+  /**
+   * A built-in type its kind gained after books of the kind were written (D31: the Novel's and the
+   * Campaign's events). It steps aside in a book with a type of its own of the same key, prefix or
+   * folder. The first entry of it writes its fields to the book's `entity_fields`, and nothing before does.
+   */
+  later?: true;
   /** Its entries' fields, in order (D18): the kind's defaults for a built-in type, unless the book declares its own. */
   fields?: readonly EntryFieldDef[];
 }
 
-/** Prefixes a book's own entry types may not use: its kind's (former ones too), its modules' records' and every kind's records'. */
+/** Prefixes a book's own entry types may not use: its kind's (former ones too, but not those of a type that steps aside), its modules' records' and every kind's records'. */
 export function reservedPrefixes(kind: BookKind): ReadonlySet<string> {
   return new Set([
     kind.prefix,
@@ -107,7 +113,7 @@ export function reservedPrefixes(kind: BookKind): ReadonlySet<string> {
     ...Object.values(RECORD_PREFIXES),
     ...recordTypesOf(kind).map((t) => t.prefix),
     ...fileTypesOf(kind).map((t) => t.prefix),
-    ...kind.entityTypes.flatMap((t) => [t.prefix, ...(t.formerPrefixes ?? [])]),
+    ...kind.entityTypes.flatMap((t) => (t.later ? [] : [t.prefix, ...(t.formerPrefixes ?? [])])),
   ]);
 }
 

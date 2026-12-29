@@ -40,7 +40,9 @@ describe("the Journal kind", () => {
     expect(book.pieces.map((p) => p.title)).toEqual(["Monday, 28 September", "Wednesday, 30 September", "Thursday, 1 October", "Saturday, 3 October", "Sunday, 4 October"]);
     expect(entriesOf(book, book.pieces[2]!, "person")).toEqual(["per_m1ra00", "per_t0ma50"]);
     // Its entries in the order they happened: the calendar's.
-    expect(storyTimeline(book).items.map((i) => (i.kind === "scene" ? i.scene.id : ""))).toEqual(book.pieces.map((p) => p.id));
+    expect(storyTimeline(book).items.flatMap((i) => (i.kind === "scene" ? [i.scene.id] : []))).toEqual(book.pieces.map((p) => p.id));
+    // Its event among them, on its day (#474).
+    expect(storyTimeline(book).items.flatMap((i) => (i.kind === "entry" ? [i.entry.name] : []))).toEqual(["The first count of the season"]);
     expect(schemaFor("month", book.kind)).toMatchObject({ title: "_month.yaml", required: ["id", "title", "entries"] });
   });
 

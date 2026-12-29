@@ -59,6 +59,8 @@ When things happen in the campaign, next to where they come in the book.
 ```mermaid
 timeline
   title Campaign time
+  1390 : The sea takes the temple (event)
+  Feb 1490 : The bell is heard in Saltmere (event)
   12 Mar 1490 : Prep (1st in the book)
   14 Mar 1490 : Prep (2nd in the book)
 ```

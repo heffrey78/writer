@@ -134,3 +134,8 @@ entity_fields:
       reverse: Gives
       style:
         color: series-1
+  # The world's history, and what happens away from the table.
+  event:
+    - { key: who, holds: entries, type: [npc, pc, faction], reverse: Part of, card: true, graph: false }
+    - { key: where, holds: entries, type: location, reverse: Happened here, card: true, graph: false }
+    - { key: scene, label: Played in, holds: piece }

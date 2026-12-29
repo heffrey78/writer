@@ -144,7 +144,7 @@ describe("a link's name from its other end (D28, #392)", () => {
         "book.yaml": `${CAMPAIGN["book.yaml"]}entity_fields:\n  faction:\n    - key: members\n      holds: entries\n      type: npc\n      reverse: Member of\n    - key: goal\n      holds: text\n  item:\n    - key: held_by\n      holds: entry\n      reverse: Holds\n  npc:\n    - key: stat_block\n      holds: entry\n      reverse: Lends to\n`,
       }),
     );
-    expect(reverseFields(book, "npc").map((r) => [r.type.key, r.field.key, r.reverse])).toEqual([["faction", "members", "Member of"], ["item", "held_by", "Holds"]]);
+    expect(reverseFields(book, "npc").map((r) => [r.type.key, r.field.key, r.reverse])).toEqual([["faction", "members", "Member of"], ["item", "held_by", "Holds"], ["event", "who", "Part of"]]);
     expect(reverseFields(book, "quest").map((r) => r.reverse)).toEqual(["Holds"]);
   });
 });

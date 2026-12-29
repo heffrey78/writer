@@ -4,13 +4,12 @@ import { devices, type Page } from "@playwright/test";
 import { axe, expect, palette, sample, test, type App } from "./fixtures.ts";
 
 /*
- * Events as entries (D31, #471): a type of the book's own whose entries each have a time, read under the
+ * Events as entries (D31, #471): a type whose entries each have a time, read under the
  * name and edited with the scene's editor, a date that may be only a year, and a field naming the scene
  * that tells it.
  */
 
-const TYPE = "  - key: event\n    prefix: hap\n    folder: happenings\n    label: Event\n    is: happening\n";
-const DROWNING = "bible/happenings/the-drowning.md";
+const DROWNING = "bible/events/the-drowning.md";
 const OLD_TOOL = "// An older Writer's\n";
 
 async function open(page: Page, app: App, more: Record<string, string> = {}) {
@@ -18,7 +17,7 @@ async function open(page: Page, app: App, more: Record<string, string> = {}) {
   const read = (path: string) => readFileSync(join(dir, path), "utf8");
   for (const [path, text] of Object.entries({ ".github/writer/validate.mjs": OLD_TOOL, ...more })) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
-    writeFileSync(join(dir, path), path === "book.yaml" ? read(path).replace("entity_types:\n", `entity_types:\n${text}`) : text);
+    writeFileSync(join(dir, path), text);
   }
   app.git(dir, "add", "-A");
   app.git(dir, "commit", "-qm", "As it was");
@@ -28,7 +27,7 @@ async function open(page: Page, app: App, more: Record<string, string> = {}) {
   return { read };
 }
 
-const withEvent = { "book.yaml": TYPE, [DROWNING]: "---\nid: hap_dr0wn1\nname: The drowning\n---\n" };
+const withEvent = { [DROWNING]: "---\nid: evt_dr0wn1\nname: The drowning\n---\n" };
 
 const both = async (page: Page) => {
   for (const colorScheme of ["light", "dark"] as const) {
@@ -67,7 +66,7 @@ test("an event's time is read under its name, and edited there as a scene's is (
   // Straight on to the next, before the first is saved: both are kept.
   await page.getByRole("textbox", { name: "Duration" }).fill("P1D");
   await page.keyboard.press("Enter");
-  await expect.poll(() => read(DROWNING)).toBe('---\nid: hap_dr0wn1\nname: The drowning\nwhen:\n  at: "1390"\nduration: P1D\n---\n');
+  await expect.poll(() => read(DROWNING)).toBe('---\nid: evt_dr0wn1\nname: The drowning\nwhen:\n  at: "1390"\nduration: P1D\n---\n');
   await both(page);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("main").getByText("1390 · 1 day")).toBeVisible();
@@ -96,15 +95,14 @@ test("a field holds the scene that tells an event, picked by its title and a lin
   await expect(page.getByRole("button", { name: "Add when it happened" })).toBeVisible();
   await palette(page, "fields of events");
   const dialog = page.getByRole("dialog", { name: "Fields of events" });
-  await expect(dialog.getByRole("checkbox", { name: "These are events, each with a time of its own" })).toBeChecked();
   await dialog.getByRole("button", { name: "Add a field" }).press("Enter");
-  const field = dialog.getByRole("listitem").first();
+  const field = dialog.getByRole("listitem").last();
   await field.getByRole("textbox", { name: "Label" }).fill("Told in");
   await field.getByRole("combobox", { name: "Holds" }).selectOption({ label: "A scene" });
   await both(page);
   await dialog.getByRole("button", { name: "Save" }).press("Enter");
   await expect(dialog).toHaveCount(0);
-  expect(read("book.yaml")).toContain("    is: happening\n    fields:\n      - key: told_in\n        holds: piece\n");
+  expect(read("book.yaml")).toMatch(/\n {4}- key: told_in\n {6}holds: piece\n/);
 
   await page.getByRole("button", { name: "Add told in" }).press("Enter");
   await page.getByRole("button", { name: /^Told in/ }).press("Enter");

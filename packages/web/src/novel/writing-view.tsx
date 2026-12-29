@@ -559,7 +559,7 @@ export function WritingView({ novelId, novel, workspace, view, spell, entries }:
         {"run" in view && view.run.top}
         {/* A book in its kind's earlier shape (D23) has no scenes to add until it moves: said here, where
             they'd be added, and not only in the palette. */}
-        {!("run" in view) && novel.kind.moveOn && (
+        {!("run" in view) && novel.kind.moveOn?.adding && (
           <div>
             <Button size="sm" onClick={() => useShapeMove.getState().ask("adding")}>
               <Plus className="size-4" aria-hidden />

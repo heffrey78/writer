@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { loadBook, memorySource, validate, type Book } from "@writer/core";
-import { eventCount, itemTitle, overlaps, storyTimeline, timeFacts, timeline, timelineLayout, timelineMermaid, timelineSvg, type Column } from "../src/core/index.ts";
+import { eventCount, foldedRows, foldsUndated, itemTitle, overlaps, storyTimeline, timeFacts, timeline, timelineLayout, timelineMermaid, timelineSvg, type Column } from "../src/core/index.ts";
 
 /** Entries that are events on the timeline, and its long stretches folded (#472). */
 
@@ -68,7 +68,7 @@ describe("events on the timeline (#472)", () => {
     const after = await book([scene], near);
     expect(timeFacts(after, after.pieces[0]!)).toEqual(["1 day after the event “The storm”."]);
     const told = await book([scene], [{ ...near[0]!, more: `  told_in: sc_${id(0)}\n` }]);
-    expect(timeFacts(told, told.pieces[0]!)).toEqual([]);
+    expect(timeFacts(told, told.pieces[0]!)).toEqual(["Shows the event “The storm”."]);
   });
 });
 
@@ -159,5 +159,17 @@ describe("the timeline's folds (#472)", () => {
       }),
       { numRuns: 40 },
     );
+  });
+
+  it("lists them for the outline, a long stretch as one row, opened in place, and every scene always there (#474)", async () => {
+    const b = await book([{ title: "Now", when: "{ at: 1471 }" }], dated("1204", "1231", "1377", "1403", "1547"));
+    const items = storyTimeline(b).items;
+    const rows = (open: string[] = []) => foldedRows(items, new Set(open)).map((r) => (r.fold ? `${r.open ? "-" : "+"} ${r.fold.label} (${eventCount(b, r.fold.items)})` : itemTitle(r.item)));
+    expect(rows()).toEqual(["+ 1204 to 1403 (4 events)", "Now", "E 1547"]);
+    const fold = foldedRows(items, new Set())[0]!.fold!.id;
+    expect(rows([fold])[0]).toBe("- 1204 to 1403 (4 events)");
+    expect(rows([fold]).slice(-2)).toEqual(["Now", "E 1547"]);
+    // Three are few enough to list.
+    expect([foldsUndated([1, 2, 3]), foldsUndated([1, 2, 3, 4])]).toEqual([false, true]);
   });
 });

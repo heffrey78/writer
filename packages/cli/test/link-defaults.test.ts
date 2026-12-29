@@ -27,6 +27,8 @@ describe("a new book's kinds of link", () => {
     expect(kinds).toEqual([
       "*.allied: Allied with (both ways)",
       "*.rival: Rival of (both ways)",
+      "event.where: Where / Happened here",
+      "event.who: Who / Part of",
       "faction.part_of: Part of / Includes",
       "item.held_by: Held by / Holds",
       "item.location: Location / Here",
@@ -61,6 +63,9 @@ describe("a new book's kinds of link", () => {
       "character.loves: Loves / Loved by",
       "character.mentor: Mentor of / Mentee of",
       "character.parent: Parent of / Child of",
+      "event.characters: Who / Part of",
+      "event.locations: Where / Happened here",
+      "event.plotlines: Plotlines / Events",
       "location.within: Within / Contains",
       "plotline.explores: Explores / Explored by",
     ]);

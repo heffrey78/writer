@@ -12,4 +12,4 @@ Nothing to show yet: it needs NPCs or quests, and scenes.
 
 ## Timeline
 
-No scene has a time yet.
+No scene or event has a time yet.

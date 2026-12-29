@@ -1,14 +1,13 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { axe, expect, openView, palette, test, type App } from "./fixtures.ts";
+import { axe, expect, openView, palette, test, type App, unmoved } from "./fixtures.ts";
 
 /** Notes open as a modal over their gallery (heffrey78/gh-writer#233); entries and off-page events beside the index's list (#134), new ones named in a modal; their parts saved on leaving them (heffrey78/gh-writer#234). */
 
 const ADA = "bible/characters/ada.md";
 
-async function openNovel(page: Page, app: App) {
-  const dir = app.novelRepo("varn");
+async function openNovel(page: Page, app: App, dir = app.novelRepo("varn")) {
   await app.restart(dir);
   await page.goto(app.launchUrl);
   await expect(page.getByRole("textbox", { name: "Chapter text" })).toBeFocused();
@@ -152,7 +151,7 @@ test("an entry beside the list: a part saves when the focus leaves it, another o
 });
 
 test("an off-page event: made in its modal over the Story bible by a title, then beside the list; the Timeline and the palette open it there (heffrey78/gh-writer#236, #134)", async ({ page, app }) => {
-  const novel = await openNovel(page, app);
+  const novel = await openNovel(page, app, app.bookRepo(unmoved("sample-novel"), "varn"));
   await views(page).getByRole("link", { name: "Story bible" }).click();
   await page.getByRole("button", { name: "New off-page event" }).click();
   const modal = page.getByRole("dialog", { name: "New off-page event" });

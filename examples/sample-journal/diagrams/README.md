@@ -45,7 +45,7 @@ timeline
   title Dates
   28 Sept 2026 : Monday, 28 September (1st in the book)
   30 Sept 2026 : Wednesday, 30 September (2nd in the book)
-  1 Oct 2026 : Thursday, 1 October (3rd in the book)
+  1 Oct 2026 : Thursday, 1 October (3rd in the book) : The first count of the season (event)
   3 Oct 2026 : Saturday, 3 October (4th in the book)
   4 Oct 2026 : Sunday, 4 October (5th in the book)
 ```

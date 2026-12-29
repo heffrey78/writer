@@ -6,6 +6,8 @@ import { nodeSource } from "../src/node.ts";
 
 const novel = await loadBook(nodeSource(fileURLToPath(new URL("../../../examples/sample-novel/", import.meta.url))));
 const campaign = await loadBook(nodeSource(fileURLToPath(new URL("../../../examples/sample-campaign/", import.meta.url))));
+/** The novel with its off-page events not moved into its entries. */
+const inFiles = await loadBook(nodeSource(fileURLToPath(new URL("./fixtures/format-3/sample-novel/", import.meta.url))));
 const ADA = "char_7f3k2q";
 const BEN = "char_b3n0vs";
 const BRIDGE = "loc_br1dg3";
@@ -109,8 +111,8 @@ describe("passagesOf", () => {
   });
 
   it("lists a module's mentionable records too, and nothing for an ID the book doesn't have", () => {
-    const event = novel.moduleRecords.find((r) => r.type === "event")!;
-    expect(mentionTargets(novel).some((t) => t.id === event.id)).toBe(true);
+    const event = inFiles.moduleRecords.find((r) => r.type === "event")!;
+    expect(mentionTargets(inFiles).some((t) => t.id === event.id)).toBe(true);
     expect(passagesOf(novel, "char_n0ne00")).toEqual([]);
   });
 

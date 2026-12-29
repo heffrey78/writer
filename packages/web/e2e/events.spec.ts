@@ -1,14 +1,14 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { axe, caretAtEnd, expect, proseOnItsGround, selectionSettled, test, type App } from "./fixtures.ts";
+import { axe, caretAtEnd, expect, proseOnItsGround, selectionSettled, test, unmoved, type App } from "./fixtures.ts";
 
-/** Off-page events as pages of their own (heffrey78/gh-writer#165, heffrey78/gh-writer#210). */
+/** Off-page events as pages of their own (heffrey78/gh-writer#165, heffrey78/gh-writer#210), in a novel that has yet to move them into its entries (#474). */
 
 const FLOOD = "bible/events/the-flood-of-09.md";
 
 async function openNovel(page: Page, app: App, before?: (dir: string) => void) {
-  const dir = app.novelRepo("varn");
+  const dir = app.bookRepo(unmoved("sample-novel"), "varn");
   if (before) {
     before(dir);
     app.git(dir, "add", "-A");

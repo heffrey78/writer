@@ -30,7 +30,7 @@ import { useNarrow } from "../narrow.ts";
 import { cn } from "../ui/cn.ts";
 import { useBookBar } from "../novel/bottom-bar.tsx";
 import { ColorChoice, colorName, TAG_CHIP } from "./note-colors.tsx";
-import { PromoteNoteDialog } from "./promote.tsx";
+import { eventTypesOf, PromoteNoteDialog } from "./promote.tsx";
 import { SheetHandle } from "../ui/sheet-handle.tsx";
 import { Tip } from "../ui/tip.tsx";
 
@@ -83,7 +83,7 @@ export function NotePage({
 
   useEffect(() => void workspace.open([note.file]), [workspace, note.file]);
   // What it can become: what the kind's modules make of a note ("an event"), or a piece.
-  const into = moduleRecordTypes(novel.kind).flatMap((t) => (t.fromNote ? [word({ label: t.def.noun.short ?? t.def.noun.label, plural: plural(t.def.noun.short ?? t.def.noun.label) })] : []));
+  const into = [...eventTypesOf(novel).map((t) => t.words), ...moduleRecordTypes(novel.kind).flatMap((t) => (t.fromNote ? [word({ label: t.def.noun.short ?? t.def.noun.label, plural: plural(t.def.noun.short ?? t.def.noun.label) })] : []))];
   const becomes = [...into.map((x) => x.a), w.piece.a].join(" or ");
   // Pictures, as a scene takes them (#200): dropped, pasted, from Add a picture or the palette.
   const [editor, setEditor] = useState<Editor>();
@@ -181,6 +181,7 @@ export function NotePage({
   });
 
   const becameScene = note.became ? novel.allPieces.find((s) => s.id === note.became) : undefined;
+  const becameEntry = note.became ? novel.entities.find((e) => e.id === note.became) : undefined;
   const becameRecord = note.became ? novel.moduleRecords.find((r) => r.id === note.became) : undefined;
   const becameType = becameRecord && moduleRecordType(novel.kind, becameRecord.type);
   const Heading = embedded && !embedded.modal ? "h2" : "h1";
@@ -298,6 +299,15 @@ export function NotePage({
               </span>
             ))}
           </div>
+        )}
+        {becameEntry && (
+          <p className="text-sm">
+            Became the {(novel.entityTypes.find((t) => t.key === becameEntry.type)?.label ?? becameEntry.type).toLowerCase()}{" "}
+            <Link to={`/novels/${novelId}/bible/${becameEntry.id}`} className="text-accent underline decoration-accent/35 underline-offset-[3px] hover:decoration-accent">
+              “{becameEntry.name}”
+            </Link>
+            .
+          </p>
         )}
         {(becameScene || (becameRecord && becameType)) && (
           <p className="text-sm">

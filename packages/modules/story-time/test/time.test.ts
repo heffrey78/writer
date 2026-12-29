@@ -79,7 +79,7 @@ describe("story time", () => {
     expect(overlaps(book, t)).toEqual([]);
     expect(book.pieces.map((p) => timeFacts(book, p))).toEqual([[], ["A flashback: 81 years before “Now”."], []]);
     // An event's own time places it; the same on an entry that isn't an event places nothing.
-    expect(eventTypes(book)).toEqual(["happening"]);
+    expect(eventTypes(book)).toEqual(["event", "happening"]);
     expect(Object.fromEntries(book.entities.filter((e) => entryInstant(book, e)).map((e) => [e.name, entryInstant(book, e)]))).toEqual({ "The drowning": storyInstant({ at: "1390-10" }, "P1D") });
   });
 

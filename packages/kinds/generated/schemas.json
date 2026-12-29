@@ -1,5 +1,22 @@
 {
   "novel": {
+    "fingerprint": "a2ed08161a0dcaff",
+    "exports": {
+      "book": "v0",
+      "manuscript-order": "v1",
+      "scene": "v2",
+      "entity": "v3",
+      "relationships": "v4",
+      "note": "v5",
+      "task": "v6",
+      "layouts": "v7",
+      "compile": "v8",
+      "part": "v9",
+      "chapter": "v10",
+      "board": "v11"
+    }
+  },
+  "novel@event-files": {
     "fingerprint": "bfff25bf253b51d8",
     "exports": {
       "book": "v0",

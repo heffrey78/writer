@@ -111,6 +111,19 @@ function folded(items: readonly TimelineItem[]): Column[] {
   return out;
 }
 
+/** A row of a list in story time: something in it, or a fold, open (what it holds comes after it) or not. */
+export type FoldedRow = { item: TimelineItem; fold?: undefined } | { fold: Fold; open: boolean; item?: undefined };
+
+/** Things in story time as a list (the outline's), long stretches of events folded as the timeline folds them, those in `open` opened in place. */
+export function foldedRows(items: readonly TimelineItem[], open: ReadonlySet<string>): FoldedRow[] {
+  const place = (some: Column[]): FoldedRow[] =>
+    some.flatMap((c) => (!c.fold ? [{ item: c.item }] : open.has(c.fold.id) ? [{ fold: c.fold, open: true }, ...place(opened(c.fold))] : [{ fold: c.fold, open: false }]));
+  return place(folded(items));
+}
+
+/** Whether there are too many events without a time to list them all: they're one fold. */
+export const foldsUndated = (events: readonly unknown[]) => events.length > LOOSE;
+
 export interface TimelineLayout {
   columns: Column[];
   /** The folds that are open, outer ones before those within them. */

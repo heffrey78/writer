@@ -52,6 +52,17 @@ export function noteAbout(book: Book, id: string): Note | undefined {
   return book.notes.filter((n) => isNoteAbout(n, id)).sort((a, b) => (b.created ?? "").localeCompare(a.created ?? ""))[0];
 }
 
+/** The longest prose that's a summary. */
+const LONGEST = 300;
+
+/** Prose as an entry's summary: one line of plain words. Undefined for prose that's more than that, or none. */
+export function proseAsSummary(body: string): string | undefined {
+  const text = body.trim();
+  // Anything Markdown might read as more than words is for a note, which holds it as it is.
+  if (!text || text.length > LONGEST || /[\r\n\\*_`~<>[\]|]|&[#\w]+;|:\/\//.test(text) || /^(#|[-+=]|\d+[.)])/.test(text)) return undefined;
+  return text;
+}
+
 /** A new note's file: its front matter (id, title, created), then the mention of the entry, then `prose` if any. */
 export function noteAboutText(entity: Pick<Entity, "id" | "name">, id: string, created: string, prose = "", eol = "\n"): string {
   const front = editYaml("", [

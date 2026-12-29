@@ -244,6 +244,9 @@ export const MentionSuggestExtension = Extension.create<MentionSuggestOptions>({
           list.className = "ghw-mention-menu";
           list.setAttribute("role", "listbox");
           list.setAttribute("aria-label", "Mention suggestions");
+          // A long list scrolls: reachable by keyboard for that, though the arrows walk it from the text. Pressing on it never takes the caret.
+          list.tabIndex = 0;
+          list.addEventListener("mousedown", (e) => e.preventDefault());
           let shown: Active | null = null;
 
           const render = (active: Active) => {

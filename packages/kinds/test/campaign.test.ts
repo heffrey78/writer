@@ -36,7 +36,7 @@ describe("the Campaign kind", () => {
     const kind = kindByKey("campaign");
     const w = vocabulary(kind);
     expect([w.book.a, w.piece.count(3), w.level("arc").a, w.codex.One, w.entity.count(2)]).toEqual(["a campaign", "3 scenes", "an arc", "Codex", "2 entries"]);
-    expect(kind.entityTypes.map(typePlural)).toEqual(["NPCs", "Player characters", "Locations", "Factions", "Items", "Quests"]);
+    expect(kind.entityTypes.map(typePlural)).toEqual(["NPCs", "Player characters", "Locations", "Factions", "Items", "Quests", "Events"]);
   });
 
   it("has a prefix of its own for the book, the arc, the session and each type", () => {

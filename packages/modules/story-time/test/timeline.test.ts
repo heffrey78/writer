@@ -16,12 +16,12 @@ describe("the timeline", () => {
   });
 
   it("puts items in lanes by their carrier, the point of view (events off page), plotline or location", () => {
-    expect(timeline(novel, "carrier").lanes.map((l) => l.name)).toEqual(["Ben Varn", "Ada Varn", "Off page"]);
+    expect(timeline(novel, "carrier").lanes.map((l) => l.name)).toEqual(["Ben Varn", "Ada Varn", "Events"]);
     const byPlace = timeline(novel, "location");
     expect(byPlace.lanes[0]!.name).toBe("The Varn Bridge");
     const flood = byPlace.items.find((i) => itemTitle(i) === "The flood of '09")!;
     expect(lanesOf(novel, flood, "location")).toEqual(["loc_br1dg3"]);
-    expect(lanesOf(novel, flood, "carrier")).toEqual(["(off page)"]);
+    expect(lanesOf(novel, flood, "carrier")).toEqual(["(events)"]);
   });
 
   it("says how far apart things are, and when they happen", () => {

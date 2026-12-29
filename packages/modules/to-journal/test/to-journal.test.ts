@@ -90,6 +90,10 @@ describe("making a journal of a journal kept as a novel", () => {
     const scene = "manuscript/01-october-2026/01-thursday-10-08-2026.md";
     expect(await refusal({ ...JOURNAL_AS_NOVEL, [scene]: JOURNAL_AS_NOVEL[scene]!.replace("status: drafted", "status: drafted\npov: char_a1exab") })).toMatch(/point of view/);
     expect(await refusal({ ...JOURNAL_AS_NOVEL, "bible/events/flood.md": "---\nid: evt_f100d0\ntitle: Flood\n---\n" })).toMatch(/off-page events/);
+    // The same once they're entries (#474).
+    const template = readFileSync(new URL("../../../../templates/novel/book.yaml", import.meta.url), "utf8");
+    const declared = template.slice(template.indexOf("entity_fields:"));
+    expect(await refusal({ ...JOURNAL_AS_NOVEL, "book.yaml": `${JOURNAL_AS_NOVEL["book.yaml"]!.trimEnd()}\n${declared}`, "bible/events/flood.md": "---\nid: evt_f100d0\nname: Flood\n---\n" })).toMatch(/has events/);
     expect(await refusal({ ...JOURNAL_AS_NOVEL, "bible/plotlines/work.md": "---\nid: plot_w0rkab\nname: Work\n---\n" })).toMatch(/plotlines/);
     expect(await refusal({ ...JOURNAL_AS_NOVEL, "manuscript/01-october-2026/_chapter.yaml": "id: ch_0ctb26\nscenes: [sc_0810ab, sc_1020ab]\n" })).toMatch(/months and years have titles/);
 
@@ -98,6 +102,20 @@ describe("making a journal of a journal kept as a novel", () => {
     await expect(convertBook(dir, "journal")).rejects.toMatchObject({ code: "BAD_REQUEST", message: expect.stringMatching(/point of view/) });
     expect(git(dir, "rev-parse", "HEAD")).toBe(head);
     expect(git(dir, "status", "--porcelain")).toBe("");
+  });
+
+  it("declares its types' fields for the journal's types, comments and layout kept, those of a type a journal hasn't left out", async () => {
+    const template = readFileSync(new URL("../../../../templates/novel/book.yaml", import.meta.url), "utf8");
+    const own = "  # where I've been\n  location: # places\n    - { key: region, holds: text }\n    - { key: seen_by, holds: entries, type: [character, plotline] }\n    - { key: arc, holds: entry, type: plotline }\n";
+    for (const declared of [template.slice(template.indexOf("entity_fields:")), `entity_fields:\n${own}`]) {
+      const files = { ...JOURNAL_AS_NOVEL, "book.yaml": `${JOURNAL_AS_NOVEL["book.yaml"]!.trimEnd()}\n${declared}` };
+      const done = await toJournal.run(memorySource(files), await loadBook(memorySource(files)));
+      if ("refused" in done) throw new Error(done.refused);
+      const now = Object.fromEntries([...Object.entries(files).filter(([p]) => !done.writes.some((w) => w.path === p)), ...done.writes.flatMap((w) => (typeof w.content === "string" ? [[w.path, w.content]] : []))]);
+      expect((await validate(memorySource(now))).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+      if (declared.includes(own)) expect(now["book.yaml"]).toContain("  # where I've been\n  place: # places\n    - { key: region, holds: text }\n    - { key: seen_by, holds: entries, type: [ person ] }\n");
+      expect(now["book.yaml"]).not.toContain("plotline");
+    }
   });
 
   it("through the server: the book opens afresh as a journal", async () => {

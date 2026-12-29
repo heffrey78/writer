@@ -22,7 +22,7 @@ export async function kindOf(source: Pick<FileSource, "read"> & Partial<Pick<Fil
   const manifest = await readManifest(source);
   const kind = manifest?.kind === undefined ? undefined : knownKind(manifest.kind);
   // In the shape its files are in (D23), where the source can say.
-  return kind && source.list ? shapeIn(source as Pick<FileSource, "list">, kind) : kind;
+  return kind && source.list ? shapeIn(source as Pick<FileSource, "list" | "read">, kind) : kind;
 }
 
 /**
@@ -108,7 +108,7 @@ export async function loadBook(source: FileSource, kind?: BookKind): Promise<Boo
     if (!manifest) diagnostics.push(error("E_MISSING_FILE", MANIFEST, `${MANIFEST} is missing`));
   } else {
     novel.config = config as unknown as NovelFile;
-    novel.entityTypes = entityTypes(config["entity_types"], diagnostics, bookKind, file);
+    novel.entityTypes = entityTypes(config["entity_types"], diagnostics, bookKind, file, isObject(config["entity_fields"]) ? config["entity_fields"] : {});
     // A built-in type's fields, declared for this book (format 3: book.yaml's schema has it), in place of its kind's.
     if (isObject(config["entity_fields"])) {
       for (const [key, list] of Object.entries(config["entity_fields"])) {
@@ -477,12 +477,15 @@ export async function loadBook(source: FileSource, kind?: BookKind): Promise<Boo
   }
 }
 
-function entityTypes(raw: unknown, diagnostics: Diagnostic[], kind: BookKind, file: string): EntityTypeDef[] {
+function entityTypes(raw: unknown, diagnostics: Diagnostic[], kind: BookKind, file: string, declared: Record<string, unknown>): EntityTypeDef[] {
   const types = [...kind.entityTypes];
   const reserved = reservedPrefixes(kind);
   objList(raw).forEach((t, i) => {
     const key = str(t["key"]), prefix = str(t["prefix"]), folder = str(t["folder"]);
     if (!key || !prefix || !folder) return;
+    // A type the kind gained later steps aside for one the book had already, unless the book uses it.
+    const aside = types.findIndex((x) => x.later && declared[x.key] === undefined && (x.key === key || x.prefix === prefix || x.folder === folder));
+    if (aside >= 0) types.splice(aside, 1);
     const clash =
       types.find((x) => x.key === key) ? `key "${key}"` :
       reserved.has(prefix) || types.find((x) => x.prefix === prefix) ? `prefix "${prefix}"` :

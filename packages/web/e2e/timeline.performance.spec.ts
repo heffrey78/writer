@@ -12,7 +12,6 @@ import { expect, test } from "./fixtures.ts";
 
 const EVENTS = 500;
 const BEFORE = 300;
-const TYPE = "  - key: event\n    prefix: hap\n    folder: happenings\n    label: Event\n    is: happening\n    fields:\n      - { key: place, label: Place, holds: entry, type: location }\n      - { key: who, label: Who, holds: entries, type: character }\n";
 const PLACES = ["loc_w0rk5p", "loc_br1dg3", "loc_h0me5t", "loc_5tat10"];
 const DAY = 86_400_000;
 
@@ -31,14 +30,16 @@ test("the timeline opens in under a second with 240 scenes and 500 events", asyn
   }
   expect(k).toBe(240);
   const book = join(dir, "book.yaml");
-  writeFileSync(book, readFileSync(book, "utf8").replace("entity_types:\n", `entity_types:\n${TYPE}`));
-  mkdirSync(join(dir, "bible/happenings"), { recursive: true });
+  const manifest = readFileSync(book, "utf8");
+  // Its folder holds entries, as a book that uses the Novel's events says.
+  if (!/^ {2}event:/m.test(manifest)) writeFileSync(book, `${manifest.trimEnd()}\n${/^entity_fields:/m.test(manifest) ? "" : "entity_fields:\n"}  event:\n    - { key: characters, label: Who, holds: entries, type: character }\n    - { key: locations, label: Where, holds: entries, type: location }\n`);
+  mkdirSync(join(dir, "bible/events"), { recursive: true });
   for (let i = 0; i < EVENTS; i++) {
     // The history two years apart; the rest five in every sixth week.
     const j = i - BEFORE;
     const at = j < 0 ? String(1300 + i * 2) : date(START + (Math.floor(j / 5) * 42 + 1 + (j % 5)) * DAY);
-    const id = `hap_aaaa${ID_ALPHABET[Math.floor(i / 32)]}${ID_ALPHABET[i % 32]}`;
-    writeFileSync(join(dir, "bible/happenings", `${id}.md`), `---\nid: ${id}\nname: Event ${i + 1}\nwhen: { at: "${at}" }\nfields:\n  place: ${PLACES[i % 4]}\n  who: [char_7f3k2q]\n---\n`);
+    const id = `evt_aaaa${ID_ALPHABET[Math.floor(i / 32)]}${ID_ALPHABET[i % 32]}`;
+    writeFileSync(join(dir, "bible/events", `${id}.md`), `---\nid: ${id}\nname: Event ${i + 1}\nwhen: { at: "${at}" }\nfields:\n  characters: [char_7f3k2q]\n  locations: [${PLACES[i % 4]}]\n---\n`);
   }
   app.git(dir, "init", "-q");
   app.git(dir, "add", "-A");

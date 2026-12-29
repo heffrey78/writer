@@ -47,7 +47,9 @@ export function useNewFormat(novelId: string, novel: Book | undefined) {
     ...(notesLeft ? [{ id: "novel.entryNotes", title: `Move ${theirs} notes into your notes…`, group: "Book", run: notes.ask }] : []),
     ...(moveOn
       ? [
-          { id: "novel.shapeAdding", title: moveOn.adding, group: vocabulary(novel!.kind).content.One, run: () => shape.ask("adding") },
+          moveOn.adding
+            ? { id: "novel.shapeAdding", title: moveOn.adding, group: vocabulary(novel!.kind).content.One, run: () => shape.ask("adding") }
+            : { id: "novel.shapeMove", title: moveOn.label, group: "Book", keywords: ["format", "event", "backstory"], run: () => shape.ask() },
         ]
       : []),
   ];
@@ -59,7 +61,7 @@ export function useNewFormat(novelId: string, novel: Book | undefined) {
       const files = done.files.filter((f) => !f.startsWith(".github/"));
       const commit = done.commit;
       show({
-        message: `Moved: ${moveOn!.label.replace(/^Move this [^ ]+ to /, "").replace(/…$/, "")}.`,
+        message: moveOn!.done ?? `Moved: ${moveOn!.label.replace(/^Move this [^ ]+ to /, "").replace(/…$/, "")}.`,
         ...(commit && files.length
           ? { action: { label: "Undo", run: () => void api.bible.undo(novelId, commit, files).then(() => queryClient.invalidateQueries({ queryKey: keys.novel(novelId) }), () => show({ message: "Something has changed since, so it wasn't undone." })) } }
           : {}),
@@ -85,7 +87,7 @@ export function useNewFormat(novelId: string, novel: Book | undefined) {
           open={shape.asking !== false}
           onOpenChange={(open) => (open ? shape.ask() : shape.done())}
           title={`${moveOn.label.replace(/…$/, "")}?`}
-          description={`${shape.asking === "adding" ? `To ${moveOn.adding.replace(/…$/, "").toLowerCase()}, the ${vocabulary(novel!.kind).book.one} moves first. ` : ""}${moveOn.says}`}
+          description={`${shape.asking === "adding" && moveOn.adding ? `To ${moveOn.adding.replace(/…$/, "").toLowerCase()}, the ${vocabulary(novel!.kind).book.one} moves first. ` : ""}${moveOn.says}`}
           action="Move it"
           onConfirm={() => void moveShape()}
         />

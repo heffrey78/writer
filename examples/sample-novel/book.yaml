@@ -73,3 +73,26 @@ entity_fields:
       holds: entries
       type: theme
       reverse: Tested by
+  event:
+    - key: characters
+      label: Who
+      holds: entries
+      type: character
+      card: true
+      reverse: Part of
+      graph: false
+    - key: locations
+      label: Where
+      holds: entries
+      type: location
+      card: true
+      reverse: Happened here
+      graph: false
+    - key: plotlines
+      holds: entries
+      type: plotline
+      reverse: Events
+      graph: false
+    - key: scene
+      label: Written as
+      holds: piece
