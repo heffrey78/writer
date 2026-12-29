@@ -110,8 +110,11 @@ export interface FieldDef {
     | { kind: "entities"; entityType: string; item?: readonly ItemProp[] }
     /** Entries of the book's own types (not its kind's), all in one list: a row on the card for each type. */
     | { kind: "own-entities" }
-    /** When it happens (`{ at }` or `{ day, time }`), with how long under `durationKey`, read and edited together. */
-    | { kind: "story-time"; durationKey: string };
+    /**
+     * When it happens (`{ at }` or `{ day, time }`), with how long under `durationKey`, read and edited
+     * together. A kind with a word for a flashback keeps under `apartKey` the one a piece isn't part of.
+     */
+    | { kind: "story-time"; durationKey: string; apartKey?: string };
   /** Whether mentioning an entry in a piece's prose adds it here, so the list keeps up with the text. */
   mentionAdds?: boolean;
   /**
@@ -265,6 +268,8 @@ export interface BookKind extends Noun {
       label: string;
       /** How a sentence says a thing is ordered by it: "in story time", "by date". */
       in: string;
+      /** What a piece set back in it is called: "flashback". Without it, the kind's pieces are never asked whether they're part of one. */
+      flashback?: string;
       /** The order it gives: "story-time order", "date order". */
       order: string;
     };

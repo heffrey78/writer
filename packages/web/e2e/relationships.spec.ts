@@ -185,7 +185,7 @@ test("relationships as arcs over the scenes, in their kinds' colours and lines, 
   await readAt(page, "The Betrayal");
   await expect(panel(page).getByRole("region", { name: "At “The Betrayal”" }).getByRole("listitem")).toHaveText([
     "Sibling of Ben Varn",
-    "Rivals with Ben Varn, from “The Betrayal”, until “The Last Rivet” (After the bridge betrayal.)",
+    "Rivals with Ben Varn, from “The Betrayal”, until “The Last Rivet”, but not in “The Flood” (After the bridge betrayal.)",
     "Mentee of Tomas Hale",
   ]);
 

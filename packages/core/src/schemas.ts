@@ -83,13 +83,13 @@ function pieceSchema(kind: BookKind): object {
     synopsis: ref("text"),
     status: { enum: kind.statuses.map((s) => s.key) },
   };
-  Object.assign(properties, fieldProperties(kind.fields));
+  Object.assign(properties, fieldProperties(kind.fields, !!kind.words.time?.flashback));
   properties["tags"] = ref("tags");
   return { $schema: scene.$schema, $id: scene.$id, title: scene.title, type: "object", properties, required: ["id", "title"], additionalProperties: false };
 }
 
-/** The schema of declared fields' values, by key, a piece's or a section's. */
-function fieldProperties(fields: readonly FieldDef[]): Record<string, object> {
+/** The schema of declared fields' values, by key, a piece's or a section's; with `flashbacks`, story time's answer that a piece isn't part of one. */
+function fieldProperties(fields: readonly FieldDef[], flashbacks = false): Record<string, object> {
   const properties: Record<string, object> = {};
   for (const f of fields) {
     const t = f.type;
@@ -98,6 +98,7 @@ function fieldProperties(fields: readonly FieldDef[]): Record<string, object> {
     else if (t.kind === "story-time") {
       properties[f.key] = ref("storyTime");
       properties[t.durationKey] = ref("duration");
+      if (flashbacks && t.apartKey) properties[t.apartKey] = ref("id");
     } else if (!t.item?.length) properties[f.key] = ref("idList");
     else {
       // Each item a plain ID, or an object with its ID and what it carries.

@@ -7,11 +7,13 @@ import { useCommands } from "@writer/web/commands.ts";
 import { ExportMenu } from "@writer/web/diagrams/export-menu.tsx";
 import { FieldFilter, fieldFiltersOf, filteredName } from "@writer/web/diagrams/field-filter.tsx";
 import { useNewRecord } from "@writer/web/modules.tsx";
+import type { Workspace } from "@writer/web/novel/workspace.ts";
 import { Button } from "@writer/web/ui/button.tsx";
 import { cn } from "@writer/web/ui/cn.ts";
 import { useViewParams } from "@writer/web/ui/view-params.ts";
 import { columnEnds, defaultLanes, entryWords, eventCount, eventNouns, eventTypes, filteredTimeline, itemId, itemTitle, itemWords, jump, laneModes as modesOf, lanesOf, laneType, nothingTimed, overlaps, recordWords, storyTimeline, timedTypes, timeline, timelineLayout, timelineMermaid, timelineSvg, when, type Fold, type LaneMode, type Timeline, type TimelineItem } from "../core/index.ts";
 import { DayOne } from "./day-one.tsx";
+import { FlashbackQuestions } from "./flashback.tsx";
 
 const SLOT = 152;
 const HEAD = 168;
@@ -32,7 +34,7 @@ export const laneModes = (novel: Book): [LaneMode, string][] =>
  * across the others. Overlaps (someone in two places at once) and undated scenes are listed, and
  * everything is in a table too.
  */
-export function TimelinePage({ novelId, novel }: { novelId: string; novel: Book }) {
+export function TimelinePage({ novelId, novel, workspace }: { novelId: string; novel: Book; workspace: Workspace }) {
   const [params, setParams] = useViewParams();
   const MODES = laneModes(novel);
   const fallback = defaultLanes(novel.kind);
@@ -266,6 +268,8 @@ export function TimelinePage({ novelId, novel }: { novelId: string; novel: Book 
           <p className="text-muted">Nobody is in two places at once.</p>
         )}
       </section>
+
+      <FlashbackQuestions novelId={novelId} novel={novel} workspace={workspace} />
 
       {(t.undated.length > 0 || t.undatedRecords.length > 0 || t.undatedEntries.length > 0) && (
         <section aria-labelledby="undated-heading" className="grid gap-1 text-sm">

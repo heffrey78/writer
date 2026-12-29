@@ -1,7 +1,7 @@
-import { boundName, storyOrder, bookLinks, borrowedBy, changesOverBook, fieldKindKey, namesType, idsIn, isEntryItem, isListField, itemDetails, itemId, listOf, fieldsDifferingAt, fieldGroups, lendersTo, pieceName, readFrontMatter, reverseFields, fieldLabel, fieldsAt, fieldsOfType, fieldText, typePlural, uniqueId, vocabulary, type Book, type Entity, type EntryFieldDef, type FieldChange, type FieldGroup, type FieldValue, type ListItem } from "@writer/core";
+import { boundName, spanAside, storyOrder, bookLinks, borrowedBy, changesOverBook, fieldKindKey, namesType, idsIn, isEntryItem, isListField, itemDetails, itemId, listOf, fieldsDifferingAt, fieldGroups, lendersTo, pieceName, readFrontMatter, reverseFields, fieldLabel, fieldsAt, fieldsOfType, fieldText, typePlural, uniqueId, vocabulary, type Book, type Entity, type EntryFieldDef, type FieldChange, type FieldGroup, type FieldValue, type ListItem } from "@writer/core";
 import { X } from "lucide-react";
 import { ApiError } from "@writer/client";
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 import { api } from "../api.ts";
 import { Button } from "../ui/button.tsx";
@@ -13,7 +13,7 @@ import { ListEditor } from "./list-editor.tsx";
 import { rebased, relinked } from "./reverse-links.ts";
 import { fieldEdit } from "./table-columns.ts";
 import { saidByPath } from "./within.tsx";
-import { sceneItems } from "./pickers.ts";
+import { boundEvents, boundNoun, sceneItems } from "./pickers.ts";
 import { listRows, listValue, type ListRow } from "./list-items.ts";
 import { AddButton, EditorButtons, EditorFrame, FieldRows, PencilButton, readField, type InPlace } from "./profile.tsx";
 
@@ -80,6 +80,7 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
   const changesAnything = changesOverBook(novel, entity);
   const [asked, setAsked] = useState(false);
   const quiet = changing && !changesAnything && !asked;
+  const events = useMemo(() => (changing ? boundEvents(novel) : []), [novel, changing]);
   const picker = useRef<HTMLSelectElement>(null);
   useEffect(() => {
     if (asked) picker.current?.focus();
@@ -164,10 +165,10 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
           )}
           {history.length > 0 && place.editing !== part && (
             <ul aria-label={`Changes of ${label.toLowerCase()}`} className="grid gap-0.5 text-[13px] text-muted">
-              {history.map((c) => (
+              {history.map((c, i) => (
                 <li key={`${c.since}:${String(c.value)}`} className="flex items-center gap-1">
                   <span className="min-w-0 flex-1">
-                    From “{title(c.since)}”: {c.value === null ? "nothing" : readField(c.value, novel, f)}
+                    From “{title(c.since)}”{spanAside(novel, { since: c.since, until: history[i + 1]?.since })}: {c.value === null ? "nothing" : readField(c.value, novel, f)}
                   </span>
                   <button
                     type="button"
@@ -207,6 +208,16 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
                 {p.title ? pieceName(novel, p) : `Untitled ${w.piece.one}`}
               </option>
             ))}
+            {/* A change may start at an event as well (D32): the entry as it was once that had happened. */}
+            {events.length > 0 && (
+              <optgroup label="Events">
+                {events.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
         </div>
       )}
@@ -224,7 +235,7 @@ export function EntryFields({ novelId, novel, entity, place, save, compact, at, 
           ) : null}
           {!changesAnything && (
             <p className="text-muted">
-              Nothing of {entity.name} changes over the {w.book.one} yet. To set a change, show it as of {w.piece.a} and edit a field: its new value holds from that {w.piece.one} on.
+              Nothing of {entity.name} changes over the {w.book.one} yet. To set a change, show it as of {boundNoun(novel)} and edit a field: its new value holds from then on.
             </p>
           )}
         </div>

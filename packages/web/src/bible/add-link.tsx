@@ -1,4 +1,4 @@
-import { boundName, linkChoices, linkItemIndex, linkText, linkThere, linkWhere, vocabulary, withNestingOffers, type Book, type Entity, type ItemProp, type Link, type LinkChanges, type LinkRequest } from "@writer/core";
+import { boundName, linkChoices, linkItemIndex, linkText, linkThere, linkWhere, vocabulary, withNestingOffers, spanAside, type Book, type Entity, type ItemProp, type Link, type LinkChanges, type LinkRequest } from "@writer/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { MoreHorizontal } from "lucide-react";
 import { Dialog, DropdownMenu } from "radix-ui";
@@ -12,7 +12,7 @@ import { Confirm } from "../ui/confirm.tsx";
 import { Field } from "../ui/field.tsx";
 import { Picker } from "../ui/picker.tsx";
 import type { ShownLink } from "./link-rows.ts";
-import { entityItems, sceneItems, boundItems } from "./pickers.ts";
+import { boundItems, boundNoun, entityItems } from "./pickers.ts";
 
 /*
  * Links by their kind and their ends (D29, #438): the writer picks what kind of link and with whom,
@@ -162,8 +162,8 @@ export function AddLinkDialog({ novelId, novel: book, entity, onClose, onAdded }
           </div>
           <Picker label="With" items={items} value={withOther} onChange={setOther} placeholder={`Choose ${words.entity.a}…`} />
           <DetailInputs props={props} values={details} onChange={(k, v) => setDetails({ ...details, [k]: v })} />
-          <Picker label="From" items={sceneItems(novel)} value={since} onChange={setSince} placeholder="The beginning" allowNone />
-          <Picker label="Until" items={sceneItems(novel)} value={until} onChange={setUntil} placeholder="The end" allowNone />
+          <Picker label="From" items={boundItems(novel)} value={since} onChange={setSince} placeholder="The beginning" allowNone />
+          <Picker label="Until" items={boundItems(novel)} value={until} onChange={setUntil} placeholder="The end" allowNone />
           <Field label="Note" value={note} onChange={(e) => setNote(e.target.value)} />
           <p role="status" className="text-sm text-muted empty:hidden">
             {there ? `That's there already: ${linkText(novel, there, entity.id)}.` : ""}
@@ -181,10 +181,10 @@ export function AddLinkDialog({ novelId, novel: book, entity, onClose, onAdded }
   );
 }
 
-/** What a link says beside its name: its details, what it holds from and until, and its note. */
+/** What a link says beside its name: its details, what it holds from and until, where a flashback makes a gap in that, and its note. */
 export function LinkSays({ novel, link }: { novel: Book; link: Link }) {
   const span = [link.since && `from ${boundName(novel, link.since)}`, link.until && `until ${boundName(novel, link.until)}`].filter(Boolean).join(", ");
-  const said = `${link.details}${span && ` · ${span}`}${link.note ? ` · ${link.note}` : ""}`;
+  const said = `${link.details}${span && ` · ${span}${spanAside(novel, link, (name) => name)}`}${link.note ? ` · ${link.note}` : ""}`;
   return said ? <span className="text-muted">{said}</span> : null;
 }
 
@@ -241,7 +241,7 @@ export function useLinkMenus(novelId: string, novel: Book, entity: Entity): { me
           <DropdownMenu.Content align="end" className="z-50 min-w-40 rounded-md border border-rule bg-raised p-1 shadow-lg">
             {(["end", "edit", "remove"] as const).map((kind) => (
               <DropdownMenu.Item key={kind} className={MENU_ITEM} onSelect={() => setDialog({ kind, shown })}>
-                {{ end: `End it at ${vocabulary(novel.kind).piece.a}…`, edit: "Edit…", remove: "Remove" }[kind]}
+                {{ end: `End it at ${boundNoun(novel)}…`, edit: "Edit…", remove: "Remove" }[kind]}
               </DropdownMenu.Item>
             ))}
           </DropdownMenu.Content>
@@ -300,7 +300,7 @@ function EndLinkDialog({ novelId, novel, entity, shown: { link, twins }, onClose
         }}
         className="grid gap-3"
       >
-        <Picker label="It no longer holds from" items={boundItems(novel, link.until)} value={at} onChange={setAt} placeholder={`Choose ${vocabulary(novel.kind).piece.a}…`} />
+        <Picker label="It no longer holds from" items={boundItems(novel, link.until)} value={at} onChange={setAt} placeholder={`Choose ${boundNoun(novel)}…`} />
         {end.isError && <ErrorAlert title="Couldn't end it">{end.error.message}</ErrorAlert>}
         <div className="flex justify-end gap-2">
           <Button onClick={onClose}>Cancel</Button>

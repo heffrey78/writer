@@ -148,7 +148,7 @@ describe("a span that starts or ends at an event (D32)", () => {
     const holding = (to: string) => across(book, (at) => linksOf(book, "fct_debt00", at).some((l) => l.other === to));
     expect(holding(ADA)).toBe("···●●·●●");
     expect(holding(BEN)).toBe("●●●··●··");
-    expect(graphAt(book, BETRAYAL, { types: ["fact", "character"] }).list.map((l) => l.text)).toContain("The debt: About Ada Varn, from “The quarrel”");
+    expect(graphAt(book, BETRAYAL, { types: ["fact", "character"] }).list.map((l) => l.text)).toContain("The debt: About Ada Varn, from “The quarrel”, but not in “The Flood”");
     expect(spansNaming(book, "hap_r0wr0w").entries.map((e) => e.name)).toEqual(["The debt"]);
     expect(spansNaming(book, "hap_0ath00").entries).toEqual([]);
   });

@@ -14,13 +14,14 @@ import { itemTitle, when } from "./timeline.ts";
  */
 
 export * from "./facts.ts";
+export * from "./flashbacks.ts";
 export * from "./folds.ts";
 export * from "./order.ts";
 export * from "./snapshots.ts";
 export * from "./time.ts";
 export * from "./timeline.ts";
 
-export const WHEN_FIELD: FieldDef = { key: WHEN.key, label: "When", type: { kind: "story-time", durationKey: WHEN.durationKey } };
+export const WHEN_FIELD: FieldDef = { key: WHEN.key, label: "When", type: { kind: "story-time", durationKey: WHEN.durationKey, apartKey: WHEN.apartKey } };
 
 /** The story time some pieces span: their earliest and latest, as read ("Day 1, 09:10"); dated ones first, as the timeline orders them. */
 export function storySpan(novel: Book, scenes: Piece[]): { from: string; to: string } | undefined {

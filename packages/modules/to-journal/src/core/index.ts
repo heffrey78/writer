@@ -144,6 +144,8 @@ export const toJournal: Conversion = {
       else if (path.endsWith(".md")) {
         const front = readFrontMatter(text) ?? {};
         const fix: YamlEdit[] = [];
+        // A journal has no flashbacks to be part of or not (story time's answer, in a novel).
+        if (front["not_in_flashback"] !== undefined) fix.push({ path: ["not_in_flashback"], remove: true });
         const status = typeof front["status"] === "string" ? STATUS[front["status"]] : undefined;
         if (status) fix.push({ path: ["status"], value: status });
         if (!storyTimeValue(front["when"])) {

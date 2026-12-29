@@ -1,4 +1,5 @@
 import { bookLinks, linkKinds, linksAt, linkStyle, type Link } from "./links.ts";
+import { spanAside } from "./story-order.ts";
 import { type SeriesSlot } from "./palette.ts";
 import { carrierOf, countWords, entriesOf, entryIds, itemsOf, mentions, levelLabel, sectionById, sectionsAt, graphTypes, type Section, type Entity, type Book, type ItemProp, type Relationship, type Piece } from "./index.ts";
 
@@ -12,15 +13,15 @@ import { carrierOf, countWords, entriesOf, entryIds, itemsOf, mentions, levelLab
 /** A section's title, or its level and number for one without ("Chapter 3"). */
 export const chapterTitle = (novel: Book, chapter: Section) => chapter.title ?? `${levelLabel(novel, chapter.level)} ${sectionsAt(novel, chapter.level).findIndex((s) => s.id === chapter.id) + 1}`;
 
-/** A relationship as a sentence from `id`'s side: "Rivals with Ben Varn, from “The Betrayal” (After the bridge betrayal.)". */
-export function describeRelationship(novel: Book, id: string, r: Relationship): string {
+/** A relationship as a sentence from `id`'s side: "Rivals with Ben Varn, from “The Betrayal”, but not in “The Flood” (After the bridge betrayal.)"; without `gaps`, just its start and end as they're written. */
+export function describeRelationship(novel: Book, id: string, r: Relationship, gaps = true): string {
   const type = novel.relationshipTypes.find((t) => t.key === r.type);
   const forward = r.from === id;
   const label = (forward || type?.symmetric ? type?.label : (type?.inverse_label ?? type?.label)) ?? r.type;
   const other = novel.entities.find((e) => e.id === (forward ? r.to : r.from))?.name ?? (forward ? r.to : r.from);
   const at = (id: string) => novel.allPieces.find((s) => s.id === id)?.title ?? novel.entities.find((e) => e.id === id)?.name ?? id;
   const when = [r.since && `from “${at(r.since)}”`, r.until && `until “${at(r.until)}”`].filter(Boolean).join(", ");
-  return `${label} ${other}${when ? `, ${when}` : ""}${r.note ? ` (${r.note})` : ""}`;
+  return `${label} ${other}${when ? `, ${when}${gaps ? spanAside(novel, r) : ""}` : ""}${r.note ? ` (${r.note})` : ""}`;
 }
 
 /** A link as a sentence from its start, as the graph's list says it: "Marta Hollin: Faction The Watch, until “Session 2”". */
@@ -29,7 +30,7 @@ export function describeLink(novel: Book, link: Link): string {
   const name = (id: string) => novel.entities.find((e) => e.id === id)?.name ?? id;
   const at = (id: string) => novel.allPieces.find((s) => s.id === id)?.title ?? novel.entities.find((e) => e.id === id)?.name ?? id;
   const when = [link.since && `from “${at(link.since)}”`, link.until && `until “${at(link.until)}”`].filter(Boolean).join(", ");
-  return `${name(link.from)}: ${link.label} ${name(link.to)}${link.details}${when ? `, ${when}` : ""}`;
+  return `${name(link.from)}: ${link.label} ${name(link.to)}${link.details}${when ? `, ${when}${spanAside(novel, link)}` : ""}`;
 }
 
 /** An entity on the relationship graph, where it's drawn. */

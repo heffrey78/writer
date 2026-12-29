@@ -81,6 +81,14 @@ describe("making a journal of a journal kept as a novel", () => {
     expect(body(readFileSync(join(dir, "entries/01-october-2026/02-tuesday-10-20-2026.md"), "utf8"))).toBe(body(JOURNAL_AS_NOVEL["manuscript/01-october-2026/02-tuesday-10-20-2026.md"]!));
   });
 
+  it("leaves behind the answer that a scene isn't part of a flashback, which a journal has none of (#475)", async () => {
+    const day = "manuscript/01-october-2026/02-tuesday-10-20-2026.md";
+    const dir = journalAsNovel(fresh("answered"), { ...JOURNAL_AS_NOVEL, [day]: JOURNAL_AS_NOVEL[day]!.replace("status: idea\n", "status: idea\nnot_in_flashback: sc_0810ab\n") });
+    await convertBook(dir, "journal");
+    expect((await validate(nodeSource(dir))).diagnostics).toEqual([]);
+    expect(readFileSync(join(dir, "entries/01-october-2026/02-tuesday-10-20-2026.md"), "utf8")).not.toContain("not_in_flashback");
+  });
+
   it("refuses what a journal has no place for, saying so, and writes nothing", async () => {
     const refusal = async (files: Record<string, string>) => {
       const book = await loadBook(memorySource(files));

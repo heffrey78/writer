@@ -19,7 +19,7 @@ const base: BookKind = {
     codex: { label: "Story bible", plural: "Story bibles", short: "Bible" },
     entity: { label: "Entry", plural: "Entries", article: "an" },
     map: { label: "Story map", plural: "Story maps" },
-    time: { label: "Story time", in: "in story time", order: "story-time order" },
+    time: { label: "Story time", in: "in story time", order: "story-time order", flashback: "flashback" },
     subject: "story",
   },
   folders: { content: "manuscript", codex: "bible", notes: "notes" },
