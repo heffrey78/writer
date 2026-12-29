@@ -27,7 +27,7 @@ import {
 } from "@writer/editor";
 import { ChapterEditor, FindReplace, SceneEditor, useWritingModes, WordCount, type SpellService } from "@writer/editor/react";
 import type { Editor } from "@tiptap/core";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { BookPlus, Plus } from "lucide-react";
 import { Button } from "../ui/button.tsx";
@@ -158,6 +158,15 @@ export function WritingView({ novelId, novel, workspace, view, spell, entries }:
     editor.on("focus", mark);
     return () => void editor.off("focus", mark);
   }, [editor, viewId]);
+  // Opened at its top, its title and details in sight, wherever the last one was scrolled to: one
+  // scrolling area shows them all. What goes to a passage scrolls to it after, once its text is in the
+  // editor. A run keeps its own place, and a phone's page is left as it was.
+  const page = useRef<HTMLDivElement>(null);
+  const opensAtTop = !narrow && !("run" in view);
+  useLayoutEffect(() => {
+    if (!opensAtTop) return;
+    for (let at = page.current?.parentElement; at; at = at.parentElement) at.scrollTop = 0;
+  }, [viewId]); // eslint-disable-line react-hooks/exhaustive-deps
   const loaded = paths.every((p) => files[p]);
 
   useEffect(() => {
@@ -537,6 +546,7 @@ export function WritingView({ novelId, novel, workspace, view, spell, entries }:
       <NameReviewBar novelId={novelId} novel={novel} workspace={workspace} />
       {formatting && !narrow && <FormattingBar editor={editor} className="sticky top-0 z-10 border-b border-rule bg-paper px-6 py-1" />}
       <div
+        ref={page}
         className="mx-auto grid w-full max-w-[calc(var(--ghw-prose-measure)+3rem)] flex-1 content-start gap-3 px-6 py-6"
         onContextMenu={(e) => {
           // On a phone, a long-press is Android's: its own toolbar, with Raise an issue… added (#95).

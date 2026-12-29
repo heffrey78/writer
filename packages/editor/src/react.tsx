@@ -41,6 +41,7 @@ export interface SceneEditorProps {
   /** Accessible name of the text area. */
   label: string;
   placeholder?: string;
+  /** Put the caret in the text once it's shown, without scrolling to it. */
   autofocus?: boolean;
   className?: string;
   /** Receives the TipTap editor once it exists, for commands and state outside the component. */
@@ -100,34 +101,39 @@ function useMentionInfoExtension(callbacks: MentionCallbacks | undefined) {
 const movingAround = [TrailingParagraphExtension, Gapcursor, Dropcursor.configure({ color: false, width: 3, class: "ghw-dropcursor" })];
 
 /**
- * TipTap focuses a new editor a moment after mounting it (in a timeout). A dialog opened meanwhile
- * keeps the focus, such as the palette opened while a scene was still loading: what's typed in it
- * mustn't land in the text. One on its way out (closed, while it fades) doesn't. This timeout, set as
- * the editor mounts, runs just before TipTap's.
+ * Focus a new editor without scrolling: a piece opens at its page's top, with its title and details in
+ * sight, however far down its text begins, and the caret waits in the text. The first key typed brings
+ * it into view. TipTap's own autofocus scrolls to the caret (in typewriter mode, to its line), so this
+ * does its work: TipTap's runs a moment after the editor is mounted, in a timeout, and this timeout, set
+ * as the editor mounts, runs just before it.
+ *
+ * ProseMirror's focus, not TipTap's command, even one told not to scroll: in WebKit the command focuses
+ * the text before its selection is in the page, which ProseMirror takes for the browser losing the
+ * caret, and scrolls to the one it puts back. The selection is at the start already, as the editor is made.
+ *
+ * A dialog opened meanwhile keeps the focus, such as the palette opened while a scene was still
+ * loading: what's typed in it mustn't land in the text. One on its way out (closed, while it fades)
+ * doesn't.
  *
  * TipTap makes the editor as React renders it, which may be a while before React shows it: a phone's
  * Go to that made a new scene was still on the page, holding the focus, and the text never took it
  * (CI). An editor not on the page yet is focused once it is, unless a dialog has the focus by then.
  */
-function keepDialogFocus({ editor }: { editor: Editor }) {
-  const wanted = editor.options.autofocus;
-  if (wanted === false || wanted === null) return;
-  const dialogHasFocus = () => {
+function focusInPlace({ editor }: { editor: Editor }) {
+  if (!editor.options.autofocus) return;
+  const focus = () => {
     const dialog = document.activeElement?.closest('[role="dialog"]:not([data-state="closed"]), [role="alertdialog"]:not([data-state="closed"])');
-    return !!dialog && !dialog.contains(editor.view.dom);
+    if (!dialog || dialog.contains(editor.view.dom)) editor.view.focus();
   };
   setTimeout(() => {
     if (editor.isDestroyed) return;
-    if (editor.view.dom.isConnected) {
-      if (dialogHasFocus()) editor.options.autofocus = false;
-      return;
-    }
     editor.options.autofocus = false;
+    if (editor.view.dom.isConnected) return focus();
     let frames = 0;
     const shown = () => {
       if (editor.isDestroyed || ++frames > SHOWN_WITHIN) return;
       if (!editor.view.dom.isConnected) return void requestAnimationFrame(shown);
-      if (!dialogHasFocus()) editor.commands.focus(wanted);
+      focus();
     };
     requestAnimationFrame(shown);
   });
@@ -291,7 +297,7 @@ export function SceneEditor({
       attributes: { role: "textbox", "aria-multiline": "true", "aria-label": label, class: "ghw-prose" },
     },
     autofocus,
-    onMount: keepDialogFocus,
+    onMount: focusInPlace,
     onBeforeCreate: ({ editor }) => setInitialMarkdown(editor, known.current),
     onUpdate: ({ editor }) => {
       if (pending.current) clearTimeout(pending.current.timer);
@@ -370,6 +376,7 @@ export interface ChapterEditorProps {
   label: string;
   /** The book's words: a scene's boundary is named with its piece's ("Scene: The Station"). */
   words: EditorWords;
+  /** Put the caret in the text once it's shown, without scrolling to it. */
   autofocus?: boolean;
   className?: string;
   /** Receives the TipTap editor once it exists, for commands and state outside the component. */
@@ -462,7 +469,7 @@ export function ChapterEditor({
       attributes: { role: "textbox", "aria-multiline": "true", "aria-label": label, class: "ghw-prose ghw-chapter" },
     },
     autofocus,
-    onMount: keepDialogFocus,
+    onMount: focusInPlace,
     onBeforeCreate: ({ editor }) => {
       editor.options.content = parseChapter(scenes, editor.schema) as unknown as Content;
     },
