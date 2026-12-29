@@ -1,4 +1,4 @@
-import type { Book } from "@writer/core";
+import type { Book, Piece } from "@writer/core";
 import { entryInstant, eventTypes, pieceInstant, type StoryInstant } from "./time.ts";
 
 /*
@@ -7,13 +7,30 @@ import { entryInstant, eventTypes, pieceInstant, type StoryInstant } from "./tim
  */
 
 /** Where something sits: dates first, then numbered days no date places among them (as the timeline has them), then a book with no times at all. */
-interface Place {
+export interface Place {
   scale: 0 | 1 | 2;
   start: number;
 }
 
-const placeOf = (at: StoryInstant): Place => ({ scale: at.dated ? 0 : 1, start: at.start });
-const compare = (a: Place, b: Place) => a.scale - b.scale || a.start - b.start;
+export const placeOf = (at: StoryInstant): Place => ({ scale: at.dated ? 0 : 1, start: at.start });
+export const compare = (a: Place, b: Place) => a.scale - b.scale || a.start - b.start;
+
+/**
+ * Where each piece is, in reading order, and how far the story had got before it. An undated piece is
+ * at the furthest point reached before it, undated opening pieces at the first time the book gives.
+ */
+export function piecePlaces(book: Book): { piece: Piece; at?: StoryInstant; place: Place; reached: Place }[] {
+  const at = book.pieces.map((p) => pieceInstant(book, p));
+  const first = at.find((x) => x !== undefined);
+  let furthest: Place = first ? placeOf(first) : { scale: 2, start: 0 };
+  return book.pieces.map((piece, i) => {
+    const own = at[i];
+    const reached = furthest;
+    const place = own ? placeOf(own) : reached;
+    if (compare(place, reached) > 0) furthest = place;
+    return { piece, ...(own ? { at: own } : {}), place, reached };
+  });
+}
 
 /**
  * The IDs of the book's pieces and events in story order. An undated piece is at the furthest point the
@@ -22,15 +39,7 @@ const compare = (a: Place, b: Place) => a.scale - b.scale || a.start - b.start;
  * times is in reading order, after its events. An event with no time isn't in it.
  */
 export function orderInStory(book: Book): string[] {
-  const at = book.pieces.map((p) => pieceInstant(book, p));
-  const first = at.find((x) => x !== undefined);
-  let reached: Place = first ? placeOf(first) : { scale: 2, start: 0 };
-  const pieces = book.pieces.map((p, i) => {
-    const own = at[i];
-    const place = own ? placeOf(own) : reached;
-    if (compare(place, reached) > 0) reached = place;
-    return { id: p.id, place, tie: i };
-  });
+  const pieces = piecePlaces(book).map(({ piece, place }, i) => ({ id: piece.id, place, tie: i }));
   const types = new Set(eventTypes(book));
   const events = book.entities
     .filter((e) => types.has(e.type) && e.when)

@@ -95,7 +95,7 @@ export function apartInTime(timeline: StoryTimeline): TimelineItem[] {
 }
 
 /** The module's field: when a piece happens, with how long under `duration`. */
-export const WHEN = { key: "when", durationKey: "duration" } as const;
+export const WHEN = { key: "when", durationKey: "duration", apartKey: "not_in_flashback" } as const;
 
 /**
  * When a piece happens, and for how long: its `when` field, read as story time. With its book, read

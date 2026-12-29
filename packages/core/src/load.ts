@@ -42,8 +42,8 @@ export async function loadBook(source: FileSource, kind?: BookKind): Promise<Boo
   const bookKind = await shapeIn(source, withModules(kind ?? named ?? kindByKey(NOVEL_KIND)));
   const { content, codex, notes: notesFolder } = bookKind.folders;
   const recordTypes = recordTypesOf(bookKind);
-  // The front-matter keys of the kind's fields (story time's two).
-  const fieldKeys = bookKind.fields.flatMap((f) => (f.type.kind === "story-time" ? [f.key, f.type.durationKey] : [f.key]));
+  // The front-matter keys of the kind's fields (story time's three).
+  const fieldKeys = bookKind.fields.flatMap((f) => (f.type.kind === "story-time" ? [f.key, f.type.durationKey, ...(f.type.apartKey ? [f.type.apartKey] : [])] : [f.key]));
   const order = `${content}/_order.yaml`;
   const novel: Book = {
     kind: bookKind,

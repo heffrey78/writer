@@ -1,4 +1,4 @@
-import { recordTypesOf, vocabulary, type Book, type BookKind, type Entity, type ModuleRecord, type Note, type RecordTypeDef, type Vocabulary } from "@writer/core";
+import { recordTypesOf, vocabulary, type Book, type BookKind, type Entity, type Piece, type ModuleRecord, type Note, type RecordTypeDef, type Vocabulary } from "@writer/core";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useState } from "react";
@@ -71,6 +71,9 @@ export interface OutlineView {
 
 /** What a module offers under a story-time editor once a day of the story has become a date: dating Day 1 from it. */
 export type DayToDate = (view: { novelId: string; novel: Book; day: number; date: string; done: () => void }) => ReactNode;
+
+/** What a module asks about a piece on its card, under its details, or nothing: whether it's part of the flashback before it. `piece` as it's written now. */
+export type PieceQuestion = (view: BookView & { piece: Piece }) => ReactNode;
 
 /** A section a module adds to the profile of an entry of a type: a plotline's beats. */
 export interface ProfileSection {
@@ -174,6 +177,7 @@ export interface WebModule {
   outlineOrders?: readonly OutlineOrder[];
   outlineViews?: readonly OutlineView[];
   dayToDate?: DayToDate;
+  pieceQuestion?: PieceQuestion;
   pageActions?: readonly PageAction[];
   pictureFiles?: readonly PictureFileType[];
   /** Commands in the palette while a book that uses it is open. Its views are offered under "Go to" without asking. */
@@ -283,6 +287,9 @@ export const moduleOutlineViews = (kind: BookKind): OutlineView[] => webModulesO
 
 /** What the book's modules offer once a day of the story has become a date. */
 export const moduleDayToDate = (kind: BookKind): DayToDate[] => webModulesOf(kind).flatMap((m) => (m.dayToDate ? [m.dayToDate] : []));
+
+/** What the book's modules ask about a piece. */
+export const modulePieceQuestions = (kind: BookKind): PieceQuestion[] => webModulesOf(kind).flatMap((m) => (m.pieceQuestion ? [m.pieceQuestion] : []));
 
 /** The book's modules' records as the app shows them, each with its type's declaration (its words), in the order its kind lists them. */
 export const moduleRecordTypes = (kind: BookKind): (WebRecordType & { def: RecordTypeDef })[] =>

@@ -22,7 +22,7 @@ describe("the relationship graph at a scene", () => {
     const rivals = view.edges.find((e) => e.label === "Rivals with")!;
     expect(rivals).toMatchObject({ tone: "series-8", line: "dashed", directed: false });
     expect(view.edges.find((e) => e.label === "Mentor of")).toMatchObject({ directed: true });
-    expect(view.list.map((l) => l.text)).toContain("Ada Varn: Rivals with Ben Varn, from “The Betrayal”, until “The Last Rivet” (After the bridge betrayal.)");
+    expect(view.list.map((l) => l.text)).toContain("Ada Varn: Rivals with Ben Varn, from “The Betrayal”, until “The Last Rivet”, but not in “The Flood” (After the bridge betrayal.)");
   });
 
   it("shows characters by default, with their saved positions; other types on request", () => {

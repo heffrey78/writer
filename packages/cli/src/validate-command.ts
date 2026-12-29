@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { styleText } from "node:util";
-import { boundName, linksOf, validate, type Book, type Diagnostic } from "@writer/core";
+import { boundName, spanAside, linksOf, validate, type Book, type Diagnostic } from "@writer/core";
 import { nodeSource } from "@writer/core/node";
 
 export interface ValidateOptions {
@@ -65,7 +65,7 @@ function linksReport(book: Book, id: string, out: (s: string) => void): number {
   for (const { link, other, label } of mine) {
     const file = link.relationship?.file ?? book.entities.find((e) => e.id === link.from)?.file ?? "";
     const span = [link.since ? `from ${piece(link.since)}` : "", link.until ? `until ${piece(link.until)}` : ""].filter(Boolean).join(" ");
-    out(`  ${label} ${name(other)}${link.details}${span ? `, ${span}` : ""}${link.note ? ` (${link.note})` : ""}  ${styleText("dim", file)}`);
+    out(`  ${label} ${name(other)}${link.details}${span ? `, ${span}${spanAside(book, link)}` : ""}${link.note ? ` (${link.note})` : ""}  ${styleText("dim", file)}`);
   }
   return 0;
 }

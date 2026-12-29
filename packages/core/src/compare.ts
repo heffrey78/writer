@@ -330,7 +330,7 @@ function compareEntries(before: Book, after: Book): EntryComparison[] {
 }
 
 function compareRelationships(before: Book, after: Book): RelationshipComparison[] {
-  const sentence = (novel: Book, r: Relationship) => `${nameOf(novel, r.from)}: ${describeRelationship(novel, r.from, r)}`;
+  const sentence = (novel: Book, r: Relationship) => `${nameOf(novel, r.from)}: ${describeRelationship(novel, r.from, r, false)}`;
   const same = (x: Relationship, y: Relationship) => x.from === y.from && x.to === y.to && x.type === y.type && x.since === y.since && x.until === y.until && x.note === y.note;
   const a = new Map(before.relationships.map((r) => [r.id, r]));
   const b = new Map(after.relationships.map((r) => [r.id, r]));

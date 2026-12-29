@@ -66,8 +66,8 @@ test("a field and a link that start at an event say so by its name, hold from it
   await palette(page, "keeper: old marsh");
   const profile = page.getByRole("region", { name: "Old Marsh", exact: true });
   const links = profile.getByRole("region", { name: "Links" });
-  await expect(links.getByRole("definition")).toHaveText(["Ada Varn · from The keeper retires"]);
-  await expect(profile.getByText("From “The keeper retires”: Retired")).toBeVisible();
+  await expect(links.getByRole("definition")).toHaveText(["Ada Varn · from The keeper retires, but not in The Flood"]);
+  await expect(profile.getByText("From “The keeper retires”, but not in “The Flood”: Retired")).toBeVisible();
   await both(page);
 
   const asOf = profile.getByRole("combobox", { name: "As of" });
@@ -86,7 +86,7 @@ test("a field and a link that start at an event say so by its name, hold from it
   await dialog.getByRole("textbox", { name: "Note" }).fill("Taught her to row.");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(links.getByRole("definition")).toHaveText(["Ada Varn · from The keeper retires · Taught her to row."]);
+  await expect(links.getByRole("definition")).toHaveText(["Ada Varn · from The keeper retires, but not in The Flood · Taught her to row."]);
   expect(readFileSync(join(dir, "bible/keepers/keeper.md"), "utf8")).toContain("since: hap_1eave0");
 });
 

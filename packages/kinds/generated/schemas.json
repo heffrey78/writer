@@ -1,6 +1,6 @@
 {
   "novel": {
-    "fingerprint": "a2ed08161a0dcaff",
+    "fingerprint": "757a8f658cf15c67",
     "exports": {
       "book": "v0",
       "manuscript-order": "v1",
@@ -17,7 +17,7 @@
     }
   },
   "novel@event-files": {
-    "fingerprint": "bfff25bf253b51d8",
+    "fingerprint": "5e5613814acdc560",
     "exports": {
       "book": "v0",
       "manuscript-order": "v1",
