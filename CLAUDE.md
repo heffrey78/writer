@@ -1,6 +1,6 @@
 # Writer
 
-Writer is a local-first writing app for desktop (Tauri) and Android, a general base where each kind of book gets its own words, structure and features. The kinds are Novel, Journal, Campaign (tabletop RPG) and Non-fiction. A book is a git repository of plain Markdown and YAML, synced through GitHub. Books sit on a shelf: a journal is one book, and so is a novel or a campaign.
+Writer is a local-first writing app for desktop (Tauri) and Android, a general base where each kind of book gets its own words, structure and features. The kinds are Novel, Journal, Campaign (tabletop RPG), Non-fiction and Recipe book. A book is a git repository of plain Markdown and YAML, synced through GitHub. Books sit on a shelf: a journal is one book, and so is a novel or a campaign.
 
 **Writer should not try to be everything to everyone.** A feature belongs in the base only if every kind wants it. Anything else goes in a module that some kinds use.
 
