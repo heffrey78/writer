@@ -1,4 +1,4 @@
-import { carrierOf, carryingField, countWords, entryIds, pieceValues, readFields, proseText, recordEntries, typesThatAre, vocabulary, word, type Book, type Entity, type ModuleRecord, type Piece } from "@writer/core";
+import { carrierOf, carryingField, countWords, entryIds, pieceValues, readFields, proseText, recordEntries, statusWord, typesThatAre, vocabulary, word, type Book, type Entity, type ModuleRecord, type Piece } from "@writer/core";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -264,7 +264,7 @@ export function OutlineTimeCards({ novelId, novel }: { novelId: string; novel: B
               </Link>
               {item.scene.synopsis && <p className="text-muted">{item.scene.synopsis}</p>}
               <p className="text-xs text-muted">
-                {item.scene.status}
+                {statusWord(novel.kind, item.scene.status)}
                 {carrierOf(novel.kind, item.scene) && ` · ${name(carrierOf(novel.kind, item.scene))}`}
               </p>
             </li>

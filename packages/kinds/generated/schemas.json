@@ -99,5 +99,20 @@
       "part": "v9",
       "chapter": "v10"
     }
+  },
+  "recipes": {
+    "fingerprint": "4189eb571d8d5908",
+    "exports": {
+      "book": "v0",
+      "manuscript-order": "v1",
+      "scene": "v2",
+      "entity": "v3",
+      "relationships": "v4",
+      "note": "v5",
+      "task": "v6",
+      "layouts": "v7",
+      "compile": "v8",
+      "chapter": "v9"
+    }
   }
 }

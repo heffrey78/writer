@@ -14,6 +14,7 @@ Each book stands on your shelf: a novel is one book, and so is a journal or a ca
 | **Journal** | Years (if you want them), months and entries | Index: people, places, events, values | Today's entry, the Journal page, a calendar |
 | **Campaign** | Arcs and sessions | Codex: NPCs, player characters, locations, factions, items, quests, events | A prep sheet for every session, notes from the table |
 | **Non-fiction book** | Parts (if you want them), chapters and sections | Index: sources, people, concepts, claims | Citations from footnotes, and a bibliography |
+| **Recipe book** | Chapters and recipes | Index: ingredients, sources | What a recipe makes and how long it takes, on its card; a new recipe starts with its headings, Ingredients and Method |
 
 Writer doesn't try to be everything to everyone. A feature that only some kinds want is a module those kinds use, not a part of every book ([D14](https://github.com/heffrey78/writer/issues/10)). A journal keeper never sees the word "scene".
 
@@ -36,6 +37,10 @@ A session starts as a prep sheet (strong start, scenes, secrets and clues, NPCs,
 Sections go from outline to draft, revised and checked. A footnote cites a source by mentioning it from the index. Compiled, it reads as the short form ("Darwin, Vegetable Mould"), and the book ends with a bibliography of the sources it draws on.
 
 ![A non-fiction book: a chapter's sections, with a footnote citing a source](docs/screenshots/nonfiction.png)
+
+### Recipe book
+
+A recipe is plain text: a list under **Ingredients** and steps under **Method**, so it reads as a recipe on GitHub or in any editor. It goes from to try, to adjusting, to keeper. Mention an ingredient or a source and it joins the recipe's details, and its page in the index lists every recipe that uses it.
 
 ### Novel
 
@@ -163,7 +168,7 @@ npm run build
 npx writer serve
 ```
 
-Your browser opens on your shelf, where you can start a new book of any kind, open a folder or clone one from GitHub. To try a sample book, use `npx writer serve examples/sample-novel`, or `sample-journal`, `sample-campaign` or `sample-nonfiction`.
+Your browser opens on your shelf, where you can start a new book of any kind, open a folder or clone one from GitHub. To try a sample book, use `npx writer serve examples/sample-novel`, or `sample-journal`, `sample-campaign`, `sample-nonfiction` or `sample-recipes`.
 
 - **[USER.md](USER.md)**: the guide for writers: the shelf, each kind of book, writing, the index, diagrams, dictation, the phone, GitHub, compiling and the command line.
 - **[DEVELOPER.md](DEVELOPER.md)**: the guide for contributors: architecture, packages, kinds and modules, tests, the desktop and Android apps, and releases.

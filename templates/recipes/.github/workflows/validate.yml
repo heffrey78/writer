@@ -1,0 +1,20 @@
+name: Validate book
+
+on:
+  push:
+  pull_request:
+
+# It only reads the book: its token can do nothing else.
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Check structure and references
+        run: node .github/writer/validate.mjs

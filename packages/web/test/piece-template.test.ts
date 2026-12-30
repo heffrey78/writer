@@ -13,4 +13,10 @@ describe("a kind's piece template", () => {
     expect(template).toBeTruthy();
     expect(serializeProse(parseProse(template))).toBe(template);
   });
+
+  it("of a recipe comes back as it went in: its two headings", () => {
+    const template = kindByKey("recipes").piece.template!;
+    expect(template).toBe("## Ingredients\n\n## Method\n");
+    expect(serializeProse(parseProse(template))).toBe(template);
+  });
 });

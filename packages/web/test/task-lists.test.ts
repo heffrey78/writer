@@ -92,7 +92,7 @@ describe("a task's time", () => {
 });
 
 describe("each kind's words for tasks", () => {
-  it("is Tasks for the Novel and Non-fiction, To do for the Journal and the Campaign, with their headings", () => {
+  it("is Tasks for the Novel and Non-fiction, To do for the Journal, the Campaign and the Recipe book, with their headings", () => {
     const said = (key: string) => {
       const w = vocabulary(kindByKey(key));
       return [w.task.Many, w.task.a, w.now, w.next];
@@ -101,6 +101,7 @@ describe("each kind's words for tasks", () => {
     expect(said("nonfiction")).toEqual(["Tasks", "a task", "Now", "Next"]);
     expect(said("journal")).toEqual(["To do", "a to-do", "Today", "Coming up"]);
     expect(said("campaign")).toEqual(["To do", "a to-do", "Before the next session", "Later"]);
+    expect(said("recipes")).toEqual(["To do", "a to-do", "Now", "Next"]);
   });
 });
 

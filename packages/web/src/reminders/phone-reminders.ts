@@ -33,7 +33,7 @@ export interface PhoneReminder {
 
 /** What a task is called in a book of `kind`: "To do" in a journal or a campaign, "Task" elsewhere. */
 export function taskWord(kind: string | undefined): string {
-  return kind === "journal" || kind === "campaign" ? "To do" : "Task";
+  return kind === "journal" || kind === "campaign" || kind === "recipes" ? "To do" : "Task";
 }
 
 /**

@@ -22,7 +22,7 @@ export interface PageReminder extends ShelfReminder {
 
 /** What each kind calls tasks: "To do" for the Journal and the Campaign, "Tasks" for the others. */
 export function taskWord(kind?: string): string {
-  return kind === "journal" || kind === "campaign" ? "To do" : "Tasks";
+  return kind === "journal" || kind === "campaign" || kind === "recipes" ? "To do" : "Tasks";
 }
 
 const day = (instant: number, zone: string) => wallOf(instant, zone).slice(0, 10);

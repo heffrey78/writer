@@ -193,6 +193,7 @@ describe.each([
   ["journal", "examples/sample-journal"],
   ["campaign", "examples/sample-campaign"],
   ["nonfiction", "examples/sample-nonfiction"],
+  ["recipes", "examples/sample-recipes"],
 ])("%s template", (kind, sample) => {
   const dir = join(repo, "templates", kind);
 
@@ -248,6 +249,20 @@ describe.each([
     expect(app.diagnostics.map((d) => [d.code, d.pointer ?? d.line])).toEqual([["W_TASK_TICK", 2], ["E_REF_TYPE", "/entries/0"], ["E_SCHEMA", "/remind/1"]]);
     expect(JSON.parse(r.stdout).diagnostics).toEqual(app.diagnostics);
   });
+
+  it("and its vendored compiler makes the files the app makes, in another time zone", async () => {
+    const book = join(tmp, `compiled-${kind}`);
+    cpSync(join(repo, sample), book, { recursive: true });
+    for (const args of [["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "Draft"]]) spawnSync("git", ["-C", book, ...args]);
+    const [byApp, byBundle] = [join(tmp, `${kind}-by-app`), join(tmp, `${kind}-by-bundle`)];
+    expect(await runCompile(book, { out: byApp }, () => {})).toBe(0);
+    const r = node([join(dir, ".github/writer/compile.mjs"), book, "--out", byBundle], repo, { TZ: "Pacific/Kiritimati" });
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    const files = readdirSync(byApp).sort();
+    expect(files).toHaveLength(3);
+    expect(readdirSync(byBundle).sort()).toEqual(files);
+    for (const f of files) expect(readFileSync(join(byBundle, f)).equals(readFileSync(join(byApp, f))), f).toBe(true);
+  }, 60_000);
 
   it("and its sample book's snapshots are current", () => {
     for (const book of [dir, join(repo, sample)]) {

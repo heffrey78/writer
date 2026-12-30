@@ -24,6 +24,7 @@ describe("the desktop's reminders, as the shell is handed them", () => {
   it("says the task, the book and the time, in the kind's words", () => {
     expect(taskWord("journal")).toBe("To do");
     expect(taskWord("campaign")).toBe("To do");
+    expect(taskWord("recipes")).toBe("To do");
     expect(taskWord("novel")).toBe("Tasks");
     expect(taskWord("nonfiction")).toBe("Tasks");
     const now = at("2026-12-03T06:00:00Z"); // 07:00 in Stockholm

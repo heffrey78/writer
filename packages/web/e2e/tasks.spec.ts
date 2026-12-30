@@ -31,6 +31,7 @@ for (const { name, words, now, piece, pieceTab, passage } of [
   { name: "journal", words: { many: "To do", one: "to-do" }, now: "Today", piece: "ent_28sep0", pieceTab: "Entry", passage: "had already counted forty curlew" },
   { name: "campaign", words: { many: "To do", one: "to-do" }, now: "Before the next session", piece: "scn_0ne001", pieceTab: "Scene", passage: "asks them to find out why" },
   { name: "nonfiction", words: { many: "Tasks", one: "task" }, now: "Now", piece: "sec_th3w0r", pieceTab: "Section", passage: "Few naturalists of his day agreed" },
+  { name: "recipes", words: { many: "To do", one: "to-do" }, now: "Now", piece: "rcp_st3w01", pieceTab: "Recipe", passage: "Better on the second day" },
 ] as const) {
   test(`a ${name}'s ${words.many}: made, dated, repeated, timed, ticked by keyboard, and one about a passage`, async ({ page, app }) => {
     test.setTimeout(150_000);

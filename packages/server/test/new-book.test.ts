@@ -136,6 +136,21 @@ describe("Library.create", () => {
     }
   });
 
+  it("starts a recipe book from its own template: a chapter with a first recipe and its headings (#493)", async () => {
+    const library = await openLibrary();
+    expect((await library.kinds()).map((k) => k.label)).toContain("Recipe book");
+    const book = await library.create({ kind: "recipes", title: "Suppers" });
+    const result = await validate(nodeSource(book.path));
+    expect(result.diagnostics).toEqual([]);
+    expect(result.novel.pieces.map((p) => [p.title, p.status, p.body])).toEqual([["Recipe 1", "to-try", result.novel.kind.piece.template]]);
+    expect(readFileSync(join(book.path, "book.yaml"), "utf8")).toMatch(/^id: rb_[0-9a-z]{6}$/m);
+    expect(filesIn(book.path)).toEqual(filesIn(templateOf("recipes")));
+    expect(filesIn(book.path)).toEqual(expect.arrayContaining(["recipes/_order.yaml", "index/ingredients/.gitkeep", "index/sources/.gitkeep", "notes/.gitkeep"]));
+    for (const file of filesIn(book.path).filter((f) => !f.startsWith(".github/"))) {
+      expect(readFileSync(join(book.path, file), "utf8"), file).not.toMatch(/_temp1a\b/);
+    }
+  });
+
   it("refuses a kind it has no template for, leaving nothing behind", async () => {
     const library = await openLibrary();
     await expect(library.create({ kind: "almanac", title: "Almanac" })).rejects.toMatchObject({ code: "UNKNOWN_KIND" });

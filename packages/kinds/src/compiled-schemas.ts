@@ -7,13 +7,14 @@ import * as novelEventFiles from "../generated/schemas-novel-event-files.js";
 import * as journal from "../generated/schemas-journal.js";
 import * as nonfiction from "../generated/schemas-nonfiction.js";
 import * as novel from "../generated/schemas-novel.js";
+import * as recipes from "../generated/schemas-recipes.js";
 
 /**
  * The shipped kinds' schema validators, compiled ahead of time (scripts/compile-schemas.ts), for where
  * code can't be compiled at run time: the engine in a page (#51). Core uses a kind's only while its
  * schemas are those they were compiled from.
  */
-const MODULES: Record<string, Record<string, ValidateFunction>> = { novel, "novel@event-files": novelEventFiles, journal, campaign, "campaign@sessions": campaignSessions, nonfiction };
+const MODULES: Record<string, Record<string, ValidateFunction>> = { novel, "novel@event-files": novelEventFiles, journal, campaign, "campaign@sessions": campaignSessions, nonfiction, recipes };
 
 export function useCompiledKindSchemas(): void {
   for (const [key, { fingerprint, exports }] of Object.entries(meta)) {

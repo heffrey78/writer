@@ -1,4 +1,4 @@
-import { carrierOf, filterValueText, pieceSections, vocabulary, type Book, type Piece } from "@writer/core";
+import { carrierOf, filterValueText, pieceSections, statusWord, vocabulary, type Book, type Piece } from "@writer/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { GripVertical } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
@@ -156,7 +156,7 @@ export function OutlineCards({ novelId, novel, workspace }: { novelId: string; n
                   </div>
                   {scene.synopsis && <p className="text-muted">{scene.synopsis}</p>}
                   <p className="text-xs text-muted">
-                    {scene.status}
+                    {statusWord(novel.kind, scene.status)}
                     {carrierOf(novel.kind, scene) && ` · ${name(carrierOf(novel.kind, scene))}`}
                   </p>
                 </li>
@@ -181,7 +181,7 @@ export function FieldFilters({ novel, filter, setFilter }: { novel: Book; filter
       {filtersOf(novel).map((d) => (
         <FilterSelect key={d.param} label={d.label} value={filter[d.param]} onChange={(v) => setFilter(d.param, v)} options={entries(d.entityType).map((e) => [e.id, filterValueText(novel, { key: d.param, value: e.id })])} />
       ))}
-      <FilterSelect label="Status" value={filter["status"]} onChange={(v) => setFilter("status", v)} options={novel.kind.statuses.map((s) => [s.key, s.key])} />
+      <FilterSelect label="Status" value={filter["status"]} onChange={(v) => setFilter("status", v)} options={novel.kind.statuses.map((s) => [s.key, statusWord(novel.kind, s.key)])} />
     </>
   );
 }

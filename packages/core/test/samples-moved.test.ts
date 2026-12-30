@@ -34,7 +34,8 @@ function pairs(book: Book): Record<string, string[]> {
 }
 
 describe("the sample books, moved (#444)", () => {
-  const names = readdirSync(examples);
+  // The recipe book came after the move: it never had relationships to move.
+  const names = readdirSync(examples).filter((name) => name !== "sample-recipes");
   it("are the five, each with a copy as it was", () => {
     expect(names).toEqual(["sample-campaign", "sample-field-guide", "sample-journal", "sample-nonfiction", "sample-novel"]);
     expect(readdirSync(before)).toEqual(names);
