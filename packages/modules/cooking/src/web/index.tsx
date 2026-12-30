@@ -7,12 +7,13 @@ import { useNotice } from "@writer/web/novel/notice.tsx";
 import { underWay } from "../core/index.ts";
 import { CookRoute } from "./cook-page.tsx";
 import { CookedBefore } from "./history.tsx";
+import { TimersStrip } from "./timers-strip.tsx";
 import { keepSession, sessionOf, useSession } from "./sessions.ts";
 
 /*
  * Cooking's web half (#494): the page a recipe is cooked on, and Cook this, on the recipe, its card
  * and in the palette. One under way is resumed, or started again. Under it, when it was cooked before
- * (#495).
+ * (#495). Its timers show over every page of the book (#496).
  */
 
 const cookPath = (novelId: string, recipeId: string) => `/novels/${novelId}/cook/${recipeId}`;
@@ -58,6 +59,7 @@ function CookThis({ novelId, piece }: { novelId: string; piece: Piece }) {
 export const cookingWeb: WebModule = {
   id: "cooking",
   views: [{ path: "cook", label: "Cook", icon: CookingPot, render: (view) => <CookRoute {...view} /> }],
+  strip: (view) => <TimersStrip {...view} />,
   pieceActions: [
     {
       key: "cook",

@@ -265,6 +265,131 @@ test("keeps what was typed when a cooking can't be saved, and says why", async (
   await expect(page.getByText(/^Cooked once, on /).first()).toContainText("“Good.”");
 });
 
+/** A sound card for the test, as the machine's may have none: it counts the notes rung, or refuses as WebKit does without one. */
+async function hearRings(page: Page, { refuses = false } = {}) {
+  await page.addInitScript((refuses) => {
+    const heard = { notes: 0 };
+    const param = () => ({ value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {} });
+    const node = () => ({ connect: (to: unknown) => to, frequency: param(), gain: param(), start: () => void (heard.notes += 1), stop() {} });
+    class Sound {
+      state = "suspended";
+      currentTime = 0;
+      destination = node();
+      createOscillator = node;
+      createGain = node;
+      resume = () => (refuses ? Promise.reject(new DOMException("Failed to start the audio device", "InvalidStateError")) : Promise.resolve(void (this.state = "running")));
+    }
+    Object.assign(window, { heard, AudioContext: Sound });
+  }, refuses);
+}
+const heard = (page: Page) => page.evaluate(() => (window as unknown as { heard: { notes: number } }).heard.notes);
+const timers = (page: Page) => page.getByRole("region", { name: "Timers" });
+
+test("times two steps at once, over every page, and rings until it's answered", async ({ page, app }) => {
+  await hearRings(page);
+  await countWakeLocks(page);
+  await page.clock.install({ time: new Date("2026-12-30T18:00:00") });
+  await stew(page, app);
+  await expect(timers(page)).toHaveCount(0);
+  await page.getByRole("link", { name: "Cook this" }).first().click();
+  await page.getByRole("button", { name: "Start a timer for 1 minute, step 2" }).click();
+  await expect(said(page)).toHaveText("Timer started for 1 minute, step 2. It rings only while this book is open and the device is awake.");
+  await expect(page.getByText("Timer started. It rings only while this book is open and the device is awake.")).toBeVisible();
+  // The step to do now has its time in the palette.
+  await palette(page, "Start a timer for");
+  await expect(timers(page).getByRole("listitem")).toHaveCount(2);
+  await expect(timers(page).getByRole("link", { name: /^Step 2: Stir in the garlic/ })).toBeVisible();
+  await audit(page);
+
+  // On another page they go on, and the screen's kept on for them.
+  await page.getByRole("link", { name: "Notes", exact: true }).first().click();
+  await expect(page.getByRole("heading", { level: 1, name: "Notes" })).toBeVisible();
+  await expect.poll(() => held(page)).toBe(1);
+  await page.clock.fastForward(30_000);
+  await expect(timers(page).getByRole("timer").first()).toHaveText(/^0:(30|2\d)$/);
+  expect(await heard(page)).toBe(0);
+  await page.clock.fastForward(31_000);
+  await expect(timers(page).getByRole("alert")).toHaveText(/^Time’s up\. Step 2: Stir in the garlic/);
+  await expect.poll(() => heard(page)).toBeGreaterThan(0);
+  const rung = await heard(page);
+  await page.clock.runFor(4000);
+  expect(await heard(page)).toBeGreaterThan(rung);
+  await audit(page);
+
+  // One more minute, then stopped: it's quiet.
+  await timers(page).getByRole("button", { name: /^One more minute: Step 2/ }).click();
+  await expect(timers(page).getByRole("alert")).toHaveText("");
+  await page.clock.fastForward(61_000);
+  await expect(timers(page).getByText(/^Time’s up/).last()).toBeVisible();
+  await timers(page).getByRole("button", { name: /^Stop the timer: Step 2/ }).click();
+  await expect(timers(page).getByRole("listitem")).toHaveCount(1);
+  const quiet = await heard(page);
+  await page.clock.runFor(6000);
+  expect(await heard(page)).toBe(quiet);
+  await palette(page, "Stop the timer: Step 1");
+  await expect(timers(page)).toHaveCount(0);
+  await expect.poll(() => held(page)).toBe(0);
+});
+
+test("says when the device can't play a timer's sound, and shows it all the same", async ({ page, app }) => {
+  await hearRings(page, { refuses: true });
+  await page.clock.install({ time: new Date("2026-12-30T18:00:00") });
+  await stew(page, app);
+  await palette(page, "Cook this recipe");
+  await page.getByRole("button", { name: "Start a timer for 1 minute, step 2" }).click();
+  await expect(page.getByText("Timer started. This device can’t play its sound, so watch for it at the top of the page.").first()).toBeVisible();
+  await expect(said(page)).toContainText("can’t play its sound");
+  await page.clock.fastForward(61_000);
+  await expect(timers(page).getByRole("alert")).toHaveText(/^Time’s up/);
+  expect(await heard(page)).toBe(0);
+});
+
+test("keeps a timer right through a reload, says how long ago one ended, and is answered over a dialog", async ({ page, app }) => {
+  await page.clock.install({ time: new Date("2026-12-30T18:00:00") });
+  await stew(page, app);
+  await palette(page, "Cook this recipe");
+  await page.getByRole("button", { name: "Start a timer for 1 minute, step 2" }).click();
+  await page.clock.fastForward(20_000);
+  await page.reload();
+  await expect(timers(page).getByRole("timer")).toHaveText(/^0:(40|3\d)$/);
+  // Away while it ended.
+  const url = page.url();
+  await page.goto("about:blank");
+  await page.clock.fastForward(12 * 60_000);
+  await page.goto(url);
+  await expect(timers(page).getByRole("timer")).toHaveText("Time’s up, 11 minutes ago");
+
+  // A note open over the page doesn't keep it from being answered, or close as it is.
+  await page.goto(url.replace(/\/cook\/.*/, "/note/note_h0ney0"));
+  const note = page.getByRole("dialog");
+  await expect(note).toBeVisible();
+  await timers(page).getByRole("button", { name: /^Stop the timer/ }).click();
+  await expect(timers(page)).toHaveCount(0);
+  await expect(note).toBeVisible();
+});
+
+test("leaves the writing its room under a timer, in focus mode too", async ({ page, app }) => {
+  await stew(page, app);
+  await palette(page, "Cook this recipe");
+  await page.getByRole("button", { name: "Start a timer for 1 minute, step 2" }).click();
+  await page.getByRole("link", { name: "Leave" }).click();
+  const text = page.getByRole("textbox", { name: "Recipe text" });
+  await text.click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type(" Eat it hot.");
+  const fits = async () => {
+    await expect(timers(page)).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText("Eat it hot.")).toBeInViewport({ ratio: 1 });
+    // Nothing of the window itself scrolls away.
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
+  };
+  await fits();
+  await palette(page, "Focus mode");
+  await expect(page.getByRole("link", { name: "Writer: your books" })).toHaveCount(0);
+  await page.keyboard.type(" At once.");
+  await fits();
+});
+
 test.describe("on a phone", () => {
   const { viewport, deviceScaleFactor, isMobile, hasTouch, userAgent } = devices["Pixel 7"]!;
   test.use({ viewport, deviceScaleFactor, isMobile, hasTouch, userAgent });
@@ -292,6 +417,16 @@ test.describe("on a phone", () => {
     expect(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, innerWidth))).toBeLessThanOrEqual(page.viewportSize()!.width);
     await audit(page);
     await show.getByRole("button", { name: /^Ingredients/ }).tap();
+    await audit(page);
+
+    // Timers stay at the top of the screen as the page scrolls.
+    await show.getByRole("button", { name: /^Steps/ }).tap();
+    await page.getByRole("button", { name: "Start a timer for 1 minute, step 2" }).tap();
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    await expect(timers(page)).toBeInViewport({ ratio: 1 });
+    const short = await timers(page).evaluate((strip) => [...strip.querySelectorAll<HTMLElement>("button, a")].filter((e) => e.offsetHeight < 44).map((e) => `${e.textContent}: ${e.offsetHeight}`));
+    expect(short).toEqual([]);
+    expect(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, innerWidth))).toBeLessThanOrEqual(page.viewportSize()!.width);
     await audit(page);
 
     await page.getByRole("button", { name: "Finish…" }).tap();

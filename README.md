@@ -42,7 +42,7 @@ Sections go from outline to draft, revised and checked. A footnote cites a sourc
 
 A recipe is plain text: a list under **Ingredients** and steps under **Method**, so it reads as a recipe on GitHub or in any editor. It goes from to try, to adjusting, to keeper. Mention an ingredient or a source and it joins the recipe's details, and its page in the index lists every recipe that uses it.
 
-**Cook this** opens a recipe to cook from: large words, one step standing out at a time, the amounts scaled to the servings you want, and the screen kept on. Leave it, and it resumes where you were. When it's done, say how it went: the recipe keeps each time it was cooked, with your notes.
+**Cook this** opens a recipe to cook from: large words, one step standing out at a time, the amounts scaled to the servings you want, a timer for each step that names a time, and the screen kept on. Leave it, and it resumes where you were. When it's done, say how it went: the recipe keeps each time it was cooked, with your notes.
 
 ### Novel
 

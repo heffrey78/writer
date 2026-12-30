@@ -14,16 +14,22 @@ const phone = (on: boolean) => {
   asked = asked.then(() => import("@tauri-apps/api/core")).then(({ invoke }) => invoke("keep_screen_on", { on })).catch(() => {});
 };
 
+/** How many hold it on Android. */
+let holds = 0;
+
 /** Keep the screen on until the function returned is called. */
 export function keepAwake(): () => void {
   if (onAndroid) {
     // The page going away without leaving the view (reloaded) would keep the shell's hold.
     const gone = () => phone(false);
     window.addEventListener("pagehide", gone);
-    phone(true);
+    // The shell has one hold for the page, so it's let go with the last of the page's own (a timer's, #496).
+    if (holds++ === 0) phone(true);
+    let held = true;
     return () => {
       window.removeEventListener("pagehide", gone);
-      phone(false);
+      if (held && --holds === 0) phone(false);
+      held = false;
     };
   }
   let lock: WakeLockSentinel | undefined;
