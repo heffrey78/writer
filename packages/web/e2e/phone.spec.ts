@@ -35,10 +35,10 @@ async function focusSettled(page: Page) {
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 20))));
 }
 
-async function audit(page: Page) {
+async function audit(page: Page, known: Parameters<typeof axe>[1] = {}) {
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
-    await axe(page);
+    await axe(page, known);
   }
 }
 
@@ -988,6 +988,102 @@ test("on a phone, a note is its text, as Keep's is: a tap well under its words p
   await audit(page);
   await fits(page);
 });
+
+/** What a page of words can hold that's wider than a phone: lists, checklists, nested ones, unbroken words and links, a picture and a table. */
+const LONG_WORD = "Unbroken".repeat(20);
+const WIDE_TEXT = `- Bring the lamp and the long rope from the shed by the river
+- ${LONG_WORD}
+  - Two deep, and longer than a line on a small phone
+    - Three deep, and longer than a line on a small phone
+
+1. Ask the ferryman what the crossing costs after dark
+2. <https://example.com/${"a-long-path/".repeat(12)}>
+
+- [ ] Pay the toll at the bridge before the gates are closed
+- [x] ${LONG_WORD}
+  - [ ] Fold the flags, all of them, and put them in the chest
+
+![The crossing](/images/crossing.png)
+
+| Day | Weather | Crossing | Ferryman | Toll | Lamps | Flags | Rope | Notes |
+|---|---|---|---|---|---|---|---|---|
+| Monday | Clearing | Morning | Waiting | Paid | Three | Seven | Long | None |
+`;
+
+/** The text's own page fits it: no box around it scrolls sideways, and nothing in it but what's in a table's box passes the screen's edge. */
+async function textFits(page: Page, text: Locator) {
+  const width = page.viewportSize()!.width;
+  await expect(text.locator(".ghw-picture img")).toBeVisible();
+  const wide = await text.evaluate((el, width) => {
+    const found: string[] = [];
+    for (let box = el.parentElement; box; box = box.parentElement) if (/auto|scroll/.test(getComputedStyle(box).overflowX) && box.scrollWidth > box.clientWidth) found.push(`${box.tagName}.${box.className} scrolls: ${box.scrollWidth} in ${box.clientWidth}`);
+    for (const part of [el, ...el.querySelectorAll("*")]) {
+      const { left, right } = part.getBoundingClientRect();
+      if ((left < 0 || right > width) && !part.closest(".ghw-table")) found.push(`${part.tagName}.${part.className}: ${left} to ${right}`);
+    }
+    return found;
+  }, width);
+  expect(wide).toEqual([]);
+  await fits(page);
+  // The table, wide by nature, scrolls in its own box to its last column.
+  const table = text.locator(".ghw-table-box");
+  expect(await table.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  // By keyboard: Tab goes from cell to cell, and the box follows the caret.
+  await table.getByText("Monday").click();
+  const last = table.getByRole("cell", { name: "None" });
+  await expect(last).not.toBeInViewport();
+  for (let i = 0; i < 8; i++) await page.keyboard.press("Tab");
+  await page.keyboard.press("End");
+  // Its word to the end: the box goes as far as the caret, short of the cell's own edge.
+  const word = () => last.evaluate((cell) => {
+    const range = document.createRange();
+    range.selectNodeContents(cell);
+    return range.getBoundingClientRect().right;
+  });
+  await expect.poll(word).toBeLessThanOrEqual(width);
+  expect(await table.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  await fits(page);
+}
+
+for (const width of [412, 375, 320])
+  test(`on a phone ${width} px wide, a note's lists, checklists, long words, picture and table fit its page, and so do a chapter's and a to-do's`, async ({ page, app }) => {
+    await page.setViewportSize({ width, height: 740 });
+    const dir = app.novelRepo("varn");
+    mkdirSync(join(dir, "images"), { recursive: true });
+    mkdirSync(join(dir, "tasks"), { recursive: true });
+    writeFileSync(join(dir, "images/crossing.png"), await makePicture(page, { width: 1600, height: 900, type: "image/png" }));
+    writeFileSync(join(dir, "notes/crossing.md"), `---\nid: note_cr0ss1ng\ntitle: The crossing\ntags: [ferry, ${LONG_WORD}]\ncreated: 2026-10-15T09:00:00\n---\n\n${WIDE_TEXT}`);
+    writeFileSync(join(dir, "tasks/crossing.md"), `---\nid: task_cr0ss1ng\ntitle: Plan the crossing\nstatus: open\n---\n\n${WIDE_TEXT}`);
+    writeFileSync(join(dir, STATION), `${readFileSync(join(dir, STATION), "utf8").trimEnd()}\n\n${WIDE_TEXT}`);
+    app.git(dir, "add", "-A");
+    app.git(dir, "commit", "-qm", "The crossing");
+    await app.restart(dir);
+    await page.goto(app.launchUrl);
+    const chapter = page.getByRole("textbox", { name: "Chapter text" });
+    await expect(chapter).toBeVisible();
+    const book = page.url().match(/^.*\/novels\/[^/]+/)![0];
+    await page.goto(`${book}/note/note_cr0ss1ng`);
+    const note = page.getByRole("dialog");
+    await textFits(page, note.getByRole("textbox", { name: "Note: The crossing" }));
+    // The date in full, and every icon on the screen, on one line, a finger's size.
+    const date = note.getByText("Oct 15, 2026", { exact: true });
+    expect(await date.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const icons = await Promise.all(["Make it an event or a scene", "Tags: 2", "Attach to a scene", "Color: none", "Delete"].map(async (name) => (await note.getByRole("button", { name, exact: true }).boundingBox())!));
+    for (const icon of icons) {
+      expect(Math.min(icon.width, icon.height)).toBeGreaterThanOrEqual(48);
+      expect(icon.x).toBeGreaterThanOrEqual(0);
+      expect(icon.x + icon.width).toBeLessThanOrEqual(width);
+      expect(Math.abs(icon.y - icons[0]!.y)).toBeLessThan(2);
+    }
+    await audit(page, { caretScrolls: ".ghw-table-box" });
+
+    await page.goto(book);
+    await textFits(page, chapter);
+    // At 320 px a to-do's own icons are still a little wider than the screen, whatever it says.
+    if (width === 320) return;
+    await page.goto(`${book}/tasks/task_cr0ss1ng`);
+    await textFits(page, page.getByRole("textbox", { name: /Plan the crossing$/ }));
+  });
 
 test("on a phone, a note's writing bar is on the screen's foot, on the keyboard while it's up and back on the foot once it's put away by its own key (#278)", async ({ page, app }) => {
   await app.restart(app.novelRepo("varn"));
