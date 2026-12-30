@@ -36,6 +36,12 @@ grep -q 'WRITER_ANDROID_DEBUG_KEYSTORE' gen/android/app/build.gradle.kts || cat 
 
 android { signingConfigs { getByName("debug") { System.getenv("WRITER_ANDROID_DEBUG_KEYSTORE")?.let { storeFile = file(it) } } } }
 GRADLE
+# What opens the app again after Android closed it behind (a notification's tap, a share, Dictate) comes
+# as a new intent before Tauri has loaded the plugins, and is dropped. Kept as the activity's own, it's
+# what WriterPlugin reads as it loads (#497).
+activity=gen/android/app/src/main/java/io/github/heffrey78/writer/MainActivity.kt
+grep -q 'onNewIntent' "$activity" || sed -i 's/^class MainActivity : TauriActivity() {$/&\n  override fun onNewIntent(intent: android.content.Intent) {\n    setIntent(intent)\n    super.onNewIntent(intent)\n  }\n/' "$activity"
+grep -q 'onNewIntent' "$activity" || { echo "MainActivity.kt isn't as Tauri made it: onNewIntent wasn't added." >&2; exit 1; }
 # An APK of the last build would be taken for this one's.
 rm -rf gen/android/app/build/outputs/apk
 "${tauri[@]}" android build --debug --apk --target "$target"

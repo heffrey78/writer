@@ -160,9 +160,13 @@ class TimerReceiver : BroadcastReceiver() {
             }
         }
 
-        /** What has ended and isn't rung by a page shown, then the next armed. Only where alarms are allowed: the page says which it is. */
+        /**
+         * What has ended and isn't rung by a page shown, then the next armed. Only where alarms and
+         * notifications are allowed: the page says which it is, and one that couldn't be shown isn't
+         * taken as shown, so it still can be once they are.
+         */
         fun ring(context: Context) {
-            if (exactAllowed(context)) {
+            if (exactAllowed(context) && notificationsAllowed(context)) {
                 val due = synchronized(this) {
                     val all = read(context)
                     val due = all.due(System.currentTimeMillis(), if (inFront) shownBook else null)
