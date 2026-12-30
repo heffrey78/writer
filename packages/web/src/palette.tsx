@@ -34,16 +34,42 @@ function remember(id: string): void {
 
 /**
  * How well a command matches what's typed, from its title and keywords (the first keyword is the
- * title): the start of the title, then anywhere in it, then every word somewhere. 0 hides it.
+ * title): the title itself, then its start, then anywhere in it, then a whole keyword, then every word
+ * somewhere. 0 hides it.
  */
 export function rank(_value: string, search: string, keywords: string[] = []): number {
   const q = search.trim().toLowerCase();
   if (!q) return 1;
   const title = (keywords[0] ?? "").toLowerCase();
-  if (title.startsWith(q)) return 1;
+  if (title.replace(/…$/, "") === q) return 1;
+  if (title.startsWith(q)) return 0.9;
   if (title.includes(q)) return 0.8;
+  if (keywords.some((k) => k.toLowerCase() === q)) return 0.6;
   const haystack = keywords.join(" ").toLowerCase();
   return q.split(/\s+/).every((word) => haystack.includes(word)) ? 0.5 : 0;
+}
+
+const keywordsOf = (c: Command) => [c.title, c.group, ...(c.keywords ?? [])];
+
+/**
+ * The groups with a command that matches what's typed, the one with the best match first, and each
+ * group's best first; as they were given where matches are equal. The palette orders them itself:
+ * cmdk sorts the commands within a group but never the groups, so "new scene" had "New note on this
+ * scene" first, from a group listed sooner.
+ */
+export function matching(groups: [string, Command[]][], search: string): [string, Command[]][] {
+  if (!search.trim()) return groups;
+  return groups
+    .map(([group, list]) => {
+      const found = list
+        .map((c) => ({ c, score: rank(c.title, search, keywordsOf(c)) }))
+        .filter((m) => m.score > 0)
+        .sort((a, b) => b.score - a.score);
+      return { group, found, best: found[0]?.score ?? 0 };
+    })
+    .filter((g) => g.best > 0)
+    .sort((a, b) => b.best - a.best)
+    .map((g) => [g.group, g.found.map((m) => m.c)]);
 }
 
 /** The palette's own shortcuts, and the editor's formatting keys, for the reference. */
@@ -130,6 +156,7 @@ export function CommandPalette() {
     for (const c of commands) out.set(c.group, [...(out.get(c.group) ?? []), c]);
     return [...out];
   }, [commands]);
+  const shown = useMemo(() => matching(groups, search), [groups, search]);
   const recentCommands = recent.map((id) => commands.find((c) => c.id === id)).filter((c): c is Command => c !== undefined);
 
   const choose = (c: Command) => {
@@ -154,7 +181,6 @@ export function CommandPalette() {
     <Cmdk.Item
       key={value}
       value={value}
-      keywords={[c.title, c.group, ...(c.keywords ?? [])]}
       onSelect={() => choose(c)}
       className="flex cursor-pointer items-center justify-between gap-3 rounded-md px-3 py-2 text-sm data-[selected=true]:bg-accent-soft"
     >
@@ -187,7 +213,7 @@ export function CommandPalette() {
             className="fixed top-[12vh] left-1/2 z-[70] w-[min(36rem,calc(100vw-2rem))] -translate-x-1/2 overflow-hidden rounded-lg border border-rule bg-raised text-ink shadow-2xl"
           >
             <Dialog.Title className="sr-only">Command palette</Dialog.Title>
-            <Cmdk label="Commands" loop filter={rank}>
+            <Cmdk label="Commands" loop shouldFilter={false}>
               <Cmdk.Input
                 value={search}
                 onValueChange={setSearch}
@@ -201,7 +227,7 @@ export function CommandPalette() {
                     {recentCommands.map((c) => item(c, `${c.title} recent:${c.id}`))}
                   </Cmdk.Group>
                 )}
-                {groups.map(([group, list]) => (
+                {shown.map(([group, list]) => (
                   <Cmdk.Group
                     key={group}
                     heading={group}
