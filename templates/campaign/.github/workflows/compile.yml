@@ -14,10 +14,10 @@ on:
         description: "Preset in compile.yaml (empty: its first, or the plain layout)"
         required: false
       from:
-        description: "First arc, by ID (empty: the first)"
+        description: "First session, by ID (empty: the first)"
         required: false
       to:
-        description: "Last arc, by ID (empty: the last)"
+        description: "Last session, by ID (empty: the last)"
         required: false
       format:
         description: "Formats, comma-separated"

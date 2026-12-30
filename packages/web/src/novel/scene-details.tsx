@@ -795,7 +795,7 @@ export function Chips({ items }: { items: { id: string; label: string; remove: (
   return (
     <ul className="flex flex-wrap gap-1.5">
       {items.map((i) => (
-        <li key={i.id} className="flex items-center gap-1 rounded-full border border-rule bg-raised py-0.5 pr-1 pl-2.5">
+        <li key={i.id} className="flex items-center gap-1 rounded-full border border-rule bg-raised py-0.5 pr-1 pl-2.5 wrap-anywhere">
           {i.label}
           <RemoveButton label={i.label} onClick={i.remove} />
         </li>

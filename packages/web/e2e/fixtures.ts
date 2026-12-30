@@ -183,8 +183,10 @@ export function asOlderFormat(dir: string): string {
  * (the page behind an open dialog) has no transition yet when asked, and starts one from the old
  * colours when axe reads its style. On CI that measured dark's text on light's buttons (#339). So
  * transitions are off while axe looks: every element at the colours it settles on.
+ * `caretScrolls` names a box in editable text that scrolls with the caret: axe asks every scrolling
+ * box for a focus stop, not knowing the caret goes there. A test that names one shows that it does.
  */
-export async function axe(page: Page) {
+export async function axe(page: Page, { caretScrolls }: { caretScrolls?: string } = {}) {
   await page.waitForFunction(() => document.getAnimations().every((a) => !(a instanceof CSSTransition) || a.playState !== "running"));
   // A constructed sheet, which the page's Content Security Policy allows (a <style> it would refuse).
   await page.evaluate(() => {
@@ -196,7 +198,9 @@ export async function axe(page: Page) {
     void document.documentElement.offsetHeight;
   });
   try {
-    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    const { violations } = await new AxeBuilder({ page }).analyze();
+    const known = (id: string, target: unknown) => id === "scrollable-region-focusable" && caretScrolls !== undefined && String(target).endsWith(caretScrolls);
+    expect(violations.filter((v) => !v.nodes.every((n) => known(v.id, n.target)))).toEqual([]);
   } finally {
     await page
       .evaluate(() => {

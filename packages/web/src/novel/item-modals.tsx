@@ -47,15 +47,19 @@ function Gone({ what }: { what: string }) {
   );
 }
 
-/** A note over the Notes gallery (heffrey78/gh-writer#235). */
+/** Where the focus goes when a note closes onto the Notes list and its card is no longer there (its color changed, say, under a filter by color). */
+const notesPage = () => (/\/notes$/.test(window.location.pathname) ? document.getElementById("main") : null);
+
+/** A note over the Notes gallery (heffrey78/gh-writer#235), whose search, filters and sort its address keeps. */
 export function NoteOver({ novelId, novel, workspace, spell }: Props) {
   const { noteId } = useParams();
-  const close = useCloseTo(`/novels/${novelId}/notes`);
+  const { search } = useLocation();
+  const close = useCloseTo(`/novels/${novelId}/notes${search}`);
   const made = useMade(novelId, "note");
   const headingId = useId();
   const note = novel.notes.find((n) => n.id === noteId);
   return (
-    <ItemModal title={noteId === "new" ? "New note" : (note?.title ?? "Note")} onClose={close} className={note?.color && NOTE_BG[note.color]}>
+    <ItemModal title={noteId === "new" ? "New note" : (note?.title ?? "Note")} onClose={close} fallbackFocus={notesPage} className={note?.color && NOTE_BG[note.color]}>
       {noteId === "new" ? (
         <NewNote novelId={novelId} made={made} />
       ) : note ? (

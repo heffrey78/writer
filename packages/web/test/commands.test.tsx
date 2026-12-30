@@ -44,14 +44,42 @@ describe("keyCaps", () => {
 });
 
 describe("palette ranking", async () => {
-  const { rank } = await import("../src/palette.tsx");
-  it("ranks the start of the title first, then anywhere in it, then every word anywhere", () => {
+  const { matching, rank } = await import("../src/palette.tsx");
+  it("ranks the title itself first, then its start, then anywhere in it, then a whole keyword, then every word anywhere", () => {
     const score = (title: string, ...keywords: string[]) => (query: string) => rank(`${title} x`, query, [title, ...keywords]);
     expect(score("New location")("new location")).toBe(1);
+    expect(score("Add a task…")("add a task")).toBe(1);
+    expect(score("New location")("new loc")).toBe(0.9);
+    expect(score("Today's entry", "Write", "new entry")("new entry")).toBe(0.6);
     expect(score("Location: Tomas's Workshop", "Go to")("new location")).toBe(0);
     expect(score("Scene: Ben's Ledger", "Go to", "Old Debts")("ledger")).toBe(0.8);
     expect(score("Scene: Ben's Ledger", "Go to", "Old Debts")("debts ledger")).toBe(0.5);
     expect(score("Sync now")("")).toBe(1);
+  });
+
+  it("puts the group with the best match first, wherever it's listed, and the best first within it", () => {
+    const of = (group: string, ...list: (string | [string, ...string[]])[]): [string, Command[]] => [
+      group,
+      list.map((c) => (typeof c === "string" ? { ...command(c), group } : { ...command(c[0]), group, keywords: c.slice(1) })),
+    ];
+    const groups = [
+      of("Books", "New book…", ["Open a book's folder…", "add"]),
+      of("Notes", "New note on this scene", "New note"),
+      of("Manuscript", "New scene", "New chapter"),
+      of("Tasks", "Add a task about this…", "Add a task…"),
+      of("Go to", "Story map: Timeline"),
+    ];
+    const found = (search: string) => matching(groups, search).flatMap(([, list]) => list.map((c) => c.title));
+    expect(found("new scene")).toEqual(["New scene", "New note on this scene"]);
+    expect(found("New Note ")).toEqual(["New note", "New note on this scene"]);
+    expect(found("new chapter")).toEqual(["New chapter"]);
+    expect(found("add")).toEqual(["Add a task about this…", "Add a task…", "Open a book's folder…"]);
+    expect(found("add a task")[0]).toBe("Add a task…");
+    expect(found("timeline")).toEqual(["Story map: Timeline"]);
+    // Equal matches stay as they're listed, and nothing typed lists everything as it is.
+    expect(found("new")).toEqual(["New book…", "New note on this scene", "New note", "New scene", "New chapter"]);
+    expect(matching(groups, " ")).toBe(groups);
+    expect(found("zzz")).toEqual([]);
   });
 });
 
