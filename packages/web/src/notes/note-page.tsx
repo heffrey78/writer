@@ -112,7 +112,7 @@ export function NotePage({
   );
 
   // A note just made: the caret goes into its prose, ready to write (heffrey78/gh-writer#222).
-  const { state } = useLocation() as { state: { focusProse?: boolean } | null };
+  const { state, search } = useLocation() as { state: { focusProse?: boolean } | null; search: string };
   const prose = useRef<HTMLDivElement>(null);
   const focused = useRef(false);
   useEffect(() => {
@@ -176,7 +176,8 @@ export function NotePage({
     mutationFn: async () => api.notes.delete(novelId, note.id, await base()),
     onSuccess: async () => {
       await refresh();
-      void navigate(`/novels/${novelId}/notes`);
+      // To the list it was opened over, as it was filtered.
+      void navigate(`/novels/${novelId}/notes${search}`, { replace: true });
     },
   });
 

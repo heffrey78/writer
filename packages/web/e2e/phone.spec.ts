@@ -1085,6 +1085,38 @@ for (const width of [412, 375, 320])
     await textFits(page, page.getByRole("textbox", { name: /Plan the crossing$/ }));
   });
 
+test("on a phone, a note tapped in the filtered Notes list closes back onto the same list, at the same place, by Close and by Back", async ({ page, app }) => {
+  const dir = app.novelRepo("varn");
+  for (let i = 1; i <= 40; i++) {
+    const n = String(i).padStart(2, "0");
+    writeFileSync(join(dir, `notes/kept-${n}.md`), `---\nid: note_kept${n}\ntitle: Crossing ${n}\ntags: [${i % 2 ? "mill" : "ferry"}]\ncreated: 2026-10-10T09:00:00\n---\n\nLine one of note ${n}, long enough to wrap on a card.\n`);
+  }
+  app.git(dir, "add", "-A");
+  app.git(dir, "commit", "-qm", "More notes");
+  await app.restart(dir);
+  await page.goto(app.launchUrl);
+  await expect(page.getByRole("textbox", { name: "Chapter text" })).toBeVisible();
+  await page.goto(`${page.url().match(/^.*\/novels\/[^/]+/)![0]}/notes?sort=title&tag=ferry`);
+  // By its element: under the open note, the list is hidden from the accessibility tree.
+  const cards = page.locator('ul[aria-label="Notes"] a');
+  await expect(cards).toHaveCount(20);
+  const place = () => cards.nth(15).evaluate((el) => Math.round(el.getBoundingClientRect().top));
+  await cards.nth(15).scrollIntoViewIfNeeded();
+  const before = await place();
+  for (const leave of [() => page.getByRole("button", { name: "Close" }).tap(), () => page.goBack()]) {
+    await cards.nth(15).tap();
+    await expect(page.getByRole("textbox", { name: "Note: Crossing 32" })).toBeVisible();
+    await expect(cards).toHaveCount(20);
+    await expect(cards.nth(15)).toHaveAttribute("aria-current", "page");
+    await leave();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(cards).toHaveCount(20);
+    await expect(page.locator('ul[aria-label="Notes"] [aria-current]')).toHaveCount(0);
+    expect(Math.abs((await place()) - before)).toBeLessThanOrEqual(1);
+  }
+  await expect(page.getByRole("button", { name: "Remove the filter: ferry" })).toBeAttached();
+});
+
 test("on a phone, a note's writing bar is on the screen's foot, on the keyboard while it's up and back on the foot once it's put away by its own key (#278)", async ({ page, app }) => {
   await app.restart(app.novelRepo("varn"));
   await page.goto(app.launchUrl);
