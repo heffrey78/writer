@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { nodeGitPort } from "../src/git-port/node.ts";
@@ -66,6 +66,17 @@ async function started(p: GitPort, name = "book"): Promise<string> {
 describe.each(PORTS)("the git port: %s", (_, p) => {
   it("says which git it is", async () => {
     expect(await p.version()).toMatch(/^(git|libgit2) \d+\.\d+/);
+  });
+
+  it("reads the status without writing git's index, whose lock would stop a commit made elsewhere", async () => {
+    const dir = await started(p, "no-lock");
+    const index = () => readFileSync(join(dir, ".git/index")).toString("hex");
+    const before = index();
+    // Saved again with the same words: a plain `git status` locks the index to note the new time.
+    utimesSync(join(dir, "book/a.md"), new Date(), new Date(Date.now() - 60_000));
+    expect(await p.status(dir)).toEqual([]);
+    await p.stagedChanges(dir);
+    expect(index()).toBe(before);
   });
 
   it("commits what's staged, the message cleaned up as git commit -m does, by the configured name", async () => {
