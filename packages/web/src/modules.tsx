@@ -192,6 +192,8 @@ export interface WebModule {
   pageActions?: readonly PageAction[];
   pieceActions?: readonly PieceAction[];
   pictureFiles?: readonly PictureFileType[];
+  /** What it keeps in sight over every page of the book (a recipe's timers), or null while there's nothing to. */
+  strip?(view: BookView): ReactNode;
   /** Commands in the palette while a book that uses it is open. Its views are offered under "Go to" without asking. */
   commands?(view: BookView & { navigate: (to: string) => void }): Command[];
 }
@@ -296,6 +298,9 @@ export function ModulePieceActions(view: BookView & { piece: Piece; on: "page" |
   const actions = webModulesOf(view.novel.kind).flatMap((m) => m.pieceActions ?? []);
   return actions.length ? <div className="flex flex-wrap items-center gap-2">{actions.map((a) => <Fragment key={a.key}>{a.render(view)}</Fragment>)}</div> : null;
 }
+
+/** What the book's modules keep in sight, over the page. */
+export const ModuleStrips = (view: BookView) => webModulesOf(view.novel.kind).map((m) => <Fragment key={m.id}>{m.strip?.(view)}</Fragment>);
 
 /** The commands of what the book's modules offer on the open piece. */
 export function ModulePieceCommands(view: BookView & { piece: Piece }) {

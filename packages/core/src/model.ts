@@ -40,6 +40,8 @@ export interface Book {
   moduleRecords: ModuleRecord[];
   /** The files its kind's modules keep in folders of their own (a mood board), by type, then file name. */
   moduleFiles: ModuleFile[];
+  /** The logs its kind's modules keep at its root (cooked.yaml), by the log's key, each line it could read in the file's order. */
+  logs: Record<string, LogLine[]>;
   /** The writer's notes (notes/, D12), not story facts. */
   notes: Note[];
   /** Work on the book (tasks/, D26). */
@@ -256,6 +258,12 @@ export interface Task {
   body: string;
   bodyLine: number;
   file: string;
+}
+
+/** A line of a module's log: its item as the module reads it, and where it is. */
+export interface LogLine {
+  item: unknown;
+  line: number;
 }
 
 /** An occurrence of a repeating task, ticked done or skipped: a line of tasks/_done.yaml. */

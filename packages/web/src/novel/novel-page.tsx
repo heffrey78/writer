@@ -10,7 +10,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router";
 import { api, keys } from "../api.ts";
 import { useCommands, type Command } from "../commands.ts";
-import { ModuleCommands, moduleRecordTypes, moduleRoutes, useNewRecord } from "../modules.tsx";
+import { ModuleCommands, ModuleStrips, moduleRecordTypes, moduleRoutes, useNewRecord } from "../modules.tsx";
 import { flushOnQuit } from "../desktop.ts";
 import { FileDown, History, ListOrdered } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
@@ -383,43 +383,48 @@ export function NovelPage() {
           {/* Positioned, so what a page places absolutely (a card's words for a screen reader, sr-only) scrolls
               with it: otherwise the Notes screen's reached past the window, the document itself could scroll,
               and typing in a note scrolled it, top bar and all (#361, as #356 beside the text). */}
-          <div className="max-md:flex max-md:flex-1 max-md:flex-col max-md:*:w-full md:relative md:overflow-y-auto">
-            <ErrorBoundary what="this view" remount={sameView}>
-              <Routes>
-                <Route index element={home ? <Navigate to={`/novels/${novelId}/${home}`} replace /> : pieceSections(book)[0] ? <Navigate to={`/novels/${novelId}/chapter/${pieceSections(book)[0]!.id}`} replace /> : <EmptyManuscript novel={book} />} />
-                <Route path="chapter/:chapterId" element={<ChapterRoute novelId={novelId} novel={book} workspace={workspace} spell={spell} entries={entries} />} />
-                <Route path="scene/:sceneId" element={<SceneRoute novelId={novelId} novel={book} workspace={workspace} spell={spell} entries={entries} />} />
-                <Route path="table/:sectionId" element={<TableRoute novelId={novelId} novel={book} workspace={workspace} spell={spell} entries={entries} />} />
-                <Route
-                  path="relationships"
-                  element={
-                    <Suspense fallback={<p className="px-6 py-6 text-muted">Opening the graph…</p>}>
-                      <GraphPage novelId={novelId} novel={book} />
-                    </Suspense>
-                  }
-                />
-                <Route path="story-map" element={<Navigate to={`/novels/${novelId}${storyMapTabs(book.kind)[0] ? `/story-map/${storyMapTabs(book.kind)[0]!.key}` : ""}`} replace />} />
-                <Route path="story-map/:tab" element={<StoryMapPage novelId={novelId} novel={book} workspace={workspace} />} />
-                <Route path="outline" element={<OutlinePage novelId={novelId} novel={book} workspace={workspace} />} />
-                <Route path="outline/:view" element={<OutlinePage novelId={novelId} novel={book} workspace={workspace} />} />
-                {/* An entry or a module's record (an event) opens beside the index's list (#134); a new one is named in a modal over it, a note over Notes (heffrey78/gh-writer#233). */}
-                <Route path="bible/*" element={<BibleRoute novelId={novelId} novel={book} workspace={workspace} spell={spell} />} />
-                {moduleRecordTypes(book.kind).map((t) => (
-                  <Route key={t.type} path={`${t.type}/:recordId`} element={<RecordRoute type={t} novelId={novelId} novel={book} workspace={workspace} spell={spell} />} />
-                ))}
-                <Route path="note/:noteId" element={<NotesPage novelId={novelId} novel={book} over={<NoteOver novelId={novelId} novel={book} workspace={workspace} spell={spell} />} />} />
-                <Route path="pictures" element={<PicturesPage novelId={novelId} novel={book} />} />
-                <Route path="progress" element={<ProgressPage novelId={novelId} novel={book} />} />
-                <Route path="compare" element={<ComparePage novelId={novelId} workspace={workspace} />} />
-                <Route path="notes" element={<NotesPage novelId={novelId} novel={book} />} />
-                <Route path="tasks" element={<TasksPage novelId={novelId} novel={book} workspace={workspace} />} />
-                <Route path="tasks/:taskId" element={<TaskRoute novelId={novelId} novel={book} workspace={workspace} spell={spell} />} />
-                {moduleRoutes({ novelId, novel: book, workspace, spell, entries })}
-                {/* A module's record since moved into the entries, with its ID (an off-page event, D31): its old address opens its entry. */}
-                <Route path=":was/:id" element={<Moved novelId={novelId} novel={book} />} />
-                <Route path="*" element={<Missing what="page" />} />
-              </Routes>
-            </ErrorBoundary>
+          {/* What a module keeps in sight (a recipe's timers) is over the page: beside the sidebar the page scrolls
+              under it, and on a phone it stays at the top of the screen. */}
+          <div className="max-md:contents md:flex md:h-full md:min-h-0 md:min-w-0 md:flex-col">
+            <ModuleStrips novelId={novelId} novel={book} workspace={workspace} />
+            <div className="max-md:flex max-md:flex-1 max-md:flex-col max-md:*:w-full md:relative md:min-h-0 md:flex-1 md:overflow-y-auto">
+              <ErrorBoundary what="this view" remount={sameView}>
+                <Routes>
+                  <Route index element={home ? <Navigate to={`/novels/${novelId}/${home}`} replace /> : pieceSections(book)[0] ? <Navigate to={`/novels/${novelId}/chapter/${pieceSections(book)[0]!.id}`} replace /> : <EmptyManuscript novel={book} />} />
+                  <Route path="chapter/:chapterId" element={<ChapterRoute novelId={novelId} novel={book} workspace={workspace} spell={spell} entries={entries} />} />
+                  <Route path="scene/:sceneId" element={<SceneRoute novelId={novelId} novel={book} workspace={workspace} spell={spell} entries={entries} />} />
+                  <Route path="table/:sectionId" element={<TableRoute novelId={novelId} novel={book} workspace={workspace} spell={spell} entries={entries} />} />
+                  <Route
+                    path="relationships"
+                    element={
+                      <Suspense fallback={<p className="px-6 py-6 text-muted">Opening the graph…</p>}>
+                        <GraphPage novelId={novelId} novel={book} />
+                      </Suspense>
+                    }
+                  />
+                  <Route path="story-map" element={<Navigate to={`/novels/${novelId}${storyMapTabs(book.kind)[0] ? `/story-map/${storyMapTabs(book.kind)[0]!.key}` : ""}`} replace />} />
+                  <Route path="story-map/:tab" element={<StoryMapPage novelId={novelId} novel={book} workspace={workspace} />} />
+                  <Route path="outline" element={<OutlinePage novelId={novelId} novel={book} workspace={workspace} />} />
+                  <Route path="outline/:view" element={<OutlinePage novelId={novelId} novel={book} workspace={workspace} />} />
+                  {/* An entry or a module's record (an event) opens beside the index's list (#134); a new one is named in a modal over it, a note over Notes (heffrey78/gh-writer#233). */}
+                  <Route path="bible/*" element={<BibleRoute novelId={novelId} novel={book} workspace={workspace} spell={spell} />} />
+                  {moduleRecordTypes(book.kind).map((t) => (
+                    <Route key={t.type} path={`${t.type}/:recordId`} element={<RecordRoute type={t} novelId={novelId} novel={book} workspace={workspace} spell={spell} />} />
+                  ))}
+                  <Route path="note/:noteId" element={<NotesPage novelId={novelId} novel={book} over={<NoteOver novelId={novelId} novel={book} workspace={workspace} spell={spell} />} />} />
+                  <Route path="pictures" element={<PicturesPage novelId={novelId} novel={book} />} />
+                  <Route path="progress" element={<ProgressPage novelId={novelId} novel={book} />} />
+                  <Route path="compare" element={<ComparePage novelId={novelId} workspace={workspace} />} />
+                  <Route path="notes" element={<NotesPage novelId={novelId} novel={book} />} />
+                  <Route path="tasks" element={<TasksPage novelId={novelId} novel={book} workspace={workspace} />} />
+                  <Route path="tasks/:taskId" element={<TaskRoute novelId={novelId} novel={book} workspace={workspace} spell={spell} />} />
+                  {moduleRoutes({ novelId, novel: book, workspace, spell, entries })}
+                  {/* A module's record since moved into the entries, with its ID (an off-page event, D31): its old address opens its entry. */}
+                  <Route path=":was/:id" element={<Moved novelId={novelId} novel={book} />} />
+                  <Route path="*" element={<Missing what="page" />} />
+                </Routes>
+              </ErrorBoundary>
+            </div>
           </div>
         </div>
         <SyncConflicts novelId={novelId} novel={book} workspace={workspace} open={resolving} onClose={() => setResolving(false)} />

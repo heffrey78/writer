@@ -99,7 +99,10 @@ A new recipe starts with two headings, **Ingredients** and **Method**. List what
 
 - **More or fewer servings** (− and +) scale the amounts, from the first number in what the recipe makes. An amount is the number an ingredient starts with: *2-3 cloves garlic*, *1 1/2 tsp cumin*, *800 g / 28 oz chickpeas*. Of *1 tin (400 g) tomatoes*, only the 1 scales. The recipe itself isn't changed, and the steps keep the amounts you wrote in them.
 - **The screen stays on** while the recipe is open to cook from, where the device allows it.
-- **Leave** when you like, or close Writer: the recipe offers **Resume cooking**, with everything ticked as it was, or **Start again**. This is kept on the device you're cooking with, not in the book. **Finish cooking**, once every step is done, clears it.
+- **Timers.** A step that names a time offers a timer for it (*25 minutes*; for *20-25 minutes*, the shorter). Start as many as you need: they're at the top of every page of the book, each named by its step, and ring until you press **Stop** or **+1 minute**. A timer goes on when you finish the recipe or start it again. It rings only while its book is open in Writer and the device is awake, so Writer keeps the screen on for it. One that ended while Writer was closed says how long ago when you're back. On Linux the sound needs GStreamer's good plugins (`gst-plugins-good`), which the Arch package brings; without them the recipe says it can't ring.
+- **Leave** when you like, or close Writer: the recipe offers **Resume cooking**, with everything ticked as it was, or **Start again**. This is kept on the device you're cooking with, not in the book.
+- **Finish** when it's done, or before. *How did it go?* takes a few words, which become a note on the recipe, and you can change the recipe's status there. Leave the words empty and only the day is kept. **Save** puts it all in the book, and **Undo** takes it back. **Don't keep this one** ends the cooking and keeps nothing. Words you've typed are kept on the device until you do one or the other, even if Writer closes.
+- **When it was cooked** is under the recipe's title and on its card: how often, the last time and what you wrote then, and the earlier times.
 
 Compiled, each recipe is headed by its title, with what it makes and takes on the line under it.
 

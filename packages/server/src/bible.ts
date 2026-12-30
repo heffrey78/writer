@@ -846,20 +846,9 @@ export class BibleOperations {
     return this.#run(async (novel) => {
       const titled = fields.title !== undefined && fields.title !== null && fields.title.trim() !== "";
       const title = titled ? required(fields.title, "title") : undefined;
-      const id = uniqueId(RECORD_PREFIXES.note, new Set(indexById(novel).keys()));
-      const file = title ? this.#noteFileName(novel, title) : this.#placeholderFile(novel, id);
       const pinned = fields.pinned ?? [];
       if (pinned.some((s) => !fields.scenes?.includes(s))) throw new OperationError("BAD_REQUEST", `A note is pinned only in ${vocabulary(novel.kind).piece.many} it's on.`);
-      const front = editYaml("", [
-        { path: ["id"], value: id },
-        ...(title ? [{ path: ["title"], value: title }] : []),
-        ...(fields.tags?.length ? [{ path: ["tags"], value: fields.tags }] : []),
-        ...(fields.scenes?.length ? [{ path: ["scenes"], value: this.#checkScenes(novel, fields.scenes) }] : []),
-        ...(pinned.length ? [{ path: ["pinned"], value: pinned }] : []),
-        // Local date and time to the second, so a day's notes still list newest first.
-        { path: ["created"], value: localDateTime(new Date()) },
-      ]);
-      const content = withProse(`---\n${front}---\n`, fields.note ?? "");
+      const { id, file, write } = this.newNote(novel, { ...fields, title });
       // A scene has one pinned note: the one there before is unpinned in the same commit.
       const unpinned: FileWrite[] = [];
       for (const other of novel.notes.filter((n) => n.pinned.some((s) => pinned.includes(s)))) {
@@ -870,8 +859,27 @@ export class BibleOperations {
       // Untitled, the book's validator is brought up to date with it, so it reads a note without a title.
       const tools = title ? [] : await toolWrites(this.root);
       const what = title ?? (firstWords(fields.note ?? "") || UNTITLED_NOTE);
-      return { ...(await transaction(this.root, [{ path: file, content, base: null }, ...unpinned, ...tools], `Notes: add “${what}”`)), id, file };
+      return { ...(await transaction(this.root, [write, ...unpinned, ...tools], `Notes: add “${what}”`)), id, file };
     });
+  }
+
+  /**
+   * A new note's file, for a change that writes one among others: a module's too (a recipe cooked,
+   * #495). It's named from its title; without one, it has a placeholder's name until the note is left.
+   */
+  newNote(novel: Book, fields: NoteFields): { id: string; file: string; write: FileWrite } {
+    const id = uniqueId(RECORD_PREFIXES.note, new Set(indexById(novel).keys()));
+    const file = fields.title ? this.#noteFileName(novel, fields.title) : this.#placeholderFile(novel, id);
+    const front = editYaml("", [
+      { path: ["id"], value: id },
+      ...(fields.title ? [{ path: ["title"], value: fields.title }] : []),
+      ...(fields.tags?.length ? [{ path: ["tags"], value: fields.tags }] : []),
+      ...(fields.scenes?.length ? [{ path: ["scenes"], value: this.#checkScenes(novel, fields.scenes) }] : []),
+      ...(fields.pinned?.length ? [{ path: ["pinned"], value: fields.pinned }] : []),
+      // Local date and time to the second, so a day's notes still list newest first.
+      { path: ["created"], value: localDateTime(new Date()) },
+    ]);
+    return { id, file, write: { path: file, content: withProse(`---\n${front}---\n`, fields.note ?? ""), base: null } };
   }
 
   /**

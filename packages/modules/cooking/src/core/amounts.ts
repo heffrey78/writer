@@ -15,7 +15,7 @@ export interface ScaledLine {
 const GLYPHS: Record<string, number> = { "½": 1 / 2, "⅓": 1 / 3, "⅔": 2 / 3, "¼": 1 / 4, "¾": 3 / 4, "⅕": 1 / 5, "⅖": 2 / 5, "⅗": 3 / 5, "⅘": 4 / 5, "⅙": 1 / 6, "⅚": 5 / 6, "⅛": 1 / 8, "⅜": 3 / 8, "⅝": 5 / 8, "⅞": 7 / 8 };
 const GLYPH = `[${Object.keys(GLYPHS).join("")}]`;
 /** One number, the longest way to read it first. A fraction's top and bottom are short, so a date isn't one. */
-const NUMBER = `(?:\\d{1,4}[ \\u00a0]+\\d{1,2}[/⁄]\\d{1,2}(?!\\d)|\\d{1,2}[/⁄]\\d{1,2}(?!\\d)|\\d{1,4}[ \\u00a0]?${GLYPH}|${GLYPH}|\\d+(?:[.,]\\d+)*)`;
+export const NUMBER = `(?:\\d{1,4}[ \\u00a0]+\\d{1,2}[/⁄]\\d{1,2}(?!\\d)|\\d{1,2}[/⁄]\\d{1,2}(?!\\d)|\\d{1,4}[ \\u00a0]?${GLYPH}|${GLYPH}|\\d+(?:[.,]\\d+)*)`;
 const RANGE = `${NUMBER}(?:(?:[ \\u00a0]*[-–—][ \\u00a0]*|[ \\u00a0]+(?:to|or)[ \\u00a0]+)${NUMBER})?`;
 const FIRST = new RegExp(`^${RANGE}`, "u");
 /** After the first amount and its unit, a slash and a second amount, which must have a unit of its own. */

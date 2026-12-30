@@ -1,5 +1,5 @@
 import type { Piece } from "@writer/core";
-import { Minus, Plus } from "lucide-react";
+import { Minus, Plus, Timer as TimerIcon } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useStore } from "zustand";
@@ -12,22 +12,27 @@ import { useNotice } from "@writer/web/novel/notice.tsx";
 import { Button } from "@writer/web/ui/button.tsx";
 import { cn } from "@writer/web/ui/cn.ts";
 import { PAGE } from "@writer/web/ui/page.ts";
-import { currentStep, madeText, makesOf, newSession, nextCount, readRecipe, scaleLine, servingsOf, tick, ticked, underWay, type Line, type Session } from "../core/index.ts";
+import { currentStep, madeText, makesOf, newSession, nextCount, readRecipe, scaleLine, servingsOf, tick, ticked, timesIn, timeText, underWay, type Line, type Session } from "../core/index.ts";
+import { FinishPage } from "./finish-page.tsx";
+import { readySound, useSound } from "./ring.ts";
 import { keepSession, sessionOf, useSession } from "./sessions.ts";
+import { startTimer, useTimers } from "./timers.ts";
 
 /*
  * Cooking from a recipe (#494): its ingredients and steps in words large enough to read from the
  * counter, ticked off as they're done. The step to do now stands out; Done: next step (Alt+Down)
  * ticks it and moves to the next. More or fewer servings show the amounts scaled, and never write
- * them. The screen stays on. What's ticked is kept on the device until the cooking is finished.
+ * them. A step that names a time offers a timer (#496). The screen stays on. What's ticked is kept on the device until the cooking is finished
+ * (finish-page.tsx).
  */
 
 type List = "ingredients" | "steps";
 
 export function CookRoute(view: BookView) {
-  const id = useParams()["*"];
+  const [id, page] = (useParams()["*"] ?? "").split("/");
   const recipe = view.novel.allPieces.find((p) => p.id === id);
-  return recipe ? <CookPage key={recipe.id} {...view} recipe={recipe} /> : <p className={PAGE}>There’s no such recipe in this book. It may have been deleted.</p>;
+  const Page = page === "finish" ? FinishPage : CookPage;
+  return recipe ? <Page key={recipe.id} {...view} recipe={recipe} /> : <p className={PAGE}>There’s no such recipe in this book. It may have been deleted.</p>;
 }
 
 function CookPage({ novelId, workspace, recipe }: BookView & { recipe: Piece }) {
@@ -84,6 +89,18 @@ function CookPage({ novelId, workspace, recipe }: BookView & { recipe: Piece }) 
     change((s) => tick(s, l, line.key, on));
     setSaid(`${ticked(lines, keys)} of ${lines.length} ${l === "steps" ? "steps done" : "ingredients ticked"}.`);
   };
+  const timers = useTimers(novelId);
+  // A timer rings from the page, so the cook is told what stops it (until #497, on a phone too).
+  const silent = useSound((s) => s.refused);
+  const rings = silent ? "This device can’t play its sound, so watch for it at the top of the page." : "It rings only while this book is open and the device is awake.";
+  useEffect(() => {
+    if (silent && timers.length) setSaid(`Timer started. ${rings}`);
+  }, [silent]); // eslint-disable-line react-hooks/exhaustive-deps
+  const time = (line: Line, seconds: number) => {
+    readySound();
+    startTimer(novelId, { recipe: recipe.id, step: steps.indexOf(line) + 1, text: line.text, seconds });
+    setSaid(`Timer started for ${timeText(seconds)}, step ${steps.indexOf(line) + 1}. ${rings}`);
+  };
   const serve = (by: 1 | -1) => {
     const to = nextCount(count, by, base.count);
     if (to === count) return;
@@ -93,29 +110,14 @@ function CookPage({ novelId, workspace, recipe }: BookView & { recipe: Piece }) 
     });
     setSaid(`Makes ${madeText(makes, to)}.${to === base.count ? " As written." : " The steps keep their written amounts."}`);
   };
-  const undoable = (message: string, was: Session, back: () => void) =>
-    show({
-      message,
-      action: {
-        label: "Undo",
-        run: () => {
-          keepSession(novelId, recipe.id, was);
-          back();
-        },
-      },
-    });
   const again = () => {
     const was = session;
     keepSession(novelId, recipe.id, undefined);
     setList(ingredients.length ? "ingredients" : "steps");
-    undoable(`Started ${recipe.title} again, with nothing ticked.`, was, () => {});
+    show({ message: `Started ${recipe.title} again, with nothing ticked.`, action: { label: "Undo", run: () => keepSession(novelId, recipe.id, was) } });
   };
-  const finish = () => {
-    const was = session;
-    keepSession(novelId, recipe.id, undefined);
-    void navigate(page);
-    undoable(`Finished cooking ${recipe.title}.`, was, () => void navigate(`/novels/${novelId}/cook/${recipe.id}`));
-  };
+  // How it went is asked on a page of its own; the session goes on until it's saved there, or let go.
+  const finish = () => void navigate(`/novels/${novelId}/cook/${recipe.id}/finish`);
 
   const servings = /serv/i.test(makes ?? "");
   const [more, fewer] = servings ? ["More servings", "Fewer servings"] : ["Make more", "Make less"];
@@ -123,6 +125,7 @@ function CookPage({ novelId, workspace, recipe }: BookView & { recipe: Piece }) 
   useCommands(
     () => [
       ...(current ? [{ id: "cooking.next", title: "Done: next step", group, keys: "Alt-ArrowDown", keywords: ["tick", "cook"], run: next }] : []),
+      ...(current ? timesIn(current.text) : []).map((seconds) => ({ id: `cooking.time.${seconds}`, title: `Start a timer for ${timeText(seconds)}`, group, keywords: ["clock", "alarm", "minutes"], run: () => time(current!, seconds) })),
       ...(narrow ? [{ id: "cooking.list", title: list === "steps" ? "Show the ingredients" : "Show the steps", group, run: () => setList(list === "steps" ? "ingredients" : "steps") }] : []),
       ...(ingredients.length
         ? [
@@ -131,7 +134,7 @@ function CookPage({ novelId, workspace, recipe }: BookView & { recipe: Piece }) 
           ]
         : []),
       ...(started ? [{ id: "cooking.again", title: "Start this recipe again", group, keywords: ["clear", "ticks", "cook"], run: again }] : []),
-      { id: "cooking.finish", title: "Finish cooking", group, run: finish },
+      { id: "cooking.finish", title: "Finish cooking", group, keywords: ["cooked", "how it went", "note"], run: finish },
       { id: "cooking.leave", title: "Leave cooking, and keep its place", group, keywords: ["recipe", "back"], run: () => void navigate(page) },
     ],
     [session, body, makes, list, narrow],
@@ -166,6 +169,8 @@ function CookPage({ novelId, workspace, recipe }: BookView & { recipe: Piece }) 
             {all.map((line, i) => {
               const on = session[l].includes(line.key);
               const at = l === "steps" && line === current;
+              const times = l === "steps" && !on ? timesIn(line.text) : [];
+              const running = l === "steps" && timers.some((t) => t.recipe === recipe.id && t.text === line.text);
               const { amount, rest } = l === "ingredients" ? scaleLine(line.text, factor) : { amount: "", rest: line.text };
               return (
                 <li key={line.key} ref={at ? now : undefined} aria-current={at ? "step" : undefined} className="scroll-my-40">
@@ -184,6 +189,16 @@ function CookPage({ novelId, workspace, recipe }: BookView & { recipe: Piece }) 
                       {rest}
                     </span>
                   </label>
+                  {times.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2 pt-2 pb-2 pl-12">
+                      {times.map((seconds) => (
+                        <Button key={seconds} aria-label={`Start a timer for ${timeText(seconds)}, step ${i + 1}`} onClick={() => time(line, seconds)} className="h-11">
+                          <TimerIcon className="size-4" aria-hidden /> {timeText(seconds)}
+                        </Button>
+                      ))}
+                      {running && <p className="basis-full text-[13px] text-muted">Timer started. {rings}</p>}
+                    </div>
+                  )}
                 </li>
               );
             })}
@@ -250,6 +265,11 @@ function CookPage({ novelId, workspace, recipe }: BookView & { recipe: Piece }) 
             // One button that changes, so the focus stays on it as the last step is done.
             <Button variant="primary" onClick={current ? next : finish} title={current ? "Alt+Down" : undefined} className="h-12 flex-1 text-base md:max-w-80">
               {current ? "Done: next step" : "Finish cooking"}
+            </Button>
+          )}
+          {started && (current || !steps.length) && (
+            <Button onClick={finish} className="h-12">
+              Finish…
             </Button>
           )}
           {started && (

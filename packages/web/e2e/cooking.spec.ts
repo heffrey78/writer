@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devices, type Page } from "@playwright/test";
@@ -6,7 +6,8 @@ import { axe, expect, palette, test, type App } from "./fixtures.ts";
 
 /**
  * Cooking from a recipe (#494): opened from the recipe, its card and the palette; ticked off by
- * mouse, by keyboard and by touch at phone width; scaled; and kept on the device until it's finished.
+ * mouse, by keyboard and by touch at phone width; scaled; and kept on the device until it's finished. Finishing it
+ * (#495): how it went kept as a note, the recipe's status, and when it was cooked before.
  */
 
 const sample = fileURLToPath(new URL("../../../examples/sample-recipes", import.meta.url));
@@ -101,9 +102,11 @@ test("cooks a recipe by mouse: ticked, scaled, left and resumed, and finished", 
   for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "Done: next step" }).click();
   await expect(said(page)).toHaveText("Step 5 done. Every step is done.");
   await page.getByRole("button", { name: "Finish cooking" }).click();
+  await page.getByRole("button", { name: "Don’t keep this one" }).click();
   await expect(page.getByRole("link", { name: "Cook this" }).first()).toBeVisible();
   // A slip is taken back.
   await page.getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("link", { name: "Keep cooking" }).click();
   await expect(page.getByRole("region", { name: "Steps 5 of 5" })).toBeVisible();
   // Nothing of it is in the book.
   expect(readFileSync(join(dir, STEW), "utf8")).toBe(before);
@@ -159,6 +162,234 @@ test("keeps its ticks on the steps still there when the recipe changes, and says
   await expect(page.getByRole("textbox", { name: "Recipe text" })).toContainText("Boil it all.");
 });
 
+const LOG = "cooked.yaml";
+const NOTE = "notes/cooked-lemon-chickpea-stew.md";
+const today = () => new Date().toLocaleDateString("en-CA");
+const wentHow = (page: Page) => page.getByRole("textbox", { name: "How did it go?" });
+
+test("finishes a cooking: its day, its words and the recipe's status kept in one change, which Undo takes back", async ({ page, app }) => {
+  const dir = await stew(page, app);
+  const before = { log: readFileSync(join(dir, LOG), "utf8"), recipe: readFileSync(join(dir, STEW), "utf8") };
+  const count = () => Number(app.git(dir, "rev-list", "--count", "HEAD"));
+  const commits = count();
+  await expect(page.getByText(/^Cooked /)).toHaveCount(0);
+  await page.getByRole("link", { name: "Cook this" }).first().click();
+  await page.getByRole("button", { name: "More servings" }).click();
+  await page.getByRole("button", { name: "Finish…" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Finish cooking" })).toBeFocused();
+  await expect(page.getByText(/^Today, .* · 5 servings$/)).toBeVisible();
+  await expect(page.getByLabel("This recipe is")).toHaveValue("keeper");
+  await wentHow(page).fill("Needed more lemon.\nAnd bread.");
+  await page.getByLabel("This recipe is").selectOption("Adjusting");
+  await audit(page);
+  // Typed words outlast the page.
+  await page.reload();
+  await expect(wentHow(page)).toHaveValue("Needed more lemon.\nAnd bread.");
+  await expect(page.getByLabel("This recipe is")).toHaveValue("adjusting");
+  expect(count()).toBe(commits);
+
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("textbox", { name: "Recipe text" })).toBeVisible();
+  const history = page.getByText(/^Cooked once, on /).first();
+  await expect(history).toContainText("“Needed more lemon.");
+  await expect(page.getByRole("link", { name: "Cook this" }).first()).toBeVisible();
+  expect(count()).toBe(commits + 1);
+  const note = /^id: (.*)$/m.exec(readFileSync(join(dir, NOTE), "utf8"))![1];
+  expect(readFileSync(join(dir, LOG), "utf8")).toBe(`${before.log}- { recipe: rcp_st3w01, on: ${today()}, made: 5 servings, note: ${note} }\n`);
+  expect(readFileSync(join(dir, STEW), "utf8")).toBe(before.recipe.replace("status: keeper", "status: adjusting"));
+  expect(app.git(dir, "status", "--porcelain").trim()).toBe("");
+  await audit(page);
+
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(wentHow(page)).toHaveValue("Needed more lemon.\nAnd bread.");
+  await expect(page.getByLabel("This recipe is")).toHaveValue("adjusting");
+  expect(readFileSync(join(dir, LOG), "utf8")).toBe(before.log);
+  expect(readFileSync(join(dir, STEW), "utf8")).toBe(before.recipe);
+  expect(existsSync(join(dir, NOTE))).toBe(false);
+
+  // Let go, it asks first: something was typed.
+  await page.getByRole("button", { name: "Don’t keep this one" }).click();
+  const asks = page.getByRole("alertdialog", { name: "Don’t keep this one?" });
+  await expect(asks).toBeVisible();
+  await audit(page);
+  await asks.getByRole("button", { name: "Cancel" }).click();
+  await expect(wentHow(page)).toHaveValue("Needed more lemon.\nAnd bread.");
+  await page.getByRole("button", { name: "Don’t keep this one" }).click();
+  await asks.getByRole("button", { name: "Don’t keep it" }).click();
+  await expect(page.getByRole("textbox", { name: "Recipe text" })).toBeVisible();
+  await expect(page.getByText(/^Cooked /)).toHaveCount(0);
+  expect(readFileSync(join(dir, LOG), "utf8")).toBe(before.log);
+});
+
+test("finishes by keyboard and the palette with nothing written, and says when a recipe was cooked before", async ({ page, app }) => {
+  const dir = await stew(page, app);
+  await page.goto(page.url().replace("rcp_st3w01", "rcp_sa1ad0"));
+  const history = page.getByText(/^Cooked 2 times, last on /).first();
+  await expect(history).toContainText("“A teaspoon was too sweet");
+  await palette(page, "Cook this recipe");
+  await expect(page.getByRole("heading", { level: 1, name: "Warm barley salad" })).toBeFocused();
+  await page.keyboard.press("Alt+ArrowDown");
+  await expect(step(page, 1)).toBeChecked();
+  await palette(page, "Leave cooking");
+  await expect(page.getByRole("textbox", { name: "Recipe text" })).toBeVisible();
+  await palette(page, "Finish cooking this recipe");
+  await expect(page.getByRole("heading", { level: 1, name: "Finish cooking" })).toBeFocused();
+  await palette(page, "Save this cooking");
+  // The day alone: no note, and the recipe as it was.
+  await expect(page.getByText(/^Cooked 3 times, last on /).first()).toBeVisible();
+  expect(readFileSync(join(dir, LOG), "utf8")).toMatch(new RegExp(`- \\{ recipe: rcp_sa1ad0, on: ${today()}, made: 2 servings \\}\\n$`));
+  expect(app.git(dir, "show", "--format=", "--name-only", "HEAD").trim()).toBe(LOG);
+
+  const earlier = page.getByText("Earlier times").first();
+  await earlier.focus();
+  await page.keyboard.press("Enter");
+  const times = page.getByRole("listitem").filter({ hasText: "2 servings" });
+  await expect(times).toHaveCount(2);
+  await audit(page);
+  await times.first().getByRole("link").click();
+  await expect(page.getByText("A teaspoon was too sweet with the roast carrots.").first()).toBeVisible();
+});
+
+test("keeps what was typed when a cooking can't be saved, and says why", async ({ page, app }) => {
+  await stew(page, app);
+  await palette(page, "Cook this recipe");
+  await expect(page.getByRole("heading", { level: 1, name: "Lemon chickpea stew" })).toBeFocused();
+  await palette(page, "Finish cooking");
+  await wentHow(page).fill("Good.");
+  await page.route("**/cooking/cooked", (route) => route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: { code: "STALE", message: "“cooked.yaml” changed since it was read." } }) }));
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("alert")).toContainText("It wasn't saved");
+  await expect(wentHow(page)).toHaveValue("Good.");
+  await page.unroute("**/cooking/cooked");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText(/^Cooked once, on /).first()).toContainText("“Good.”");
+});
+
+/** A sound card for the test, as the machine's may have none: it counts the notes rung, or refuses as WebKit does without one. */
+async function hearRings(page: Page, { refuses = false } = {}) {
+  await page.addInitScript((refuses) => {
+    const heard = { notes: 0 };
+    const param = () => ({ value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {} });
+    const node = () => ({ connect: (to: unknown) => to, frequency: param(), gain: param(), start: () => void (heard.notes += 1), stop() {} });
+    class Sound {
+      state = "suspended";
+      currentTime = 0;
+      destination = node();
+      createOscillator = node;
+      createGain = node;
+      resume = () => (refuses ? Promise.reject(new DOMException("Failed to start the audio device", "InvalidStateError")) : Promise.resolve(void (this.state = "running")));
+    }
+    Object.assign(window, { heard, AudioContext: Sound });
+  }, refuses);
+}
+const heard = (page: Page) => page.evaluate(() => (window as unknown as { heard: { notes: number } }).heard.notes);
+const timers = (page: Page) => page.getByRole("region", { name: "Timers" });
+
+test("times two steps at once, over every page, and rings until it's answered", async ({ page, app }) => {
+  await hearRings(page);
+  await countWakeLocks(page);
+  await page.clock.install({ time: new Date("2026-12-30T18:00:00") });
+  await stew(page, app);
+  await expect(timers(page)).toHaveCount(0);
+  await page.getByRole("link", { name: "Cook this" }).first().click();
+  await page.getByRole("button", { name: "Start a timer for 1 minute, step 2" }).click();
+  await expect(said(page)).toHaveText("Timer started for 1 minute, step 2. It rings only while this book is open and the device is awake.");
+  await expect(page.getByText("Timer started. It rings only while this book is open and the device is awake.")).toBeVisible();
+  // The step to do now has its time in the palette.
+  await palette(page, "Start a timer for");
+  await expect(timers(page).getByRole("listitem")).toHaveCount(2);
+  await expect(timers(page).getByRole("link", { name: /^Step 2: Stir in the garlic/ })).toBeVisible();
+  await audit(page);
+
+  // On another page they go on, and the screen's kept on for them.
+  await page.getByRole("link", { name: "Notes", exact: true }).first().click();
+  await expect(page.getByRole("heading", { level: 1, name: "Notes" })).toBeVisible();
+  await expect.poll(() => held(page)).toBe(1);
+  await page.clock.fastForward(30_000);
+  await expect(timers(page).getByRole("timer").first()).toHaveText(/^0:(30|2\d)$/);
+  expect(await heard(page)).toBe(0);
+  await page.clock.fastForward(31_000);
+  await expect(timers(page).getByRole("alert")).toHaveText(/^Time’s up\. Step 2: Stir in the garlic/);
+  await expect.poll(() => heard(page)).toBeGreaterThan(0);
+  const rung = await heard(page);
+  await page.clock.runFor(4000);
+  expect(await heard(page)).toBeGreaterThan(rung);
+  await audit(page);
+
+  // One more minute, then stopped: it's quiet.
+  await timers(page).getByRole("button", { name: /^One more minute: Step 2/ }).click();
+  await expect(timers(page).getByRole("alert")).toHaveText("");
+  await page.clock.fastForward(61_000);
+  await expect(timers(page).getByText(/^Time’s up/).last()).toBeVisible();
+  await timers(page).getByRole("button", { name: /^Stop the timer: Step 2/ }).click();
+  await expect(timers(page).getByRole("listitem")).toHaveCount(1);
+  const quiet = await heard(page);
+  await page.clock.runFor(6000);
+  expect(await heard(page)).toBe(quiet);
+  await palette(page, "Stop the timer: Step 1");
+  await expect(timers(page)).toHaveCount(0);
+  await expect.poll(() => held(page)).toBe(0);
+});
+
+test("says when the device can't play a timer's sound, and shows it all the same", async ({ page, app }) => {
+  await hearRings(page, { refuses: true });
+  await page.clock.install({ time: new Date("2026-12-30T18:00:00") });
+  await stew(page, app);
+  await palette(page, "Cook this recipe");
+  await page.getByRole("button", { name: "Start a timer for 1 minute, step 2" }).click();
+  await expect(page.getByText("Timer started. This device can’t play its sound, so watch for it at the top of the page.").first()).toBeVisible();
+  await expect(said(page)).toContainText("can’t play its sound");
+  await page.clock.fastForward(61_000);
+  await expect(timers(page).getByRole("alert")).toHaveText(/^Time’s up/);
+  expect(await heard(page)).toBe(0);
+});
+
+test("keeps a timer right through a reload, says how long ago one ended, and is answered over a dialog", async ({ page, app }) => {
+  await page.clock.install({ time: new Date("2026-12-30T18:00:00") });
+  await stew(page, app);
+  await palette(page, "Cook this recipe");
+  await page.getByRole("button", { name: "Start a timer for 1 minute, step 2" }).click();
+  await page.clock.fastForward(20_000);
+  await page.reload();
+  await expect(timers(page).getByRole("timer")).toHaveText(/^0:(40|3\d)$/);
+  // Away while it ended.
+  const url = page.url();
+  await page.goto("about:blank");
+  await page.clock.fastForward(12 * 60_000);
+  await page.goto(url);
+  await expect(timers(page).getByRole("timer")).toHaveText("Time’s up, 11 minutes ago");
+
+  // A note open over the page doesn't keep it from being answered, or close as it is.
+  await page.goto(url.replace(/\/cook\/.*/, "/note/note_h0ney0"));
+  const note = page.getByRole("dialog");
+  await expect(note).toBeVisible();
+  await timers(page).getByRole("button", { name: /^Stop the timer/ }).click();
+  await expect(timers(page)).toHaveCount(0);
+  await expect(note).toBeVisible();
+});
+
+test("leaves the writing its room under a timer, in focus mode too", async ({ page, app }) => {
+  await stew(page, app);
+  await palette(page, "Cook this recipe");
+  await page.getByRole("button", { name: "Start a timer for 1 minute, step 2" }).click();
+  await page.getByRole("link", { name: "Leave" }).click();
+  const text = page.getByRole("textbox", { name: "Recipe text" });
+  await text.click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type(" Eat it hot.");
+  const fits = async () => {
+    await expect(timers(page)).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText("Eat it hot.")).toBeInViewport({ ratio: 1 });
+    // Nothing of the window itself scrolls away.
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
+  };
+  await fits();
+  await palette(page, "Focus mode");
+  await expect(page.getByRole("link", { name: "Writer: your books" })).toHaveCount(0);
+  await page.keyboard.type(" At once.");
+  await fits();
+});
+
 test.describe("on a phone", () => {
   const { viewport, deviceScaleFactor, isMobile, hasTouch, userAgent } = devices["Pixel 7"]!;
   test.use({ viewport, deviceScaleFactor, isMobile, hasTouch, userAgent });
@@ -186,6 +417,26 @@ test.describe("on a phone", () => {
     expect(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, innerWidth))).toBeLessThanOrEqual(page.viewportSize()!.width);
     await audit(page);
     await show.getByRole("button", { name: /^Ingredients/ }).tap();
+    await audit(page);
+
+    // Timers stay at the top of the screen as the page scrolls.
+    await show.getByRole("button", { name: /^Steps/ }).tap();
+    await page.getByRole("button", { name: "Start a timer for 1 minute, step 2" }).tap();
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    await expect(timers(page)).toBeInViewport({ ratio: 1 });
+    const short = await timers(page).evaluate((strip) => [...strip.querySelectorAll<HTMLElement>("button, a")].filter((e) => e.offsetHeight < 44).map((e) => `${e.textContent}: ${e.offsetHeight}`));
+    expect(short).toEqual([]);
+    expect(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, innerWidth))).toBeLessThanOrEqual(page.viewportSize()!.width);
+    await audit(page);
+
+    await page.getByRole("button", { name: "Finish…" }).tap();
+    await wentHow(page).fill("Needed more lemon.");
+    const tight = await page.getByRole("main").evaluate((main) => [...main.querySelectorAll<HTMLElement>("button, a, select, textarea")].filter((e) => e.getClientRects().length && e.offsetHeight < 44).map((e) => `${e.textContent}: ${e.offsetHeight}`));
+    expect(tight).toEqual([]);
+    expect(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, innerWidth))).toBeLessThanOrEqual(page.viewportSize()!.width);
+    await audit(page);
+    await page.getByRole("button", { name: "Save" }).tap();
+    await expect(page.getByText(/^Cooked once, on /).first()).toBeVisible();
     await audit(page);
   });
 });

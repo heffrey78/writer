@@ -3,7 +3,7 @@ import { LISTABLE, reservedPrefixes, type EntityTypeDef, type EntryFieldDef } fr
 import { fieldLabel, HOLDS } from "./entry-fields.ts";
 import { storyTimeValue } from "./fields.ts";
 import { kindByKey, knownKind, shapeIn, startLevels, NOVEL_KIND, type BookKind, type ItemProp, type LevelDef } from "./kinds.ts";
-import { fileTypesOf, recordTypesOf, withModules } from "./modules.ts";
+import { fileTypesOf, logTypesOf, readModuleLog, recordTypesOf, withModules } from "./modules.ts";
 import { inOlderFormat, LINKS_FORMAT, MANIFEST, OLDER_FORMAT, readManifest, SCHEMA_VERSION } from "./manifest.ts";
 import { isNoteColor, NOTE_COLORS, type Section, type Entity, type ListItem, type FieldChange, type Book, type ModuleRecord, type Relationship, type Piece, type ThemeRef } from "./model.ts";
 import { judgementFiles, readDifferent, readNotNames } from "./judgements.ts";
@@ -60,6 +60,7 @@ export async function loadBook(source: FileSource, kind?: BookKind): Promise<Boo
     relationships: [],
     moduleRecords: [],
     moduleFiles: [],
+    logs: {},
     notes: [],
     tasks: [],
     ticks: {},
@@ -127,6 +128,7 @@ export async function loadBook(source: FileSource, kind?: BookKind): Promise<Boo
   await loadNotes();
   await loadTasks();
   await loadModuleFiles();
+  await loadModuleLogs();
 
   // The index's judgements (D19): read leniently, a line that isn't one skipped with a warning.
   const judgements = judgementFiles(bookKind);
@@ -354,6 +356,15 @@ export async function loadBook(source: FileSource, kind?: BookKind): Promise<Boo
         if (!data || !id) continue;
         novel.moduleFiles.push({ type: t.key, id, title: str(data["title"]) ?? "", data, pictures: t.pictures?.(data) ?? [], file });
       }
+    }
+  }
+
+  /** The logs the kind's modules keep at the book's root (D34): cooked.yaml. */
+  async function loadModuleLogs() {
+    for (const log of logTypesOf(bookKind)) {
+      const read = readModuleLog(log, (await source.read(log.file)) ?? "");
+      novel.logs[log.key] = read.lines;
+      diagnostics.push(...read.diagnostics);
     }
   }
 

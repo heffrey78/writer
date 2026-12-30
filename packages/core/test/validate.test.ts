@@ -320,7 +320,7 @@ describe("rule documentation", () => {
       [...spec.matchAll(/^\| `([EW]_[A-Z_]+)` \|/gm)].map((m) => [m[1]!, m[1]!.startsWith("E_") ? "error" : "warning"]),
     );
     // The base's, and those of the modules the shipped kinds use: a book's validator reports both.
-    const modules = Object.fromEntries(KINDS.flatMap((k) => modulesOf(k)).flatMap((m) => (m.checks ?? []).map((c) => [c.code, c.severity])));
+    const modules = Object.fromEntries(KINDS.flatMap((k) => modulesOf(k)).flatMap((m) => [...(m.checks ?? []).map((c) => [c.code, c.severity]), ...(m.logs ?? []).map((l) => [l.code, "warning"])]));
     expect(documented).toEqual({ ...RULES, ...modules });
   });
 
