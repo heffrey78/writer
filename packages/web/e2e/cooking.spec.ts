@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devices, type Page } from "@playwright/test";
@@ -6,7 +6,8 @@ import { axe, expect, palette, test, type App } from "./fixtures.ts";
 
 /**
  * Cooking from a recipe (#494): opened from the recipe, its card and the palette; ticked off by
- * mouse, by keyboard and by touch at phone width; scaled; and kept on the device until it's finished.
+ * mouse, by keyboard and by touch at phone width; scaled; and kept on the device until it's finished. Finishing it
+ * (#495): how it went kept as a note, the recipe's status, and when it was cooked before.
  */
 
 const sample = fileURLToPath(new URL("../../../examples/sample-recipes", import.meta.url));
@@ -101,9 +102,11 @@ test("cooks a recipe by mouse: ticked, scaled, left and resumed, and finished", 
   for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "Done: next step" }).click();
   await expect(said(page)).toHaveText("Step 5 done. Every step is done.");
   await page.getByRole("button", { name: "Finish cooking" }).click();
+  await page.getByRole("button", { name: "Don’t keep this one" }).click();
   await expect(page.getByRole("link", { name: "Cook this" }).first()).toBeVisible();
   // A slip is taken back.
   await page.getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("link", { name: "Keep cooking" }).click();
   await expect(page.getByRole("region", { name: "Steps 5 of 5" })).toBeVisible();
   // Nothing of it is in the book.
   expect(readFileSync(join(dir, STEW), "utf8")).toBe(before);
@@ -159,6 +162,109 @@ test("keeps its ticks on the steps still there when the recipe changes, and says
   await expect(page.getByRole("textbox", { name: "Recipe text" })).toContainText("Boil it all.");
 });
 
+const LOG = "cooked.yaml";
+const NOTE = "notes/cooked-lemon-chickpea-stew.md";
+const today = () => new Date().toLocaleDateString("en-CA");
+const wentHow = (page: Page) => page.getByRole("textbox", { name: "How did it go?" });
+
+test("finishes a cooking: its day, its words and the recipe's status kept in one change, which Undo takes back", async ({ page, app }) => {
+  const dir = await stew(page, app);
+  const before = { log: readFileSync(join(dir, LOG), "utf8"), recipe: readFileSync(join(dir, STEW), "utf8") };
+  const count = () => Number(app.git(dir, "rev-list", "--count", "HEAD"));
+  const commits = count();
+  await expect(page.getByText(/^Cooked /)).toHaveCount(0);
+  await page.getByRole("link", { name: "Cook this" }).first().click();
+  await page.getByRole("button", { name: "More servings" }).click();
+  await page.getByRole("button", { name: "Finish…" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Finish cooking" })).toBeFocused();
+  await expect(page.getByText(/^Today, .* · 5 servings$/)).toBeVisible();
+  await expect(page.getByLabel("This recipe is")).toHaveValue("keeper");
+  await wentHow(page).fill("Needed more lemon.\nAnd bread.");
+  await page.getByLabel("This recipe is").selectOption("Adjusting");
+  await audit(page);
+  // Typed words outlast the page.
+  await page.reload();
+  await expect(wentHow(page)).toHaveValue("Needed more lemon.\nAnd bread.");
+  await expect(page.getByLabel("This recipe is")).toHaveValue("adjusting");
+  expect(count()).toBe(commits);
+
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("textbox", { name: "Recipe text" })).toBeVisible();
+  const history = page.getByText(/^Cooked once, on /).first();
+  await expect(history).toContainText("“Needed more lemon.");
+  await expect(page.getByRole("link", { name: "Cook this" }).first()).toBeVisible();
+  expect(count()).toBe(commits + 1);
+  const note = /^id: (.*)$/m.exec(readFileSync(join(dir, NOTE), "utf8"))![1];
+  expect(readFileSync(join(dir, LOG), "utf8")).toBe(`${before.log}- { recipe: rcp_st3w01, on: ${today()}, made: 5 servings, note: ${note} }\n`);
+  expect(readFileSync(join(dir, STEW), "utf8")).toBe(before.recipe.replace("status: keeper", "status: adjusting"));
+  expect(app.git(dir, "status", "--porcelain").trim()).toBe("");
+  await audit(page);
+
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(wentHow(page)).toHaveValue("Needed more lemon.\nAnd bread.");
+  await expect(page.getByLabel("This recipe is")).toHaveValue("adjusting");
+  expect(readFileSync(join(dir, LOG), "utf8")).toBe(before.log);
+  expect(readFileSync(join(dir, STEW), "utf8")).toBe(before.recipe);
+  expect(existsSync(join(dir, NOTE))).toBe(false);
+
+  // Let go, it asks first: something was typed.
+  await page.getByRole("button", { name: "Don’t keep this one" }).click();
+  const asks = page.getByRole("alertdialog", { name: "Don’t keep this one?" });
+  await expect(asks).toBeVisible();
+  await audit(page);
+  await asks.getByRole("button", { name: "Cancel" }).click();
+  await expect(wentHow(page)).toHaveValue("Needed more lemon.\nAnd bread.");
+  await page.getByRole("button", { name: "Don’t keep this one" }).click();
+  await asks.getByRole("button", { name: "Don’t keep it" }).click();
+  await expect(page.getByRole("textbox", { name: "Recipe text" })).toBeVisible();
+  await expect(page.getByText(/^Cooked /)).toHaveCount(0);
+  expect(readFileSync(join(dir, LOG), "utf8")).toBe(before.log);
+});
+
+test("finishes by keyboard and the palette with nothing written, and says when a recipe was cooked before", async ({ page, app }) => {
+  const dir = await stew(page, app);
+  await page.goto(page.url().replace("rcp_st3w01", "rcp_sa1ad0"));
+  const history = page.getByText(/^Cooked 2 times, last on /).first();
+  await expect(history).toContainText("“A teaspoon was too sweet");
+  await palette(page, "Cook this recipe");
+  await expect(page.getByRole("heading", { level: 1, name: "Warm barley salad" })).toBeFocused();
+  await page.keyboard.press("Alt+ArrowDown");
+  await expect(step(page, 1)).toBeChecked();
+  await palette(page, "Leave cooking");
+  await expect(page.getByRole("textbox", { name: "Recipe text" })).toBeVisible();
+  await palette(page, "Finish cooking this recipe");
+  await expect(page.getByRole("heading", { level: 1, name: "Finish cooking" })).toBeFocused();
+  await palette(page, "Save this cooking");
+  // The day alone: no note, and the recipe as it was.
+  await expect(page.getByText(/^Cooked 3 times, last on /).first()).toBeVisible();
+  expect(readFileSync(join(dir, LOG), "utf8")).toMatch(new RegExp(`- \\{ recipe: rcp_sa1ad0, on: ${today()}, made: 2 servings \\}\\n$`));
+  expect(app.git(dir, "show", "--format=", "--name-only", "HEAD").trim()).toBe(LOG);
+
+  const earlier = page.getByText("Earlier times").first();
+  await earlier.focus();
+  await page.keyboard.press("Enter");
+  const times = page.getByRole("listitem").filter({ hasText: "2 servings" });
+  await expect(times).toHaveCount(2);
+  await audit(page);
+  await times.first().getByRole("link").click();
+  await expect(page.getByText("A teaspoon was too sweet with the roast carrots.").first()).toBeVisible();
+});
+
+test("keeps what was typed when a cooking can't be saved, and says why", async ({ page, app }) => {
+  await stew(page, app);
+  await palette(page, "Cook this recipe");
+  await expect(page.getByRole("heading", { level: 1, name: "Lemon chickpea stew" })).toBeFocused();
+  await palette(page, "Finish cooking");
+  await wentHow(page).fill("Good.");
+  await page.route("**/cooking/cooked", (route) => route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: { code: "STALE", message: "“cooked.yaml” changed since it was read." } }) }));
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("alert")).toContainText("It wasn't saved");
+  await expect(wentHow(page)).toHaveValue("Good.");
+  await page.unroute("**/cooking/cooked");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText(/^Cooked once, on /).first()).toContainText("“Good.”");
+});
+
 test.describe("on a phone", () => {
   const { viewport, deviceScaleFactor, isMobile, hasTouch, userAgent } = devices["Pixel 7"]!;
   test.use({ viewport, deviceScaleFactor, isMobile, hasTouch, userAgent });
@@ -186,6 +292,16 @@ test.describe("on a phone", () => {
     expect(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, innerWidth))).toBeLessThanOrEqual(page.viewportSize()!.width);
     await audit(page);
     await show.getByRole("button", { name: /^Ingredients/ }).tap();
+    await audit(page);
+
+    await page.getByRole("button", { name: "Finish…" }).tap();
+    await wentHow(page).fill("Needed more lemon.");
+    const tight = await page.getByRole("main").evaluate((main) => [...main.querySelectorAll<HTMLElement>("button, a, select, textarea")].filter((e) => e.getClientRects().length && e.offsetHeight < 44).map((e) => `${e.textContent}: ${e.offsetHeight}`));
+    expect(tight).toEqual([]);
+    expect(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, innerWidth))).toBeLessThanOrEqual(page.viewportSize()!.width);
+    await audit(page);
+    await page.getByRole("button", { name: "Save" }).tap();
+    await expect(page.getByText(/^Cooked once, on /).first()).toBeVisible();
     await audit(page);
   });
 });

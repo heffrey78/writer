@@ -1,2 +1,4 @@
 .github/writer/*.mjs linguist-generated=true
 .github/writer/fonts/*.ttf binary
+# Each time a recipe was cooked: two devices each add theirs, and git keeps both.
+cooked.yaml merge=union

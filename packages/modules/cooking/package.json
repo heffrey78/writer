@@ -6,10 +6,13 @@
   "description": "Cooking from a recipe (D34, #494): its ingredients and steps read from its text, its amounts scaled as it's shown, ticked off on a page of their own; and what it makes and takes under its title in the compiled book.",
   "exports": {
     "./core": "./src/core/index.ts",
+    "./server": "./src/server/index.ts",
     "./web": "./src/web/index.tsx"
   },
   "dependencies": {
+    "@writer/client": "0.1.0",
     "@writer/core": "0.1.0",
+    "@writer/server": "0.1.0",
     "@writer/web": "0.1.0"
   }
 }

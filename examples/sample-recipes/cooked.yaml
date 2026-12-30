@@ -1,0 +1,4 @@
+# Each time a recipe was cooked. One per line; kept by Writer.
+- { recipe: rcp_bread0, on: 2026-11-21, made: 1 loaf }
+- { recipe: rcp_sa1ad0, on: 2026-11-28, made: 2 servings }
+- { recipe: rcp_sa1ad0, on: 2026-12-06, made: 2 servings, note: note_h0ney0 }
