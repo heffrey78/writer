@@ -1,5 +1,5 @@
 import { dirnameOf, nameOf } from "./book-paths.ts";
-import { editFrontMatter, editYaml, fieldsOfType, indexById, readFrontMatter, kindByKey, loadBook, numberedName, pieceLevel, slugify, startLevels, storyOrder, uniqueId, NOVEL_KIND, vocabulary, withoutTrailing, type Book, type BookKind, type LevelDef, type Piece, type Section, type YamlEdit } from "@writer/core";
+import { editFrontMatter, editYaml, fieldsOfType, indexById, readFrontMatter, kindByKey, loadBook, numberedName, pieceLevel, slugify, startLevels, storyOrder, textValue, uniqueId, NOVEL_KIND, vocabulary, withoutTrailing, type Book, type BookKind, type LevelDef, type Piece, type Section, type YamlEdit } from "@writer/core";
 import { parse, stringify } from "yaml";
 import { text as decode } from "./git-port/port.ts";
 import { bookSource, filesPort, gitPort } from "./ports.ts";
@@ -301,7 +301,7 @@ export class ManuscriptOperations {
 
   /**
    * Merge a scene with the next one in its chapter: the next one's prose follows, its people and places
-   * join the first's, and its file goes. Relationships that started or ended at it move to the first.
+   * join the first's, its text fields go where the first has none, and its file goes. Relationships that started or ended at it move to the first.
    */
   merge(sceneId: string): Promise<OperationResult> {
     return this.#run(async (novel, o) => {
@@ -316,6 +316,7 @@ export class ManuscriptOperations {
       const edits = [
         ...(union(scene.characters, next.characters).length > scene.characters.length ? [{ path: ["characters"], value: union(scene.characters, next.characters) }] : []),
         ...(union(scene.locations, next.locations).length > scene.locations.length ? [{ path: ["locations"], value: union(scene.locations, next.locations) }] : []),
+        ...novel.kind.fields.flatMap((f) => (f.type.kind === "text" && !textValue(scene.fields[f.key]) && textValue(next.fields[f.key]) ? [{ path: [f.key], value: next.fields[f.key] }] : [])),
       ];
       const merged = editFrontMatter(firstText, edits).replace(/\s*$/, "\n") + "\n" + bodyOf(nextText).replace(/^\s+/, "");
       o.set(scene.file, merged);

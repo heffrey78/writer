@@ -4,7 +4,7 @@ import { gfmFromMarkdown } from "mdast-util-gfm";
 import { toString } from "mdast-util-to-string";
 import { gfm } from "micromark-extension-gfm";
 import { chapterTitle, describeRelationship } from "./diagrams.ts";
-import { entryIds, fieldName, itemsOf, itemText, storyTimeValue } from "./fields.ts";
+import { entryIds, fieldName, itemsOf, itemText, storyTimeValue, textValue } from "./fields.ts";
 import { fieldsOfType, fieldText } from "./entry-fields.ts";
 import type { FieldDef } from "./kinds.ts";
 import { pieceSections, sectionById, type Section, type Entity, type Book, type ModuleRecord, type Relationship, type Piece } from "./model.ts";
@@ -277,9 +277,11 @@ function sceneFields(novelA: Book, a: Piece | undefined, novelB: Book, b: Piece 
   if (!a || !b) return [];
   // The kind's fields, as the piece's card reads them: names, and what each item carries.
   const read = (novel: Book, s: Piece, f: FieldDef) =>
-    f.type.kind === "entities"
-      ? itemsOf(s.fields[f.key]).map((item) => `${nameOf(novel, entryIds(f, [item])[0])}${itemText(f, item)}`).join(", ") || undefined
-      : names(novel, entryIds(f, s.fields[f.key]));
+    f.type.kind === "text"
+      ? textValue(s.fields[f.key])
+      : f.type.kind === "entities"
+        ? itemsOf(s.fields[f.key]).map((item) => `${nameOf(novel, entryIds(f, [item])[0])}${itemText(f, item)}`).join(", ") || undefined
+        : names(novel, entryIds(f, s.fields[f.key]));
   return [
     field("Title", a.title, b.title),
     field("Synopsis", a.synopsis, b.synopsis),

@@ -110,6 +110,8 @@ export interface FieldDef {
     | { kind: "entities"; entityType: string; item?: readonly ItemProp[] }
     /** Entries of the book's own types (not its kind's), all in one list: a row on the card for each type. */
     | { kind: "own-entities" }
+    /** A line of text (D34): what a recipe makes, "4 servings". It names nothing, so nothing refers through it. */
+    | { kind: "text" }
     /**
      * When it happens (`{ at }` or `{ day, time }`), with how long under `durationKey`, read and edited
      * together. A kind with a word for a flashback keeps under `apartKey` the one a piece isn't part of.
