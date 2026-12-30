@@ -1,7 +1,7 @@
-import { editYaml, entriesOf, entryIds, levelOf, pieceLevel, storyTimeValue, vocabulary, type Book, type FieldDef, type Piece, type Section, type YamlEdit } from "@writer/core";
+import { editYaml, entriesOf, entryIds, levelOf, pieceLevel, storyTimeValue, textValue, vocabulary, type Book, type FieldDef, type Piece, type Section, type YamlEdit } from "@writer/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, GripVertical, Pencil } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { useCommands } from "../commands.ts";
 import { api, keys } from "../api.ts";
@@ -264,6 +264,15 @@ export function SectionPanel({ novelId, novel, workspace, section, structure, fo
 function SectionField({ novelId, novel, section, field: f, onChange }: { novelId: string; novel: Book; section: Section; field: FieldDef; onChange: (edits: YamlEdit[], told: string) => void }) {
   const id = useId();
   const [editing, setEditing] = useState(false);
+  // A text's editor closed by a key: the blur as it goes saves nothing, and the focus returns to the pencil.
+  const left = useRef(false);
+  const back = useRef(false);
+  const pencil = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (editing || !back.current) return;
+    back.current = false;
+    pencil.current?.focus();
+  }, [editing]);
   const value = section.fields[f.key];
   let shown: ReactNode;
   let editor: ReactNode;
@@ -315,19 +324,55 @@ function SectionField({ novelId, novel, section, field: f, onChange }: { novelId
         className="h-8 w-40 rounded-md border border-rule bg-raised px-2"
       />
     );
+  } else if (f.type.kind === "text") {
+    const text = textValue(value);
+    shown = text || <span className="text-muted">Not set</span>;
+    const save = (v: string) => {
+      setEditing(false);
+      if (v !== text) onChange([v ? { path: [f.key], value: v } : { path: [f.key], remove: true }], `${f.label}: ${v || "not set"}.`);
+    };
+    editor = (
+      <input
+        aria-label={f.label}
+        defaultValue={text}
+        autoFocus
+        // Leaving it saves it, as the piece's card does: only Escape puts it back.
+        onBlur={(e) => !left.current && save(e.currentTarget.value.trim())}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" && e.key !== "Escape") return;
+          e.preventDefault();
+          left.current = true;
+          back.current = true;
+          if (e.key === "Enter") save(e.currentTarget.value.trim());
+          else setEditing(false);
+        }}
+        className="h-8 w-56 max-w-full rounded-md border border-rule bg-raised px-2 max-md:h-11"
+      />
+    );
   } else return null;
+  const inPlace = f.type.kind === "story-time" || f.type.kind === "text";
   const label = f.type.kind === "story-time" ? "Day" : f.label;
   return (
     <>
       <dt className="text-muted">{label}</dt>
       <dd className="flex flex-wrap items-center gap-2">
-        {editing || f.type.kind !== "story-time" ? null : <span>{shown}</span>}
-        {f.type.kind === "story-time" ? (
+        {editing || !inPlace ? null : <span>{shown}</span>}
+        {inPlace ? (
           editing ? (
             editor
           ) : (
             // The app's pencil, as on an entry's profile: edits it in place.
-            <button type="button" onClick={() => setEditing(true)} aria-label={`Edit the ${label.toLowerCase()}`} title="Edit" className="shrink-0 rounded p-1 text-muted hover:bg-paper hover:text-ink max-md:p-3">
+            <button
+              ref={pencil}
+              type="button"
+              onClick={() => {
+                left.current = false;
+                setEditing(true);
+              }}
+              aria-label={`Edit the ${label.toLowerCase()}`}
+              title="Edit"
+              className="shrink-0 rounded p-1 text-muted hover:bg-paper hover:text-ink max-md:p-3"
+            >
               <Pencil className="size-3.5" aria-hidden />
             </button>
           )

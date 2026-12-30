@@ -1,4 +1,4 @@
-import { countWords, entryIds, levelOf, outerSections, pieceLevel, pieceValues, readFields, pieceSections, vocabulary, type Book, type Piece } from "@writer/core";
+import { countWords, entryIds, levelOf, outerSections, pieceLevel, pieceValues, readFields, pieceSections, textValue, vocabulary, type Book, type FieldDef, type Piece } from "@writer/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { GripVertical } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
@@ -89,6 +89,10 @@ export function OutlineTable({ novelId, novel, workspace }: { novelId: string; n
 
   // The kind's fields it shows as columns (a novel's point of view, characters and plotlines).
   const columns = readFields(novel.kind).filter((f) => f.outline?.column);
+  const cell = (f: FieldDef, scene: Piece) => {
+    const value = pieceValues(novel, scene)[f.key];
+    return f.type.kind === "text" ? textValue(value) : entryIds(f, value).map(name).filter(Boolean).join(", ");
+  };
   const span = 5 + columns.length;
   const groups = pieceSections(novel).map((c) => ({
     chapter: c,
@@ -163,7 +167,8 @@ export function OutlineTable({ novelId, novel, workspace }: { novelId: string; n
                     <td className="pt-3 pr-3">{inner.statuses?.find((x) => x.key === chapter.status)?.label ?? ""}</td>
                     {columns.map((f) => (
                       <td key={f.key} className="pt-3 pr-3 text-muted">
-                        {[...new Set(scenes.flatMap((sc) => entryIds(f, pieceValues(novel, sc)[f.key])))].map(name).filter(Boolean).join(", ") || "—"}
+                        {/* A text is its piece's own: only a section's entries add up. */}
+                        {f.type.kind === "text" ? "" : [...new Set(scenes.flatMap((sc) => entryIds(f, pieceValues(novel, sc)[f.key])))].map(name).filter(Boolean).join(", ") || "—"}
                       </td>
                     ))}
                     <td className="pt-3 text-right text-muted tabular-nums">{number.format(scenes.reduce((n, sc) => n + countWords(sc.body), 0))}</td>
@@ -240,7 +245,7 @@ export function OutlineTable({ novelId, novel, workspace }: { novelId: string; n
                     </td>
                     {columns.map((f) => (
                       <td key={f.key} className="py-2 pr-3">
-                        {entryIds(f, pieceValues(novel, scene)[f.key]).map(name).filter(Boolean).join(", ") || <span className="text-muted">—</span>}
+                        {cell(f, scene) || <span className="text-muted">—</span>}
                       </td>
                     ))}
                     <td className="py-2 text-right tabular-nums">{number.format(countWords(scene.body))}</td>
