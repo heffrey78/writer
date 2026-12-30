@@ -375,6 +375,9 @@ export function registerKind(kind: BookKind): void {
   registry.set(kind.key, full);
 }
 
+/** A piece's status as it's said in passing: its label in lower case ("to try"), never the key its file holds ("to-try"). */
+export const statusWord = (kind: Pick<BookKind, "statuses">, key: string): string => kind.statuses.find((s) => s.key === key)?.label.toLowerCase() ?? key;
+
 /** The fields its levels declare (D23), outermost first, each with its level. */
 export const levelFields = (kind: BookKind): { level: LevelDef; field: FieldDef }[] => kind.levels.flatMap((level) => (level.fields ?? []).map((field) => ({ level, field })));
 

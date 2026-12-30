@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 
 /**
- * A journal keeper, a game master and a non-fiction writer never read "story" or "scene" (#125): on the
+ * A journal keeper, a game master, a non-fiction writer and a cook never read "story" or "scene" (#125): on the
  * pages, in what a screen reader is told, or in the palette. A campaign's sessions have scenes of their
  * own (D23): there, only "story" isn't its word.
  */
@@ -29,6 +29,7 @@ for (const [name, map] of [
   ["journal", "Journal map"],
   ["campaign", "Campaign map"],
   ["nonfiction", "Book map"],
+  ["recipes", "Recipe map"],
 ] as const) {
   test(`a ${name} says its own words everywhere`, async ({ page, app }) => {
     test.setTimeout(120_000);

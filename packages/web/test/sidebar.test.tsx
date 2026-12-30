@@ -47,6 +47,13 @@ describe("the sidebar", () => {
     ]);
   });
 
+  it("is a recipe book's: what's for the kitchen first, then the book", () => {
+    expect(sidebar(kindByKey("recipes"))).toEqual([
+      ["Kitchen", ["Index", "Notes", "Pictures", "To do"]],
+      ["The book", ["Outline", "Recipe map", "Relationships", "Progress", "Compare"]],
+    ]);
+  });
+
   it("shows every page a shipped kind names", () => {
     for (const { key } of KINDS) {
       const kind = kindByKey(key);

@@ -1,4 +1,4 @@
-import { countWords, entryIds, levelOf, outerSections, pieceLevel, pieceValues, readFields, pieceSections, textValue, vocabulary, type Book, type FieldDef, type Piece } from "@writer/core";
+import { countWords, entryIds, levelOf, outerSections, pieceLevel, pieceValues, readFields, pieceSections, statusWord, textValue, vocabulary, type Book, type FieldDef, type Piece } from "@writer/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { GripVertical } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
@@ -285,12 +285,12 @@ export function useSceneEdit(novelId: string, workspace: Workspace) {
 
 /** A scene's status, chosen in place. */
 export function StatusSelect({ scene, onChange }: { scene: Piece; onChange: (status: string) => void }) {
-  const { statuses } = useBookKind();
+  const kind = useBookKind();
   return (
     <select aria-label={`Status of “${scene.title}”`} value={scene.status} onChange={(e) => onChange(e.target.value)} className="h-8 w-full rounded-md border border-rule bg-raised px-1.5">
-      {statuses.map(({ key: s }) => (
+      {kind.statuses.map(({ key: s }) => (
         <option key={s} value={s}>
-          {s}
+          {statusWord(kind, s)}
         </option>
       ))}
     </select>

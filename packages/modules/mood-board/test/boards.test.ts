@@ -65,7 +65,7 @@ const sample = (name: string) => fileURLToPath(new URL(`../../../../examples/${n
 describe("mood boards", () => {
   it("are the Novel's, the Campaign's and the Journal's, and no other kind's", () => {
     const using = (key: string) => modulesOf(kindByKey(key)).some((m) => m.id === "mood-board");
-    expect(["novel", "campaign", "journal", "nonfiction"].map(using)).toEqual([true, true, true, false]);
+    expect(["novel", "campaign", "journal", "nonfiction", "recipes"].map(using)).toEqual([true, true, true, false, false]);
   });
 
   it("read from boards/: each kind of card, in the file's order, comments and all", async () => {

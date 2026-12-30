@@ -86,12 +86,17 @@ describe("a new book's kinds of link", () => {
     ]);
   });
 
+  it("Recipe book: an ingredient's swaps, either way", async () => {
+    expect((await links("recipes")).kinds).toEqual(["*.swap: Swap for (both ways)"]);
+  });
+
   it("nests what each kind nests (D30): places, a campaign's factions and non-fiction's concepts, and nothing else", async () => {
     const nesting = async (kind: string) => (await links(kind)).book.entityTypes.flatMap((t) => (t.fields ?? []).filter((f) => f.nests).map((f) => `${t.key}.${f.key}`));
     expect(await nesting("novel")).toEqual(["location.within"]);
     expect(await nesting("campaign")).toEqual(["location.within", "faction.part_of"]);
     expect(await nesting("journal")).toEqual(["place.within"]);
     expect(await nesting("nonfiction")).toEqual(["concept.narrower_than"]);
+    expect(await nesting("recipes")).toEqual([]);
   });
 
   it("nests by the field its kind offers a book from before (#465), declared alike", async () => {

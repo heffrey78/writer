@@ -16,7 +16,7 @@ const NOVEL_WORDS = /\b(story|stories|scenes?)\b/i;
 const notOurs = (name: string) => (name === "campaign" ? /\b(story|stories)\b/i : NOVEL_WORDS);
 
 describe("what's generated", () => {
-  for (const name of ["journal", "campaign", "nonfiction"]) {
+  for (const name of ["journal", "campaign", "nonfiction", "recipes"]) {
     it(`for a ${name} has no novel's words, and is what its book holds`, async () => {
       const book = await loadBook(nodeSource(sample(name)));
       for (const [file, content] of snapshots(book)) {
@@ -44,6 +44,7 @@ describe("a compiled book", () => {
     expect(await named("journal")).toBe("Entry break");
     expect(await named("campaign")).toBe("Scene break");
     expect(await named("nonfiction")).toBe("Section break");
+    expect(await named("recipes")).toBe("Recipe break");
   });
 });
 
@@ -60,5 +61,6 @@ describe("a kind's words for its map and time", () => {
     expect((await said("campaign")).time.In).toBe("In campaign time");
     expect((await said("nonfiction")).map.One).toBe("Book map");
     expect((await said("nonfiction")).subject).toBe("book");
+    expect((await said("recipes")).map.One).toBe("Recipe map");
   });
 });

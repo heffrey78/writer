@@ -15,11 +15,12 @@ import { dnd5e } from "./dnd-5e.ts";
 import { journal } from "./journal.ts";
 import { nonfiction } from "./nonfiction.ts";
 import { novel, novelEventFiles } from "./novel.ts";
+import { recipes } from "./recipes.ts";
 
-export { campaign, dnd5e, journal, nonfiction, novel, novelEventFiles };
+export { campaign, dnd5e, journal, nonfiction, novel, novelEventFiles, recipes };
 
 /** Every kind of book the app ships: the Novel first. */
-export const KINDS: readonly BookKind[] = [novel, journal, campaign, nonfiction];
+export const KINDS: readonly BookKind[] = [novel, journal, campaign, nonfiction, recipes];
 
 /** The core halves of the modules the shipped kinds use (D14), from packages/modules. */
 export const MODULES: readonly BookModule[] = [pointOfView, plotlines, presenceModule, storyTime, offPageEvents, draftingBoard, manuscriptFormat, daily, toJournalModule, citations, moodBoard];

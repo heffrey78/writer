@@ -6,7 +6,7 @@ import { gfm } from "micromark-extension-gfm";
 import { chapterTitle, describeRelationship } from "./diagrams.ts";
 import { entryIds, fieldName, itemsOf, itemText, storyTimeValue, textValue } from "./fields.ts";
 import { fieldsOfType, fieldText } from "./entry-fields.ts";
-import type { FieldDef } from "./kinds.ts";
+import { statusWord, type FieldDef } from "./kinds.ts";
 import { pieceSections, sectionById, type Section, type Entity, type Book, type ModuleRecord, type Relationship, type Piece } from "./model.ts";
 import { recordTypesOf } from "./modules.ts";
 import type { StoryTime } from "./types.ts";
@@ -285,7 +285,7 @@ function sceneFields(novelA: Book, a: Piece | undefined, novelB: Book, b: Piece 
   return [
     field("Title", a.title, b.title),
     field("Synopsis", a.synopsis, b.synopsis),
-    field("Status", a.status, b.status),
+    field("Status", statusWord(novelA.kind, a.status), statusWord(novelB.kind, b.status)),
     ...novelB.kind.fields.flatMap((f) =>
       f.type.kind === "story-time"
         ? [field(f.label, when(storyTimeValue(a.fields[f.key])), when(storyTimeValue(b.fields[f.key]))), field("Duration", str(a.fields[f.type.durationKey]), str(b.fields[f.type.durationKey]))]

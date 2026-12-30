@@ -501,6 +501,7 @@ for (const [sample, name, section, piece] of [
   ["sample-novel", "novel", "chapter", "scene"],
   ["sample-campaign", "campaign", "session", "scene"],
   ["sample-nonfiction", "nonfiction", "chapter", "section"],
+  ["sample-recipes", "recipes", "chapter", "recipe"],
 ] as const) {
   test(`on a phone, the palette adds its sections and pieces to a ${name}, with the notice leaving the bar free`, async ({ page, app }) => {
     const dir = app.bookRepo(fileURLToPath(new URL(`../../../examples/${sample}`, import.meta.url)), name);
@@ -586,6 +587,7 @@ test("on a phone, the dropdown adds a scene to any chapter, and a chapter after 
 for (const [sample, name, section, piece] of [
   ["sample-campaign", "campaign", "session", "scene"],
   ["sample-nonfiction", "nonfiction", "chapter", "section"],
+  ["sample-recipes", "recipes", "chapter", "recipe"],
 ] as const) {
   test(`on a phone, the dropdown adds in a ${name}'s words (#116)`, async ({ page, app }) => {
     await app.restart(app.bookRepo(fileURLToPath(new URL(`../../../examples/${sample}`, import.meta.url)), name));

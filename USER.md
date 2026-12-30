@@ -12,7 +12,7 @@ Your library is your shelf: the books on this computer or phone, most recently o
 
 **Add**, at the foot of the window, is where everything new on the shelf starts. It opens to **Dictate** (Ctrl+Shift+D works too), a **to-do** (or a task, in your book's word) with its day and the book it goes in, and the three ways to add a book. On a phone it's the **+**, and opens as a sheet. The palette has each of them too.
 
-- **New book** asks what kind of book it is (a novel, a journal, a campaign or a non-fiction book), then starts one from that kind's template, in `~/writer/<title>` unless you choose another folder. The first time, Writer may ask who's writing: the name and email that sign your saved work.
+- **New book** asks what kind of book it is (a novel, a journal, a campaign, a non-fiction book or a recipe book), then starts one from that kind's template, in `~/writer/<title>` unless you choose another folder. The first time, Writer may ask who's writing: the name and email that sign your saved work.
 - **Open a folder** adds a book already on this computer. (A phone doesn't have this: see below.)
 - **Clone from GitHub** copies a book from GitHub, after you've connected (see [GitHub](#github)), listing your repositories to choose from.
 - **Books from gh-writer.** Writer opens books in its own format, with a `book.yaml`. A novel gh-writer kept (with a `novel.yaml`) is in an older format, which Writer no longer opens: it says so and changes nothing. Open it in gh-writer or an earlier copy of Writer, choose *Move this book to the new format…* there, sync, and open it here again.
@@ -43,18 +43,18 @@ In the desktop app, the library has a window of its own, and each novel opens in
 
 A book's kind gives it its structure, its words and some features of its own. The rest of this guide applies to every kind, in its words:
 
-| | Novel | Journal | Campaign | Non-fiction book |
-|---|---|---|---|---|
-| **Sections** | Part (optional), chapter | Year (optional), month | Arc | Part (optional), chapter |
-| **What you write in** | Scene | Entry | Session | Section |
-| **The index** | Story bible | Index | Codex | Index |
-| **Its entries** | Characters, locations, plotlines, themes | People, places, events, values | NPCs, player characters, locations, factions, items, quests | Sources, people, concepts, claims |
-| **Statuses** | Idea, outlined, drafted, revised, final | Draft, kept | Planned, prepped, played | Outline, draft, revised, checked |
-| **Kinds of issue** | Plot hole, continuity, research, idea, revision | Follow up, fact | Loose end, ruling, idea | Fact check, citation needed, research, idea |
-| **Sidebar groups** | Plan, Revise | Look back, People and places | Prep, The world, Look back | Plan, Revise |
-| **Its map** | Story map: plotlines, presence, timeline | Journal map: presence, timeline | Campaign map: presence, timeline | Book map: presence |
-| **Time, on its timeline** | Story time | Dates | Campaign time | |
-| **Only this kind** | Point of view, off-page events, the drafting board, standard manuscript format | The Journal page, Today's entry, the calendar | A session's prep sheet, *Note from the table* | Citations and a bibliography |
+| | Novel | Journal | Campaign | Non-fiction book | Recipe book |
+|---|---|---|---|---|---|
+| **Sections** | Part (optional), chapter | Year (optional), month | Arc | Part (optional), chapter | Chapter |
+| **What you write in** | Scene | Entry | Session | Section | Recipe |
+| **The index** | Story bible | Index | Codex | Index | Index |
+| **Its entries** | Characters, locations, plotlines, themes | People, places, events, values | NPCs, player characters, locations, factions, items, quests | Sources, people, concepts, claims | Ingredients, sources |
+| **Statuses** | Idea, outlined, drafted, revised, final | Draft, kept | Planned, prepped, played | Outline, draft, revised, checked | To try, adjusting, keeper |
+| **Kinds of issue** | Plot hole, continuity, research, idea, revision | Follow up, fact | Loose end, ruling, idea | Fact check, citation needed, research, idea | Try again, find out, idea |
+| **Sidebar groups** | Plan, Revise | Look back, People and places | Prep, The world, Look back | Plan, Revise | Kitchen, The book |
+| **Its map** | Story map: plotlines, presence, timeline | Journal map: presence, timeline | Campaign map: presence, timeline | Book map: presence | Recipe map: presence |
+| **Time, on its timeline** | Story time | Dates | Campaign time | | |
+| **Only this kind** | Point of view, off-page events, the drafting board, standard manuscript format | The Journal page, Today's entry, the calendar | A session's prep sheet, *Note from the table* | Citations and a bibliography | What a recipe makes and how long it takes |
 
 Any kind can add entry types of its own, and every kind has notes, relationships, progress, drafts, compare, tasks and compile. A page a kind's sidebar leaves out, such as a journal's Outline and Compare, is still in the command palette under *Go to*.
 
@@ -86,6 +86,16 @@ Writer plans and remembers. It has no dice, combat trackers or character sheets.
 A section's title is its heading in the compiled book. Keep your research in notes, and the sources, people, concepts and claims in the index.
 
 **Citing a source.** Add a footnote (Ctrl+Alt+F), and in its text type `@` and the source's name. Give a source its details as fields on its entry: `author`, `year`, `publisher`, `place` and `url`. Compiled, a mention that reads as the source's name or another name reads as its short form ("Darwin, Vegetable Mould"), and the book ends with a bibliography of the sources it draws on, by author. A source's page shows both forms, and which details are missing. There's one plain style, not APA or Chicago.
+
+### A recipe book
+
+A new recipe starts with two headings, **Ingredients** and **Method**. List what goes in under the first, one to a line with its amount first ("400 g chickpeas"), and write the steps under the second, as a numbered list or a paragraph each. A smaller heading under either makes a group, such as *For the dressing*. You can paste a recipe in: with those two headings, it's a recipe like any other.
+
+- **Its card** says what it **makes** ("4 servings") and how long it **takes** ("40 minutes"). Both are columns in the Outline too.
+- **Its status** is *to try* until you've cooked it, then *adjusting*, then *keeper*.
+- **Ingredients and sources** are the index. Type `@` and a name in a recipe to mention one, or make it there and then: it joins the recipe's details, and its own page lists every recipe that uses it. An ingredient can say what to **swap** it for, and its season.
+
+Compiled, each recipe is headed by its title.
 
 ## Finding your way
 
@@ -313,7 +323,7 @@ Closed issues stay on GitHub, and the Tasks page links to them there. Bringing t
 - **E-book (EPUB)** for readers and e-readers.
 - **PDF**, laid out like the Word file.
 
-That layout is a novel's. Other kinds compile in a plain one, in their own words, and a section of a non-fiction book is headed by its title.
+That layout is a novel's. Other kinds compile in a plain one, in their own words, and a section of a non-fiction book, or a recipe, is headed by its title.
 
 A scene's headings, lists, tables, pictures and footnotes come out as themselves in all three, set beneath the chapter's heading. Compile the whole book or a range of chapters. Anything you've just typed is saved first. The **Cover** row shows the book's cover, if it has one, with *Change…* and *Remove* (or *Add a cover…*): it's the e-book's cover and the PDF's first page, and Word manuscripts go out without one, as agents expect. Presets in a `compile.yaml` file in the novel set the title page details, chapter headings ("Chapter Four: The Flood", or just the number or title), the scene break marker, and front and back matter such as a dedication; see the [format spec](docs/format/v3.md#compileyaml).
 
@@ -345,7 +355,7 @@ notes/               your notes, one file each (not part of the story)
 diagrams/            generated diagram snapshots
 ```
 
-Other kinds have the same shape under their own folder names: a journal has `entries/` and `index/`, a campaign `sessions/` and `codex/`, a non-fiction book `text/` and `index/`, each with `book.yaml`.
+Other kinds have the same shape under their own folder names: a journal has `entries/` and `index/`, a campaign `sessions/` and `codex/`, a non-fiction book `text/` and `index/`, a recipe book `recipes/` and `index/`, each with `book.yaml`.
 
 Write each paragraph on one line, and don't change the IDs (`char_7f3k2q`). The book's own README explains more, and the [format spec](docs/format/v3.md) says everything.
 

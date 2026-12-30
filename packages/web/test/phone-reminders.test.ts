@@ -40,7 +40,7 @@ describe("the phone's reminders (#313)", () => {
   });
 
   it("names tasks in each kind's words", () => {
-    expect(["journal", "campaign", "novel", "nonfiction", undefined].map(taskWord)).toEqual(["To do", "To do", "Task", "Task", "Task"]);
+    expect(["journal", "campaign", "recipes", "novel", "nonfiction", undefined].map(taskWord)).toEqual(["To do", "To do", "To do", "Task", "Task", "Task"]);
   });
 
   it("follows the requests that change a task, and not its prose or the reads", () => {

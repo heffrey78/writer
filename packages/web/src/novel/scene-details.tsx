@@ -1,4 +1,4 @@
-import { countWords, dateKnown, storyDate, itemText, pieceLevel, pieceSections, readFrontMatter, sceneFacts, textValue, vocabulary, type Book, type FieldDef, type ItemProp, type YamlEdit } from "@writer/core";
+import { countWords, dateKnown, storyDate, itemText, pieceLevel, pieceSections, readFrontMatter, sceneFacts, statusWord, textValue, vocabulary, type Book, type FieldDef, type ItemProp, type YamlEdit } from "@writer/core";
 import { chapterTitle } from "@writer/core/diagrams";
 import { joinSceneFile } from "@writer/editor";
 import { ChevronLeft, ChevronRight, Pencil, Pin, Plus, X } from "lucide-react";
@@ -531,15 +531,15 @@ export function SceneDetails({
       )}
 
       {editing === "status" ? (
-        editorOf(<SelectField label="Status" value={status} options={statuses.map((s) => [s, s])} onChange={(v) => set("status", v)} />)
+        editorOf(<SelectField label="Status" value={status} options={statuses.map((s) => [s, statusWord(novel.kind, s)])} onChange={(v) => set("status", v)} />)
       ) : (
         <div className="group flex items-center gap-2">
-          <div role="img" aria-label={`Status: ${status}`} className="flex gap-1" onClick={() => start("status")}>
+          <div role="img" aria-label={`Status: ${statusWord(novel.kind, status)}`} className="flex gap-1" onClick={() => start("status")}>
             {statuses.map((s, i) => (
-              <span key={s} title={s} className={cn("h-1.5 w-5 rounded-full", i <= statuses.indexOf(status) ? "bg-accent" : "bg-rule")} />
+              <span key={s} title={statusWord(novel.kind, s)} className={cn("h-1.5 w-5 rounded-full", i <= statuses.indexOf(status) ? "bg-accent" : "bg-rule")} />
             ))}
           </div>
-          <span className="flex-1 text-xs text-muted">{status}</span>
+          <span className="flex-1 text-xs text-muted">{statusWord(novel.kind, status)}</span>
           {pencil("status", "Status")}
         </div>
       )}
