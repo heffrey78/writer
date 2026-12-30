@@ -194,6 +194,13 @@ export function NovelPage() {
   latest.current.navigate = (to) => void navigate(to);
   /** A new note, entry or module's record (an event), in its modal over its gallery (heffrey78/gh-writer#233): closed, back to the gallery if it was opened there. */
   const openNew = (path: string, gallery: string) => void navigate(`/novels/${novelId}/${path}`, { state: { fromGallery: pathname === `/novels/${novelId}/${gallery}` } });
+  // Over the Notes screen, or a note open over it: the list's search, filters and sort, for the next address to
+  // keep. Read as a command runs: the commands aren't made again for each letter searched.
+  const here = useRef({ pathname, search });
+  here.current = { pathname, search };
+  const notesList = () => (/^\/novels\/[^/]+\/(notes|note\/[^/]+)$/.test(here.current.pathname) ? here.current.search : "");
+  /** A note over the Notes list as it stands; closed, back to the list if it was opened there. */
+  const openNote = (id: string) => void navigate(`/novels/${novelId}/note/${id}${notesList()}`, { state: { fromGallery: here.current.pathname === `/novels/${novelId}/notes` } });
   // A new entry asked for over the index (or an entry beside its list) keeps the list's search and filters under it.
   const newEntryPath = (type: string) => {
     const over = new URLSearchParams(/^\/novels\/[^/]+\/bible(\/[^/]+)?$/.test(pathname) ? search : "");
@@ -204,7 +211,7 @@ export function NovelPage() {
   useEffect(() => {
     if (!newNote) return;
     useNewNote.getState().set(false);
-    openNew("note/new", "notes");
+    openNote("new");
   }, [newNote]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!newRecord) return;
@@ -250,9 +257,9 @@ export function NovelPage() {
       { id: "novel.progress", title: "Progress", group: "Go to", keywords: ["stats", "statistics", "goal", "target", "deadline", "streak", "words a day"], run: () => void navigate(`/novels/${novelId}/progress`) },
       { id: "novel.compare", title: "Compare: what changed between drafts", group: "Go to", keywords: ["diff", "changes"], run: () => void navigate(`/novels/${novelId}/compare`) },
       { id: "novel.graph", title: "Relationships", group: "Go to", keywords: ["diagram", "characters", "graph"], run: () => void navigate(`/novels/${novelId}/relationships`) },
-      { id: "novel.notes", title: "Notes", group: "Go to", keywords: ["ideas", "brainstorm", "cards"], run: () => void navigate(`/novels/${novelId}/notes`) },
+      { id: "novel.notes", title: "Notes", group: "Go to", keywords: ["ideas", "brainstorm", "cards"], run: () => void navigate(`/novels/${novelId}/notes${here.current.pathname.endsWith("/notes") ? "" : notesList()}`) },
       { id: "novel.newNote", title: "New note", group: "Notes", keywords: ["idea", "brainstorm", "what if"], run: () => useNewNote.getState().set(true) },
-      ...(model?.notes ?? []).map((n) => ({ id: `novel.note.${n.id}`, title: `Note: ${n.title}`, group: "Go to", keywords: n.tags, run: () => void navigate(`/novels/${novelId}/note/${n.id}`) })),
+      ...(model?.notes ?? []).map((n) => ({ id: `novel.note.${n.id}`, title: `Note: ${n.title}`, group: "Go to", keywords: n.tags, run: () => openNote(n.id) })),
       // Sets of types its kind has (#213): the library knows which kinds have some.
       ...(model && library.data?.kinds.find((k) => k.key === model.kind.key)?.sets.length
         ? [{ id: "novel.addSet", title: `Import ${w?.codex.one ?? "index"} types…`, group: w?.codex.One ?? "Index", keywords: ["fields", "types", "set", "add", "game", "rules", "system", ...(library.data.kinds.find((k) => k.key === model.kind.key)?.sets.map((x) => x.label) ?? [])], run: () => useSetsDialog.getState().show() }]

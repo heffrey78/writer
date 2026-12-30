@@ -1,5 +1,5 @@
 import { picturePath } from "@writer/core";
-import { Mark, Node, markInputRule, mergeAttributes, nodeInputRule, textblockTypeInputRule, wrappingInputRule, type Attributes, type Editor } from "@tiptap/core";
+import { Mark, Node, markInputRule, mergeAttributes, nodeInputRule, textblockTypeInputRule, wrappingInputRule, type Attributes, type Editor, type NodeViewRenderer } from "@tiptap/core";
 import type { Node as ProseNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { addRowAfter, goToNextCell, isInTable, tableEditing } from "@tiptap/pm/tables";
@@ -249,6 +249,18 @@ const cellAttributes = () => ({
   colwidth: { default: null, rendered: false },
 });
 
+/** A table on the page, in a box that scrolls sideways when it's wider than the text: on a phone, it widened the whole page. */
+const tableView: NodeViewRenderer = ({ node }) => {
+  const dom = document.createElement("div");
+  dom.className = "ghw-table-box";
+  const table = document.createElement("table");
+  table.className = "ghw-table";
+  const contentDOM = document.createElement("tbody");
+  table.append(contentDOM);
+  dom.append(table);
+  return { dom, contentDOM, update: (next) => next.type === node.type };
+};
+
 /** A table (GitHub's): a header row, then rows of cells, each a line of text (D10). */
 export const Table = Node.create({
   name: "table",
@@ -261,6 +273,7 @@ export const Table = Node.create({
   extendNodeSchema: (extension) => ({ tableRole: extension.config.tableRole }),
   parseHTML: () => [{ tag: "table" }],
   renderHTML: ({ HTMLAttributes }) => ["table", mergeAttributes(HTMLAttributes, { class: "ghw-table" }), ["tbody", 0]],
+  addNodeView: () => tableView,
   addProseMirrorPlugins: () => [tableEditing()],
   addKeyboardShortcuts() {
     // Tab to the next cell (from the last, a new row), Shift+Tab back; Enter as Tab, as a cell is one line.

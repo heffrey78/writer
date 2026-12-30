@@ -36,7 +36,7 @@ function escapeTaken(target: EventTarget | null) {
 }
 
 /** The modal: a large sheet (the whole window when it's narrow), titled for screen readers. */
-export function ItemModal({ title, onClose, children, className }: { title: string; onClose: () => void; children: ReactNode; /** Its background, where the item has one of its own (a note's color). */ className?: string | undefined }) {
+export function ItemModal({ title, onClose, children, className, fallbackFocus }: { title: string; onClose: () => void; children: ReactNode; /** What takes the focus as it closes, when what it was opened from is gone. */ fallbackFocus?: () => HTMLElement | null; /** Its background, where the item has one of its own (a note's color). */ className?: string | undefined }) {
   const parts = useMemo(() => new Set<() => Promise<boolean>>(), []);
   const content = useRef<HTMLDivElement>(null);
   const closing = useRef(false);
@@ -68,6 +68,7 @@ export function ItemModal({ title, onClose, children, className }: { title: stri
           onCloseAutoFocus={(e) => {
             e.preventDefault();
             if (opener?.isConnected) opener.focus();
+            else fallbackFocus?.()?.focus();
           }}
           // The notice's buttons act on their own (Undo, Open the board, #208): a click on one doesn't close the item.
           onInteractOutside={(e) => {
