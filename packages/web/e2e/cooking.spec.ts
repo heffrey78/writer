@@ -1,0 +1,191 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { devices, type Page } from "@playwright/test";
+import { axe, expect, palette, test, type App } from "./fixtures.ts";
+
+/**
+ * Cooking from a recipe (#494): opened from the recipe, its card and the palette; ticked off by
+ * mouse, by keyboard and by touch at phone width; scaled; and kept on the device until it's finished.
+ */
+
+const sample = fileURLToPath(new URL("../../../examples/sample-recipes", import.meta.url));
+const STEW = "recipes/01-weeknights/01-lemon-chickpea-stew.md";
+
+/** Counts the holds on the screen, as the browser's wake lock would. */
+async function countWakeLocks(page: Page) {
+  await page.addInitScript(() => {
+    const held = { now: 0 };
+    Object.assign(window, { held });
+    Object.defineProperty(navigator, "wakeLock", {
+      configurable: true,
+      value: {
+        request: () => {
+          held.now += 1;
+          const lock = { released: false, release: () => (lock.released || (held.now -= 1), (lock.released = true), Promise.resolve()) };
+          return Promise.resolve(lock);
+        },
+      },
+    });
+  });
+}
+const held = (page: Page) => page.evaluate(() => (window as unknown as { held: { now: number } }).held.now);
+
+/** The sample's stew, open on its own page. */
+async function stew(page: Page, app: App) {
+  const dir = app.bookRepo(sample, "recipes");
+  await app.restart(dir);
+  await page.goto(app.launchUrl);
+  await expect(page.getByRole("textbox", { name: "Chapter text" })).toBeVisible();
+  await page.goto(page.url().replace(/\/chapter\/.*/, "/scene/rcp_st3w01"));
+  await expect(page.getByRole("textbox", { name: "Recipe text" })).toBeVisible();
+  return dir;
+}
+
+async function audit(page: Page) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await axe(page);
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+}
+
+const step = (page: Page, n: number) => page.getByRole("region", { name: /^Steps/ }).getByRole("checkbox").nth(n - 1);
+const now = (page: Page) => page.locator('[aria-current="step"]');
+const said = (page: Page) => page.getByRole("main").getByRole("status").first();
+
+test("cooks a recipe by mouse: ticked, scaled, left and resumed, and finished", async ({ page, app }) => {
+  await countWakeLocks(page);
+  const dir = await stew(page, app);
+  const before = readFileSync(join(dir, STEW), "utf8");
+  // From its title, and from its card beside the text.
+  await expect(page.getByRole("link", { name: "Cook this" })).toHaveCount(2);
+  expect(await held(page)).toBe(0);
+  await page.getByRole("link", { name: "Cook this" }).first().click();
+  await expect(page.getByRole("heading", { level: 1, name: "Lemon chickpea stew" })).toBeFocused();
+  await expect.poll(() => held(page)).toBe(1);
+
+  const ingredients = page.getByRole("region", { name: "Ingredients 0 of 10" });
+  await ingredients.getByRole("checkbox", { name: "2 tbsp olive oil" }).check();
+  await expect(page.getByRole("region", { name: "Ingredients 1 of 10" })).toBeVisible();
+  await expect(said(page)).toHaveText("1 of 10 ingredients ticked.");
+
+  await expect(now(page)).toContainText("Warm the oil");
+  await page.getByRole("button", { name: "Done: next step" }).click();
+  await expect(step(page, 1)).toBeChecked();
+  await expect(now(page)).toContainText("Stir in the garlic");
+  await expect(said(page)).toHaveText("Step 1 done. Step 2: Stir in the garlic and cumin for 1 minute.");
+  // Any tick can be taken back.
+  await step(page, 1).uncheck();
+  await expect(now(page)).toContainText("Warm the oil");
+  await step(page, 1).check();
+
+  await expect(page.getByText("As written", { exact: true })).toBeVisible();
+  for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "More servings" }).click();
+  await expect(page.getByText("Makes 8 servings", { exact: true })).toBeVisible();
+  await expect(page.getByText("Written for 4 servings. The steps keep their written amounts.")).toBeVisible();
+  for (const line of ["4 tbsp olive oil", "4-6 cloves garlic, sliced", "3 tsp ground cumin", "1600 g / 56 oz tinned chickpeas, drained", "2 tin (400 g) chopped tomatoes", "1 lemon, zest and juice", "Salt and black pepper"]) {
+    await expect(page.getByRole("checkbox", { name: line, exact: true })).toBeVisible();
+  }
+  await audit(page);
+
+  // Left, its place is kept, and so it is when Writer is opened afresh.
+  await page.getByRole("link", { name: "Leave" }).click();
+  await expect.poll(() => held(page)).toBe(0);
+  await expect(page.getByRole("link", { name: "Resume cooking" }).first()).toBeVisible();
+  await page.reload();
+  await page.getByRole("link", { name: "Resume cooking" }).first().click();
+  await expect(page.getByText("Makes 8 servings", { exact: true })).toBeVisible();
+  await expect(step(page, 1)).toBeChecked();
+
+  for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "Done: next step" }).click();
+  await expect(said(page)).toHaveText("Step 5 done. Every step is done.");
+  await page.getByRole("button", { name: "Finish cooking" }).click();
+  await expect(page.getByRole("link", { name: "Cook this" }).first()).toBeVisible();
+  // A slip is taken back.
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("region", { name: "Steps 5 of 5" })).toBeVisible();
+  // Nothing of it is in the book.
+  expect(readFileSync(join(dir, STEW), "utf8")).toBe(before);
+  expect(app.git(dir, "status", "--porcelain").trim()).toBe("");
+});
+
+test("cooks by keyboard and the palette, and starts again", async ({ page, app }) => {
+  await stew(page, app);
+  await palette(page, "Cook this recipe");
+  await expect(page.getByRole("heading", { level: 1, name: "Lemon chickpea stew" })).toBeFocused();
+  await page.keyboard.press("Alt+ArrowDown");
+  await page.keyboard.press("Alt+ArrowDown");
+  await expect(now(page)).toContainText("Add the chickpeas");
+  await palette(page, "Done: next step");
+  await expect(now(page)).toContainText("Crush a few chickpeas");
+  await step(page, 3).focus();
+  await page.keyboard.press("Space");
+  await expect(now(page)).toContainText("Add the chickpeas");
+  await palette(page, "Fewer servings");
+  await expect(page.getByText("Makes 3 servings", { exact: true })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "1½ tbsp olive oil" })).toBeVisible();
+
+  await palette(page, "Leave cooking");
+  await expect(page.getByRole("textbox", { name: "Recipe text" })).toBeVisible();
+  await palette(page, "Cook this recipe again");
+  await expect(page.getByRole("region", { name: "Steps 0 of 5" })).toBeVisible();
+  await expect(page.getByText("Makes 4 servings", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("region", { name: "Steps 2 of 5" })).toBeVisible();
+});
+
+test("keeps its ticks on the steps still there when the recipe changes, and says what a recipe is missing", async ({ page, app }) => {
+  const dir = await stew(page, app);
+  await page.getByRole("link", { name: "Cook this" }).first().click();
+  await page.getByRole("button", { name: "Done: next step" }).click();
+  await page.getByRole("button", { name: "Done: next step" }).click();
+  // Changed on disk, as a sync would.
+  const file = join(dir, STEW);
+  writeFileSync(file, readFileSync(file, "utf8").replace("1. Warm the oil", "1. Open the tins.\n1. Warm the oil").replace("cumin for 1 minute", "cumin for 2 minutes"));
+  await expect(page.getByRole("region", { name: "Steps 1 of 6" })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: /^Warm the oil/ })).toBeChecked();
+  await expect(now(page)).toContainText("Open the tins");
+
+  // Another recipe, without its headings.
+  const salad = join(dir, "recipes/01-weeknights/02-warm-barley-salad.md");
+  writeFileSync(salad, readFileSync(salad, "utf8").replace(/## Ingredients[\s\S]*/, "Boil it all.\n"));
+  await page.goto(page.url().replace("rcp_st3w01", "rcp_sa1ad0"));
+  await expect(page.getByText("This recipe has no Ingredients heading. Add one, with what goes in as a list under it.")).toBeVisible();
+  await expect(page.getByText("This recipe has no Method heading. Add one, with the steps under it.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Done: next step" })).toHaveCount(0);
+  await audit(page);
+  await page.getByRole("link", { name: "Open the recipe" }).first().click();
+  await expect(page.getByRole("textbox", { name: "Recipe text" })).toContainText("Boil it all.");
+});
+
+test.describe("on a phone", () => {
+  const { viewport, deviceScaleFactor, isMobile, hasTouch, userAgent } = devices["Pixel 7"]!;
+  test.use({ viewport, deviceScaleFactor, isMobile, hasTouch, userAgent });
+  test.skip(({ browserName }) => browserName !== "chromium", "Phones' webviews are Chromium.");
+
+  test("cooks by touch, one list at a time, with targets large enough to tap", async ({ page, app }) => {
+    await stew(page, app);
+    await page.getByRole("link", { name: "Cook this" }).first().tap();
+    const show = page.getByRole("group", { name: "Show" });
+    await expect(show.getByRole("button", { name: "Ingredients 0 of 10" })).toHaveAttribute("aria-pressed", "true");
+    await page.getByText("1 onion, finely chopped").tap();
+    await show.getByRole("button", { name: "Steps 0 of 5" }).tap();
+    await expect(page.getByRole("checkbox", { name: /onion, finely chopped/ })).toHaveCount(0);
+    await page.getByRole("button", { name: "Done: next step" }).tap();
+    await expect(show.getByRole("button", { name: "Steps 1 of 5" })).toBeVisible();
+    await expect(now(page)).toContainText("Stir in the garlic");
+    await expect(now(page)).toBeInViewport();
+    await expect(show.getByRole("button", { name: "Ingredients 1 of 10" })).toBeVisible();
+
+    // What's tapped is 44px or more: a tick's target is its whole line.
+    const small = await page.getByRole("main").evaluate((main) =>
+      [...main.querySelectorAll<HTMLElement>("button, a, label")].filter((e) => e.getClientRects().length && (e.offsetHeight < 44 || e.offsetWidth < 44)).map((e) => `${e.textContent}: ${e.offsetWidth}×${e.offsetHeight}`),
+    );
+    expect(small).toEqual([]);
+    expect(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, innerWidth))).toBeLessThanOrEqual(page.viewportSize()!.width);
+    await audit(page);
+    await show.getByRole("button", { name: /^Ingredients/ }).tap();
+    await audit(page);
+  });
+});

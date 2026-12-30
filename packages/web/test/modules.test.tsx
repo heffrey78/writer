@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
-import type { Book, BookKind } from "@writer/core";
+import type { Book, BookKind, Piece } from "@writer/core";
 import { novel } from "@writer/kinds";
 import { Users } from "lucide-react";
 import { MemoryRouter, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { allCommands, useCommandRegistry } from "../src/commands.ts";
-import { ModuleCommands, moduleRoutes, registerWebModule } from "../src/modules.tsx";
+import { ModuleCommands, ModulePieceActions, ModulePieceCommands, moduleRoutes, registerWebModule } from "../src/modules.tsx";
 import { groups } from "../src/novel/sidebar.tsx";
 import type { Workspace } from "../src/novel/workspace.ts";
 
@@ -60,5 +60,27 @@ describe("a module's web half", () => {
       </MemoryRouter>,
     );
     expect(titles()).toEqual([]);
+  });
+
+  it("offers its actions on a piece, on its page and its card, with their commands, for a kind that uses it", () => {
+    registerWebModule({
+      id: "aloud",
+      pieceActions: [{ key: "aloud", render: ({ piece, on }) => <button type="button">{`Read ${piece.title} aloud, from its ${on}`}</button>, commands: ({ piece }) => [{ id: "aloud.read", title: `Read ${piece.title} aloud`, group: "Aloud", run: alone }] }],
+    });
+    const piece = { id: "sc_1", title: "The Station" } as Piece;
+    const both = (kind: BookKind) =>
+      render(
+        <MemoryRouter>
+          <ModulePieceActions {...view(kind)} piece={piece} on="page" />
+          <ModulePieceActions {...view(kind)} piece={piece} on="card" />
+          <ModulePieceCommands {...view(kind)} piece={piece} />
+        </MemoryRouter>,
+      );
+    const page = both({ ...novel, modules: ["aloud"] });
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Read The Station aloud, from its page", "Read The Station aloud, from its card"]);
+    expect(titles()).toEqual(["Aloud: Read The Station aloud"]);
+    page.unmount();
+    expect(titles()).toEqual([]);
+    expect(both(novel).container.innerHTML).toBe("");
   });
 });

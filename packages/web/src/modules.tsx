@@ -1,7 +1,7 @@
 import { recordTypesOf, vocabulary, type Book, type BookKind, type Entity, type Piece, type ModuleRecord, type Note, type RecordTypeDef, type Vocabulary } from "@writer/core";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { useCallback, useState } from "react";
+import { Fragment, useCallback, useState } from "react";
 import { usePictureActions, type PictureRef } from "./pictures/actions.ts";
 import type { PictureActions, PicturePlace } from "./pictures/menu.ts";
 import type { PictureMenuRequest } from "./pictures/picture-menu.tsx";
@@ -150,6 +150,17 @@ export interface PageAction {
 }
 
 /**
+ * Something a module offers on a piece (Cook this, #494): on its own page under its title, and on its
+ * card in the details beside the text. `commands` are in the palette while the piece is open, or has
+ * the caret in its section. `piece` as it's written now.
+ */
+export interface PieceAction {
+  key: string;
+  render(view: BookView & { piece: Piece; on: "page" | "card" }): ReactNode;
+  commands?(view: BookView & { piece: Piece; navigate: (to: string) => void }): Command[];
+}
+
+/**
  * A file type of a module's that shows pictures (a mood board, #372): its files are places the picture
  * menu copies to and goes to. Its core half's FileTypeDef edits the file; this names them and opens one.
  */
@@ -179,6 +190,7 @@ export interface WebModule {
   dayToDate?: DayToDate;
   pieceQuestion?: PieceQuestion;
   pageActions?: readonly PageAction[];
+  pieceActions?: readonly PieceAction[];
   pictureFiles?: readonly PictureFileType[];
   /** Commands in the palette while a book that uses it is open. Its views are offered under "Go to" without asking. */
   commands?(view: BookView & { navigate: (to: string) => void }): Command[];
@@ -277,6 +289,20 @@ export function ModulePageActions({
       {opened?.render({ novelId, novel, subject, close: () => setOpen(undefined) })}
     </>
   );
+}
+
+/** What the book's modules offer on a piece, on its page or its card. */
+export function ModulePieceActions(view: BookView & { piece: Piece; on: "page" | "card" }) {
+  const actions = webModulesOf(view.novel.kind).flatMap((m) => m.pieceActions ?? []);
+  return actions.length ? <div className="flex flex-wrap items-center gap-2">{actions.map((a) => <Fragment key={a.key}>{a.render(view)}</Fragment>)}</div> : null;
+}
+
+/** The commands of what the book's modules offer on the open piece. */
+export function ModulePieceCommands(view: BookView & { piece: Piece }) {
+  const navigate = useNavigate();
+  const { novelId, novel, piece } = view;
+  useCommands(() => webModulesOf(novel.kind).flatMap((m) => (m.pieceActions ?? []).flatMap((a) => a.commands?.({ ...view, navigate: (to) => void navigate(to) }) ?? [])), [novelId, novel.kind, piece.id, piece.title, navigate]);
+  return null;
 }
 
 /** The orders the book's modules add to the outline. */

@@ -14,6 +14,7 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, Runtime, State};
 use writer_mobile_ports::{files, host, secrets};
 
+mod awake;
 #[cfg(target_os = "android")]
 mod dictation;
 
@@ -152,6 +153,12 @@ async fn pictures<R: Runtime>(app: AppHandle<R>, op: String, args: Value) -> Res
     tauri::async_runtime::spawn_blocking(move || app.try_state::<writer_android::Android<R>>().map_or(Err("There's no phone here.".into()), |android| android.pictures(&op, args))).await.map_err(|e| e.to_string())?
 }
 
+/// The screen kept on while the page asks (#494: a recipe being cooked), or left to time out again.
+#[tauri::command]
+async fn keep_screen_on<R: Runtime>(app: AppHandle<R>, on: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || awake::hold(&app, "page", on)).await.map_err(|e| e.to_string())?
+}
+
 /// The page's commands: the engine's ports, what's shared with Writer, and dictation's where the phone can hear.
 fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
     #[cfg(target_os = "android")]
@@ -164,6 +171,7 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         share_done,
         reminders,
         pictures,
+        keep_screen_on,
         dictation::dictation_available,
         dictation::dictate_start,
         dictation::dictate_stop,
@@ -180,7 +188,7 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         dictation::dictation_save_settings
     ];
     #[cfg(not(target_os = "android"))]
-    return tauri::generate_handler![git, listen, port, selection_actions, shares, share_done, reminders, pictures];
+    return tauri::generate_handler![git, listen, port, selection_actions, shares, share_done, reminders, pictures, keep_screen_on];
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -207,6 +215,7 @@ pub fn run() {
             git2_port::trust_certificates_in(&["/apex/com.android.conscrypt/cacerts", "/system/etc/security/cacerts"])?;
             #[cfg(target_os = "android")]
             app.manage(dictation::Dictating::default());
+            app.manage(awake::Awake::default());
             app.manage(App { root, watches: files::Watches::default(), events: Arc::default(), http: reqwest::Client::builder().user_agent("Writer").build()? });
             Ok(())
         })

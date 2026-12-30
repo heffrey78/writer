@@ -125,8 +125,8 @@ export interface CompileLayout {
 
 /**
  * What a module adds to a compiled book (BookModule.compile, #59): how an entry reads where a
- * footnote mentions it, and back matter after the preset's. The citations module gives a source's
- * short form in the notes and a bibliography at the end.
+ * footnote mentions it, a line under a headed piece's title, and back matter after the preset's. The
+ * citations module gives a source's short form in the notes and a bibliography at the end.
  */
 export interface CompileHooks {
   /**
@@ -134,6 +134,8 @@ export interface CompileHooks {
    * aliases (as @ writes them); undefined leaves its words. Words the writer chose stay theirs.
    */
   noteMention?(book: Book, entity: Entity): string | undefined;
+  /** A line under a headed piece's title, before its text: what a recipe makes and how long it takes. */
+  underTitle?(book: Book, piece: Piece): Run[] | undefined;
   /** Back matter after the preset's, from what was compiled: its pieces, and the entries they mention (text and notes). */
   back?(book: Book, drawn: { pieces: readonly Piece[]; mentioned: ReadonlySet<string> }): Matter[];
 }
@@ -221,7 +223,11 @@ export async function compileBook(novel: Book, source: Pick<FileSource, "read">,
       const body = prose(scene.body, notes, { mentioned, cite });
       if (novel.kind.piece.headed) {
         // A headed piece (a section) is set apart by its title, even before it's written.
-        blocks.push({ kind: "heading", level: 1, runs: [{ text: scene.title }] }, ...trimBreaks(body));
+        const under = hooks.flatMap((h): Block[] => {
+          const runs = h.underTitle?.(novel, scene);
+          return runs?.length ? [{ kind: "paragraph", runs }] : [];
+        });
+        blocks.push({ kind: "heading", level: 1, runs: [{ text: scene.title }] }, ...under, ...trimBreaks(body));
         words += countWords(scene.body);
         continue;
       }
@@ -319,6 +325,9 @@ interface Context {
 }
 
 const MENTION = new RegExp(`^#(${ID_PATTERN.source.slice(1, -1)})$`);
+
+/** Markdown as a tree, read as compiling reads it: for a module that reads a piece's text (a recipe's). */
+export const markdownTree = (markdown: string): Root => mdast(markdown);
 
 function mdast(markdown: string): Root {
   return fromMarkdown(markdown.replace(/\r\n?/g, "\n"), { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });

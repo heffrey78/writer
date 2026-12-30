@@ -44,14 +44,12 @@ fn models<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     root(app).map(|dir| dir.join("models"))
 }
 
-/// Whether the microphone may be used, or (`ask`) Android's prompt for it first.
 /// The screen kept on while listening (#97): set down, the phone would time out and stop it.
 fn keep_screen_on<R: Runtime>(app: &AppHandle<R>, on: bool) {
-    if let Some(android) = app.try_state::<writer_android::Android<R>>() {
-        let _ = android.keep_screen_on(on);
-    }
+    let _ = crate::awake::hold(app, "dictation", on);
 }
 
+/// Whether the microphone may be used, or (`ask`) Android's prompt for it first.
 fn microphone<R: Runtime>(app: &AppHandle<R>, ask: bool) -> Result<String, String> {
     app.try_state::<writer_android::Android<R>>().ok_or("No microphone to ask for here: it's Android's.")?.microphone(ask)
 }

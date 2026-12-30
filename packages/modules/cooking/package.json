@@ -1,0 +1,15 @@
+{
+  "name": "@writer/module-cooking",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Cooking from a recipe (D34, #494): its ingredients and steps read from its text, its amounts scaled as it's shown, ticked off on a page of their own; and what it makes and takes under its title in the compiled book.",
+  "exports": {
+    "./core": "./src/core/index.ts",
+    "./web": "./src/web/index.tsx"
+  },
+  "dependencies": {
+    "@writer/core": "0.1.0",
+    "@writer/web": "0.1.0"
+  }
+}

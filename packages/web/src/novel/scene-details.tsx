@@ -9,7 +9,7 @@ import { create, useStore } from "zustand";
 import { typePlural } from "@writer/core";
 import { MENU_ITEM } from "../layout.tsx";
 import { api } from "../api.ts";
-import { moduleDayToDate, modulePieceQuestions } from "../modules.tsx";
+import { moduleDayToDate, ModulePieceActions, modulePieceQuestions } from "../modules.tsx";
 import { Button } from "../ui/button.tsx";
 import { cn } from "../ui/cn.ts";
 import { Picker, type PickerItem, type PickerProps } from "../ui/picker.tsx";
@@ -560,6 +560,8 @@ export function SceneDetails({
           ))}
         </dl>
       )}
+
+      {live && <ModulePieceActions novelId={novelId} novel={novel} workspace={workspace} piece={live} on="card" />}
 
       {live && modulePieceQuestions(novel.kind).map((ask, i) => <Fragment key={i}>{ask({ novelId, novel, workspace, piece: live })}</Fragment>)}
 

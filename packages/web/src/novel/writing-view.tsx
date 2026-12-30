@@ -54,6 +54,7 @@ import { useNotice } from "./notice.tsx";
 import { isSidebarKey, RightSidebar, useRightSidebar, useWideSidebar } from "./right-sidebar.tsx";
 import { usePageMenu } from "../page-menu.ts";
 import { DictateButton } from "../dictation/dictation-ui.tsx";
+import { ModulePieceActions, ModulePieceCommands } from "../modules.tsx";
 import { pinnedLine, SceneDetails, usePins } from "./scene-details.tsx";
 import { TodayCount } from "./today-count.tsx";
 import { useStructure } from "./structure.ts";
@@ -537,6 +538,9 @@ export function WritingView({ novelId, novel, workspace, view, spell, entries }:
   }, [editor]);
   const detailsScene = (stepped && stepped.from === atCaret?.id && novel.allPieces.find((s) => s.id === stepped.to)) || atCaret;
 
+  // The piece the modules' commands act on: the open one, or the one the caret is in.
+  const actionPiece = "scene" in view ? view.scene : "run" in view ? runPiece : atCaret;
+
   // The text scrolls on its own, so the sidebar beside it stays put. Beside each other, whatever reaches
   // past them is cut off, so the page's area around them never has anything to scroll (#356). Not
   // `overflow: clip`: in Chromium a picture dragged in the text then didn't land.
@@ -566,6 +570,8 @@ export function WritingView({ novelId, novel, workspace, view, spell, entries }:
           {"run" in view ? view.run.controls : <WordCount show={"scene" in view ? ["scene"] : ["chapter"]} words={words} />}
         </div>
         {"scene" in view && pinned[view.scene.file] && <p className="ghw-pinned -mt-2 text-[13px] text-muted">{pinned[view.scene.file]}</p>}
+        {"scene" in view && <ModulePieceActions novelId={novelId} novel={novel} workspace={workspace} piece={view.scene} on="page" />}
+        {actionPiece && <ModulePieceCommands novelId={novelId} novel={novel} workspace={workspace} piece={actionPiece} />}
         {"run" in view && view.run.top}
         {/* A book in its kind's earlier shape (D23) has no scenes to add until it moves: said here, where
             they'd be added, and not only in the palette. */}

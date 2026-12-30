@@ -14,7 +14,7 @@ Each book stands on your shelf: a novel is one book, and so is a journal or a ca
 | **Journal** | Years (if you want them), months and entries | Index: people, places, events, values | Today's entry, the Journal page, a calendar |
 | **Campaign** | Arcs and sessions | Codex: NPCs, player characters, locations, factions, items, quests, events | A prep sheet for every session, notes from the table |
 | **Non-fiction book** | Parts (if you want them), chapters and sections | Index: sources, people, concepts, claims | Citations from footnotes, and a bibliography |
-| **Recipe book** | Chapters and recipes | Index: ingredients, sources | What a recipe makes and how long it takes, on its card; a new recipe starts with its headings, Ingredients and Method |
+| **Recipe book** | Chapters and recipes | Index: ingredients, sources | Cook from a recipe: its steps ticked off in large words, its amounts scaled to the servings; a new recipe starts with its headings, Ingredients and Method |
 
 Writer doesn't try to be everything to everyone. A feature that only some kinds want is a module those kinds use, not a part of every book ([D14](https://github.com/heffrey78/writer/issues/10)). A journal keeper never sees the word "scene".
 
@@ -41,6 +41,8 @@ Sections go from outline to draft, revised and checked. A footnote cites a sourc
 ### Recipe book
 
 A recipe is plain text: a list under **Ingredients** and steps under **Method**, so it reads as a recipe on GitHub or in any editor. It goes from to try, to adjusting, to keeper. Mention an ingredient or a source and it joins the recipe's details, and its page in the index lists every recipe that uses it.
+
+**Cook this** opens a recipe to cook from: large words, one step standing out at a time, the amounts scaled to the servings you want, and the screen kept on. Leave it, and it resumes where you were.
 
 ### Novel
 
