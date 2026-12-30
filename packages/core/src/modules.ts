@@ -46,7 +46,7 @@ export interface BookModule {
   clock?: StoryClock;
   /** Compile layouts a kind may name (BookKind.compileLayout): standard manuscript format. */
   layouts?: readonly CompileLayout[];
-  /** What it adds to a compiled book: how an entry reads in the notes, and back matter (citations' bibliography). */
+  /** What it adds to a compiled book: how an entry reads in the notes, a line under a piece's title, and back matter (citations' bibliography). */
   compile?: CompileHooks;
   /** What a book of the kind can be made instead (a novel kept as a journal, a Journal): one commit each. */
   conversions?: readonly Conversion[];

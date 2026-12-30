@@ -54,7 +54,7 @@ A book's kind gives it its structure, its words and some features of its own. Th
 | **Sidebar groups** | Plan, Revise | Look back, People and places | Prep, The world, Look back | Plan, Revise | Kitchen, The book |
 | **Its map** | Story map: plotlines, presence, timeline | Journal map: presence, timeline | Campaign map: presence, timeline | Book map: presence | Recipe map: presence |
 | **Time, on its timeline** | Story time | Dates | Campaign time | | |
-| **Only this kind** | Point of view, off-page events, the drafting board, standard manuscript format | The Journal page, Today's entry, the calendar | A session's prep sheet, *Note from the table* | Citations and a bibliography | What a recipe makes and how long it takes |
+| **Only this kind** | Point of view, off-page events, the drafting board, standard manuscript format | The Journal page, Today's entry, the calendar | A session's prep sheet, *Note from the table* | Citations and a bibliography | Cooking from a recipe, its amounts scaled |
 
 Any kind can add entry types of its own, and every kind has notes, relationships, progress, drafts, compare, tasks and compile. A page a kind's sidebar leaves out, such as a journal's Outline and Compare, is still in the command palette under *Go to*.
 
@@ -95,7 +95,13 @@ A new recipe starts with two headings, **Ingredients** and **Method**. List what
 - **Its status** is *to try* until you've cooked it, then *adjusting*, then *keeper*.
 - **Ingredients and sources** are the index. Type `@` and a name in a recipe to mention one, or make it there and then: it joins the recipe's details, and its own page lists every recipe that uses it. An ingredient can say what to **swap** it for, and its season.
 
-Compiled, each recipe is headed by its title.
+**Cooking from it.** **Cook this**, on a recipe, on its card and in the command palette, opens it to cook from, in words large enough to read from the counter. Tick off the ingredients as you get them out. The step to do now stands out from the rest: **Done: next step** (Alt+Down) ticks it and moves on. Untick anything you ticked too soon.
+
+- **More or fewer servings** (− and +) scale the amounts, from the first number in what the recipe makes. An amount is the number an ingredient starts with: *2-3 cloves garlic*, *1 1/2 tsp cumin*, *800 g / 28 oz chickpeas*. Of *1 tin (400 g) tomatoes*, only the 1 scales. The recipe itself isn't changed, and the steps keep the amounts you wrote in them.
+- **The screen stays on** while the recipe is open to cook from, where the device allows it.
+- **Leave** when you like, or close Writer: the recipe offers **Resume cooking**, with everything ticked as it was, or **Start again**. This is kept on the device you're cooking with, not in the book. **Finish cooking**, once every step is done, clears it.
+
+Compiled, each recipe is headed by its title, with what it makes and takes on the line under it.
 
 ## Finding your way
 
@@ -323,7 +329,7 @@ Closed issues stay on GitHub, and the Tasks page links to them there. Bringing t
 - **E-book (EPUB)** for readers and e-readers.
 - **PDF**, laid out like the Word file.
 
-That layout is a novel's. Other kinds compile in a plain one, in their own words, and a section of a non-fiction book, or a recipe, is headed by its title.
+That layout is a novel's. Other kinds compile in a plain one, in their own words, and a section of a non-fiction book, or a recipe, is headed by its title (a recipe with what it makes and takes under it).
 
 A scene's headings, lists, tables, pictures and footnotes come out as themselves in all three, set beneath the chapter's heading. Compile the whole book or a range of chapters. Anything you've just typed is saved first. The **Cover** row shows the book's cover, if it has one, with *Change…* and *Remove* (or *Add a cover…*): it's the e-book's cover and the PDF's first page, and Word manuscripts go out without one, as agents expect. Presets in a `compile.yaml` file in the novel set the title page details, chapter headings ("Chapter Four: The Flood", or just the number or title), the scene break marker, and front and back matter such as a dedication; see the [format spec](docs/format/v3.md#compileyaml).
 

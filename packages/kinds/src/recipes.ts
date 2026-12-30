@@ -4,7 +4,7 @@ import type { BookKind } from "@writer/core";
  * A recipe book (#490): chapters of recipes, with an index of the ingredients they use and the sources
  * they came from. A recipe is its text (D34): the list under Ingredients and the steps under Method,
  * the headings a new one starts with. What it makes and how long it takes are lines of text on its
- * card. Presence shows which recipes use an ingredient. No dates of a story: story time isn't one of
+ * card. Presence shows which recipes use an ingredient, and cooking runs a recipe at the stove. No dates of a story: story time isn't one of
  * its modules.
  */
 export const recipes: BookKind = {
@@ -62,7 +62,7 @@ export const recipes: BookKind = {
     { key: "sources", label: "Sources", role: "where it's from", type: { kind: "entities", entityType: "source" }, mentionAdds: true, outline: { column: true, filter: true } },
     { key: "entities", label: "Also in it", role: "in it", type: { kind: "own-entities" }, mentionAdds: true },
   ],
-  modules: ["presence"],
+  modules: ["presence", "cooking"],
   // What's used at the stove first; what's for making the book after.
   sidebar: [
     { key: "kitchen", label: "Kitchen", pages: ["index", "notes", "pictures", "issues"] },

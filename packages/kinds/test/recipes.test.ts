@@ -14,10 +14,10 @@ const SAMPLE = fileURLToPath(new URL("../../../examples/sample-recipes", import.
 const DATE = new Date("2026-12-30T12:00:00Z");
 
 describe("the Recipe book", () => {
-  it("is registered with presence, and none of the Novel's story modules", () => {
+  it("is registered with presence and cooking, and none of the Novel's story modules", () => {
     const kind = kindByKey("recipes");
     expect(kind).toBe(withModules(recipes));
-    expect(kind.modules).toEqual(["presence"]);
+    expect(kind.modules).toEqual(["presence", "cooking"]);
     expect(kind.fields.map((f) => f.key)).toEqual(["makes", "takes", "ingredients", "sources", "entities"]);
     expect(kind.statuses.map((s) => s.label)).toEqual(["To try", "Adjusting", "Keeper"]);
     expect(layoutOf(kind)).toBe(PLAIN_LAYOUT);

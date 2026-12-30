@@ -3,6 +3,7 @@ import { plotlines } from "@writer/module-plotlines/core";
 import { pointOfView } from "@writer/module-point-of-view/core";
 import { presenceModule } from "@writer/module-presence/core";
 import { citations } from "@writer/module-citations/core";
+import { cooking } from "@writer/module-cooking/core";
 import { daily } from "@writer/module-daily/core";
 import { draftingBoard } from "@writer/module-drafting-board/core";
 import { manuscriptFormat } from "@writer/module-manuscript-format/core";
@@ -23,7 +24,7 @@ export { campaign, dnd5e, journal, nonfiction, novel, novelEventFiles, recipes }
 export const KINDS: readonly BookKind[] = [novel, journal, campaign, nonfiction, recipes];
 
 /** The core halves of the modules the shipped kinds use (D14), from packages/modules. */
-export const MODULES: readonly BookModule[] = [pointOfView, plotlines, presenceModule, storyTime, offPageEvents, draftingBoard, manuscriptFormat, daily, toJournalModule, citations, moodBoard];
+export const MODULES: readonly BookModule[] = [pointOfView, plotlines, presenceModule, storyTime, offPageEvents, draftingBoard, manuscriptFormat, daily, toJournalModule, citations, moodBoard, cooking];
 
 /** The sets of types the app ships (#196), each for one of the kinds. */
 export const SETS: readonly TypeSet[] = [dnd5e];
