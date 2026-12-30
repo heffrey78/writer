@@ -95,6 +95,8 @@ function fieldProperties(fields: readonly FieldDef[], flashbacks = false): Recor
     const t = f.type;
     if (t.kind === "entity") properties[f.key] = ref("id");
     else if (t.kind === "own-entities") properties[f.key] = ref("idList");
+    // Written by hand without quotes, `4` is a number in YAML: it's read as its text (textValue).
+    else if (t.kind === "text") properties[f.key] = { anyOf: [ref("text"), { type: "number" }] };
     else if (t.kind === "story-time") {
       properties[f.key] = ref("storyTime");
       properties[t.durationKey] = ref("duration");

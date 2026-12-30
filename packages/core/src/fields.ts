@@ -12,10 +12,13 @@ import type { StoryTime } from "./types.ts";
 /** What a field's entries are called where they're listed: its group ("Locations"), else its label. */
 export const fieldName = (f: FieldDef) => f.group ?? f.label;
 
+/** A text field's value as it reads (D34): its text, or a number's written by hand without quotes. Empty for none, or for anything else. */
+export const textValue = (value: unknown): string => (typeof value === "string" ? value : typeof value === "number" ? String(value) : "");
+
 /** The entry IDs a field's value holds: one entry's, or a list's (plain IDs or `{ id, … }`). */
 export function entryIds(f: FieldDef, value: unknown): string[] {
   if (f.type.kind === "entity") return typeof value === "string" && value ? [value] : [];
-  if (f.type.kind === "story-time" || !Array.isArray(value)) return [];
+  if (f.type.kind === "story-time" || f.type.kind === "text" || !Array.isArray(value)) return [];
   return value.flatMap((item: unknown) => {
     const id = typeof item === "string" ? item : item && typeof item === "object" ? (item as { id?: unknown }).id : undefined;
     return typeof id === "string" ? [id] : [];

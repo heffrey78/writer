@@ -1,4 +1,4 @@
-import { countWords, dateKnown, storyDate, itemText, pieceLevel, pieceSections, readFrontMatter, sceneFacts, vocabulary, type Book, type FieldDef, type ItemProp, type YamlEdit } from "@writer/core";
+import { countWords, dateKnown, storyDate, itemText, pieceLevel, pieceSections, readFrontMatter, sceneFacts, textValue, vocabulary, type Book, type FieldDef, type ItemProp, type YamlEdit } from "@writer/core";
 import { chapterTitle } from "@writer/core/diagrams";
 import { joinSceneFile } from "@writer/editor";
 import { ChevronLeft, ChevronRight, Pencil, Pin, Plus, X } from "lucide-react";
@@ -88,6 +88,7 @@ export function detailTexts(novel: Book, fm: Record<string, unknown>): Record<st
     const t = f.type;
     if (t.kind === "entity") texts[f.key] = str(fm[f.key]) && name(str(fm[f.key]));
     else if (t.kind === "entities") texts[f.key] = names(listOf(fm, f.key).map(refId));
+    else if (t.kind === "text") texts[f.key] = textValue(fm[f.key]);
     else if (t.kind === "story-time") {
       const { when, duration } = whenOf(fm, timeKeys(f));
       texts[f.key] = [when, duration].filter(Boolean).join(" · ");
@@ -172,6 +173,10 @@ export function SceneDetails({
   const start = (key: string) => {
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setEditing(key);
+  };
+  // A row chosen from an Add… menu keeps the focus its editor took: the closing menu would take it back to its button.
+  const intoEditor = (e: Event) => {
+    if (editor.current) e.preventDefault();
   };
   const done = () => {
     returnTo.current = editing;
@@ -265,6 +270,10 @@ export function SceneDetails({
           edit: <Picker label={f.label} items={ofType(t.entityType)} value={id || undefined} onChange={(v) => set(f.key, v)} placeholder={`No ${f.label.toLowerCase()}`} allowNone {...making(t.entityType)} />,
         },
       ];
+    }
+    if (t.kind === "text") {
+      const value = textValue(fm[f.key]);
+      return [{ key: f.key, label: f.label, plain: true, filled: !!value, view: value, edit: <TextField label={f.label} value={value} onEnter={done} onSave={(v) => set(f.key, v)} /> }];
     }
     if (t.kind === "story-time") {
       const keys = timeKeys(f);
@@ -562,7 +571,7 @@ export function SceneDetails({
             </button>
           </DropdownMenu.Trigger>
           <DropdownMenu.Portal container={anchor}>
-            <DropdownMenu.Content align="start" sideOffset={4} className="z-50 min-w-44 rounded-md border border-rule bg-raised p-1 shadow-lg">
+            <DropdownMenu.Content align="start" sideOffset={4} onCloseAutoFocus={intoEditor} className="z-50 min-w-44 rounded-md border border-rule bg-raised p-1 shadow-lg">
               {empty.map((r) => (
                 <DropdownMenu.Item key={r.key} className={MENU_ITEM} onSelect={() => start(r.key)}>
                   {r.label}
@@ -611,7 +620,7 @@ export function SceneDetails({
                   </button>
                 </DropdownMenu.Trigger>
                 <DropdownMenu.Portal container={anchor}>
-                  <DropdownMenu.Content align="end" sideOffset={4} className="z-50 min-w-44 rounded-md border border-rule bg-raised p-1 shadow-lg">
+                  <DropdownMenu.Content align="end" sideOffset={4} onCloseAutoFocus={intoEditor} className="z-50 min-w-44 rounded-md border border-rule bg-raised p-1 shadow-lg">
                     {entryRows.map((r) => (
                       <DropdownMenu.Item key={r.key} className={MENU_ITEM} onSelect={() => start(r.key)}>
                         {r.label}

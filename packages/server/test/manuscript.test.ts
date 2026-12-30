@@ -1,9 +1,11 @@
-import { existsSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { loadBook, validateBook } from "@writer/core";
+import { fileURLToPath } from "node:url";
+import { loadBook, registerKind, validateBook } from "@writer/core";
 import { nodeSource } from "@writer/core/node";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { BibleOperations, createServer, Library, ManuscriptOperations, sessionCookie } from "../src/index.ts";
+import { fieldGuide } from "../../core/test/kinds.ts";
 import { gitIn, novelRepo, scratch } from "./fixtures.ts";
 import { send } from "./http.ts";
 
@@ -135,6 +137,30 @@ describe("splitting and merging", () => {
     expect(novel.allPieces.some((s) => s.id === id)).toBe(false);
     expect(await order()).toEqual(START);
     clean();
+  });
+
+  it("keeps a text field with the first piece on a split, and takes the next one's on a merge where the first has none (D34)", async () => {
+    registerKind(fieldGuide);
+    const guide = fresh("guide");
+    cpSync(fileURLToPath(new URL("../../core/test/fixtures/format-3/sample-field-guide", import.meta.url)), guide, { recursive: true });
+    const CURLEW = "guide/01-the-estuary/01-mudflats/01-waders/01-curlew.md";
+    const text = readFileSync(join(guide, CURLEW), "utf8");
+    writeFileSync(join(guide, CURLEW), `${text.replace("status: described", "status: described\nlength: 50 cm   # by eye")}\nIt feeds alone.\n`);
+    gitIn(guide, "init", "-q");
+    gitIn(guide, "add", "-A");
+    gitIn(guide, "commit", "-qm", "Start");
+    const birds = new ManuscriptOperations(guide, (fn) => fn(), () => fieldGuide);
+    const length = async (id: string) => (await loadBook(nodeSource(guide))).allPieces.find((p) => p.id === id)?.fields["length"];
+    const { id } = await birds.split("spc_c0r1ew", { paragraph: 1, title: "Feeding" });
+    expect([await length("spc_c0r1ew"), await length(id)]).toEqual(["50 cm", undefined]);
+
+    // The first keeps its own; with none, it takes the next one's.
+    await birds.merge("spc_c0r1ew");
+    expect(await length("spc_c0r1ew")).toBe("50 cm");
+    expect(readFileSync(join(guide, CURLEW), "utf8")).toContain("length: 50 cm   # by eye\n");
+    await birds.move("spc_redsh4", { to: "fam_wader5", index: 0 });
+    await birds.merge("spc_redsh4");
+    expect(await length("spc_redsh4")).toBe("50 cm");
   });
 
   it("refuses to split outside the paragraphs or merge the last scene", async () => {

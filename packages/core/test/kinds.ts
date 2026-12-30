@@ -48,7 +48,7 @@ export const pieceFile = (id: string, title: string, prose = "Words.") => lines(
 /**
  * A kind of book that proves the base (#35): three levels of sections (regions, habitats, families)
  * of pieces (species), its own words for everything, its own entry types, statuses and issue kinds,
- * one field of its own, a level with a status and a field of its own (D23), and no modules. Not shipped; examples/sample-field-guide is a book of it.
+ * a field of entries and one of text (D34), a level with a status and a field of its own (D23), another with a text, and no modules. Not shipped; examples/sample-field-guide is a book of it.
  */
 export const fieldGuide: BookKind = {
   key: "field-guide",
@@ -71,7 +71,7 @@ export const fieldGuide: BookKind = {
       ],
       fields: [{ key: "surveyed_by", label: "Surveyed by", role: "surveying", type: { kind: "entities", entityType: "observer" } }],
     },
-    { key: "family", label: "Family", plural: "Families", prefix: "fam", list: "families" },
+    { key: "family", label: "Family", plural: "Families", prefix: "fam", list: "families", fields: [{ key: "best_months", label: "Best months", type: { kind: "text" } }] },
   ],
   piece: { key: "species", label: "Species", plural: "Species", prefix: "spc", list: "species" },
   words: {
@@ -89,7 +89,7 @@ export const fieldGuide: BookKind = {
     { key: "described", label: "Described", description: "Written up", color: "BLUE" },
     { key: "checked", label: "Checked", description: "Checked in the field", color: "GREEN" },
   ],
-  fields: [{ key: "seen_at", label: "Seen at", group: "Sites", role: "seen here", type: { kind: "entities", entityType: "site" }, mentionAdds: true, outline: { column: true, filter: true } }],
+  fields: [{ key: "seen_at", label: "Seen at", group: "Sites", role: "seen here", type: { kind: "entities", entityType: "site" }, mentionAdds: true, outline: { column: true, filter: true } }, { key: "length", label: "Length", type: { kind: "text" }, outline: { column: true } }],
   issueKinds: [
     { key: "misidentified", label: "Misidentified", color: "d73a4a", description: "A bird named wrongly" },
     { key: "photo", label: "Photo needed", color: "0075ca", description: "A picture to take" },

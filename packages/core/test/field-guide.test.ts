@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
-import { backlinks, compileBook, editYaml, entriesInPiece, entriesOf, fieldAt, fieldSection, loadBook, memorySource, pieceValues, notesOfScene, pieceSections, registerKind, sceneFacts, schemaFor, sectionsAt, validate, vocabulary, withModules, type Book, type Piece } from "../src/index.ts";
+import { compareNovels } from "../src/compare.ts";
+import { backlinks, compileBook, editFrontMatter, editYaml, entriesInPiece, entriesOf, fieldAt, fieldSection, loadBook, memorySource, pieceValues, notesOfScene, pieceSections, readFrontMatter, registerKind, sceneFacts, schemaFor, sectionsAt, textValue, validate, vocabulary, withModules, type Book, type Piece } from "../src/index.ts";
 import fc from "fast-check";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -25,7 +26,7 @@ describe("a field guide", () => {
   it("is read as its kind, from book.yaml, with no modules", () => {
     expect(book.kind.key).toBe("field-guide");
     expect(withModules(fieldGuide)).toBe(fieldGuide);
-    expect(book.kind.fields.map((f) => f.key)).toEqual(["seen_at"]);
+    expect(book.kind.fields.map((f) => f.key)).toEqual(["seen_at", "length"]);
     expect(book.moduleRecords).toEqual([]);
   });
 
@@ -62,7 +63,7 @@ describe("a field guide", () => {
   it("validates clean: its prefixes, its field's entries, and notes and relationships on its own pieces", async () => {
     expect((await validate(nodeSource(SAMPLE))).diagnostics).toEqual([]);
     expect(schemaFor("family", book.kind)).toMatchObject({ title: "_family.yaml", required: ["id", "species"] });
-    expect(Object.keys((schemaFor("scene", book.kind) as { properties: object }).properties)).toEqual(["id", "title", "synopsis", "status", "seen_at", "tags"]);
+    expect(Object.keys((schemaFor("scene", book.kind) as { properties: object }).properties)).toEqual(["id", "title", "synopsis", "status", "seen_at", "length", "tags"]);
   });
 
   it("says its own words, the facts of a piece too", () => {
@@ -163,5 +164,64 @@ describe("a level with a status and fields (D23)", () => {
   it("is declared on a level or on the piece, never both", () => {
     const both = { ...fieldGuide, key: "both", levels: fieldGuide.levels.map((l) => (l.key === "habitat" ? { ...l, fields: [...(l.fields ?? []), fieldGuide.fields[0]!] } : l)) };
     expect(() => registerKind(both)).toThrow("The Field guide kind declares the field “seen_at” on the habitat and on the species: a field is declared once");
+  });
+});
+
+describe("a field of text (D34)", () => {
+  const CURLEW = "guide/01-the-estuary/01-mudflats/01-waders/01-curlew.md";
+  const WADERS = "guide/01-the-estuary/01-mudflats/01-waders/_family.yaml";
+  const files = (): Record<string, string> =>
+    Object.fromEntries(
+      readdirSync(SAMPLE, { recursive: true, withFileTypes: true })
+        .filter((e) => e.isFile())
+        .map((e) => [join(e.parentPath, e.name).slice(SAMPLE.length + 1), readFileSync(join(e.parentPath, e.name), "utf8")]),
+    );
+  /** The sample with a curlew's length and the waders' best months written as `length` and `months`. */
+  const written = (length: string, months = "October to March") => {
+    const base = files();
+    return { ...base, [CURLEW]: base[CURLEW]!.replace("status: described", `status: described\nlength: ${length}`), [WADERS]: `${base[WADERS]!}best_months: ${months}\n` };
+  };
+
+  it("holds a piece's line of text, and a section's its pieces read through", async () => {
+    const source = memorySource(written("50 to 60 cm"));
+    expect((await validate(source)).diagnostics).toEqual([]);
+    const b = await loadBook(source);
+    const curlew = b.pieces[0]!;
+    expect(textValue(fieldAt(b, curlew, "length"))).toBe("50 to 60 cm");
+    expect(textValue(fieldAt(b, curlew, "best_months"))).toBe("October to March");
+    expect(fieldSection(b, curlew, "best_months")?.title).toBe("Waders");
+    // It names nothing: who's in the piece is as it was.
+    expect(entriesOf(b, curlew)).toEqual(entriesOf(book, book.pieces[0]!));
+  });
+
+  it("reads a number written by hand without quotes as its text, and refuses a list or a map", async () => {
+    const number = memorySource(written("55"));
+    expect((await validate(number)).diagnostics).toEqual([]);
+    expect(textValue(fieldAt(await loadBook(number), (await loadBook(number)).pieces[0]!, "length"))).toBe("55");
+    const said = async (length: string, months?: string) => [...new Set((await validate(memorySource(written(length, months)))).diagnostics.map((d) => `${d.code} ${d.file} ${d.pointer}`))];
+    expect(await said("[50, 60]")).toEqual([`E_SCHEMA ${CURLEW} /length`]);
+    expect(await said("{ min: 50 }")).toEqual([`E_SCHEMA ${CURLEW} /length`]);
+    expect(await said("55", "[10, 3]")).toEqual([`E_SCHEMA ${WADERS} /best_months`]);
+    for (const nothing of [undefined, null, ["a"], { a: 1 }, true]) expect(textValue(nothing)).toBe("");
+  });
+
+  it("shows its change between two states of the book", async () => {
+    const before = await loadBook(memorySource(written("50 cm")));
+    const after = await loadBook(memorySource(written("60 cm")));
+    const scenes = (a: Book, b: Book) => compareNovels(a, b).chapters[0]!.scenes[0]!.fields;
+    expect(scenes(before, after)).toEqual([{ label: "Length", before: "50 cm", after: "60 cm" }]);
+    expect(scenes(book, after)).toEqual([{ label: "Length", after: "60 cm" }]);
+    expect(scenes(after, after)).toEqual([]);
+  });
+
+  it("round-trips any line of text, the rest of the front matter byte for byte", () => {
+    const text = "---\nid: spc_c0r1ew\n# measured in March\ntitle: Curlew   # the big one\nlength: 50 cm\nseen_at: [site_n0rth5]\n---\nWords.\n";
+    fc.assert(
+      fc.property(fc.string({ minLength: 1 }).filter((v) => v.trim() === v && !/[\p{Cc}\u2028\u2029\u0085]/u.test(v)), (value) => {
+        const edited = editFrontMatter(text, [{ path: ["length"], value }]);
+        expect(textValue(readFrontMatter(edited)?.["length"])).toBe(value);
+        expect(editFrontMatter(edited, [{ path: ["length"], value: "50 cm" }]).replace(/length: .*/, "length: 50 cm")).toBe(text);
+      }),
+    );
   });
 });
