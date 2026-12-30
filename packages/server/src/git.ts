@@ -118,7 +118,9 @@ export function git(dir?: string, onProgress?: (e: SimpleGitProgressEvent) => vo
 }
 
 function gitEnv(): Record<string, string | undefined> {
-  const env: Record<string, string | undefined> = { ...process.env, ...gitInstall().env, GIT_TERMINAL_PROMPT: "0" };
+  // Writer asks for the status whenever a file changes. git would lock the index each time only to
+  // note file times, and a commit the author makes in a terminal just then would fail.
+  const env: Record<string, string | undefined> = { ...process.env, ...gitInstall().env, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0" };
   if (!env.GIT_SSH_COMMAND && !env.GIT_SSH) env.GIT_SSH_COMMAND = "ssh -o BatchMode=yes";
   return env;
 }
