@@ -55,5 +55,5 @@ export function keepAwake(): () => void {
   };
 }
 
-/** The screen kept on while the caller is mounted. */
-export const useKeepAwake = (): void => useEffect(() => keepAwake(), []);
+/** The screen kept on while the caller is mounted, and `on`. */
+export const useKeepAwake = (on = true): void => useEffect(() => (on ? keepAwake() : undefined), [on]);

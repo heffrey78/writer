@@ -39,6 +39,7 @@ import app.tauri.annotation.Permission
 import app.tauri.annotation.PermissionCallback
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import org.json.JSONArray
@@ -126,6 +127,27 @@ class RemindersArgs {
     var reminders: Array<ReminderArg> = arrayOf()
 }
 
+/** One of a book's running timers, as the page hands it over (#497): see PageTimer. */
+@InvokeArg
+class TimerArg {
+    lateinit var id: String
+    var ends: Long = 0
+    var title: String = ""
+    var text: String = ""
+    var path: String = ""
+}
+
+@InvokeArg
+class TimersArgs {
+    lateinit var book: String
+    var timers: Array<TimerArg> = arrayOf()
+}
+
+@InvokeArg
+class TimersLeftArgs {
+    var book: String? = null
+}
+
 @InvokeArg
 class TimingArgs {
     /** On the minute (true) or within ten minutes (false); unset, as it is. */
@@ -159,6 +181,8 @@ class WriterPlugin(private val activity: Activity) : Plugin(activity) {
         serveTheWorker(webView)
         addToSelectionToolbar(webView)
         ReminderReceiver.onChange = { tellPage("writer-reminders") }
+        TimerReceiver.onChange = { tellPage("writer-timers") }
+        timersInFront(true)
         received(activity.intent)
     }
 
@@ -176,7 +200,7 @@ class WriterPlugin(private val activity: Activity) : Plugin(activity) {
     /** Dictate from the launcher's shortcut (#262), not yet taken by the page. */
     private var dictateAsked = false
 
-    /** A reminder's task, tapped in its notification (#313), not yet opened by the page. */
+    /** A reminder's task, tapped in its notification (#313), or a timer's page (#497), not yet opened by the page. */
     private var opened: JSObject? = null
 
     private fun received(intent: Intent?) {
@@ -186,6 +210,13 @@ class WriterPlugin(private val activity: Activity) : Plugin(activity) {
             val task = JSObject().put("book", intent.getStringExtra("book") ?: "").put("task", intent.getStringExtra("task") ?: "")
             opened = task
             webView?.post { webView?.evaluateJavascript("dispatchEvent(new CustomEvent('writer-open-task', { detail: $task }))", null) }
+            return
+        }
+        if (intent.action == OPEN_PAGE) {
+            intent.action = null
+            val page = JSObject().put("path", intent.getStringExtra("path") ?: "")
+            opened = page
+            webView?.post { webView?.evaluateJavascript("dispatchEvent(new CustomEvent('writer-open-task', { detail: $page }))", null) }
             return
         }
         if (intent.action == DICTATE) {
@@ -337,12 +368,22 @@ class WriterPlugin(private val activity: Activity) : Plugin(activity) {
      */
     override fun onPause() {
         webView?.evaluateJavascript("dispatchEvent(new Event('writer-background'))", null)
+        timersInFront(false)
     }
 
     /** Back in front (#262): a dictation kept by the app while the page slept is taken back. */
     override fun onResume() {
         webView?.evaluateJavascript("dispatchEvent(new Event('writer-foreground'))", null)
+        timersInFront(true)
     }
+
+    /** Who rings a recipe's timers (#497): the page in front, or, behind it, their alarms. */
+    private fun timersInFront(front: Boolean) {
+        fronts.execute { runCatching { TimerReceiver.front(activity, front) }.onFailure { Log.e("Writer", "Timers: ${it.message}") } }
+    }
+
+    /** One at a time, in the order they came: behind and back at once must end in front. */
+    private val fronts = java.util.concurrent.Executors.newSingleThreadExecutor()
 
     /**
      * The app draws edge to edge: the page is kept clear of the status and navigation bars, a
@@ -664,6 +705,53 @@ class WriterPlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve(JSObject().put("exact", ReminderReceiver.exactWanted(activity)).put("allowed", allowed))
     }
 
+    /**
+     * A book's running timers (#497), in place of its last, from its page, which rings them while it's
+     * in front. Answers `{ exact, notifications, answers }`: whether Android lets them ring without the
+     * page, and those answered in a notification that the page hasn't taken yet, `{ id, ends }`, without
+     * `ends` for one stopped.
+     */
+    @Command
+    fun setTimers(invoke: Invoke) {
+        val args = invoke.parseArgs(TimersArgs::class.java)
+        val list = args.timers.map { PageTimer(args.book, it.id, it.ends, it.title, it.text, it.path) }
+        Thread {
+            try {
+                val answers = JSArray()
+                for (a in TimerReceiver.handed(activity, args.book, list)) answers.put(JSObject().put("id", a.id).apply { a.ends?.let { put("ends", it) } })
+                invoke.resolve(JSObject().put("exact", TimerReceiver.exactAllowed(activity)).put("notifications", TimerReceiver.notificationsAllowed(activity)).put("answers", answers))
+            } catch (e: Exception) {
+                invoke.reject(e.message ?: e.javaClass.simpleName)
+            }
+        }.start()
+    }
+
+    /** The book's page was left, or the page has just started with none: its timers ring from their alarms. */
+    @Command
+    fun timersLeft(invoke: Invoke) {
+        val book = invoke.parseArgs(TimersLeftArgs::class.java).book
+        Thread {
+            try {
+                TimerReceiver.left(activity, book)
+                invoke.resolve()
+            } catch (e: Exception) {
+                invoke.reject(e.message ?: e.javaClass.simpleName)
+            }
+        }.start()
+    }
+
+    /** Android's setting that lets Writer's timers ring on time without the page. The reminders' own timing stays as it is. */
+    @Command
+    fun timerSettings(invoke: Invoke) {
+        if (Build.VERSION.SDK_INT < 31) return invoke.resolve()
+        try {
+            activity.startActivity(Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${activity.packageName}")))
+            invoke.resolve()
+        } catch (e: Exception) {
+            invoke.reject(e.message ?: e.javaClass.simpleName)
+        }
+    }
+
     /** Android's settings for Writer's notifications: where the writer turns them on, after saying no. */
     @Command
     fun notificationSettings(invoke: Invoke) {
@@ -675,7 +763,7 @@ class WriterPlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
-    /** The task a reminder's notification opened the app at, once: `{ book, task }`, or nothing. */
+    /** What a notification opened the app at, once: a reminder's task, `{ book, task }`, a timer's page, `{ path }`, or nothing. */
     @Command
     fun reminderOpened(invoke: Invoke) {
         val task = opened

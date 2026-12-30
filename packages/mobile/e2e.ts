@@ -183,6 +183,17 @@ git(campSeed, "commit", "-q", "-m", "The Drowned Bell");
 git(campSeed, "push", "-q", camp, "main");
 fake.repos.push({ owner: "ada", name: "camp", private: true, pushedAt: new Date().toISOString() });
 
+// The sample recipe book on GitHub, as ada/suppers: timers rung by the phone (#497).
+const suppers = fake.repoPath("ada", "suppers");
+execFileSync("git", ["init", "--quiet", "--bare", "--initial-branch=main", suppers]);
+const suppersSeed = join(tmp, "suppers");
+execFileSync("cp", ["-r", join(repo, "examples/sample-recipes"), suppersSeed]);
+git(suppersSeed, "init", "-q", "-b", "main");
+git(suppersSeed, "add", "-A");
+git(suppersSeed, "commit", "-q", "-m", "Weeknight suppers");
+git(suppersSeed, "push", "-q", suppers, "main");
+fake.repos.push({ owner: "ada", name: "suppers", private: true, pushedAt: new Date().toISOString() });
+
 // What dictation hears in place of the microphone: the first sentence of the speech crate's clip,
 // "Then dear, said Missus Whitney, you must be kinder to her than ever…", and a moment's quiet.
 const wav = readFileSync(join(repo, "packages/dictation/tests/clips/librispeech.wav"));
@@ -1207,6 +1218,89 @@ try {
   await expect.poll(() => armed().zone, { message: "re-armed back home" }).toBe(deviceZone);
   if (armed().at !== Math.min(harbour, toInstant(`${day3}T06:00`, deviceZone))) throw new Error(`Back home, armed at ${armed().at}.`);
   step("a new zone: the reminder on the phone's clock moved with it, the zoned one kept its instant, re-armed without the page");
+
+  // A recipe's timers (#497), with alarms of their own. Without exact alarms the first says it rings
+  // only while Writer is open, and offers Android's setting; allowed, one rings with the app killed
+  // and the screen off, one stopped doesn't, and the notification answers it and opens its recipe.
+  // Android kills an app whose exact alarms are taken away, so while nothing's attached.
+  adb("shell", "appops", "set", PACKAGE, "SCHEDULE_EXACT_ALARM", "deny");
+  await sleep(2000);
+  back = await reopen();
+  await back.goto("http://tauri.localhost/");
+  await back.getByRole("button", { name: "Add", exact: true }).click();
+  await back.getByRole("dialog", { name: "Add", exact: true }).getByRole("button", { name: "Clone from GitHub" }).click();
+  const recipes = back.getByRole("dialog", { name: "Clone from GitHub" });
+  await recipes.getByRole("button", { name: /^ada\/suppers/ }).click();
+  await recipes.getByRole("button", { name: "Clone", exact: true }).click();
+  await expect.poll(() => inApp("ls books/*/cooked.yaml 2>/dev/null || true"), { timeout: 60_000, message: "the recipe book cloned" }).toContain("cooked.yaml");
+  await expect(back).toHaveURL(/\/novels\/[^/]+/);
+  const recipeFile = readFileSync(join(suppersSeed, "recipes/01-weeknights/01-lemon-chickpea-stew.md"), "utf8");
+  const stewId = /^id: (\S+)/m.exec(recipeFile)![1]!;
+  const supperBook = /\/novels\/([^/]+)/.exec(back.url())![1]!;
+  const cookPath = `/novels/${supperBook}/cook/${stewId}`;
+  await back.goto(`http://tauri.localhost${cookPath}`);
+  const minute = back.getByRole("button", { name: "Start a timer for 1 minute, step 2" });
+  const strip = back.getByRole("region", { name: "Timers" });
+  const TIMES_UP = "Time’s up: Step 2: Stir in the garlic";
+  const timersKept = () => JSON.parse(inApp("cat files/timers/timers.json")) as { timers: { id: string; ends: number }[]; answers: unknown[] };
+  const timerArmed = () => (JSON.parse(inApp("cat files/timers/armed.json")) as { at: number | null }).at;
+  /** The titles of Writer's timer notifications showing now. */
+  const rung = () => [...adb("shell", "dumpsys", "notification", "--noredact").matchAll(/android\.title=String \((Time’s up: [^\n]*)\)/g)].map((m) => m[1]!);
+  await minute.click();
+  await expect(back.getByText("Timer started. It rings only while this book is open and the device is awake.")).toBeVisible();
+  if (timerArmed() !== null) throw new Error("A timer's alarm was armed without exact alarms allowed.");
+  await back.getByRole("button", { name: "Let it ring with the phone locked…" }).click();
+  await expect.poll(() => focused(), { message: "Android's setting for alarms opened" }).toBe(false);
+  adb("shell", "appops", "set", PACKAGE, "SCHEDULE_EXACT_ALARM", "allow");
+  adb("shell", "input", "keyevent", "KEYCODE_BACK");
+  await expect(back.getByText("Timer started. It rings with the phone locked, too.")).toBeVisible();
+  if (armed().exact) throw new Error("Allowing a timer's alarms put the reminders on the minute.");
+  step("a recipe's first timer without exact alarms: says when it rings, and offers Android's setting; allowed there, the phone rings it");
+
+  // The first stopped, in the page: its alarm goes, and the second's is armed. The second alone rings.
+  await strip.getByRole("button", { name: /^Stop the timer/ }).first().click();
+  await expect.poll(() => timerArmed(), { message: "the stopped timer's alarm cancelled" }).toBeNull();
+  await minute.click();
+  await sleep(3000);
+  await minute.click();
+  await expect.poll(() => timersKept().timers.length, { message: "both timers handed over" }).toBe(2);
+  const [stoppedOne, kept] = timersKept().timers.sort((a, b) => a.ends - b.ends) as [{ ends: number }, { ends: number }];
+  await expect.poll(() => timerArmed(), { message: "the earlier timer armed" }).toBe(stoppedOne.ends);
+  await strip.getByRole("button", { name: /^Stop the timer/ }).first().click();
+  await expect.poll(() => timerArmed(), { message: "the later timer armed once the earlier is stopped" }).toBe(kept.ends);
+  await killBehind();
+  adb("shell", "input", "keyevent", "KEYCODE_SLEEP");
+  await sleep(Math.max(0, kept.ends - deviceNow() - 3000));
+  if (rung().length) throw new Error("A stopped timer rang, or one rang early.");
+  await expect.poll(() => rung().length, { timeout: 15_000, message: "the timer rung on time, with the screen off and the app killed" }).toBe(1);
+  if (!rung()[0]!.startsWith(TIMES_UP)) throw new Error(`The timer's notification says “${rung()[0]}”.`);
+  const wakeScreen = () => {
+    adb("shell", "input", "keyevent", "KEYCODE_WAKEUP");
+    adb("shell", "wm", "dismiss-keyguard");
+  };
+  wakeScreen();
+  await pressInShade(rung()[0]!, /^\+1 minute$/i);
+  await expect.poll(() => rung().length, { message: "the notification gone with one more minute" }).toBe(0);
+  const again = timerArmed();
+  if (again === null || Math.abs(again - deviceNow() - 60_000) > 15_000) throw new Error(`One more minute armed at ${again}.`);
+  adb("shell", "cmd", "statusbar", "collapse");
+  step("a timer with the screen off and the app killed: rung on time, the stopped one silent, and +1 minute from its notification armed again");
+
+  // Rung again, a tap on it opens its recipe's session, which takes the answer and rings it itself.
+  await expect.poll(() => rung().length, { timeout: 90_000, message: "the timer rung a minute later" }).toBe(1);
+  const title = rung()[0]!;
+  adb("shell", "cmd", "statusbar", "expand-notifications");
+  await tapAndroid(new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
+  android = await attach();
+  back = await (await android!.webView({ pkg: PACKAGE }, { timeout: 30_000 })).page();
+  await expect.poll(() => new URL(back.url()).pathname, { timeout: 30_000, message: "the recipe's session opened from the notification" }).toBe(cookPath);
+  await expect(back.getByRole("region", { name: "Timers" }).getByRole("listitem")).toHaveCount(1);
+  await expect.poll(() => rung().length, { message: "the notification gone with its page in front" }).toBe(0);
+  await back.getByRole("region", { name: "Timers" }).getByRole("button", { name: /^Stop the timer/ }).click();
+  await expect.poll(() => timersKept(), { message: "nothing left to ring" }).toEqual({ timers: [], answers: [] });
+  if (timerArmed() !== null) throw new Error("An alarm was left after the last timer stopped.");
+  await android!.close();
+  step("a tap on a timer's notification: its recipe's session, the timer there to stop, and no alarm left");
 
   const armedBefore = armed();
   const rebooted = deviceNow();

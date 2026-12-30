@@ -230,7 +230,8 @@ impl<R: Runtime> Android<R> {
     }
 
     /// Reminders (#313): the plugin's `op` (setReminders, reminderTiming, notificationSettings,
-    /// reminderOpened, notifications) with `args`, and its answer. Some wait on the writer, so not
+    /// reminderOpened, notifications) with `args`, and its answer; or a recipe's timers' (#497:
+    /// setTimers, timersLeft, timerSettings). Some wait on the writer, so not
     /// from the main thread.
     pub fn reminders(&self, op: &str, args: serde_json::Value) -> Result<serde_json::Value, String> {
         #[cfg(target_os = "android")]

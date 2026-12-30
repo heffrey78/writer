@@ -61,6 +61,12 @@ class ReminderReceiver : BroadcastReceiver() {
             } catch (e: Exception) {
                 Log.e("Writer", "Reminders: ${e.message}")
             }
+            // A recipe's timers too (#497), with any that ended while the phone was off.
+            try {
+                TimerReceiver.ring(context)
+            } catch (e: Exception) {
+                Log.e("Writer", "Timers: ${e.message}")
+            }
         }
     }
 
