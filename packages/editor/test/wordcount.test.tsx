@@ -54,6 +54,9 @@ describe("counting documents", () => {
     ["quotes, breaks and rules", "> Dear Ben,\\\n> come home.\n\n***\n\nRoses are red,  \nviolets blue.\n"],
     ["raw Markdown", "Run `make` and ~~cut~~ it.\n\n| Day | Event |\n|---|---|\n| 1 | Arrival |\n\n- one\n- two\n"],
     ["escapes and entities", "5 \\* 3 &amp; caf&eacute; &mdash; done\n"],
+    ["a typed bracket that opens no link", "\\[](q)\n"],
+    ["a typed bracket before a mention joined to a word", "\\[ x[Ada](#char_7f3k2q)\n"],
+    ["typed angle brackets", "a \\<b c> d\n"],
   ])("%s counts as core counts its Markdown", (_name, body) => {
     expect(countNode(parseProse(body))).toBe(countWords(body));
   });

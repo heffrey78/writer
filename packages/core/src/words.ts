@@ -49,6 +49,12 @@ const FOOTNOTE: BracketRule = { open: "[^", stop: /[\]\n]/g, close: /\]/y, empty
 const REFERENCE_LINK: BracketRule = { open: "[", stop: /[\]\n]/g, close: /\]\[/y, targetEnd: /[\]\n]/g, rest: /\]/y, empty: false };
 const TAG: BracketRule = { open: "<", stop: /[>\n]/g, close: />/y, empty: true };
 
+// An escaped mark is what the writer typed, never the start or end of a link or a tag. While those are
+// read, each of the 32 stands as one of Unicode's 32 noncharacters U+FDD0–U+FDEF, which no text holds.
+const MARKS = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~";
+const hideEscaped = (text: string) => text.replace(/\\([!-/:-@[-`{-~])/g, (_, mark: string) => String.fromCharCode(0xfdd0 + MARKS.indexOf(mark)));
+const showEscaped = (text: string) => text.replace(/[\ufdd0-\ufdef]/g, (hidden) => MARKS[hidden.charCodeAt(0) - 0xfdd0]!);
+
 /**
  * Markdown prose as the text a reader sees: link and mention text without their targets,
  * pictures' captions without their alt text or path, HTML tags, footnote references, link
@@ -56,7 +62,7 @@ const TAG: BracketRule = { open: "<", stop: /[>\n]/g, close: />/y, empty: true }
  * decoded. Emphasis and other markers are left, as they never count.
  */
 export function proseText(markdown: string): string {
-  const defined = markdown.replace(/^ {0,3}\[(?!\^)[^\]\n]+\]:[ \t]*\S.*$/gm, ""); // link reference definitions (footnotes are prose)
+  const defined = hideEscaped(markdown).replace(/^ {0,3}\[(?!\^)[^\]\n]+\]:[ \t]*\S.*$/gm, ""); // link reference definitions (footnotes are prose)
   const captions = replaceBracketed(defined, PICTURE, (p) => ` ${p.rest![1] ?? p.rest![2] ?? ""} `); // pictures: their captions
   const numbered = replaceBracketed(captions, OTHER_IMAGE, () => " ")
     .replace(/^((?:[ \t]*>)*[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+)\[[ \txX]\](?=[ \t])/gm, "$1") // checklist items' ticks (#273)
@@ -65,11 +71,11 @@ export function proseText(markdown: string): string {
   let text = replaceBracketed(numbered, LINK, inside); // links and mentions: [text](target)
   text = replaceBracketed(text, FOOTNOTE, () => ""); // footnote references
   text = replaceBracketed(text, REFERENCE_LINK, inside); // reference links: [text][ref]
-  return replaceBracketed(text, TAG, () => " ") // HTML tags and autolinks
+  text = replaceBracketed(text, TAG, () => " ") // HTML tags and autolinks
     .replace(/&(?:#(\d+)|#x([0-9a-f]+)|([a-z][a-z0-9]*));/gi, (ref, dec?: string, hex?: string, name?: string) =>
       dec ? String.fromCodePoint(Number(dec)) : hex ? String.fromCodePoint(parseInt(hex, 16)) : (ENTITIES[name!.toLowerCase()] ?? " "),
-    )
-    .replace(/\\([!-/:-@[-`{-~])/g, "$1"); // backslash escapes
+    );
+  return showEscaped(text);
 }
 
 /** Words in a Markdown body (a scene or note after its front matter). */
