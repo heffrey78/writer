@@ -6,11 +6,13 @@ import { Button } from "@writer/web/ui/button.tsx";
 import { useNotice } from "@writer/web/novel/notice.tsx";
 import { underWay } from "../core/index.ts";
 import { CookRoute } from "./cook-page.tsx";
+import { CookedBefore } from "./history.tsx";
 import { keepSession, sessionOf, useSession } from "./sessions.ts";
 
 /*
  * Cooking's web half (#494): the page a recipe is cooked on, and Cook this, on the recipe, its card
- * and in the palette. One under way is resumed, or started again.
+ * and in the palette. One under way is resumed, or started again. Under it, when it was cooked before
+ * (#495).
  */
 
 const cookPath = (novelId: string, recipeId: string) => `/novels/${novelId}/cook/${recipeId}`;
@@ -59,7 +61,12 @@ export const cookingWeb: WebModule = {
   pieceActions: [
     {
       key: "cook",
-      render: ({ novelId, piece }) => <CookThis novelId={novelId} piece={piece} />,
+      render: ({ novelId, novel, piece }) => (
+        <>
+          <CookThis novelId={novelId} piece={piece} />
+          <CookedBefore novelId={novelId} novel={novel} piece={piece} />
+        </>
+      ),
       commands: ({ novelId, piece, navigate }) => {
         const started = underWay(sessionOf(novelId, piece.id));
         const go = () => navigate(cookPath(novelId, piece.id));
@@ -69,6 +76,7 @@ export const cookingWeb: WebModule = {
         };
         return [
           { id: "cooking.cook", title: started ? "Resume cooking this recipe" : "Cook this recipe", group: "Cooking", keywords: ["make", "kitchen", piece.title], run: go },
+          ...(started ? [{ id: "cooking.end", title: "Finish cooking this recipe", group: "Cooking", keywords: ["cooked", "how it went", piece.title], run: () => navigate(`${cookPath(novelId, piece.id)}/finish`) }] : []),
           ...(started ? [{ id: "cooking.restart", title: "Cook this recipe again from the start", group: "Cooking", keywords: ["clear", "ticks", piece.title], run: again }] : []),
         ];
       },

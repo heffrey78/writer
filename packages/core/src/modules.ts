@@ -1,7 +1,8 @@
+import { parse } from "yaml";
 import type { CompileHooks, CompileLayout } from "./compile.ts";
 import type { EntityTypeDef } from "./ids.ts";
 import type { BookKind, FieldDef, Noun } from "./kinds.ts";
-import type { Book, ModuleRecord, Piece } from "./model.ts";
+import type { Book, LogLine, ModuleRecord, Piece } from "./model.ts";
 import type { FileSource } from "./source.ts";
 import type { Diagnostic, Severity } from "./types.ts";
 
@@ -37,6 +38,8 @@ export interface BookModule {
   records?: readonly RecordTypeDef[];
   /** Files of its own it keeps in a folder of the book's, outside the codex: the mood board. */
   files?: readonly FileTypeDef[];
+  /** Logs of its own it keeps at the book's root, a line for each thing that happened: a recipe cooked. */
+  logs?: readonly LogTypeDef[];
   checks?: readonly ModuleCheck[];
   /** Its diagrams for the book's diagrams/ folder, and its section of their README. */
   snapshots?: (book: Book) => ModuleSnapshots;
@@ -120,6 +123,54 @@ export interface FileTypeDef {
 }
 
 /**
+ * A log a module keeps (D14, D34): one YAML file at the book's root, a list with an item to a line, as
+ * cooked.yaml is. Lines are only added or taken out, and git merges it line by line (its union driver),
+ * so two devices each add theirs without a conflict. It's read leniently, as the tasks' log is: a line
+ * that isn't one of its items is kept, left out of what's read, and reported as a warning.
+ */
+export interface LogTypeDef {
+  /** What the base calls it, and where a loaded book has its lines: "cooked", book.logs.cooked. */
+  key: string;
+  /** Its file: "cooked.yaml". */
+  file: string;
+  /** What the file says of itself on its first line, for whoever reads it without the app. */
+  header: string;
+  /** An item read from its YAML, or undefined for what isn't one. */
+  read(item: unknown): unknown;
+  /** The warning for a line that isn't one, and what one is: "a cooking ({ recipe, on, … })". */
+  code: string;
+  what: string;
+}
+
+/** The line a book's .gitattributes needs so two devices' additions to a log merge line by line. */
+export const logUnionLine = (log: Pick<LogTypeDef, "file">): string => `${log.file} merge=union`;
+
+/** A log's lines read, each with its line number, and a warning for each that isn't one. */
+export function readModuleLog(log: LogTypeDef, text: string): { lines: LogLine[]; diagnostics: Diagnostic[] } {
+  const lines: LogLine[] = [];
+  const diagnostics: Diagnostic[] = [];
+  text.split(/\r?\n/).forEach((raw, i) => {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) return;
+    let item: unknown;
+    try {
+      item = line.startsWith("- ") ? log.read(parse(line.slice(2))) : undefined;
+    } catch {
+      item = undefined;
+    }
+    if (item === undefined) diagnostics.push({ severity: "warning", code: log.code, file: log.file, line: i + 1, message: `Line ${i + 1} isn't ${log.what}: it's left out` });
+    else lines.push({ item, line: i + 1 });
+  });
+  return { lines, diagnostics };
+}
+
+/** A log with `line` (as it's written, "- { … }") added, every byte before it as it was. A new log starts with its header. */
+export function appendLogLine(log: Pick<LogTypeDef, "header">, text: string, line: string): string {
+  const base = text === "" ? `${log.header}\n` : text.endsWith("\n") ? text : `${text}\n`;
+  return `${base}${line}\n`;
+}
+
+/**
  * Making a book of one kind into another (#39): the writes that do it, on the book as format 3 has it,
  * or why it can't be. IDs never change, so the kind it becomes names the old kind's prefixes as its
  * former ones. The base runs it in one commit, and redraws the book's diagrams and puts the new kind's
@@ -186,6 +237,9 @@ export const recordTypesOf = (kind: BookKind): RecordTypeDef[] => modulesOf(kind
 
 /** The file types the kind's modules keep, in the order it lists them. */
 export const fileTypesOf = (kind: BookKind): FileTypeDef[] => modulesOf(kind).flatMap((m) => m.files ?? []);
+
+/** The logs the kind's modules keep, in the order it lists them. */
+export const logTypesOf = (kind: BookKind): LogTypeDef[] => modulesOf(kind).flatMap((m) => m.logs ?? []);
 
 /** A record type of the kind's modules, by its key. */
 export const recordType = (kind: BookKind, key: string): RecordTypeDef | undefined => recordTypesOf(kind).find((t) => t.key === key);

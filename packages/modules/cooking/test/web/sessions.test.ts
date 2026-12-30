@@ -23,6 +23,12 @@ describe("a session's keeping", () => {
     expect([afresh.sessionOf("lib_1", "rcp_2"), afresh.sessionOf("lib_2", "rcp_1")]).toEqual([undefined, undefined]);
   });
 
+  it("has the words of how it went until they're saved, with nothing ticked too (#495)", async () => {
+    const written = { ...newSession(new Date("2026-12-30T18:00:00Z")), words: "Needed more lemon.\n", status: "adjusting" };
+    (await load()).keepSession("lib_1", "rcp_1", written);
+    expect((await load()).sessionOf("lib_1", "rcp_1")).toEqual(written);
+  });
+
   it("is gone once it's finished, and nothing is kept of one with nothing done", async () => {
     const { keepSession, sessionOf } = await load();
     keepSession("lib_1", "rcp_1", cooked);

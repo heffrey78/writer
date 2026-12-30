@@ -13,21 +13,24 @@ import { Button } from "@writer/web/ui/button.tsx";
 import { cn } from "@writer/web/ui/cn.ts";
 import { PAGE } from "@writer/web/ui/page.ts";
 import { currentStep, madeText, makesOf, newSession, nextCount, readRecipe, scaleLine, servingsOf, tick, ticked, underWay, type Line, type Session } from "../core/index.ts";
+import { FinishPage } from "./finish-page.tsx";
 import { keepSession, sessionOf, useSession } from "./sessions.ts";
 
 /*
  * Cooking from a recipe (#494): its ingredients and steps in words large enough to read from the
  * counter, ticked off as they're done. The step to do now stands out; Done: next step (Alt+Down)
  * ticks it and moves to the next. More or fewer servings show the amounts scaled, and never write
- * them. The screen stays on. What's ticked is kept on the device until the cooking is finished.
+ * them. The screen stays on. What's ticked is kept on the device until the cooking is finished
+ * (finish-page.tsx).
  */
 
 type List = "ingredients" | "steps";
 
 export function CookRoute(view: BookView) {
-  const id = useParams()["*"];
+  const [id, page] = (useParams()["*"] ?? "").split("/");
   const recipe = view.novel.allPieces.find((p) => p.id === id);
-  return recipe ? <CookPage key={recipe.id} {...view} recipe={recipe} /> : <p className={PAGE}>There’s no such recipe in this book. It may have been deleted.</p>;
+  const Page = page === "finish" ? FinishPage : CookPage;
+  return recipe ? <Page key={recipe.id} {...view} recipe={recipe} /> : <p className={PAGE}>There’s no such recipe in this book. It may have been deleted.</p>;
 }
 
 function CookPage({ novelId, workspace, recipe }: BookView & { recipe: Piece }) {
@@ -93,29 +96,14 @@ function CookPage({ novelId, workspace, recipe }: BookView & { recipe: Piece }) 
     });
     setSaid(`Makes ${madeText(makes, to)}.${to === base.count ? " As written." : " The steps keep their written amounts."}`);
   };
-  const undoable = (message: string, was: Session, back: () => void) =>
-    show({
-      message,
-      action: {
-        label: "Undo",
-        run: () => {
-          keepSession(novelId, recipe.id, was);
-          back();
-        },
-      },
-    });
   const again = () => {
     const was = session;
     keepSession(novelId, recipe.id, undefined);
     setList(ingredients.length ? "ingredients" : "steps");
-    undoable(`Started ${recipe.title} again, with nothing ticked.`, was, () => {});
+    show({ message: `Started ${recipe.title} again, with nothing ticked.`, action: { label: "Undo", run: () => keepSession(novelId, recipe.id, was) } });
   };
-  const finish = () => {
-    const was = session;
-    keepSession(novelId, recipe.id, undefined);
-    void navigate(page);
-    undoable(`Finished cooking ${recipe.title}.`, was, () => void navigate(`/novels/${novelId}/cook/${recipe.id}`));
-  };
+  // How it went is asked on a page of its own; the session goes on until it's saved there, or let go.
+  const finish = () => void navigate(`/novels/${novelId}/cook/${recipe.id}/finish`);
 
   const servings = /serv/i.test(makes ?? "");
   const [more, fewer] = servings ? ["More servings", "Fewer servings"] : ["Make more", "Make less"];
@@ -131,7 +119,7 @@ function CookPage({ novelId, workspace, recipe }: BookView & { recipe: Piece }) 
           ]
         : []),
       ...(started ? [{ id: "cooking.again", title: "Start this recipe again", group, keywords: ["clear", "ticks", "cook"], run: again }] : []),
-      { id: "cooking.finish", title: "Finish cooking", group, run: finish },
+      { id: "cooking.finish", title: "Finish cooking", group, keywords: ["cooked", "how it went", "note"], run: finish },
       { id: "cooking.leave", title: "Leave cooking, and keep its place", group, keywords: ["recipe", "back"], run: () => void navigate(page) },
     ],
     [session, body, makes, list, narrow],
@@ -250,6 +238,11 @@ function CookPage({ novelId, workspace, recipe }: BookView & { recipe: Piece }) 
             // One button that changes, so the focus stays on it as the last step is done.
             <Button variant="primary" onClick={current ? next : finish} title={current ? "Alt+Down" : undefined} className="h-12 flex-1 text-base md:max-w-80">
               {current ? "Done: next step" : "Finish cooking"}
+            </Button>
+          )}
+          {started && (current || !steps.length) && (
+            <Button onClick={finish} className="h-12">
+              Finish…
             </Button>
           )}
           {started && (

@@ -2,6 +2,7 @@ import { registerKinds } from "@writer/kinds";
 import { useCompiledKindSchemas } from "@writer/kinds/compiled-schemas";
 import { dailyServer } from "@writer/module-daily/server";
 import { draftingBoardServer } from "@writer/module-drafting-board/server";
+import { cookingServer } from "@writer/module-cooking/server";
 import { moodBoardServer } from "@writer/module-mood-board/server";
 import { offPageEventsServer } from "@writer/module-off-page-events/server";
 import { storyTimeServer } from "@writer/module-story-time/server";
@@ -38,7 +39,7 @@ export async function startEngine(channel: PortChannel, git: GitPort = remoteGit
   registerKinds();
   // The page's CSP forbids compiling the schemas here: the shipped kinds' are compiled ahead of time.
   useCompiledKindSchemas();
-  for (const module of [storyTimeServer, offPageEventsServer, draftingBoardServer, dailyServer, moodBoardServer]) registerServerModule(module);
+  for (const module of [storyTimeServer, offPageEventsServer, draftingBoardServer, dailyServer, moodBoardServer, cookingServer]) registerServerModule(module);
   const host = await remoteHost(channel);
   const files = remoteFilesPort(channel);
   setPorts({ git, files, host });

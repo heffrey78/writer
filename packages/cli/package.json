@@ -11,6 +11,7 @@
     "@writer/core": "0.1.0",
     "@writer/export": "0.1.0",
     "@writer/kinds": "0.1.0",
+    "@writer/module-cooking": "0.1.0",
     "@writer/module-daily": "0.1.0",
     "@writer/module-drafting-board": "0.1.0",
     "@writer/module-mood-board": "0.1.0",

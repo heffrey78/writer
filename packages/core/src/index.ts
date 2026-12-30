@@ -15,7 +15,7 @@ export { arrangeSidebar, barPages, BASE_PAGES, sidebarOf, sidebarPages, withTask
 export { BASE_SIDEBAR, kindByKey, knownKind, knownKinds, levelFields, levelOf, readFields, registerKind, schemaKey, shapeIn, startLevels, statusWord, NOVEL_KIND, type BookKind, type FieldDef, type LinkFold, type LinkFolds, type ItemProp, type LevelDef, type Noun, type SidebarGroup, type StatusDef } from "./kinds.ts";
 export { intoTasks, plural, typePlural, typesInSentence, vocabulary, word, type Vocabulary, type Word } from "./vocabulary.ts";
 export { boundName, boundTypes, spanAside, storyOrder, type OrderedBook } from "./story-order.ts";
-export { conversionsOf, defineModule, fileTypesOf, moduleFacts, moduleSnapshots, modulesOf, recordType, recordTypesOf, registerModule, storyClock, withModules, type BookModule, type Conversion, type FileTypeDef, type Finding, type ModuleCheck, type ModuleSnapshots, type RecordTypeDef, type StoryClock } from "./modules.ts";
+export { conversionsOf, defineModule, fileTypesOf, appendLogLine, logTypesOf, logUnionLine, readModuleLog, moduleFacts, moduleSnapshots, modulesOf, recordType, recordTypesOf, registerModule, storyClock, withModules, type BookModule, type Conversion, type FileTypeDef, type Finding, type LogTypeDef, type ModuleCheck, type ModuleSnapshots, type RecordTypeDef, type StoryClock } from "./modules.ts";
 export { migration, type Migration, type MigrationOptions, type MigrationWrite } from "./migrate.ts";
 export { entryNotesMove, frontMatterOf, isNoteAbout, localDateTime, mentionOf, noteAbout, noteAboutText, pluralPossessive, proseAsSummary } from "./entry-notes-move.ts";
 export { parseMarkdown, parseYaml } from "./parse.ts";
