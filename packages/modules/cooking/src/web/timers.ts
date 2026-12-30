@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { create } from "zustand";
+import { firstWords } from "@writer/core";
 import { readTimers, type Timer } from "../core/index.ts";
 
 /*
@@ -39,6 +40,9 @@ export function changeTimers(novelId: string, to: (now: Timer[]) => Timer[]): vo
     // Storage may be off, or full: they run while the page is open.
   }
 }
+
+/** Which it is, by its step: "Step 3: Add the chickpeas, tomatoes…". */
+export const stepName = (t: Pick<Timer, "step" | "text">): string => `Step ${t.step}: ${firstWords(t.text)}`;
 
 /** The book's timers, followed as they change. */
 export function useTimers(novelId: string): Timer[] {

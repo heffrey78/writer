@@ -135,10 +135,11 @@ async fn share_done<R: Runtime>(app: AppHandle<R>, id: String) -> Result<(), Str
 }
 
 /// Reminders on the phone (#313): the page's next reminders handed to the alarms, their timing,
-/// Android's notification settings and permission, and the task a notification opened the app at.
+/// Android's notification settings and permission, and the task a notification opened the app at; and a recipe's
+/// running timers handed over the same way (#497).
 #[tauri::command]
 async fn reminders<R: Runtime>(app: AppHandle<R>, op: String, args: Value) -> Result<Value, String> {
-    if !matches!(op.as_str(), "setReminders" | "reminderTiming" | "notificationSettings" | "reminderOpened" | "notifications") {
+    if !matches!(op.as_str(), "setReminders" | "reminderTiming" | "notificationSettings" | "reminderOpened" | "notifications" | "setTimers" | "timersLeft" | "timerSettings") {
         return Err(format!("No reminders operation {op}."));
     }
     tauri::async_runtime::spawn_blocking(move || app.try_state::<writer_android::Android<R>>().map_or(Ok(Value::Null), |android| android.reminders(&op, args))).await.map_err(|e| e.to_string())?

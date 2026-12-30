@@ -14,6 +14,7 @@ import { cn } from "@writer/web/ui/cn.ts";
 import { PAGE } from "@writer/web/ui/page.ts";
 import { currentStep, madeText, makesOf, newSession, nextCount, readRecipe, scaleLine, servingsOf, tick, ticked, timesIn, timeText, underWay, type Line, type Session } from "../core/index.ts";
 import { FinishPage } from "./finish-page.tsx";
+import { letPhoneRing, phoneRings, usePhone } from "./phone.ts";
 import { readySound, useSound } from "./ring.ts";
 import { keepSession, sessionOf, useSession } from "./sessions.ts";
 import { startTimer, useTimers } from "./timers.ts";
@@ -90,9 +91,10 @@ function CookPage({ novelId, workspace, recipe }: BookView & { recipe: Piece }) 
     setSaid(`${ticked(lines, keys)} of ${lines.length} ${l === "steps" ? "steps done" : "ingredients ticked"}.`);
   };
   const timers = useTimers(novelId);
-  // A timer rings from the page, so the cook is told what stops it (until #497, on a phone too).
+  // A timer rings from the page, so the cook is told what stops it; on a phone, its alarms can ring it.
+  const phone = usePhone(phoneRings);
   const silent = useSound((s) => s.refused);
-  const rings = silent ? "This device can’t play its sound, so watch for it at the top of the page." : "It rings only while this book is open and the device is awake.";
+  const rings = phone ? "It rings with the phone locked, too." : silent ? "This device can’t play its sound, so watch for it at the top of the page." : "It rings only while this book is open and the device is awake.";
   useEffect(() => {
     if (silent && timers.length) setSaid(`Timer started. ${rings}`);
   }, [silent]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -126,6 +128,7 @@ function CookPage({ novelId, workspace, recipe }: BookView & { recipe: Piece }) 
     () => [
       ...(current ? [{ id: "cooking.next", title: "Done: next step", group, keys: "Alt-ArrowDown", keywords: ["tick", "cook"], run: next }] : []),
       ...(current ? timesIn(current.text) : []).map((seconds) => ({ id: `cooking.time.${seconds}`, title: `Start a timer for ${timeText(seconds)}`, group, keywords: ["clock", "alarm", "minutes"], run: () => time(current!, seconds) })),
+      ...(phone === false ? [{ id: "cooking.phone", title: "Let timers ring with the phone locked…", group, keywords: ["alarm", "notification", "settings"], run: letPhoneRing }] : []),
       ...(narrow ? [{ id: "cooking.list", title: list === "steps" ? "Show the ingredients" : "Show the steps", group, run: () => setList(list === "steps" ? "ingredients" : "steps") }] : []),
       ...(ingredients.length
         ? [
@@ -137,7 +140,7 @@ function CookPage({ novelId, workspace, recipe }: BookView & { recipe: Piece }) 
       { id: "cooking.finish", title: "Finish cooking", group, keywords: ["cooked", "how it went", "note"], run: finish },
       { id: "cooking.leave", title: "Leave cooking, and keep its place", group, keywords: ["recipe", "back"], run: () => void navigate(page) },
     ],
-    [session, body, makes, list, narrow],
+    [session, body, makes, list, narrow, phone],
   );
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -197,6 +200,11 @@ function CookPage({ novelId, workspace, recipe }: BookView & { recipe: Piece }) 
                         </Button>
                       ))}
                       {running && <p className="basis-full text-[13px] text-muted">Timer started. {rings}</p>}
+                      {running && phone === false && (
+                        <Button onClick={letPhoneRing} className="h-11">
+                          Let it ring with the phone locked…
+                        </Button>
+                      )}
                     </div>
                   )}
                 </li>

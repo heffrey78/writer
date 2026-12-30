@@ -45,7 +45,11 @@
         <receiver
             android:name="io.github.heffrey78.writer.android.ReminderReceiver"
             android:exported="false" />
-        <!-- Android's news that re-arms them: a reboot, an update, a new zone or clock, exact alarms allowed. -->
+        <!-- A recipe's timers' alarms (#497), Stop and +1 minute: Writer's own too. -->
+        <receiver
+            android:name="io.github.heffrey78.writer.android.TimerReceiver"
+            android:exported="false" />
+        <!-- Android's news that re-arms both: a reboot, an update, a new zone or clock, exact alarms allowed. -->
         <receiver
             android:name="io.github.heffrey78.writer.android.ReminderReceiver$Rearm"
             android:exported="true">

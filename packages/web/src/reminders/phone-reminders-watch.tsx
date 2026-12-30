@@ -5,6 +5,14 @@ import { api, queryClient } from "../api.ts";
 import { useCommands } from "../commands.ts";
 import { useNotice } from "../novel/notice.tsx";
 import { phoneReminders, TASKS_CHANGED } from "./phone-reminders.ts";
+import { leaveTimers } from "./phone-timers.ts";
+
+/** What a notification opened the app at: a reminder's task, or a timer's page. */
+interface Opened {
+  book?: string;
+  task?: string;
+  path?: string;
+}
 
 type Allowed = "granted" | "prompt" | "denied";
 
@@ -54,8 +62,10 @@ export function PhoneReminders() {
   const exact = useRef(false);
 
   useEffect(() => {
-    const open = (book: string, task: string) => {
-      if (book && task) void go.current(`/novels/${encodeURIComponent(book)}/tasks/${encodeURIComponent(task)}`);
+    const open = ({ book, task, path }: Opened) => {
+      // A timer's page (#497), one of the app's own.
+      if (path?.startsWith("/novels/")) void go.current(path);
+      else if (book && task) void go.current(`/novels/${encodeURIComponent(book)}/tasks/${encodeURIComponent(task)}`);
     };
     let timer: ReturnType<typeof setTimeout> | undefined;
     const refresh = (afterChange: boolean) => {
@@ -65,11 +75,11 @@ export function PhoneReminders() {
     const changed = () => refresh(true);
     const woke = () => refresh(false);
     const opened = (e: Event) => {
-      const { book, task } = (e as CustomEvent<{ book: string; task: string }>).detail;
-      open(book, task);
+      open((e as CustomEvent<Opened>).detail);
     };
     refresh(false);
-    void reminders<{ book?: string; task?: string }>("reminderOpened").then((t) => open(t?.book ?? "", t?.task ?? ""), () => {});
+    leaveTimers();
+    void reminders<Opened | null>("reminderOpened").then((o) => open(o ?? {}), () => {});
     void reminders<{ exact: boolean }>("reminderTiming").then((t) => void (exact.current = t.exact), () => {});
     window.addEventListener(TASKS_CHANGED, changed);
     window.addEventListener("writer-foreground", woke);
