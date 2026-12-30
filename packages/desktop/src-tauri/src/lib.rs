@@ -218,18 +218,32 @@ fn edit(window: WebviewWindow, action: String) -> bool {
 /// The clipboard's text, if it holds any: whether the right-click menu's Paste can paste, and what it
 /// pastes where the shell can't paste itself. The page can't read the clipboard on its own.
 #[tauri::command]
-fn clipboard_text(app: AppHandle) -> Option<String> {
-    app.clipboard().read_text().ok().filter(|text| !text.is_empty())
+async fn clipboard_text(app: AppHandle) -> Option<String> {
+    with_clipboard(move || app.clipboard().read_text().ok()).await.flatten().filter(|text| !text.is_empty())
+}
+
+/// How long the clipboard may take before Writer goes on without it.
+const CLIPBOARD_WAIT: Duration = Duration::from_secs(3);
+
+/// `work` with the clipboard, never on the main thread: on Linux the app that copied hands its text over
+/// as it's read, and where that was Writer, its main thread does the handing. Reading there waited for
+/// itself, and Writer froze for good. None when it took too long (another app that doesn't answer).
+async fn with_clipboard<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    tokio::time::timeout(CLIPBOARD_WAIT, tauri::async_runtime::spawn_blocking(work)).await.ok()?.ok()
 }
 
 /// The picture menu's Copy picture (#371): a PNG's bytes (base64, as the page sends them) on the
 /// system clipboard as an image, for pasting into another app or back into Writer.
 #[tauri::command]
-fn clipboard_picture(app: AppHandle, png: String) -> Result<(), String> {
+async fn clipboard_picture(app: AppHandle, png: String) -> Result<(), String> {
     use base64::Engine;
     let bytes = base64::engine::general_purpose::STANDARD.decode(png).map_err(|e| e.to_string())?;
-    let image = tauri::image::Image::from_bytes(&bytes).map_err(|e| e.to_string())?;
-    app.clipboard().write_image(&image).map_err(|e| e.to_string())
+    with_clipboard(move || {
+        let image = tauri::image::Image::from_bytes(&bytes).map_err(|e| e.to_string())?;
+        app.clipboard().write_image(&image).map_err(|e| e.to_string())
+    })
+    .await
+    .unwrap_or_else(|| Err("The clipboard didn't answer.".into()))
 }
 
 /// The picture menu's Save a copy… (#371): the system's save dialog, starting at `name`, then the
@@ -804,5 +818,22 @@ mod tests {
         let cookie = server.session();
         assert_eq!((cookie.name(), cookie.value(), cookie.domain(), cookie.path()), ("ghw_session_4000", "t-1", Some("127.0.0.1"), Some("/")));
         assert_eq!((cookie.http_only(), cookie.same_site()), (Some(true), Some(super::SameSite::Lax)));
+    }
+
+    /// Reading the clipboard on the main thread waits for the app that copied; where that was Writer, for itself.
+    #[test]
+    fn the_clipboard_is_used_off_the_main_thread_and_not_waited_for_long() {
+        let here = std::thread::current().id();
+        let there = tauri::async_runtime::block_on(super::with_clipboard(|| std::thread::current().id()));
+        assert!(there.is_some_and(|id| id != here));
+        let started = super::Instant::now();
+        let never = tauri::async_runtime::block_on(super::with_clipboard(|| std::thread::sleep(super::CLIPBOARD_WAIT * 2)));
+        assert!(never.is_none() && started.elapsed() < super::CLIPBOARD_WAIT * 2);
+
+        // A command that isn't async runs on the main thread.
+        let commands = include_str!("lib.rs").split("mod tests {").next().unwrap().split("#[tauri::command]").skip(1);
+        for command in commands.map(|c| c.split("\n}\n").next().unwrap()).filter(|c| c.contains(".clipboard()")) {
+            assert!(command.trim_start().starts_with("async fn") && command.contains("with_clipboard("), "{command}");
+        }
     }
 }

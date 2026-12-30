@@ -18,6 +18,8 @@ tauri-build = { version = "2.7", features = [] }
 [dependencies]
 tauri = { version = "2.12", features = ["tray-icon", "image-png"] }
 tauri-plugin-clipboard-manager = "2"
+# A limit on how long the clipboard may take (the version tauri uses).
+tokio = { version = "1", features = ["time"] }
 tauri-plugin-dialog = "2.8"
 tauri-plugin-notification = "2.3"
 tauri-plugin-opener = "2.7"
