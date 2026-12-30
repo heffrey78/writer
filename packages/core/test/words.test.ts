@@ -32,6 +32,15 @@ describe("countWords", () => {
     ["A claim.[^1]\n\n[^1]: The source.", 4],
     ["<span class=\"x\">raw</span> and <https://example.com>", 2],
     ["5 \\* 3 &amp; caf&eacute; &mdash; done", 4],
+    // An escaped mark is text, not the start or end of a link, a footnote or a tag.
+    ["\\[](q)", 1],
+    ["\\[Awell-known, x[Ada](#char_7f3k2q)", 2],
+    ["\\[a](b c)", 3],
+    ["x[Ada\\]b](#char_7f3k2q)", 2],
+    ["a\\[^b]c", 3],
+    ["a \\<b c> d", 4],
+    ["\\&amp; so on", 3],
+    ["\\\\[Ada](#char_7f3k2q) met Ben", 3], // an escaped backslash, then a mention
     ["> Quoted\n> text.\n\n***\n\n- one\n- two", 4],
     ["Roses are red,\\\nviolets are blue.", 6],
     ["| Day | Event |\n|-----|-------|\n| 1 | Arrival |", 4],
