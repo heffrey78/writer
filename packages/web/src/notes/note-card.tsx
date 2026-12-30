@@ -36,26 +36,30 @@ export function cardText(body: string): string {
  * A note in the gallery (#225): filled with its color or plain, its first picture and how many it has
  * (#202), the site of the link it starts with, its title (none when its first words stand for it), up to five lines of its words, its pieces
  * (pinned ones marked) and its tags. A screen reader hears the title, then the color, then the words.
+ * It opens over the list as it stands: its address keeps the list's (`search`). Open, it's marked.
  * Its first picture has the picture menu (#371): a right-click or long press on it, or the Menu key on the card.
  */
-export function NoteCard({ novelId, novel, note, pictures }: { novelId: string; novel: Book; note: Note; pictures: readonly ShownPicture[] }) {
+export function NoteCard({ novelId, novel, note, pictures, search, open }: { novelId: string; novel: Book; note: Note; pictures: readonly ShownPicture[]; search: string; open: boolean }) {
   const text = cardText(note.body);
   const site = leadingSite(note.body);
   const first = pictures[0];
   const sceneTitle = (id: string) => novel.allPieces.find((s) => s.id === id)?.title ?? id;
   const common = usePictureActions(novelId);
   const navigate = useNavigate();
+  const address = `/novels/${novelId}/note/${note.id}${search}`;
   const menu = usePictureMenuTrigger(() =>
-    first ? { place: "note-card", alt: first.alt, actions: { ...common(first), "go-to": () => void navigate(`/novels/${novelId}/note/${note.id}`, { state: { fromGallery: true } }) } } : undefined,
+    first ? { place: "note-card", alt: first.alt, actions: { ...common(first), "go-to": () => void navigate(address, { state: { fromGallery: true } }) } } : undefined,
   );
   return (
     <Link
       onKeyDown={menu.onKeyDown}
-      to={`/novels/${novelId}/note/${note.id}`}
+      to={address}
+      aria-current={open ? "page" : undefined}
       state={{ fromGallery: true }}
       className={cn(
         "grid content-start gap-1.5 overflow-hidden rounded-xl border px-3.5 py-3 hover:border-accent focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none",
         note.color ? cn(NOTE_BG[note.color], "border-ink/10") : "border-rule bg-raised",
+        open && "border-accent ring-2 ring-accent",
       )}
     >
       {site && (

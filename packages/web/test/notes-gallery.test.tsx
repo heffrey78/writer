@@ -82,7 +82,7 @@ describe("a note's card", () => {
   const card = (n: Note, b: Book) =>
     render(
       <MemoryRouter>
-        <NoteCard novelId="b" novel={b} note={n} pictures={shownPictures(n.body)} />
+        <NoteCard novelId="b" novel={b} note={n} pictures={shownPictures(n.body)} search="" open={false} />
       </MemoryRouter>,
     ).container.querySelector("a")!;
 

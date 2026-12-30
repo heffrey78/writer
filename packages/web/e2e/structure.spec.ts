@@ -39,14 +39,14 @@ test("a heading and a table from the palette, filled in by keyboard, with text a
   await axe(page);
 
   // Below the table that ends the scene: a click on the line under it, or ↓ out of its last row.
-  await text.locator("table + p").click();
+  await text.locator(".ghw-table-box + p").click();
   await page.keyboard.type("Paid in full.");
-  await expect(text.locator("table + p")).toHaveText("Paid in full.");
+  await expect(text.locator(".ghw-table-box + p")).toHaveText("Paid in full.");
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("End");
   await page.keyboard.type(" Ben paid.");
-  await expect(text.locator("table + p")).toHaveText("Paid in full. Ben paid.");
+  await expect(text.locator(".ghw-table-box + p")).toHaveText("Paid in full. Ben paid.");
 
   // Lists show their bullets and numbers, past the app's CSS reset.
   await page.keyboard.press("Enter");

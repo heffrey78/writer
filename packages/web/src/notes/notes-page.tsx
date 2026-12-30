@@ -3,6 +3,7 @@ import { ChevronDown, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 import { Dialog, Popover, RadioGroup, Switch } from "radix-ui";
 import { useEffect, useId, useMemo, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { create } from "zustand";
+import { useLocation, useParams } from "react-router";
 import { useCommands } from "../commands.ts";
 import { useNarrow } from "../narrow.ts";
 import { Button } from "../ui/button.tsx";
@@ -34,10 +35,13 @@ function typing(target: EventTarget | null): boolean {
  * note's color (#225). On a phone, one search bar with Sort and filter in it, its choices in a sheet, and
  * New note at the bottom right (#226); on the desktop, one row of Notes, search, Filter, Sort and New note
  * (#227). What's on shows under it as chips. The choices are in the address. A note opens in a modal
- * over it (`over`, heffrey78/gh-writer#235).
+ * over it (`over`, heffrey78/gh-writer#235), which stays as it is: the note's address keeps the list's
+ * choices, its card is marked, and an open note they leave out is named beside how many match.
  */
 export function NotesPage({ novelId, novel, over }: { novelId: string; novel: Book; over?: ReactNode }) {
   const { filters, set, clear } = useNoteFilters();
+  const { search: listed } = useLocation();
+  const { noteId } = useParams();
   const narrow = useNarrow();
   const add = useNewNote((s) => s.set);
   const searchId = useId();
@@ -50,6 +54,7 @@ export function NotesPage({ novelId, novel, over }: { novelId: string; novel: Bo
   const on = filtersOn(filters);
   const narrowed = on > 0 || filters.q.trim() !== "";
   const count = shown.length === 1 ? "1 note matches" : `${shown.length} notes match`;
+  const opened = noteId && !shown.some((n) => n.id === noteId) ? novel.notes.find((n) => n.id === noteId) : undefined;
   const openFilters = useFilterOpen((s) => s.set);
 
   useCommands(
@@ -119,13 +124,13 @@ export function NotesPage({ novelId, novel, over }: { novelId: string; novel: Bo
           </Button>
         </div>
       )}
-      {narrowed && <OnChips filters={filters} set={set} clear={clear} count={count} />}
+      {narrowed && <OnChips filters={filters} set={set} clear={clear} count={opened ? `${count}. The open note, “${opened.title}”, isn't one of them.` : count} />}
       {/* Always there, so the columns keep their measuring when a search that matched nothing is cleared. */}
       <div className="@container">
         <ul ref={list} aria-label="Notes" hidden={!shown.length} className={MASONRY}>
           {shown.map((n) => (
             <li key={n.id} className="grid content-start">
-              <NoteCard novelId={novelId} novel={novel} note={n} pictures={picturesOf.get(n.id) ?? []} />
+              <NoteCard novelId={novelId} novel={novel} note={n} pictures={picturesOf.get(n.id) ?? []} search={listed} open={n.id === noteId} />
             </li>
           ))}
         </ul>
