@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { nodeSource } from "@writer/core/node";
-import { knownSet, loadBook, manifestWithSet, planSet, readmeWithSet, validate } from "@writer/core";
+import { knownSet, loadBook, manifestWithSet, planSet, readmeWithSet, validate, vocabulary } from "@writer/core";
+import { KINDS } from "@writer/kinds";
 import { runCompile } from "../src/compile-command.ts";
 import { runSnapshots } from "../src/snapshots-command.ts";
 
@@ -185,6 +186,22 @@ describe("novel template", () => {
     const again = node([init, "Something Else"], copy);
     expect(again.stdout).toContain("already set up");
     expect((parse(readFileSync(join(copy, "book.yaml"), "utf8")) as { id: string }).id).toBe(novel.id);
+  });
+});
+
+// Every kind the app ships, one added later too: its books compile on GitHub in its own words.
+describe.each(KINDS.map((kind) => [kind.key, kind] as const))("%s template's Compile workflow", (key, kind) => {
+  it("asks for the range in the kind's words: the sections compile takes the IDs of, under inputs every book's workflow has", () => {
+    const wf = parse(readFileSync(join(repo, "templates", key, ".github/workflows/compile.yml"), "utf8")) as {
+      on: { workflow_dispatch: { inputs: Record<string, { description: string }> } };
+    };
+    const { inputs } = wf.on.workflow_dispatch;
+    // A chapter, a month, a campaign's session: what holds the pieces, not the arc or part outside it.
+    const { one } = vocabulary(kind).level(kind.levels.at(-1)!.key);
+    expect(inputs.from!.description).toBe(`First ${one}, by ID (empty: the first)`);
+    expect(inputs.to!.description).toBe(`Last ${one}, by ID (empty: the last)`);
+    // Passed on by name, and typed by whoever runs it from a script: the same in every kind.
+    expect(Object.keys(inputs)).toEqual(["preset", "from", "to", "format"]);
   });
 });
 
