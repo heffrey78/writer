@@ -112,7 +112,7 @@ All base: the TipTap schema and lossless Markdown, the chapter-as-one-document v
 | `novel/mention-card.tsx`, `mention-sync.ts`, `entry-tab.tsx`, `item-modals.tsx`, `picture-in-text.tsx` | Mention cards, mentions that add to a scene's lists, the Entry tab, modals over galleries | Base; which list a mention adds to comes from the fields |
 | `novel/story-map.tsx` | Story map: tabs of plotlines, presence, timeline | Base frame whose tabs modules contribute |
 | `bible/` | The codex: gallery, profiles, relationships and arcs, types, pictures, quick entry | Base; `type-sections.tsx` (a location's visitors, a plotline's beats, a theme's strength) splits into the modules that own those parts |
-| `graph/` | Relationship graph with a story-position slider | Base. Every kind planned has relationships |
+| `graph/` | The Relationships page: one entry and its links, or all of them as a picture, at a point in the book | Base. Every kind planned has relationships |
 | `swimlanes/`, `diagrams/gap-*` | Plotline swimlanes | plotlines |
 | `presence/` | Presence matrices | Module **presence**: entities against pieces, for any entity type |
 | `timeline/` | Timeline, Day 1 | story-time |

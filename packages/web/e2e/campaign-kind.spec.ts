@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { axe, expect, inPiece, openView, palette, test, type App, unmoved } from "./fixtures.ts";
+import { line, openRelationships } from "./graph-picture.ts";
 
 /**
  * The Campaign kind on screen (#41, D23): the sample campaign's arc and sessions with their scenes, its codex of NPCs,
@@ -52,11 +53,10 @@ test("its codex, outline and story map say its words too", async ({ page, app })
 
 test("the graph shows an NPC change sides at a session", async ({ page, app }) => {
   await open(page, app);
-  await openView(page, "Relationships");
-  await expect(page.getByRole("heading", { level: 1, name: "Relationships" })).toBeVisible();
+  await openRelationships(page, "All");
   const slider = page.getByRole("slider", { name: "Position in the campaign" });
   await expect(slider).toHaveAttribute("aria-valuetext", "Scene 1 of 2: Prep, in Session 1");
-  const edge = (name: string) => page.locator(`.react-flow__edge[aria-label="${name}"]`);
+  const edge = (name: string) => line(page, name);
   await expect(edge("Marta Hollin, Member of, The Watch")).toHaveCount(1);
   await slider.focus();
   await page.keyboard.press("ArrowRight");

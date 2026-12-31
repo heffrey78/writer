@@ -1,16 +1,16 @@
 import { expect, test } from "./fixtures.ts";
 
 /**
- * heffrey78/gh-writer#68 / D4: React Flow handles a 60-node, 200-edge relationship graph smoothly. Dragging a node keeps
+ * heffrey78/gh-writer#68, #543: the Relationships picture with 60 names and 200 lines is smooth. Dragging a name keeps
  * frames under 50 ms at the 95th percentile, and changing every edge at once (as moving the story
  * slider can) paints in under 100 ms. Runs alone, after the other tests.
  */
 test("a 60-node, 200-edge graph drags smoothly and updates every edge quickly", async ({ page, app }) => {
   await page.goto(app.launchUrl);
   await page.goto(new URL("/bench/graph?nodes=60&edges=200", app.launchUrl).href);
-  await expect(page.locator(".react-flow__node")).toHaveCount(60);
-  await expect(page.locator(".react-flow__edge")).toHaveCount(200);
-  await page.evaluate(() => new Promise((done) => setTimeout(done, 500))); // fitView and fonts settle
+  await expect(page.locator("[data-name]")).toHaveCount(60);
+  await expect(page.locator("[data-link]")).toHaveCount(200);
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 500))); // fonts settle
 
   // Frame times while dragging a node across the canvas.
   await page.evaluate(() => {
@@ -25,7 +25,7 @@ test("a 60-node, 200-edge graph drags smoothly and updates every edge quickly", 
     };
     requestAnimationFrame(tick);
   });
-  const dragged = page.locator(".react-flow__node").nth(27);
+  const dragged = page.locator("[data-name]").nth(27);
   const before = await dragged.getAttribute("style");
   const box = (await dragged.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);

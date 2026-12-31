@@ -1,6 +1,6 @@
 # The Relationships page: a review and a redesign
 
-Status: a proposal for the owner, 2026-12-31. Nothing here is decided or built. In the tracker: requirement [#536](https://github.com/heffrey78/writer/issues/536). No accepted decision changes, so there is no ADR: links stay written as D29 ([#408](https://github.com/heffrey78/writer/issues/408)) says, and a book's files stay as they are.
+Status: a proposal for the owner, 2026-12-31, built as proposed: the page opens on One at a time, and Play is gone. The mock-ups are from before it was built. In the tracker: requirement [#536](https://github.com/heffrey78/writer/issues/536). No accepted decision changes, so there is no ADR: links stay written as D29 ([#408](https://github.com/heffrey78/writer/issues/408)) says, and a book's files stay as they are.
 
 ## In short
 

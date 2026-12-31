@@ -1,4 +1,5 @@
 import { bookLinks, linkKinds, linksAt, linkStyle, type Link } from "./links.ts";
+import { FEW_LINKS, layout, type Point } from "./graph-layout.ts";
 import { spanAside } from "./story-order.ts";
 import { type SeriesSlot } from "./palette.ts";
 import { carrierOf, countWords, entriesOf, entryIds, itemsOf, mentions, levelLabel, sectionById, sectionsAt, graphTypes, type Section, type Entity, type Book, type ItemProp, type Relationship, type Piece } from "./index.ts";
@@ -24,7 +25,7 @@ export function describeRelationship(novel: Book, id: string, r: Relationship, g
   return `${label} ${other}${when ? `, ${when}${gaps ? spanAside(novel, r) : ""}` : ""}${r.note ? ` (${r.note})` : ""}`;
 }
 
-/** A link as a sentence from its start, as the graph's list says it: "Marta Hollin: Faction The Watch, until “Session 2”". */
+/** A link as a sentence from its start, as the graph's text says it: "Marta Hollin: Faction The Watch, until “Session 2”". */
 export function describeLink(novel: Book, link: Link): string {
   if (link.relationship) return `${novel.entities.find((e) => e.id === link.from)?.name ?? link.from}: ${describeRelationship(novel, link.from, link.relationship)}`;
   const name = (id: string) => novel.entities.find((e) => e.id === id)?.name ?? id;
@@ -37,15 +38,20 @@ export function describeLink(novel: Book, link: Link): string {
 export interface GraphNode {
   id: string;
   label: string;
-  /** The entity type's label, shown under the name. */
+  /** The entity type's label. */
   type: string;
+  /** Its box's top left corner. */
   x: number;
   y: number;
+  /** It has a link to another shown, somewhere in the book. */
+  linked: boolean;
 }
 
 /** A link on the graph (#403): a relationship, or an entry's field naming another, styled by its kind. */
 export interface GraphEdge {
   id: string;
+  /** Its kind of link (LinkKind.key). */
+  kind: string;
   /** For a field's link, the entry whose field it is: opened to change it, where a relationship opens its own dialog. */
   holder?: string;
   source: string;
@@ -88,12 +94,16 @@ export function sceneColumns(novel: Book, scenes: Piece[]) {
 
 // ——— Relationship graph ———
 
+export { FEW_LINKS, graphLines, LABEL_HEIGHT, LABEL_SIZE, labelWidth, layout, NAME_HEIGHT, NAME_SIZE, nameWidth, type GraphLine, type Named, type Point } from "./graph-layout.ts";
+
 /** The layouts.yaml diagram the relationship graph keeps its positions in. */
 export const RELATIONSHIP_GRAPH = "relationship-graph";
 
 export interface GraphView {
   nodes: GraphNode[];
   edges: GraphEdge[];
+  /** Few enough links that each line says its kind; else a key does. */
+  labelled: boolean;
   /** The same relationships as sentences, for the text alternative. */
   list: { id: string; text: string }[];
 }
@@ -141,21 +151,29 @@ export function graphAt(novel: Book, sceneId: string | undefined, filter: GraphF
   const entities = novel.entities.filter((e) => types.includes(e.type) && (!present || present.has(e.id))).sort((a, b) => a.name.localeCompare(b.name));
   const shown = new Set(entities.map((e) => e.id));
   const typeLabel = new Map(novel.entityTypes.map((t) => [t.key, t.label]));
-  const saved = novel.layouts[RELATIONSHIP_GRAPH]?.nodes ?? {};
-  const positions = layout(entities.map((e) => e.id), saved);
-  const nodes: GraphNode[] = entities.map((e) => ({ id: e.id, label: e.name, type: typeLabel.get(e.type) ?? e.type, ...positions.get(e.id)! }));
-
   // Kinds of link the book keeps off the graph (D29: a field's `graph: false`).
   const off = new Set(linkKinds(novel).filter((k) => !k.graph).map((k) => k.key));
+  const drawn = bookLinks(novel).filter((l) => !off.has(l.kind) && shown.has(l.from) && shown.has(l.to) && l.from !== l.to);
+  const linked = new Set(drawn.flatMap((l) => [l.from, l.to]));
+  const positions = placesOf(novel, entities, drawn);
+  const nodes: GraphNode[] = entities.map((e) => ({ id: e.id, label: e.name, type: typeLabel.get(e.type) ?? e.type, linked: linked.has(e.id), ...positions.get(e.id)! }));
+
   const holding = linksAt(novel, sceneId ?? { start: true });
-  const links = holding.filter((l) => !off.has(l.kind) && shown.has(l.from) && shown.has(l.to) && l.from !== l.to && (!filter.relationshipTypes || filter.relationshipTypes.includes(l.kind)));
+  const once = new Set<string>();
+  const links = holding.filter((l) => {
+    if (off.has(l.kind) || !shown.has(l.from) || !shown.has(l.to) || l.from === l.to || (filter.relationshipTypes && !filter.relationshipTypes.includes(l.kind))) return false;
+    // A two-way link written in both ends' files (#458) is one line.
+    if (l.symmetric && once.has(said(l))) return false;
+    once.add(said(l));
+    return true;
+  });
   const name = (id: string) => novel.entities.find((e) => e.id === id)?.name ?? id;
   const edges = links.map((l) => {
     const e = edgeOf(novel, l);
     return { ...e, ariaLabel: `${name(l.from)}, ${e.label}, ${name(l.to)}` };
   });
   const list = links.map((l) => ({ id: l.id, text: describeLink(novel, l) })).sort((a, b) => a.text.localeCompare(b.text));
-  return { nodes, edges, list };
+  return { nodes, edges, labelled: drawn.length <= FEW_LINKS, list };
 }
 
 /** The kinds of link the graph can filter by: every relationship type, and each link field that links some entry and that the graph draws. */
@@ -168,6 +186,7 @@ function edgeOf(novel: Book, l: Link): GraphEdge {
   const { slot, line } = linkStyle(novel, l.kind);
   return {
     id: l.id,
+    kind: l.kind,
     ...(l.field ? { holder: l.from } : {}),
     source: l.from,
     target: l.to,
@@ -178,25 +197,82 @@ function edgeOf(novel: Book, l: Link): GraphEdge {
   };
 }
 
+const places = new WeakMap<object, Map<string, Map<string, Point>>>();
+
 /**
- * Saved positions as they are; the rest on a ring around them (or around the origin), far enough
- * apart not to overlap, in the order given, so the same novel always lays out the same way.
+ * Where each entry is drawn: by the links of the whole book, not of one scene, so a name stays put as
+ * the scenes go by. Worked out once for a book and the entries shown.
  */
-export function layout(ids: string[], saved: Record<string, { x: number; y: number }>): Map<string, { x: number; y: number }> {
-  const out = new Map<string, { x: number; y: number }>();
-  const placed = ids.filter((id) => saved[id]);
-  for (const id of placed) out.set(id, saved[id]!);
-  const rest = ids.filter((id) => !saved[id]);
-  if (!rest.length) return out;
-  const cx = placed.length ? placed.reduce((s, id) => s + saved[id]!.x, 0) / placed.length : 0;
-  const cy = placed.length ? placed.reduce((s, id) => s + saved[id]!.y, 0) / placed.length : 0;
-  const spread = placed.length ? Math.max(...placed.map((id) => Math.hypot(saved[id]!.x - cx, saved[id]!.y - cy))) : 0;
-  // Nodes are ~160 px wide: the ring's circumference gives each about 220 px.
-  const radius = Math.max(spread + 220, (rest.length * 220) / (2 * Math.PI), 200);
-  rest.forEach((id, i) => {
-    const angle = (2 * Math.PI * i) / rest.length - Math.PI / 2;
-    out.set(id, { x: Math.round(cx + radius * Math.cos(angle)), y: Math.round(cy + radius * Math.sin(angle)) });
-  });
+function placesOf(novel: Book, entities: readonly Entity[], links: readonly Link[]): Map<string, Point> {
+  const known = places.get(novel) ?? new Map<string, Map<string, Point>>();
+  places.set(novel, known);
+  const key = entities.map((e) => e.id).join(" ");
+  const at = known.get(key) ?? layout(entities.map((e) => ({ id: e.id, label: e.name })), novel.layouts[RELATIONSHIP_GRAPH]?.nodes ?? {}, links.map((l) => [l.from, l.to] as const));
+  known.set(key, at);
+  return at;
+}
+
+/** The links that begin and end at a piece, against the piece read before it (#544). */
+export interface LinkChange {
+  /** The piece's ID. */
+  at: string;
+  began: Link[];
+  ended: Link[];
+}
+
+/** The same thing said: a link of the kind between the two, whichever file and span it's written with. */
+const said = (l: Link) => `${l.symmetric ? [l.from, l.to].sort().join(" ") : `${l.from} ${l.to}`} ${l.kind}${l.details}`;
+
+/** The pieces where a link begins or ends, in reading order: of the links `keep` takes. A flashback's own come and go with it. */
+export function linkChanges(novel: Book, keep: (link: Link) => boolean = () => true): LinkChange[] {
+  const out: LinkChange[] = [];
+  // A book most of whose links hold throughout is read quickly: only the rest are looked at.
+  const some = new Set(bookLinks(novel).filter((l) => (l.since || l.until) && keep(l)));
+  if (!some.size) return out;
+  const at = (id: string) => new Map(linksAt(novel, id).filter((l) => keep(l)).map((l) => [said(l), l]));
+  let before: Map<string, Link> | undefined;
+  for (const piece of novel.pieces) {
+    const now = at(piece.id);
+    if (before) {
+      const was = before;
+      const began = [...now].filter(([k]) => !was.has(k)).map(([, l]) => l);
+      const ended = [...was].filter(([k]) => !now.has(k)).map(([, l]) => l);
+      if (began.length || ended.length) out.push({ at: piece.id, began, ended });
+    }
+    before = now;
+  }
+  return out;
+}
+
+/**
+ * What changes at a piece, a sentence for each two entries: "Ada Varn and Ben Varn: Allied with, now
+ * Rivals with". One link in another's place reads as one change: "Marta Hollin: Factions The Watch, now The Tide Choir".
+ */
+export function linkChangeText(novel: Book, change: LinkChange): string[] {
+  const name = (id: string) => novel.entities.find((e) => e.id === id)?.name ?? id;
+  const pair = (l: Link) => [l.from, l.to].sort().join(" ");
+  const ended = [...change.ended];
+  const out: string[] = [];
+  for (const l of change.began) {
+    const i = ended.findIndex((x) => pair(x) === pair(l));
+    if (i < 0) {
+      // Left for another of the same kind, and that the only one it began: the change is of whom.
+      const same = (x: Link) => x.kind === l.kind && x.from === l.from && !x.symmetric;
+      const left = ended.findIndex((x) => same(x) && !change.began.some((b) => pair(b) === pair(x)));
+      if (left >= 0 && change.began.filter(same).length === 1 && ended.filter(same).length === 1) {
+        const [was] = ended.splice(left, 1) as [Link];
+        out.push(`${name(l.from)}: ${l.label} ${name(was.to)}${was.details}, now ${name(l.to)}${l.details}`);
+        continue;
+      }
+      out.push(`${name(l.from)}: now ${l.label} ${name(l.to)}${l.details}`);
+      continue;
+    }
+    const [was] = ended.splice(i, 1) as [Link];
+    // Both said from the one end: the new link's.
+    const label = was.from === l.from ? was.label : was.reverse;
+    out.push(l.symmetric && was.symmetric ? `${name(l.from)} and ${name(l.to)}: ${label}${was.details}, now ${l.label}${l.details}` : `${name(l.from)}: ${label} ${name(l.to)}${was.details}, now ${l.label}${l.details}`);
+  }
+  for (const l of ended) out.push(`${name(l.from)}: no longer ${l.label} ${name(l.to)}${l.details}`);
   return out;
 }
 

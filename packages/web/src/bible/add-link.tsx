@@ -8,6 +8,7 @@ import { MENU_ITEM } from "../layout.tsx";
 import { useNotice } from "../novel/notice.tsx";
 import { ErrorAlert } from "../ui/alert.tsx";
 import { Button } from "../ui/button.tsx";
+import { cn } from "../ui/cn.ts";
 import { Confirm } from "../ui/confirm.tsx";
 import { Field } from "../ui/field.tsx";
 import { Picker } from "../ui/picker.tsx";
@@ -227,9 +228,10 @@ export function LinkSays({ novel, link }: { novel: Book; link: Link }) {
  * Each link's menu (#438), to end it at a piece, edit it or remove it, in whichever file holds it, and
  * the dialogs they open. A two-way link written in both ends' files (#458) is ended, edited or removed
  * as the one link it is: what's left is written once. A link that comes of a field's changes has no
- * menu: it changes at the piece, in its row.
+ * menu: it changes at the piece, in its row. `at` is the piece a link is offered to end at, where the
+ * view is at one; `shown` keeps the menus' buttons in sight, where a link has a line to itself.
  */
-export function useLinkMenus(novelId: string, novel: Book, entity: Entity): { menu: (shown: ShownLink) => ReactNode; dialogs: ReactNode } {
+export function useLinkMenus(novelId: string, novel: Book, entity: Entity, { at, shown: inSight = false }: { at?: string | undefined; shown?: boolean } = {}): { menu: (shown: ShownLink) => ReactNode; dialogs: ReactNode } {
   const queryClient = useQueryClient();
   const show = useNotice((n) => n.show);
   const [dialog, setDialog] = useState<{ kind: "end" | "edit" | "remove"; shown: ShownLink }>();
@@ -267,7 +269,10 @@ export function useLinkMenus(novelId: string, novel: Book, entity: Entity): { me
             title="Change"
             onFocus={(e) => (opener.current = { button: e.currentTarget, section: e.currentTarget.closest("section") })}
             // Out of the way until its link is pointed at or in focus, as a part's pencil is.
-            className="rounded p-1 align-middle text-muted opacity-0 group-focus-within/link:opacity-100 group-hover/link:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-60 hover:bg-paper hover:text-ink"
+            className={cn(
+              "rounded p-1 align-middle text-muted hover:bg-paper hover:text-ink",
+              inSight ? "inline-flex size-8 shrink-0 items-center justify-center max-md:size-11" : "opacity-0 group-focus-within/link:opacity-100 group-hover/link:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-60",
+            )}
           >
             <MoreHorizontal className="size-3.5" aria-hidden />
           </button>
@@ -286,7 +291,7 @@ export function useLinkMenus(novelId: string, novel: Book, entity: Entity): { me
   };
   const dialogs = (
     <>
-      {dialog?.kind === "end" && <EndLinkDialog novelId={novelId} novel={novel} entity={entity} shown={dialog.shown} onClose={close} />}
+      {dialog?.kind === "end" && <EndLinkDialog novelId={novelId} novel={novel} entity={entity} shown={dialog.shown} at={at} onClose={close} />}
       {dialog?.kind === "edit" && <EditLinkDialog novelId={novelId} novel={novel} entity={entity} shown={dialog.shown} onClose={close} />}
       {dialog?.kind === "remove" && (
         <Confirm
@@ -310,10 +315,10 @@ async function withoutTwins(novelId: string, twins: readonly Link[]): Promise<vo
   for (const l of twins) await api.bible.removeLink(novelId, l.id);
 }
 
-function EndLinkDialog({ novelId, novel, entity, shown: { link, twins }, onClose }: { novelId: string; novel: Book; entity: Entity; shown: ShownLink; onClose: () => void }) {
+function EndLinkDialog({ novelId, novel, entity, shown: { link, twins }, at: here, onClose }: { novelId: string; novel: Book; entity: Entity; shown: ShownLink; at?: string | undefined; onClose: () => void }) {
   const queryClient = useQueryClient();
   const show = useNotice((n) => n.show);
-  const [at, setAt] = useState<string | undefined>(link.until);
+  const [at, setAt] = useState<string | undefined>(link.until ?? (here === link.since ? undefined : here));
   const end = useMutation({
     mutationFn: async () => {
       await withoutTwins(novelId, twins);

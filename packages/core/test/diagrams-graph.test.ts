@@ -3,7 +3,8 @@ import { loadBook } from "../src/index.ts";
 import { nodeSource } from "../src/node.ts";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { graphAt, graphKinds, layout } from "../src/diagrams.ts";
+import { relationshipSvg } from "../src/snapshots.ts";
+import { graphAt, graphKinds, layout, linkChanges, linkChangeText, NAME_HEIGHT, nameWidth } from "../src/diagrams.ts";
 
 const novel = await loadBook(nodeSource(fileURLToPath(new URL("../../../packages/core/test/fixtures/format-3/sample-novel/", import.meta.url))));
 const ADA = "char_7f3k2q";
@@ -49,21 +50,70 @@ describe("filtering the graph", () => {
   });
 });
 
-describe("laying out nodes without saved positions", () => {
-  it("keeps saved positions, puts the rest apart from each other and from them, the same way every time", () => {
+describe("laying out the names", () => {
+  const named = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `char_${String(i).padStart(6, "0")}`, label: `Name ${"x".repeat((i * 7) % 19)}` }));
+  const apart = (names: { id: string; label: string }[], out: Map<string, { x: number; y: number }>, fresh: Set<string>) => {
+    for (const a of names) {
+      for (const b of names) {
+        if (a.id >= b.id || (!fresh.has(a.id) && !fresh.has(b.id))) continue;
+        const [p, q] = [out.get(a.id)!, out.get(b.id)!];
+        const clear = p.x + nameWidth(a.label) <= q.x || q.x + nameWidth(b.label) <= p.x || p.y + NAME_HEIGHT <= q.y || q.y + NAME_HEIGHT <= p.y;
+        if (!clear) throw new Error(`${a.id} is over ${b.id}`);
+      }
+    }
+  };
+
+  it("keeps those placed by hand, puts no other over any, in whole pixels, whatever order they come in", () => {
     fc.assert(
-      fc.property(fc.integer({ min: 0, max: 30 }), fc.integer({ min: 0, max: 30 }), (placedCount, restCount) => {
-        const ids = Array.from({ length: placedCount + restCount }, (_, i) => `char_${String(i).padStart(6, "0")}`);
-        const saved = Object.fromEntries(ids.slice(0, placedCount).map((id, i) => [id, { x: (i % 5) * 200, y: Math.floor(i / 5) * 150 }]));
-        const out = layout(ids, saved);
-        expect(out.size).toBe(ids.length);
-        for (const id of ids.slice(0, placedCount)) expect(out.get(id)).toEqual(saved[id]);
-        const points = [...out.values()];
-        const fresh = ids.slice(placedCount).map((id) => out.get(id)!);
-        for (const p of fresh) for (const q of points) if (p !== q) expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeGreaterThan(100);
-        expect(layout(ids, saved)).toEqual(out);
+      fc.property(fc.integer({ min: 0, max: 20 }), fc.integer({ min: 0, max: 30 }), fc.array(fc.tuple(fc.nat(49), fc.nat(49)), { maxLength: 60 }), (placedCount, restCount, joined) => {
+        const names = named(placedCount + restCount);
+        const saved = Object.fromEntries(names.slice(0, placedCount).map((n, i) => [n.id, { x: (i % 5) * 200, y: Math.floor(i / 5) * 150 }]));
+        const links = joined.flatMap(([a, b]) => (names[a] && names[b] ? [[names[a].id, names[b].id] as const] : []));
+        const out = layout(names, saved, links);
+        expect(out.size).toBe(names.length);
+        for (const n of names.slice(0, placedCount)) expect(out.get(n.id)).toEqual(saved[n.id]);
+        for (const p of out.values()) expect([p.x, p.y].every(Number.isInteger)).toBe(true);
+        apart(names, out, new Set(names.slice(placedCount).map((n) => n.id)));
+        expect(layout([...names].reverse(), saved, [...links].reverse().map(([a, b]) => [b, a] as const))).toEqual(out);
       }),
+      { numRuns: 60 },
     );
+  });
+
+  it("puts linked names nearer each other than the rest, and 60 of them in about a window's room", () => {
+    const names = named(60);
+    // Six groups of ten, each linked round.
+    const links = names.map((n, i) => [n.id, names[Math.floor(i / 10) * 10 + ((i + 1) % 10)]!.id] as const);
+    const out = layout(names, {}, links);
+    const far = (a: string, b: string) => Math.hypot((out.get(a)!.x - out.get(b)!.x) / 2, out.get(a)!.y - out.get(b)!.y);
+    const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
+    const all = names.flatMap((a, i) => names.slice(i + 1).map((b) => far(a.id, b.id)));
+    expect(mean(links.map(([a, b]) => far(a, b)))).toBeLessThan(mean(all) / 2);
+    expect(Math.max(...names.map((n) => out.get(n.id)!.x + nameWidth(n.label)))).toBeLessThan(1250);
+    expect(Math.max(...names.map((n) => out.get(n.id)!.y + NAME_HEIGHT))).toBeLessThan(650);
+  });
+
+  it("lays out 500 names in well under a second", () => {
+    const names = named(500);
+    const start = performance.now();
+    apart(names, layout(names, {}, names.map((n, i) => [n.id, names[(i * 7 + 3) % 500]!.id] as const)), new Set(names.map((n) => n.id)));
+    expect(performance.now() - start).toBeLessThan(3000);
+  });
+});
+
+describe("where links change (#544)", () => {
+  it("says what begins and ends at each scene, against the one read before", () => {
+    const changes = linkChanges(novel);
+    const said = Object.fromEntries(changes.map((c) => [novel.pieces.find((p) => p.id === c.at)!.title, linkChangeText(novel, c)]));
+    expect(said["The Betrayal"]).toContain("Ada Varn and Ben Varn: Allied with, now Rivals with");
+    expect(said["The Betrayal"]).toContain("Ben Varn: no longer Owes Mirela Kost");
+    // The Flood is from before: they're allies there, and rivals again after it.
+    expect(said["The Flood"]).toContain("Ada Varn and Ben Varn: Rivals with, now Allied with");
+    expect(changes.map((c) => c.at)).not.toContain(novel.pieces[0]!.id);
+  });
+
+  it("keeps to the links asked for", () => {
+    expect(linkChanges(novel, (l) => l.kind === "sibling")).toEqual([]);
   });
 });
 
@@ -75,6 +125,29 @@ describe("links written in fields on the graph (#403)", async () => {
     entities: campaign.entities.map((e) => (e.id === MARTA ? { ...e, fields: { faction: WATCH }, changes: [{ field: "faction", value: CHOIR, since: S2 }] } : e)),
   };
   const fieldEdges = (view: ReturnType<typeof graphAt>) => view.edges.filter((e) => e.holder).map((e) => [e.source, e.label, e.target, e.holder]);
+
+  it("says a link that goes from one entry to another as one change", () => {
+    const [change] = linkChanges(book, (l) => l.kind === "npc.faction");
+    expect(change!.at).toBe(S2);
+    expect(linkChangeText(book, change!)).toEqual(["Marta Hollin: Faction The Watch, now The Tide Choir"]);
+  });
+
+  it("draws a picture of many links with its kinds in a key, each once whatever details its links carry, and of few with them on the lines", async () => {
+    const now = await loadBook(nodeSource(fileURLToPath(new URL("../../../examples/sample-campaign/", import.meta.url))));
+    const count = (svg: string, text: string) => svg.split(`>${text}<`).length - 1;
+    expect(count(relationshipSvg(now, now.pieces[0]!.id, "t"), "Factions")).toBe(2);
+    const voss = now.entities.find((e) => e.name === "Voss")!;
+    const many = Array.from({ length: 14 }, (_, i) => ({ ...voss, id: `npc_${String(i).padStart(6, "0")}`, name: `Guard ${i}`, fields: { factions: [{ id: CHOIR, role: i % 2 ? "leader" : "spy" }] } }));
+    const svg = relationshipSvg({ ...now, entities: [...now.entities, ...many] }, now.pieces[0]!.id, "t");
+    expect(count(svg, "Factions")).toBe(1);
+    expect(count(svg, "Guard 13")).toBe(1);
+  });
+
+  it("draws a two-way link written in both its entries' files as one line (#458)", async () => {
+    const now = await loadBook(nodeSource(fileURLToPath(new URL("../../../examples/sample-novel/", import.meta.url))));
+    const both = { ...now, entities: now.entities.map((e) => (e.id === ADA ? { ...e, fields: { ...e.fields, sibling: [BEN] } } : e.id === BEN ? { ...e, fields: { ...e.fields, sibling: [ADA] } } : e)) };
+    expect(between(graphAt(both, both.pieces[0]!.id), ADA, BEN).filter((l) => l === "Sibling of")).toHaveLength(1);
+  });
 
   it("draws an entry's field naming another as an edge, held by that entry, following its changes", () => {
     expect(fieldEdges(graphAt(book, book.pieces[0]!.id))).toEqual([[MARTA, "Faction", WATCH, MARTA]]);

@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
-import { axe, expect, openView, palette, test, type App } from "./fixtures.ts";
+import { axe, expect, palette, test, type App } from "./fixtures.ts";
+import { line, openRelationships } from "./graph-picture.ts";
 
 /**
  * The Non-fiction kind on screen (#57): the sample book's chapters and sections, its index of
@@ -48,9 +49,8 @@ test("its index and outline say its words too", async ({ page, app }) => {
 
 test("the graph shows who argues what, and how the ideas build on each other", async ({ page, app }) => {
   await open(page, app);
-  await openView(page, "Relationships");
-  await expect(page.getByRole("heading", { level: 1, name: "Relationships" })).toBeVisible();
-  const edge = (name: string) => page.locator(`.react-flow__edge[aria-label="${name}"]`);
+  await openRelationships(page, "All");
+  const edge = (name: string) => line(page, name);
   await expect(edge("Charles Darwin, Argues, Worms make the topsoil")).toHaveCount(1);
   await expect(edge("Burial, Builds on, Castings")).toHaveCount(1);
   await expect(page.locator("main")).not.toContainText(novelWords);

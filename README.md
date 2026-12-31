@@ -82,7 +82,7 @@ Examples here are from the sample novel, *The Bridge at Varn*. Unless it says ot
 ### Plan
 
 - **The book's structure** in a tree you can rearrange with the keyboard or by dragging, and an **outline** of every piece as a table or as index cards, filtered by what's in it. A novel's outline is also a drafting board, which can be mirrored on a GitHub Project.
-- **An index** of entries of your kind's types and types you invent, as a list beside each entry or a gallery of cards, searched and filtered by anything an entry says, and a profile for each entry, read first and edited in place: where it is across the book, piece by piece, every sentence that names it (each opening the text there), and its relationships as arcs that start and end at particular pieces, in colours that stay readable for colour-blind readers. The same relationships are drawn as a **relationship graph** with a slider to step through the book and watch alliances change.
+- **An index** of entries of your kind's types and types you invent, as a list beside each entry or a gallery of cards, searched and filtered by anything an entry says, and a profile for each entry, read first and edited in place: where it is across the book, piece by piece, every sentence that names it (each opening the text there), and its relationships as arcs that start and end at particular pieces, in colours that stay readable for colour-blind readers. The same links have a **Relationships** page: one entry at a time with everyone it's linked to around it, or all of them as a picture, at any point in the book, from one change to the next.
 - **A map** of the book's elements against its pieces, exportable as SVG (and some as Mermaid): a novel's Story map, a Journal map, a Campaign map, a Book map. Which tabs it has depends on the kind:
   - **presence** of people, places and ideas in each piece (every kind);
   - a **timeline** setting when things happen against reading order, flashbacks, events off the page and a world's history included, its long stretches folded until you open them (novel, journal and campaign);
@@ -96,7 +96,7 @@ Examples here are from the sample novel, *The Bridge at Varn*. Unless it says ot
   </tr>
   <tr>
     <td><img src="docs/screenshots/outline-cards.png" alt="The outline as cards: scenes grouped by chapter"></td>
-    <td><img src="docs/screenshots/relationships.png" alt="The relationship graph at the first scene"></td>
+    <td><img src="docs/screenshots/relationships.png" alt="Ada Varn's links at the first scene"></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/plotlines.png" alt="The story map's plotlines: beats by scene"></td>

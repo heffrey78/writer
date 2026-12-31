@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, launch, openView, palette, selectionSettled, test, type App } from "./fixtures.ts";
+import { expect, launch, palette, selectionSettled, test, type App } from "./fixtures.ts";
+import { line, openRelationships } from "./graph-picture.ts";
 
 /**
  * The Campaign end to end (#43, #6, D23): a new campaign from the shelf, two sessions prepped in their
@@ -14,7 +15,6 @@ const badge = (page: Page) => page.getByRole("button", { name: /^Sync: / });
 const session = (page: Page) => page.getByRole("textbox", { name: "Session text" });
 const listbox = (page: Page) => page.getByRole("listbox", { name: "Mention suggestions" });
 const dialog = (page: Page) => page.getByRole("dialog");
-const edge = (page: Page, name: string) => page.locator(`.react-flow__edge[aria-label="${name}"]`);
 
 /** Sign in to the fake GitHub with a code, from the ⋯ menu. */
 async function signIn(page: Page, app: App) {
@@ -124,15 +124,15 @@ test("a new campaign: two sessions prepped and played, an NPC turning on a facti
   await expect(links.locator(":focus")).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "Marta Hollin" })).toHaveCount(0);
-  await openView(page, "Relationships");
+  await openRelationships(page, "All");
   const slider = page.getByRole("slider", { name: "Position in the campaign" });
   await expect(slider).toHaveAttribute("aria-valuetext", "Scene 1 of 2: Prep, in Session 1");
-  await expect(edge(page, "Marta Hollin, Allied with, The Tide Choir")).toHaveCount(1);
+  await expect(line(page, "Marta Hollin, Allied with, The Tide Choir")).toHaveCount(1);
   await slider.focus();
   await page.keyboard.press("ArrowRight");
   await expect(slider).toHaveAttribute("aria-valuetext", "Scene 2 of 2: Prep, in Session 2");
-  await expect(edge(page, "Marta Hollin, Rival of, The Tide Choir")).toHaveCount(1);
-  await expect(edge(page, "Marta Hollin, Allied with, The Tide Choir")).toHaveCount(0);
+  await expect(line(page, "Marta Hollin, Rival of, The Tide Choir")).toHaveCount(1);
+  await expect(line(page, "Marta Hollin, Allied with, The Tide Choir")).toHaveCount(0);
 
   // Put on GitHub, from the sync badge, then synced: everything there.
   await badge(page).click();
