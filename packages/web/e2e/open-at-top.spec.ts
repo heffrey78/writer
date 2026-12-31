@@ -7,6 +7,7 @@ import { expect, palette, selectionSettled, test, type App } from "./fixtures.ts
 /** A chapter, session or scene opens at the top of its page (#486), and what goes to a place in the text still goes there. */
 
 const campaign = fileURLToPath(new URL("../../../examples/sample-campaign", import.meta.url));
+const recipes = fileURLToPath(new URL("../../../examples/sample-recipes", import.meta.url));
 const title = (page: Page, name: string) => page.getByRole("heading", { level: 1, name });
 const open = (page: Page, name: RegExp) => page.getByRole("tree").getByRole("treeitem", { name }).first().click();
 
@@ -97,6 +98,23 @@ for (const on of [false, true]) {
     await atTheTop(page, page.getByRole("textbox", { name: "Scene text" }), "The Station");
   });
 }
+
+test("typewriter scrolling leaves no gap above a recipe: its ingredients are where they are without it (#517)", async ({ page, app }) => {
+  await app.restart(app.bookRepo(recipes, "recipes"));
+  await page.goto(app.launchUrl);
+  await expect(page.getByRole("textbox", { name: "Chapter text" })).toBeVisible();
+  await page.goto(page.url().replace(/\/chapter\/.*/, "/scene/rcp_st3w01"));
+  const text = page.getByRole("textbox", { name: "Recipe text" });
+  const first = text.getByRole("heading", { name: "Ingredients" });
+  await atTheTop(page, text, "Lemon chickpea stew");
+  const without = (await first.boundingBox())!.y;
+  await page.evaluate(() => localStorage.setItem("writer:writing-modes", JSON.stringify({ state: { typewriter: true }, version: 0 })));
+  await page.reload();
+  await expect(text).toHaveClass(/ghw-typewriter/);
+  await atTheTop(page, text, "Lemon chickpea stew");
+  expect((await first.boundingBox())!.y).toBeCloseTo(without, 0);
+  await expect(first).toBeInViewport({ ratio: 1 });
+});
 
 test("an arrow key moves the caret on from a session's first line, and brings it into sight", async ({ page, app }) => {
   await longSessions(app);

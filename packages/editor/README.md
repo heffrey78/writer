@@ -52,7 +52,7 @@ Both editors include `WritingModesExtension`. The modes live in one store, `writ
 
 `writingModeCommands` describes each toggle for the command palette: an `id`, a `title`, default `keys`, `run(editor)` and `isActive()`. Running one returns focus to the text with the selection unchanged. A third command, with no default shortcut, dims every paragraph but the current one in focus mode. Dimming is off by default, because dimmed text falls below WCAG contrast.
 
-Typewriter scrolling follows typing and keyboard movement, but not clicks, so the text doesn't jump out from under the pointer; the next keystroke recentres. Scrolling is instant, never animated. Ctrl+Shift+T and Ctrl+Alt+T were avoided as shortcuts: browsers reserve the first (reopen tab), and Linux desktops use the second for a terminal.
+A text's first lines sit higher than that, until there's enough above the caret to bring it down to its line: no room is added above the text. Typewriter scrolling follows typing and keyboard movement, but not clicks, so the text doesn't jump out from under the pointer; the next keystroke recentres. Scrolling is instant, never animated. Ctrl+Shift+T and Ctrl+Alt+T were avoided as shortcuts: browsers reserve the first (reopen tab), and Linux desktops use the second for a terminal.
 
 ### Word counts
 

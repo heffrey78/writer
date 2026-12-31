@@ -542,11 +542,6 @@ img.ProseMirror-separator {
   pointer-events: none;
 }
 
-/* Typewriter scrolling: room above the text so its first line can sit at the caret height. */
-.ghw-prose.ghw-typewriter {
-  padding-top: 40vh;
-}
-
 /* Focus mode with dimming: everything but the paragraph holding the caret fades back. */
 .ghw-prose.ghw-dim :is(p, pre, hr, h2, h3, h4, ul, ol, table, figure) {
   opacity: 0.4;
