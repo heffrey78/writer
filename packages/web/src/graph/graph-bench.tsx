@@ -20,7 +20,7 @@ export function GraphBench() {
   const m = Number(params.get("edges") ?? 200);
   const nodes: GraphNode[] = useMemo(() => {
     const cols = Math.ceil(Math.sqrt(n));
-    return Array.from({ length: n }, (_, i) => ({ id: `char_${i}`, label: `Character ${i + 1}`, type: "Character", x: (i % cols) * 220, y: Math.floor(i / cols) * 140 }));
+    return Array.from({ length: n }, (_, i) => ({ id: `char_${i}`, label: `Character ${i + 1}`, type: "Character", linked: true, x: (i % cols) * 220, y: Math.floor(i / cols) * 140 }));
   }, [n]);
   const [phase, setPhase] = useState(0);
   const edges: GraphEdge[] = useMemo(() => {
@@ -29,7 +29,7 @@ export function GraphBench() {
       const a = Math.floor(next() * n);
       const b = (a + 1 + Math.floor(next() * (n - 1))) % n;
       const t = (Math.floor(next() * TYPES.length) + phase) % TYPES.length;
-      return { id: `rel_${i}`, source: `char_${a}`, target: `char_${b}`, label: TYPES[t]!, tone: TONES[t]!, line: t % 3 === 0 ? "dashed" : "solid", directed: t > 2 };
+      return { id: `rel_${i}`, kind: TYPES[t]!, source: `char_${a}`, target: `char_${b}`, label: TYPES[t]!, tone: TONES[t]!, line: t % 3 === 0 ? "dashed" : "solid", directed: t > 2 };
     });
   }, [n, m, phase]);
 

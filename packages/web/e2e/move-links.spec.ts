@@ -1,7 +1,8 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { axe, expect, openView, palette, test, type App, unmoved } from "./fixtures.ts";
+import { axe, expect, palette, test, type App, unmoved } from "./fixtures.ts";
+import { openRelationships, picture } from "./graph-picture.ts";
 
 /*
  * Moving a book's relationships into its entries (D29, #443): offered once, on a book that has them;
@@ -69,8 +70,8 @@ test("the sample campaign's relationships moved into its NPCs and player charact
   await expect(page.getByRole("main").getByRole("region", { name: /^NPCs/ }).getByRole("listitem")).toContainText(["Voss"]);
 
   // The graph draws Kith and Aya as allies, as before.
-  await openView(page, "Relationships");
-  await expect(page.locator('.react-flow__edge[aria-label*="Allied with"]')).not.toHaveCount(0);
+  await openRelationships(page, "All");
+  await expect(picture(page).locator('[data-link*="Allied with"]')).not.toHaveCount(0);
 
   // Undo: the book as it was, format 3, byte for byte.
   await page.getByRole("status").filter({ hasText: "Moved: the relationships are links" }).getByRole("button", { name: "Undo" }).click();

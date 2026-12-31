@@ -27,9 +27,9 @@ test("the graph exports as SVG and as Mermaid, as it stands at the page's scene"
   const slider = page.getByRole("slider", { name: "Position in the manuscript" });
   await slider.focus();
   for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowRight");
-  await expect(page.getByRole("heading", { name: "At “The Betrayal”" })).toBeVisible();
+  await expect(slider).toHaveAttribute("aria-valuetext", /The Betrayal/);
 
-  await page.getByRole("button", { name: "Export" }).click();
+  await page.getByRole("main").getByRole("button", { name: "More", exact: true }).click();
   await axe(page);
   const svg = await downloaded(page);
   expect(svg.name).toBe("relationships-at-the-betrayal.svg");
@@ -37,12 +37,12 @@ test("the graph exports as SVG and as Mermaid, as it stands at the page's scene"
   expect(svg.text).toContain(">Rivals with<");
   expect(svg.text).not.toContain(">Allied with<");
 
-  await page.getByRole("button", { name: "Export" }).click();
+  await page.getByRole("main").getByRole("button", { name: "More", exact: true }).click();
   const [mmd] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "Download Mermaid (.mmd)" }).click()]);
   expect(mmd.suggestedFilename()).toBe("relationships-at-the-betrayal.mmd");
   expect(readFileSync((await mmd.path())!, "utf8")).toContain('char_7f3k2q -.-|"Rivals with"| char_b3n0vs');
 
-  await page.getByRole("button", { name: "Export" }).click();
+  await page.getByRole("main").getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("menuitem", { name: "Copy Mermaid" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Copied the diagram as Mermaid" })).toBeVisible();
   const mermaid = await page.evaluate(() => (window as unknown as { __copied?: string }).__copied ?? navigator.clipboard.readText());

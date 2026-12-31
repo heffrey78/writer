@@ -1,5 +1,6 @@
-import { graphAt, gridKey, sceneColumns, type GraphFilter, type GraphEdge, type GraphNode } from "./diagrams.ts";
+import { graphAt, graphLines, gridKey, LABEL_HEIGHT, LABEL_SIZE, labelWidth, NAME_HEIGHT, NAME_SIZE, nameWidth, sceneColumns, type GraphFilter, type GraphEdge, type GraphNode } from "./diagrams.ts";
 import { graphTypes } from "./fields.ts";
+import { linkKinds } from "./links.ts";
 import type { Book, Piece } from "./model.ts";
 import { moduleSnapshots } from "./modules.ts";
 import { seriesHex, type SeriesSlot } from "./palette.ts";
@@ -66,47 +67,39 @@ export function relationshipMermaid(novel: Book, sceneId: string | undefined, fi
   return [...lines, ...styles].join("\n") + "\n";
 }
 
-const NODE_W = 150;
-const NODE_H = 44;
-
-/** The relationship graph at a scene, drawn as in the app: nodes where they're placed, parallel relationships fanned out. */
+/** The relationship graph at a scene, drawn as in the app: names where they're placed, parallel relationships fanned out, and each line's kind on it or, past a few, in a key. */
 export function relationshipSvg(novel: Book, sceneId: string | undefined, title: string, filter: GraphFilter = {}): string {
-  const { nodes, edges } = graphAt(novel, sceneId, filter);
+  const { nodes, edges, labelled } = graphAt(novel, sceneId, filter);
   if (!nodes.length) return svg(novel, 360, 60, title, `<text x="20" y="36" ${FONT} font-size="13" fill="${C.muted}">No ${noOne(novel)} yet.</text>\n`);
-  const pad = 48;
+  const kinds = labelled ? [] : linkKinds(novel).flatMap((k) => edges.filter((e) => e.kind === k.key).slice(0, 1).map((e) => ({ ...e, label: k.label })));
+  const pad = 32;
+  const wide = Math.max(...nodes.map((n) => n.x + nameWidth(n.label))) - Math.min(...nodes.map((n) => n.x)) + pad * 2;
+  // The key, in as many rows as it needs.
+  let [kx, ky] = [20, 50];
+  let key = "";
+  for (const e of kinds) {
+    const kw = 32 + width(e.label, 12) + 20;
+    if (kx > 20 && kx + kw > wide) [kx, ky] = [20, ky + 20];
+    key += `<path d="M${kx},${ky} H${kx + 24}" fill="none" stroke="${tone(e.tone)}" stroke-width="2.5"${dashOf(e)}/><text x="${kx + 32}" y="${ky + 4}" ${FONT} font-size="12" fill="${C.ink}">${esc(e.label)}</text>\n`;
+    kx += kw;
+  }
   const minX = Math.min(...nodes.map((n) => n.x)) - pad;
-  const minY = Math.min(...nodes.map((n) => n.y)) - pad - 24;
-  const w = Math.max(...nodes.map((n) => n.x)) + NODE_W + pad - minX;
-  const h = Math.max(...nodes.map((n) => n.y)) + NODE_H + pad - minY;
-  const at = new Map(nodes.map((n) => [n.id, { x: n.x - minX + NODE_W / 2, y: n.y - minY + NODE_H / 2 }]));
-  // Relationships between the same two entities, spread around the line between them.
-  const groups = new Map<string, GraphEdge[]>();
-  for (const e of edges) groups.set([e.source, e.target].sort().join(" "), [...(groups.get([e.source, e.target].sort().join(" ")) ?? []), e]);
+  const minY = Math.min(...nodes.map((n) => n.y)) - (key ? ky + 26 : 60);
+  const w = Math.max(wide, width(title, 14) + 40);
+  const h = Math.max(...nodes.map((n) => n.y)) + NAME_HEIGHT + pad - minY;
+  const at = new Map(nodes.map((n) => [n.id, { x: n.x - minX + nameWidth(n.label) / 2, y: n.y - minY + NAME_HEIGHT / 2, w: nameWidth(n.label) }]));
   const tones = [...new Set(edges.filter((e) => e.directed).map((e) => e.tone ?? "series-1"))];
   let body = `<text x="20" y="28" ${FONT} font-size="14" font-weight="600" fill="${C.ink}">${esc(title)}</text>\n<defs>\n`;
   for (const t of tones) body += `  <marker id="arrow-${t}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${tone(t)}"/></marker>\n`;
-  body += "</defs>\n";
-  for (const list of groups.values()) {
-    list.forEach((e, i) => {
-      const a = at.get(e.source)!;
-      const b = at.get(e.target)!;
-      const offset = (i - (list.length - 1) / 2) * 28 * (e.source < e.target ? 1 : -1);
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      const len = Math.hypot(dx, dy) || 1;
-      const cx = (a.x + b.x) / 2 + (-dy / len) * offset * 2;
-      const cy = (a.y + b.y) / 2 + (dx / len) * offset * 2;
-      const [sx, sy] = edgeOf(a, cx, cy);
-      const [tx, ty] = edgeOf(b, cx, cy);
-      const colour = tone(e.tone);
-      const dash = e.line === "dashed" ? ` stroke-dasharray="6 4"` : e.line === "dotted" ? ` stroke-dasharray="2 4"` : "";
-      const marker = e.directed ? ` marker-end="url(#arrow-${e.tone ?? "series-1"})"` : "";
-      body += `<path d="M${r(sx)},${r(sy)} Q${r(cx)},${r(cy)} ${r(tx)},${r(ty)}" fill="none" stroke="${colour}" stroke-width="1.75"${dash}${marker}/>\n`;
-      const lx = 0.25 * sx + 0.5 * cx + 0.25 * tx;
-      const ly = 0.25 * sy + 0.5 * cy + 0.25 * ty;
-      const lw = width(e.label, 11) + 10;
-      body += `<rect x="${r(lx - lw / 2)}" y="${r(ly - 9)}" width="${lw}" height="18" rx="3" fill="${C.paper}"/><text x="${r(lx)}" y="${r(ly + 4)}" text-anchor="middle" ${FONT} font-size="11" fill="${C.ink}">${esc(e.label)}</text>\n`;
-    });
+  body += "</defs>\n" + key;
+  const drawn = new Map(edges.map((e) => [e.id, e]));
+  for (const l of graphLines(at, edges, labelled)) {
+    const e = drawn.get(l.id)!;
+    const marker = e.directed ? ` marker-end="url(#arrow-${e.tone ?? "series-1"})"` : "";
+    body += `<path d="${l.d}" fill="none" stroke="${tone(e.tone)}" stroke-width="1.75"${dashOf(e)}${marker}/>\n`;
+    if (!labelled) continue;
+    const lw = labelWidth(e.label);
+    body += `<rect x="${r(l.label.x - lw / 2)}" y="${r(l.label.y - LABEL_HEIGHT / 2)}" width="${lw}" height="${LABEL_HEIGHT}" rx="3" fill="${C.paper}"/><text x="${l.label.x}" y="${r(l.label.y + 4)}" text-anchor="middle" ${FONT} font-size="${LABEL_SIZE}" fill="${C.ink}">${esc(e.label)}</text>\n`;
   }
   for (const n of nodes) body += node(n, at.get(n.id)!);
   return svg(novel, Math.ceil(w), Math.ceil(h), title, body);
@@ -114,20 +107,12 @@ export function relationshipSvg(novel: Book, sceneId: string | undefined, title:
 
 const r = (n: number) => Math.round(n * 10) / 10;
 
-/** Where the line from a node's centre toward (x, y) leaves its box. */
-function edgeOf(c: { x: number; y: number }, x: number, y: number): [number, number] {
-  const dx = x - c.x;
-  const dy = y - c.y;
-  if (!dx && !dy) return [c.x, c.y];
-  const s = Math.min(Math.abs((NODE_W / 2 + 3) / (dx || 1e-9)), Math.abs((NODE_H / 2 + 3) / (dy || 1e-9)));
-  return [c.x + dx * s, c.y + dy * s];
-}
+const dashOf = (e: GraphEdge) => (e.line === "dashed" ? ` stroke-dasharray="6 4"` : e.line === "dotted" ? ` stroke-dasharray="2 4"` : "");
 
-function node(n: GraphNode, c: { x: number; y: number }): string {
+function node(n: GraphNode, c: { x: number; y: number; w: number }): string {
   return (
-    `<rect x="${r(c.x - NODE_W / 2)}" y="${r(c.y - NODE_H / 2)}" width="${NODE_W}" height="${NODE_H}" rx="8" fill="${C.paper}" stroke="${C.rule}"/>\n` +
-    `<text x="${r(c.x)}" y="${r(c.y - 2)}" text-anchor="middle" ${FONT} font-size="13" font-weight="600" fill="${C.ink}">${esc(cut(n.label, 20))}</text>\n` +
-    `<text x="${r(c.x)}" y="${r(c.y + 13)}" text-anchor="middle" ${FONT} font-size="10.5" fill="${C.muted}">${esc(n.type)}</text>\n`
+    `<rect x="${r(c.x - c.w / 2)}" y="${r(c.y - NAME_HEIGHT / 2)}" width="${c.w}" height="${NAME_HEIGHT}" rx="5" fill="${C.paper}" stroke="${C.rule}"/>` +
+    `<text x="${r(c.x)}" y="${r(c.y + 4.5)}" text-anchor="middle" ${FONT} font-size="${NAME_SIZE}" fill="${C.ink}">${esc(n.label)}</text>\n`
   );
 }
 

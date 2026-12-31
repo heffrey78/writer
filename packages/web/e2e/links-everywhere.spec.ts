@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { axe, expect, openView, palette, test, type App, unmoved } from "./fixtures.ts";
+import { line, openRelationships, choose, links, showAs } from "./graph-picture.ts";
 
 /*
  * Every link shows everywhere (#403): Marta's faction, written in her file, is drawn on the graph and
@@ -32,11 +33,9 @@ const both = async (page: Page) => {
 
 test("a link written in a field is drawn on the graph, follows its change, is a kind to filter by, and opens the entry holding it", async ({ page, app }) => {
   await open(page, app);
-  await openView(page, "Relationships");
-  const edge = (name: string) => page.locator(`.react-flow__edge[aria-label="${name}"]`);
-  const list = page.getByRole("region", { name: /^At “/ });
+  await openRelationships(page, "All");
+  const edge = (name: string) => line(page, name);
   await expect(edge("Marta Hollin, Faction, The Watch")).toHaveCount(1);
-  await expect(list).toContainText("Marta Hollin: Faction The Watch, until “Prep”");
   await both(page);
 
   // Past her change, the Choir.
@@ -46,21 +45,21 @@ test("a link written in a field is drawn on the graph, follows its change, is a 
   await expect(edge("Marta Hollin, Faction, The Tide Choir")).toHaveCount(1);
   await expect(edge("Marta Hollin, Faction, The Watch")).toHaveCount(0);
 
-  // A kind of link to filter by, beside the relationship types.
-  await page.getByText("Filters", { exact: true }).click();
-  const kinds = page.getByRole("group", { name: "Links" });
-  await expect(kinds.getByRole("checkbox", { name: "NPC · Faction" })).toBeChecked();
-  await kinds.getByRole("checkbox", { name: "Member of" }).uncheck();
+  // A kind of link in the picture's key, beside the relationship types, turned off and on.
+  const kinds = page.getByRole("group", { name: "Kinds of link" });
+  await kinds.getByRole("button", { name: /^Member of/ }).click();
   await expect(edge("Marta Hollin, Faction, The Tide Choir")).toHaveCount(1);
   await expect(edge("Marta Hollin, Member of, The Tide Choir")).toHaveCount(0);
-  await kinds.getByRole("checkbox", { name: "NPC · Faction" }).uncheck();
+  await kinds.getByRole("button", { name: /^Faction/ }).click();
   await expect(edge("Marta Hollin, Faction, The Tide Choir")).toHaveCount(0);
   await page.reload();
   await expect(edge("Marta Hollin, Faction, The Tide Choir")).toHaveCount(0);
-  await page.getByRole("button", { name: "Clear filters" }).click();
 
-  // It's changed where it's written: on Marta's page.
-  await list.getByRole("link", { name: /^Change “Marta Hollin: Faction The Tide Choir/ }).click();
+  // One at a time: a link that comes of a change is changed where it's written, on Marta's page.
+  await showAs(page, "One at a time");
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await choose(page, "Marta Hollin");
+  await links(page, "Faction").getByRole("link", { name: "Change “Faction The Tide Choir” on Marta Hollin's page" }).click();
   await expect(page.getByRole("region", { name: "Marta Hollin" })).toBeVisible();
 });
 

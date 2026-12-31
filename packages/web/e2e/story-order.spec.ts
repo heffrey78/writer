@@ -1,7 +1,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { devices, type Page } from "@playwright/test";
-import { axe, expect, openView, palette, sample, test, type App } from "./fixtures.ts";
+import { axe, expect, palette, sample, test, type App } from "./fixtures.ts";
+import { line, openRelationships } from "./graph-picture.ts";
 
 /*
  * Facts in the story's order (D32, #473): at a flashback an entry reads as it was then, whatever the
@@ -45,20 +46,20 @@ const both = async (page: Page) => {
 
 test("at the flashback, Ada and Ben are still allied; in the scenes either side of it, rivals (#473)", async ({ page, app }) => {
   await open(page, app);
-  await openView(page, "Relationships");
+  await openRelationships(page, "All");
   const slider = page.getByRole("slider", { name: /Position in the/ });
-  const between = page.getByRole("listitem").filter({ hasText: "Ada Varn" }).filter({ hasText: "Ben Varn" });
+  const between = (kind: string) => line(page, `Ada Varn, ${kind}, Ben Varn`);
   await slider.focus();
   await slider.press("Home");
   for (let i = 0; i < 4; i++) await slider.press("ArrowRight");
   await expect(slider).toHaveAttribute("aria-valuetext", /The Betrayal/);
-  await expect(between.filter({ hasText: /Rival/ })).toHaveCount(1);
+  await expect(between("Rivals with")).toHaveCount(1);
   await slider.press("ArrowRight");
   await expect(slider).toHaveAttribute("aria-valuetext", /The Flood/);
-  await expect(between.filter({ hasText: /Rival/ })).toHaveCount(0);
-  await expect(between.filter({ hasText: /All/ })).toHaveCount(1);
+  await expect(between("Rivals with")).toHaveCount(0);
+  await expect(between("Allied with")).toHaveCount(1);
   await slider.press("ArrowRight");
-  await expect(between.filter({ hasText: /Rival/ })).toHaveCount(1);
+  await expect(between("Rivals with")).toHaveCount(1);
 });
 
 test("a field and a link that start at an event say so by its name, hold from it, and keep it when edited (#473)", async ({ page, app }) => {

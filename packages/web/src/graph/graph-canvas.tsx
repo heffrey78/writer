@@ -1,235 +1,310 @@
-import { Background, BaseEdge, ConnectionMode, Controls, Handle, MarkerType, Position, ReactFlow, useInternalNode, useNodesState, type ColorMode, type Edge, type EdgeChange, type EdgeProps, type Node, type NodeChange, type NodeProps } from "@xyflow/react";
-import "@xyflow/react/dist/style.css";
-import type { GraphEdge, GraphNode } from "@writer/core/diagrams";
-import { memo, useCallback, useEffect, useMemo, useRef } from "react";
+import { graphLines, LABEL_HEIGHT, LABEL_SIZE, labelWidth, NAME_HEIGHT, NAME_SIZE, nameWidth, type GraphEdge, type GraphLine, type GraphNode, type Point } from "@writer/core/diagrams";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useNarrow } from "../narrow.ts";
+import { cn } from "../ui/cn.ts";
+import { DASH } from "./key-line.tsx";
 
 export type { GraphEdge, GraphNode } from "@writer/core/diagrams";
 
 export interface GraphCanvasProps {
-  nodes: GraphNode[];
-  edges: GraphEdge[];
-  /** The canvas's accessible name. */
+  nodes: readonly GraphNode[];
+  edges: readonly GraphEdge[];
+  /** The picture's accessible name. */
   label: string;
-  /** Nodes moved by dragging or with the arrow keys, once they settle. */
-  onNodesMoved?: (positions: Record<string, { x: number; y: number }>) => void;
-  /** Light, dark, or the system's. */
-  colorMode?: ColorMode;
-  /** The selected node: its relationships stand out, the rest are dimmed. */
+  /** Few enough lines that each says its kind. */
+  labelled?: boolean;
+  /** Names moved by dragging or with Shift and the arrow keys, once they settle. */
+  onNodesMoved?: (positions: Record<string, Point>) => void;
+  /** The name chosen: its links stand out, the rest are faint. */
   selected?: string | undefined;
-  /** The author selected a node (click, or Enter on a focused one), or cleared the selection. */
+  /** The writer chose a name (a click, or Enter on it), or cleared the choice. */
   onSelect?: (id: string | undefined) => void;
-  /** A line was drawn from one node to another: a new relationship. */
+  /** A line was drawn from one name to another: a new link. */
   onConnect?: (from: string, to: string) => void;
-  /** An edge was clicked, or Enter pressed on a focused one. */
-  onEdgeOpen?: (id: string) => void;
 }
 
-type EntityData = { label: string; type: string };
+/** Clear space around the picture. */
+const PAD = 24;
+/** On a phone names are drawn a little larger, and further apart, for a finger to tell them apart. */
+const PHONE = { spread: 1.25, size: 14 };
 
-/** One entity: its name and type. Memoised, so dragging one node re-renders only that node. */
-const EntityNode = memo(function EntityNode({ data }: NodeProps<Node<EntityData>>) {
+const ARROWS: Record<string, Point> = { ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 } };
+
+/** The nearest name in an arrow's direction: what lies along it before what lies to its side. */
+function nearest(from: GraphNode, nodes: readonly GraphNode[], way: Point): GraphNode | undefined {
+  const centre = (n: GraphNode) => ({ x: n.x + nameWidth(n.label) / 2, y: n.y });
+  const a = centre(from);
+  let best: { node: GraphNode; far: number } | undefined;
+  for (const node of nodes) {
+    if (node.id === from.id) continue;
+    const b = centre(node);
+    const along = (b.x - a.x) * way.x + (b.y - a.y) * way.y;
+    if (along <= 0) continue;
+    const aside = Math.abs((b.x - a.x) * way.y) + Math.abs((b.y - a.y) * way.x);
+    // Up and down, names are close and wide: a step aside there costs less.
+    const far = along + aside * (way.y ? 0.6 : 3);
+    if (!best || far < best.far) best = { node, far };
+  }
+  return best?.node;
+}
+
+type Look = "plain" | "chosen" | "near" | "faint";
+
+const Name = memo(function Name({ id, label, x, y, width, links, look, tabIndex, size, line }: { id: string; label: string; x: number; y: number; width: number; links: number; look: Look; tabIndex: number; size: number; line: boolean }) {
   return (
-    <div className="grid min-w-28 rounded-lg border border-rule bg-raised px-3 py-1.5 text-center text-sm text-ink shadow-sm">
-      <Handle type="target" position={Position.Top} className="!bg-muted" />
-      <span className="font-medium">{data.label}</span>
-      <span className="text-xs text-muted">{data.type}</span>
-      <Handle type="source" position={Position.Bottom} className="!bg-muted" />
-    </div>
+    <button
+      type="button"
+      data-name={id}
+      tabIndex={tabIndex}
+      aria-pressed={look === "chosen"}
+      aria-label={`${label}, ${links} link${links === 1 ? "" : "s"}`}
+      title={label}
+      className={cn(
+        "group/name absolute flex cursor-pointer items-center justify-center rounded-md border px-1 whitespace-nowrap select-none",
+        // A finger's reach above and below the name.
+        "max-md:after:absolute max-md:after:-inset-y-[9px] max-md:after:inset-x-0",
+        look === "plain" && "border-rule bg-raised text-ink hover:border-ink",
+        look === "near" && "z-10 border-muted bg-raised text-ink",
+        look === "chosen" && "z-10 touch-none border-ink bg-raised text-ink ring-1 ring-ink",
+        look === "faint" && "border-transparent bg-raised text-muted hover:border-ink hover:text-ink",
+      )}
+      style={{ left: x, top: y, width, height: NAME_HEIGHT, fontSize: size }}
+    >
+      <span className="truncate">{label}</span>
+      {line && (
+        <span
+          data-draw
+          aria-hidden
+          title="Drag to another name to add a link"
+          className={cn(
+            "absolute top-1/2 -right-2 z-20 size-3.5 -translate-y-1/2 cursor-crosshair touch-none rounded-full border-2 border-raised bg-accent max-md:size-5 max-md:-right-4 max-md:after:absolute max-md:after:-inset-3",
+            look !== "chosen" && "opacity-0 group-hover/name:opacity-100",
+          )}
+        />
+      )}
+    </button>
   );
 });
 
+const Line = memo(function Line({ d, says, tone, line, directed, look, label, lx, ly, arrow }: { d: string; says: string; tone: string; line: "solid" | "dashed" | "dotted"; directed: boolean; look: "plain" | "near" | "faint"; label: string | undefined; lx: number; ly: number; arrow: string }) {
+  const w = label === undefined ? 0 : labelWidth(label);
+  return (
+    <g data-link={says} className={cn(look === "faint" && "opacity-20")}>
+      <path d={d} fill="none" style={{ stroke: `var(--ghw-${tone})`, strokeWidth: look === "near" ? 2.5 : 1.5, strokeDasharray: DASH[line] }} {...(directed ? { markerEnd: `url(#${arrow}-${tone})` } : {})}>
+        <title>{says}</title>
+      </path>
+      {label !== undefined && (
+        <>
+          <rect x={lx - w / 2} y={ly - LABEL_HEIGHT / 2} width={w} height={LABEL_HEIGHT} rx={3} className="fill-raised" />
+          <text x={lx} y={ly + 4} textAnchor="middle" fontSize={LABEL_SIZE} className="fill-ink">
+            {label}
+          </text>
+        </>
+      )}
+    </g>
+  );
+});
+
+/** What a pointer is doing: moving a name, drawing a line from one, or moving the picture about. */
+type Doing = { kind: "move" | "draw" | "pan"; id: string; x: number; y: number; left: number; top: number; started: boolean };
+
 /**
- * An edge that bows to one side by `offset` pixels, so several relationships between the same two
- * entities (siblings and rivals, say) are drawn apart, each with its own label, rather than on top
- * of each other. The side is fixed by the pair, not the direction, so a→b and b→a fan out together.
+ * Every linked entry as its name, and its links as lines between them (#543). Names are always the
+ * one size: a picture larger than its frame scrolls. It's one stop for Tab: the arrow keys go from a
+ * name to the nearest that way, Enter chooses it, Escape lets it go, and Shift with an arrow moves it.
  */
-function ParallelEdge(props: EdgeProps<Edge<{ offset: number }>>) {
-  const { source, target, data, label, style, markerEnd, labelStyle, labelBgStyle, interactionWidth } = props;
-  const from = useInternalNode(source);
-  const to = useInternalNode(target);
-  // Floating: between the nodes' centres, leaving each at the point of its border that faces the curve.
-  const a = from ? centre(from) : { x: props.sourceX, y: props.sourceY, w: 0, h: 0 };
-  const b = to ? centre(to) : { x: props.targetX, y: props.targetY, w: 0, h: 0 };
-  const offset = data?.offset ?? 0;
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const length = Math.hypot(dx, dy) || 1;
-  const side = source < target ? 1 : -1;
-  // The curve's peak is half the control point's distance from the line.
-  const cx = (a.x + b.x) / 2 + (-dy / length) * offset * 2 * side;
-  const cy = (a.y + b.y) / 2 + (dx / length) * offset * 2 * side;
-  const { x: sourceX, y: sourceY } = border(a, cx, cy);
-  const { x: targetX, y: targetY } = border(b, cx, cy);
-  const labelX = 0.25 * sourceX + 0.5 * cx + 0.25 * targetX;
-  const labelY = 0.25 * sourceY + 0.5 * cy + 0.25 * targetY;
-  return (
-    <BaseEdge
-      path={`M ${sourceX},${sourceY} Q ${cx},${cy} ${targetX},${targetY}`}
-      label={label}
-      labelX={labelX}
-      labelY={labelY}
-      labelStyle={labelStyle}
-      labelBgStyle={labelBgStyle}
-      labelShowBg
-      labelBgPadding={LABEL_PADDING}
-      style={style}
-      markerEnd={markerEnd}
-      interactionWidth={interactionWidth}
-    />
-  );
-}
+export function GraphCanvas({ nodes, edges, label, labelled = false, onNodesMoved, selected, onSelect, onConnect }: GraphCanvasProps) {
+  const id = useId();
+  const arrow = `arrow${id.replace(/[^a-z0-9]/gi, "")}`;
+  const narrow = useNarrow();
+  const spread = narrow ? PHONE.spread : 1;
+  const size = narrow ? PHONE.size : NAME_SIZE;
+  // A larger name needs a wider box: the spread leaves room for it.
+  const wide = useCallback((label: string) => Math.ceil((nameWidth(label) * size) / NAME_SIZE), [size]);
+  const frame = useRef<HTMLDivElement>(null);
+  // Names just moved, shown where they were put until the book says so too.
+  const [moved, setMoved] = useState<Record<string, Point>>({});
+  const [drawing, setDrawing] = useState<{ from: Point; to: Point }>();
+  const [focused, setFocused] = useState<string>();
+  useEffect(() => setMoved({}), [nodes]);
 
-type Box = { x: number; y: number; w: number; h: number };
+  const placed = useMemo(() => nodes.map((n) => ({ ...n, ...(moved[n.id] ?? {}) })), [nodes, moved]);
+  // The picture's corner stays where it was while a name moves: only the book's places set it.
+  const origin = useMemo(() => ({ x: Math.min(...nodes.map((n) => n.x)) * spread - PAD, y: Math.min(...nodes.map((n) => n.y)) * spread - PAD }), [nodes, spread]);
+  const at = useCallback((n: Point) => ({ x: Math.max(4, n.x * spread - origin.x), y: Math.max(4, n.y * spread - origin.y) }), [origin, spread]);
+  const width = Math.max(...placed.map((n) => at(n).x + wide(n.label))) + PAD;
+  const height = Math.max(...placed.map((n) => at(n).y)) + NAME_HEIGHT + PAD;
+  const lines = useMemo(() => {
+    const centres = new Map(placed.map((n) => [n.id, { x: at(n).x + wide(n.label) / 2, y: at(n).y + NAME_HEIGHT / 2, w: wide(n.label) }]));
+    return new Map<string, GraphLine>(graphLines(centres, edges, labelled).map((l) => [l.id, l]));
+  }, [placed, edges, labelled, at, wide]);
 
-function centre(node: NonNullable<ReturnType<typeof useInternalNode>>): Box {
-  const w = node.measured.width ?? 0;
-  const h = node.measured.height ?? 0;
-  return { x: node.internals.positionAbsolute.x + w / 2, y: node.internals.positionAbsolute.y + h / 2, w, h };
-}
-
-/** Where the line from a box's centre toward (x, y) crosses the box's edge (a little outside it, for the arrowhead). */
-function border(box: Box, x: number, y: number): { x: number; y: number } {
-  const dx = x - box.x;
-  const dy = y - box.y;
-  if ((!dx && !dy) || !box.w || !box.h) return { x: box.x, y: box.y };
-  const scale = Math.min(Math.abs((box.w / 2 + 2) / (dx || 1e-9)), Math.abs((box.h / 2 + 2) / (dy || 1e-9)));
-  return { x: box.x + dx * scale, y: box.y + dy * scale };
-}
-
-const nodeTypes = { entity: EntityNode };
-const edgeTypes = { parallel: ParallelEdge };
-const SPACING = 28;
-// Constant: the label measures itself again whenever its padding changes.
-const LABEL_PADDING: [number, number] = [4, 2];
-const DASH = { solid: undefined, dashed: "6 4", dotted: "2 4" } as const;
-
-/** Entities as nodes and relationships as labelled edges, on a pannable, zoomable canvas. */
-export function GraphCanvas({ nodes, edges, label, onNodesMoved, colorMode = "system", selected, onSelect, onConnect, onEdgeOpen }: GraphCanvasProps) {
-  const initial = useMemo(() => nodes.map(toFlowNode), []); // eslint-disable-line react-hooks/exhaustive-deps
-  const [flowNodes, setFlowNodes, onNodesChange] = useNodesState(initial);
-
-  // New or changed entities from outside; positions being dragged stay as they are.
-  useEffect(() => {
-    setFlowNodes((current) => {
-      const byId = new Map(current.map((n) => [n.id, n]));
-      return nodes.map((n) => {
-        const was = byId.get(n.id);
-        return was && was.data.label === n.label && was.data.type === n.type ? was : { ...toFlowNode(n), position: was?.position ?? { x: n.x, y: n.y } };
-      });
-    });
-  }, [nodes, setFlowNodes]);
-
-  // With a node selected: it and its neighbours at full strength, everything else faint.
-  const near = useMemo(() => {
-    if (!selected) return undefined;
-    const out = new Set([selected]);
-    for (const e of edges) if (e.source === selected || e.target === selected) out.add(e.source).add(e.target);
-    return out;
-  }, [edges, selected]);
-  const shownNodes = useMemo(
-    () => flowNodes.map((n) => ({ ...n, selected: n.id === selected, className: near && !near.has(n.id) ? "opacity-30" : "" })),
-    [flowNodes, near, selected],
-  );
-
-  // Relationships between the same two entities, spread around the straight line between them.
-  const offsets = useMemo(() => {
-    const groups = new Map<string, string[]>();
+  const { near, counts } = useMemo(() => {
+    const near = new Set<string>();
+    const counts = new Map<string, number>();
     for (const e of edges) {
-      const key = [e.source, e.target].sort().join(" ");
-      groups.set(key, [...(groups.get(key) ?? []), e.id]);
+      if (e.source === selected || e.target === selected) near.add(e.source).add(e.target);
+      for (const end of [e.source, e.target]) counts.set(end, (counts.get(end) ?? 0) + 1);
     }
-    const out = new Map<string, number>();
-    for (const ids of groups.values()) ids.forEach((id, i) => out.set(id, (i - (ids.length - 1) / 2) * SPACING));
-    return out;
-  }, [edges]);
+    return { near, counts };
+  }, [edges, selected]);
 
-  const flowEdges: Edge[] = useMemo(
-    () =>
-      edges.map((e) => {
-        const colour = `var(--ghw-${e.tone ?? "series-1"})`;
-        const faint = selected && e.source !== selected && e.target !== selected;
-        return {
-          id: e.id,
-          type: "parallel",
-          data: { offset: offsets.get(e.id) ?? 0 },
-          source: e.source,
-          target: e.target,
-          label: e.label,
-          style: { stroke: colour, strokeWidth: selected && !faint ? 2.5 : 1.5, strokeDasharray: DASH[e.line ?? "solid"] },
-          className: faint ? "opacity-20" : "",
-          labelStyle: { fill: "var(--ghw-ink)", fontSize: 12 },
-          labelBgStyle: { fill: "var(--ghw-paper)" },
-          ...(e.directed ? { markerEnd: { type: MarkerType.ArrowClosed, color: colour } } : {}),
-          ...(e.ariaLabel ? { ariaLabel: e.ariaLabel } : {}),
-        };
-      }),
-    [edges, selected, offsets],
-  );
+  // One name is the picture's place for Tab: the one last in focus, else the one chosen, else the most linked.
+  const has = (x: string | undefined) => x !== undefined && nodes.some((n) => n.id === x);
+  const stop = has(focused) ? focused : has(selected) ? selected : [...nodes].sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0))[0]?.id;
+  const button = (x: string) => frame.current?.querySelector<HTMLElement>(`[data-name="${CSS.escape(x)}"]`);
 
-  // Moves are reported once they settle: a drag when it ends, arrow-key steps after a pause.
-  const moved = useRef<Record<string, { x: number; y: number }>>({});
+  // Opened on the name chosen, or on the middle of a picture larger than its frame.
+  useLayoutEffect(() => {
+    const el = frame.current;
+    if (!el) return;
+    const chosen = selected && nodes.find((n) => n.id === selected);
+    const c = chosen ? { x: at(chosen).x + wide(chosen.label) / 2, y: at(chosen).y } : { x: width / 2, y: height / 2 };
+    el.scrollTo(c.x - el.clientWidth / 2, c.y - el.clientHeight / 2);
+  }, [narrow]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A name moved past the picture's edge gives it a new corner: what's in sight stays put.
+  const corner = useRef(origin);
+  useLayoutEffect(() => {
+    frame.current?.scrollBy(corner.current.x - origin.x, corner.current.y - origin.y);
+    corner.current = origin;
+  }, [origin]);
+
+  // Moves are reported once they settle: a drag as it ends, steps by the arrow keys after a pause.
+  const pending = useRef<Record<string, Point>>({});
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const latest = useRef(onNodesMoved);
-  latest.current = onNodesMoved;
-  const choose = useRef(onSelect);
-  choose.current = onSelect;
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const onChange = useCallback(
-    (changes: NodeChange<Node<EntityData>>[]) => {
-      onNodesChange(changes);
-      // A node selected by click or by Enter on it (React Flow reports both as a change).
-      const picked = changes.find((c) => c.type === "select" && c.selected);
-      if (picked && "id" in picked) choose.current?.(picked.id);
-      let any = false;
-      for (const c of changes) {
-        if (c.type === "position" && c.position && !c.dragging) {
-          moved.current[c.id] = { x: c.position.x, y: c.position.y };
-          any = true;
-        }
-      }
-      if (!any) return;
+  const report = useRef(onNodesMoved);
+  report.current = onNodesMoved;
+  const settle = () => {
+    clearTimeout(timer.current);
+    const positions = pending.current;
+    pending.current = {};
+    if (Object.keys(positions).length) report.current?.(positions);
+  };
+  // One not yet reported is, if the page is left first.
+  useEffect(() => settle, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const move = (name: string, to: Point) => {
+    pending.current[name] = { x: Math.round(to.x), y: Math.round(to.y) };
+    setMoved((now) => ({ ...now, [name]: to }));
+  };
+
+  const doing = useRef<Doing>(undefined);
+  const dragged = useRef(false);
+  const inPicture = (e: PointerEvent): Point => {
+    const box = frame.current!.firstElementChild!.getBoundingClientRect();
+    return { x: e.clientX - box.left, y: e.clientY - box.top };
+  };
+  const down = (e: PointerEvent<HTMLDivElement>) => {
+    dragged.current = false;
+    if (e.button !== 0) return;
+    const target = e.target as Element;
+    const name = target.closest<HTMLElement>("[data-name]")?.dataset["name"];
+    const kind = !name ? "pan" : target.closest("[data-draw]") ? "draw" : "move";
+    // By touch the picture scrolls, but for the name chosen, which moves.
+    if (e.pointerType !== "mouse" && (kind === "pan" || (kind === "move" && name !== selected))) return;
+    const node = placed.find((n) => n.id === name);
+    if (kind === "pan") doing.current = { kind, id: "", x: e.clientX, y: e.clientY, left: frame.current!.scrollLeft, top: frame.current!.scrollTop, started: false };
+    else if (node) doing.current = { kind, id: node.id, x: e.clientX, y: e.clientY, left: node.x, top: node.y, started: false };
+  };
+  const drag = (e: PointerEvent<HTMLDivElement>) => {
+    const d = doing.current;
+    if (!d) return;
+    const [dx, dy] = [e.clientX - d.x, e.clientY - d.y];
+    if (!d.started) {
+      if (Math.abs(dx) + Math.abs(dy) < 4) return;
+      d.started = true;
+      frame.current!.setPointerCapture(e.pointerId);
+    }
+    if (d.kind === "pan") frame.current!.scrollTo(d.left - dx, d.top - dy);
+    else if (d.kind === "move") move(d.id, { x: Math.max(d.left + dx / spread, (origin.x + 4) / spread), y: Math.max(d.top + dy / spread, (origin.y + 4) / spread) });
+    else {
+      const n = placed.find((x) => x.id === d.id)!;
+      setDrawing({ from: { x: at(n).x + wide(n.label), y: at(n).y + NAME_HEIGHT / 2 }, to: inPicture(e) });
+    }
+  };
+  const up = (e: PointerEvent<HTMLDivElement>) => {
+    const d = doing.current;
+    doing.current = undefined;
+    setDrawing(undefined);
+    if (!d?.started) return;
+    dragged.current = true;
+    if (d.kind === "move") settle();
+    if (d.kind === "draw" && e.type === "pointerup") {
+      const over = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-name]")?.dataset["name"];
+      if (over && over !== d.id) onConnect?.(d.id, over);
+    }
+  };
+
+  const keys = (e: KeyboardEvent<HTMLDivElement>) => {
+    const node = placed.find((n) => n.id === (e.target as HTMLElement).dataset["name"]);
+    if (e.key === "Escape" && selected) {
+      e.preventDefault();
+      return onSelect?.(undefined);
+    }
+    const way = ARROWS[e.key];
+    if (!way || !node || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    if (e.shiftKey) {
+      if (!onNodesMoved) return;
+      move(node.id, { x: node.x + way.x * 10, y: node.y + way.y * 10 });
       clearTimeout(timer.current);
-      timer.current = setTimeout(() => {
-        const positions = moved.current;
-        moved.current = {};
-        if (Object.keys(positions).length) latest.current?.(positions);
-      }, 400);
-    },
-    [onNodesChange],
-  );
+      timer.current = setTimeout(settle, 400);
+      return;
+    }
+    const next = nearest(node, placed, way);
+    if (next) button(next.id)?.focus();
+  };
 
-  const openEdge = useRef(onEdgeOpen);
-  openEdge.current = onEdgeOpen;
-  const onEdgesChange = useCallback((changes: EdgeChange[]) => {
-    const picked = changes.find((c) => c.type === "select" && c.selected);
-    if (picked && "id" in picked) openEdge.current?.(picked.id);
-  }, []);
-
+  const look = (x: string): Look => (!selected ? "plain" : x === selected ? "chosen" : near.has(x) ? "near" : "faint");
+  const tones = [...new Set(edges.filter((e) => e.directed).map((e) => e.tone ?? "series-1"))];
   return (
-    <div className="h-full min-h-96 w-full" role="region" aria-label={label}>
-      <ReactFlow
-        nodes={shownNodes}
-        edges={flowEdges}
-        nodeTypes={nodeTypes}
-        edgeTypes={edgeTypes}
-        onNodesChange={onChange}
-        onPaneClick={() => onSelect?.(undefined)}
-        onEdgesChange={onEdgesChange}
-        onEdgeClick={(_, edge) => onEdgeOpen?.(edge.id)}
-        onConnect={(c) => c.source && c.target && c.source !== c.target && onConnect?.(c.source, c.target)}
-        connectionMode={ConnectionMode.Loose}
-        fitView
-        minZoom={0.2}
-        proOptions={{ hideAttribution: true }}
-        colorMode={colorMode}
-      >
-        <Background />
-        <Controls showInteractive={false} />
-      </ReactFlow>
+    <div
+      ref={frame}
+      role="group"
+      aria-label={label}
+      aria-describedby={`${id}-how`}
+      className="relative flex h-full w-full cursor-grab overflow-auto overscroll-x-contain active:cursor-grabbing"
+      onPointerDown={down}
+      onPointerMove={drag}
+      onPointerUp={up}
+      onPointerCancel={up}
+      onClick={(e) => {
+        // The click that ends a drag isn't a choice.
+        if (dragged.current) return void (dragged.current = false);
+        const name = (e.target as Element).closest<HTMLElement>("[data-name]")?.dataset["name"];
+        // WebKit doesn't focus a button that's clicked.
+        if (name) button(name)?.focus();
+        if (name !== selected) onSelect?.(name);
+      }}
+      onKeyDown={keys}
+      onFocus={(e) => {
+        const name = (e.target as HTMLElement).dataset["name"];
+        if (name) setFocused(name);
+      }}
+    >
+      <div className="relative m-auto shrink-0" style={{ width, height }}>
+        <svg aria-hidden width={width} height={height} className="absolute inset-0">
+          <defs>
+            {tones.map((t) => (
+              <marker key={t} id={`${arrow}-${t}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z" style={{ fill: `var(--ghw-${t})` }} />
+              </marker>
+            ))}
+          </defs>
+          {edges.map((e) => {
+            const l = lines.get(e.id);
+            if (!l) return null;
+            const on = !selected ? "plain" : e.source === selected || e.target === selected ? "near" : "faint";
+            return <Line key={e.id} d={l.d} says={e.ariaLabel ?? e.label} tone={e.tone ?? "series-1"} line={e.line ?? "solid"} directed={!!e.directed} look={on} label={labelled ? e.label : undefined} lx={l.label.x} ly={l.label.y} arrow={arrow} />;
+          })}
+          {drawing && <path d={`M${drawing.from.x},${drawing.from.y} L${drawing.to.x},${drawing.to.y}`} className="stroke-accent" strokeWidth={2} strokeDasharray="4 3" />}
+        </svg>
+        {placed.map((n) => (
+          <Name key={n.id} id={n.id} label={n.label} {...at(n)} width={wide(n.label)} links={counts.get(n.id) ?? 0} look={look(n.id)} tabIndex={n.id === stop ? 0 : -1} size={size} line={!!onConnect} />
+        ))}
+      </div>
+      <p id={`${id}-how`} className="sr-only">
+        The arrow keys go to the nearest name. Enter chooses one and says its links, and Escape lets it go. Shift with an arrow key moves it.
+      </p>
     </div>
   );
-}
-
-function toFlowNode(n: GraphNode): Node<EntityData> {
-  return { id: n.id, type: "entity", position: { x: n.x, y: n.y }, data: { label: n.label, type: n.type }, ariaLabel: `${n.label}, ${n.type}` };
 }

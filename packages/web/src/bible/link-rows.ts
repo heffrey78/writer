@@ -23,13 +23,16 @@ export interface LinkRow {
 
 const same = (a: Link, b: Link) => a.since === b.since && a.until === b.until && a.note === b.note && a.details === b.details;
 
-/** An entry's links at `at` (over the whole book, without it), in rows by their kind as it's called from here. */
-export function linkRowsOf(book: Book, id: string, at?: LinksAt): LinkRow[] {
+/**
+ * An entry's links at `at` (over the whole book, without it), in rows by their kind as it's called from
+ * here. `every`: its one-entry fields' and its relationships too, as the Relationships page shows them.
+ */
+export function linkRowsOf(book: Book, id: string, at?: LinksAt, every = false): LinkRow[] {
   const rows = new Map<string, LinkRow>();
   for (const { link, other, label } of linksOf(book, id, at)) {
-    if (!link.field) continue;
+    if (!link.field && !every) continue;
     const side = link.symmetric ? "both" : link.from === id ? "own" : "back";
-    if (side !== "back" && link.from === id && link.field.def.holds === "entry") continue;
+    if (!every && side !== "back" && link.from === id && link.field?.def.holds === "entry") continue;
     const key = `${side}:${link.kind}`;
     const row = rows.get(key) ?? { kind: link.kind, side, label, links: [] };
     rows.set(key, row);
