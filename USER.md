@@ -64,7 +64,6 @@ A journal opens on its **Journal** page: today at the top, then every earlier en
 
 - **Today.** Today's place is ready to type in. Your first words make the entry, in its month, with the date as its title. If you leave without typing, nothing is made. **Today's entry** takes you there from the palette, from the book's tile on the shelf and from the desktop app's menu.
 - **Earlier entries** are written in where they are, with everything the writing view has: `@` mentions, find, pictures, footnotes, and the right sidebar following the entry the caret is in. **Alt+PageDown** and **Alt+PageUp** go to the next and previous entry, and more come as you scroll. An entry's title opens it alone.
-- **Reading**, at the top of the page, shows the same entries as text only, with names linking to their index entries. Writer remembers your choice on this device.
 - **Calendar** shows a month's entries and to-dos, each on its day. Tick a to-do there; *2 more*, or a day's count on a phone, lists that day's under the calendar. A repeating to-do shows on the days you ticked it, the one to do now and those to come.
 
 An entry's date is its *when*, so the Timeline shows your days and who was where. A person or place you mention is added to the entry's details.
