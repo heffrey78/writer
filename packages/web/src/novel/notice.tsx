@@ -1,4 +1,5 @@
 import { X } from "lucide-react";
+import { useEffect, type RefObject } from "react";
 import { create } from "zustand";
 import { useCommands } from "../commands.ts";
 import { Button } from "../ui/button.tsx";
@@ -21,6 +22,26 @@ export const useNotice = create<{ notice: Notice | undefined; show: (n: Notice |
   notice: undefined,
   show: (notice) => set({ notice }),
 }));
+
+/** For a page with a bar of its own at the foot: notices sit above it, however tall it grows, and don't cover its buttons. */
+export function useNoticeAbove(bar: RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    const el = bar.current;
+    if (!el) return;
+    const root = document.documentElement.style;
+    const place = () => root.setProperty("--notice-foot", `${el.offsetHeight + (parseFloat(getComputedStyle(el).bottom) || 0) + 8}px`);
+    place();
+    const sizes = new ResizeObserver(place);
+    sizes.observe(el);
+    // The bar moves with the phone's bottom bar, which comes and goes with the keyboard.
+    window.addEventListener("resize", place);
+    return () => {
+      sizes.disconnect();
+      window.removeEventListener("resize", place);
+      root.removeProperty("--notice-foot");
+    };
+  }, [bar]);
+}
 
 export function NoticeBar() {
   const { notice, show } = useNotice();
@@ -59,7 +80,7 @@ export function NoticeBar() {
   );
   return (
     // On a phone, above the bottom bar and the writing bar: it stays until dismissed, and mustn't cover them.
-    <div role="status" aria-live="polite" onPointerDownCapture={asNotice} className="pointer-events-none fixed inset-x-0 bottom-4 z-[70] flex justify-center px-4 max-md:bottom-36">
+    <div role="status" aria-live="polite" onPointerDownCapture={asNotice} className="pointer-events-none fixed inset-x-0 bottom-[var(--notice-foot,1rem)] z-[70] flex justify-center px-4 max-md:bottom-[var(--notice-foot,9rem)]">
       {notice && (
         // A long message takes the width, its buttons under it, rather than squeezed into a column beside them (a phone's).
         <div className="pointer-events-auto flex max-w-2xl flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-rule bg-raised py-2 pr-2 pl-4 text-sm shadow-lg">

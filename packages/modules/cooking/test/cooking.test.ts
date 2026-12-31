@@ -3,7 +3,7 @@ import { compileBook, loadBook } from "@writer/core";
 import { nodeSource } from "@writer/core/node";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { currentStep, madeText, makesAndTakes, newSession, nextCount, readNumber, readRecipe, readSession, scaleLine, servingsOf, tick, ticked, underWay } from "../src/core/index.ts";
+import { begun, currentStep, madeText, makesAndTakes, newSession, nextCount, readNumber, readRecipe, readSession, scaleLine, servingsOf, startedAgain, tick, ticked, underWay } from "../src/core/index.ts";
 
 /** A recipe read from its text (D34, #494): its lines, its amounts scaled as they're shown, and what's ticked. */
 
@@ -159,6 +159,15 @@ describe("a session", () => {
     const after = readRecipe("## Method\n\n1. Wash.\n2. Chop.\n3. Fry gently.\n4. Eat.\n").steps;
     expect(after.filter((l) => keys.includes(l.key)).map((l) => l.text)).toEqual(["Chop."]);
     expect(ticked(after, keys)).toBe(1);
+  });
+
+  it("started again, has nothing ticked or scaled and keeps the note written while cooking (#518)", () => {
+    const now = new Date("2026-12-30T19:00:00Z");
+    const was = { ...tick(newSession(new Date(0)), "steps", before[0]!.key, true), count: 6, words: "Less salt." };
+    const again = startedAgain(was, now);
+    expect(again).toEqual({ ...newSession(now), words: "Less salt." });
+    expect([begun(was), begun(again), underWay(again)]).toEqual([true, false, true]);
+    expect(underWay(startedAgain({ ...was, words: "" }, now))).toBe(false);
   });
 
   it("comes back as it was kept, and isn't one if what's kept can't be read", () => {

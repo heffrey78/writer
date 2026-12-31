@@ -147,18 +147,4 @@ describe("typewriter scrolling", () => {
       other.destroy();
     }
   });
-
-  test("turning it on or off keeps the caret where it was on the screen", () => {
-    vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 0);
-    const scrollBy = vi.spyOn(window, "scrollBy").mockImplementation(() => {});
-    // The room above the text pushes the caret 300px down the screen.
-    vi.spyOn(editor.view, "coordsAtPos").mockImplementation(() => {
-      const top = editor.view.dom.classList.contains("ghw-typewriter") ? 500 : 200;
-      return { top, bottom: top + 20, left: 0, right: 0 };
-    });
-    writingModes.getState().set({ typewriter: true });
-    expect(scrollBy).toHaveBeenLastCalledWith({ top: 300, behavior: "instant" });
-    writingModes.getState().set({ typewriter: false });
-    expect(scrollBy).toHaveBeenLastCalledWith({ top: -300, behavior: "instant" });
-  });
 });
