@@ -234,7 +234,7 @@ function CoverRow({ novelId, novel }: { novelId: string; novel: Book }) {
         open={removing}
         onOpenChange={setRemoving}
         title="Remove the book's cover?"
-        description={`E-books and PDFs go out without one, and the shelf shows a generated cover again. Its file is deleted from images/; the ${vocabulary(novel.kind).book.one}'s history keeps it.`}
+        description={`E-books and PDFs go out without one, and the shelf shows a generated cover again. The picture stays in the ${vocabulary(novel.kind).book.one}, on the Pictures page.`}
         action="Remove"
         danger
         onConfirm={() => void api.removeCover(novelId).then(shown, (e: unknown) => flow.setProblem(e instanceof Error ? e.message : String(e)))}

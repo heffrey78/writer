@@ -8,6 +8,8 @@ import { decodeImage, renderCrop, type Rendered } from "./resize.ts";
 export interface PictureSource {
   blob: Blob;
   name: string;
+  /** The saved picture itself, to crop again: what's made of it takes its place. */
+  saved?: true;
 }
 
 /** The largest the image is shown at while it's cropped. */
@@ -40,7 +42,8 @@ export function PictureDialog({
   source: PictureSource;
   focus?: [number, number] | undefined;
   saveLabel: string;
-  onSave: (picture: Blob, focus: [number, number] | undefined) => Promise<unknown>;
+  /** `recrop`: the saved picture cropped again, not another chosen. */
+  onSave: (picture: Blob, focus: [number, number] | undefined, recrop: boolean) => Promise<unknown>;
   onClose: () => void;
 }) {
   const [file, setFile] = useState(source);
@@ -99,7 +102,7 @@ export function PictureDialog({
     setProblem(undefined);
     try {
       const result = rendered?.crop === crop ? rendered.result : await renderCrop(image.bitmap, crop, size.width, size.height, { keepTransparency });
-      await onSave(result.blob, hasFocus ? focus : undefined);
+      await onSave(result.blob, hasFocus ? focus : undefined, !!file.saved);
       onClose();
     } catch (e) {
       setProblem(e instanceof Error ? e.message : String(e));

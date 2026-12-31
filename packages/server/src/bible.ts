@@ -82,11 +82,14 @@ import {
   judgementFiles,
   NOT_NAMES_HEADER,
   notNameLine,
+  ownDescriptions,
   pair,
+  PICTURE_DESCRIPTIONS_FILE,
   pictures,
   picturesShown,
   readDifferent,
   readNotNames,
+  setPictureDescription,
   unionLines,
   type FieldValue,
   type ItemProp,
@@ -102,7 +105,8 @@ import { parse, stringify } from "yaml";
 import { GITATTRIBUTES, hashText, IMAGES_DIR, MAX_IMAGE_BYTES, sniffImage } from "./files.ts";
 import type { ManuscriptOperations } from "./manuscript.ts";
 import { migrateBook, toolWrites } from "./migrate.ts";
-import { OperationError, transaction, type FileWrite, type OperationResult } from "./operations.ts";
+import { undoneDescriptions } from "./picture-descriptions.ts";
+import { OperationError, transaction, unionWrites, type FileWrite, type OperationResult } from "./operations.ts";
 import { bookSource, filesPort, gitPort } from "./ports.ts";
 
 /** Whether something may start or end at `id` (D32): a piece of the book's, or an entry that's an event. */
@@ -554,35 +558,40 @@ export class BibleOperations {
       if (references.length && !confirm) {
         throw new OperationError("REFERENCED", `“${entity.name}” is referred to in ${references.length} place${references.length === 1 ? "" : "s"}.`, { references });
       }
-      // Its picture goes with it, unless something else shows the same file.
-      const picture = this.#ownPicture(novel, entity.image, id);
-      return transaction(this.root, [{ path: entity.file, content: null, base }, ...(picture ? [{ path: picture, content: null }] : [])], `${codex(novel)}: remove ${entity.name}`);
+      // Its picture stays in the book, on the Pictures page (D36).
+      return transaction(this.root, [{ path: entity.file, content: null, base }], `${codex(novel)}: remove ${entity.name}`);
     });
   }
 
   /**
    * Give an entity a picture (or a new one): `bytes` (JPEG or PNG, already resized by the app) saved
    * in images/ under a name from the entity's (images/ada-varn.jpg, with a suffix if taken), and its
-   * `image` and `image_focus` set, in one commit. A picture it had before is replaced: its file is
-   * reused when the name and format are the same, otherwise deleted.
+   * `image` and `image_focus` set, in one commit. A picture it had before stays in the book (D36), unless
+   * this is the same one cropped again (`recrop`), which takes its place where nothing else shows it.
    */
-  setPicture(id: string, base: string, bytes: Uint8Array, focus?: [number, number]): Promise<OperationResult & { file: string; image: string }> {
+  setPicture(id: string, base: string, bytes: Uint8Array, focus?: [number, number], { recrop = false }: { recrop?: boolean } = {}): Promise<OperationResult & { file: string; image: string }> {
     return this.#run(async (novel) => {
       const entity = novel.entities.find((e) => e.id === id);
       if (!entity) throw new OperationError("NOT_FOUND", `No entity “${id}”.`);
       const text = await this.#read(entity.file);
       if (hashText(text) !== base) throw new OperationError("STALE", `“${entity.name}” changed since it was read.`, { path: entity.file });
-      const own = this.#ownPicture(novel, entity.image, id);
-      const image = await this.#imagePath(slugify(entity.name), checkImage(bytes), own);
+      const own = recrop ? this.#ownPicture(novel, entity.image, id) : undefined;
+      const image = await this.imagePath(slugify(entity.name), checkImage(bytes), own);
       const content = editFrontMatter(text, [{ path: ["image"], value: image }, focus ? { path: ["image_focus"], value: checkFocus(focus) } : { path: ["image_focus"], remove: true }]);
       const writes: FileWrite[] = [{ path: image, content: bytes }, { path: entity.file, content, base }];
-      if (own && own !== image) writes.push({ path: own, content: null });
+      if (own && own !== image) {
+        writes.push({ path: own, content: null });
+        // The same picture under another name keeps the description it was given.
+        const said = ownDescriptions(novel).get(own);
+        const lines = said && (await this.#read(PICTURE_DESCRIPTIONS_FILE));
+        if (said && lines) writes.push({ path: PICTURE_DESCRIPTIONS_FILE, content: setPictureDescription(setPictureDescription(lines, own, null), image, said), base: hashText(lines) });
+      }
       const message = entity.image ? `${codex(novel)}: change the picture of ${entity.name}` : `${codex(novel)}: add a picture of ${entity.name}`;
       return { ...(await transaction(this.root, writes, message)), file: entity.file, image };
     });
   }
 
-  /** Take an entity's picture away: its `image` and `image_focus` cleared and its file in images/ deleted, in one commit. */
+  /** Take an entity's picture away: its `image` and `image_focus` cleared, in one commit. Its file stays in the book (D36). */
   removePicture(id: string, base: string): Promise<OperationResult & { file: string }> {
     return this.#run(async (novel) => {
       const entity = novel.entities.find((e) => e.id === id);
@@ -590,32 +599,27 @@ export class BibleOperations {
       const text = await this.#read(entity.file);
       if (hashText(text) !== base) throw new OperationError("STALE", `“${entity.name}” changed since it was read.`, { path: entity.file });
       if (!entity.image) return { commit: null, files: [], file: entity.file };
-      const own = this.#ownPicture(novel, entity.image, id);
       const content = editFrontMatter(text, [{ path: ["image"], remove: true }, { path: ["image_focus"], remove: true }]);
-      const writes: FileWrite[] = [{ path: entity.file, content, base }, ...(own ? [{ path: own, content: null }] : [])];
-      return { ...(await transaction(this.root, writes, `${codex(novel)}: remove the picture of ${entity.name}`)), file: entity.file };
+      return { ...(await transaction(this.root, [{ path: entity.file, content, base }], `${codex(novel)}: remove the picture of ${entity.name}`)), file: entity.file };
     });
   }
 
-  /** Give the book a cover (or a new one): images/cover.jpg (or .png) and `cover:` in book.yaml, in one commit. */
+  /** Give the book a cover (or a new one): images/cover.jpg (or .png) and `cover:` in book.yaml, in one commit. The one before stays in the book (D36). */
   setCover(bytes: Uint8Array): Promise<OperationResult & { cover: string }> {
     return this.#run(async (novel) => {
       const old = novel.config?.cover;
-      const own = this.#ownPicture(novel, old, "novel");
-      const cover = await this.#imagePath("cover", checkImage(bytes), own);
+      const cover = await this.imagePath("cover", checkImage(bytes));
       const writes: FileWrite[] = [{ path: cover, content: bytes }, { path: novel.manifest, content: editYaml(await this.#read(novel.manifest), [{ path: ["cover"], value: cover }]) }];
-      if (own && own !== cover) writes.push({ path: own, content: null });
       return { ...(await transaction(this.root, writes, old ? "Change the book's cover" : "Add a cover to the book")), cover };
     });
   }
 
-  /** Take the cover away: `cover:` out of book.yaml and its file in images/ deleted, in one commit. */
+  /** Take the cover away: `cover:` out of book.yaml, in one commit. Its file stays in the book (D36). */
   removeCover(): Promise<OperationResult> {
     return this.#run(async (novel) => {
       const old = novel.config?.cover;
       if (!old) return { commit: null, files: [] };
-      const own = this.#ownPicture(novel, old, "novel");
-      const writes: FileWrite[] = [{ path: novel.manifest, content: editYaml(await this.#read(novel.manifest), [{ path: ["cover"], remove: true }]) }, ...(own ? [{ path: own, content: null }] : [])];
+      const writes: FileWrite[] = [{ path: novel.manifest, content: editYaml(await this.#read(novel.manifest), [{ path: ["cover"], remove: true }]) }];
       return transaction(this.root, writes, "Remove the book's cover");
     });
   }
@@ -669,7 +673,14 @@ export class BibleOperations {
       const writes: FileWrite[] = [];
       for (const path of files) {
         if (typeof path !== "string") throw new OperationError("BAD_REQUEST", "A file is named by its path.");
+        // How git merges the book's files isn't the writer's change to undo.
+        if (path === GITATTRIBUTES) continue;
         const [after, before] = [await git.readFile(this.root, commit, path), await git.readFile(this.root, parent, path)];
+        // The pictures' own descriptions a line at a time, since later changes move others (D36).
+        if (path === PICTURE_DESCRIPTIONS_FILE) {
+          writes.push(await undoneDescriptions(this.root, before, after));
+          continue;
+        }
         const now = await filesPort().read(filesPort().join(this.root, path));
         if (!sameBytes(now ?? null, after)) throw new OperationError("STALE", `“${path}” changed since, so it wasn't undone.`, { path });
         // Text as text (written back as the same bytes), a picture as its bytes.
@@ -1611,8 +1622,8 @@ export class BibleOperations {
   // ——— Helpers ———
 
   /**
-   * `image` (the picture of entity `owner`, or of the book for "novel"), if it's one the app may delete
-   * along with it: a file in images/ that nothing else shows. A picture kept elsewhere is the author's.
+   * `image` (the picture of entity `owner`), if a new crop of it may take its place: a file in images/ that
+   * nothing else shows. A picture kept elsewhere is the author's.
    */
   #ownPicture(novel: Book, image: string | undefined, owner: string): string | undefined {
     if (!image?.startsWith(`${IMAGES_DIR}/`) || image.split("/").some((s) => s === ".." || s === "." || s.startsWith("."))) return undefined;
@@ -1621,7 +1632,7 @@ export class BibleOperations {
   }
 
   /** images/<slug><ext>, with a suffix if another file has the name; `replacing` (the picture it takes over) doesn't count. */
-  async #imagePath(slug: string, ext: string, replacing: string | undefined): Promise<string> {
+  async imagePath(slug: string, ext: string, replacing?: string): Promise<string> {
     const names = (await filesPort().list(filesPort().join(this.root, IMAGES_DIR))).map((e) => e.path);
     const taken = new Set(names.filter((n) => `${IMAGES_DIR}/${n}` !== replacing));
     return `${IMAGES_DIR}/${uniqueFileName(slug, ext, taken)}`;
@@ -1695,7 +1706,7 @@ export class BibleOperations {
 }
 
 /** The extension for image bytes the app sent: JPEG or PNG, within GitHub's limit. */
-function checkImage(bytes: Uint8Array): ".jpg" | ".png" {
+export function checkImage(bytes: Uint8Array): ".jpg" | ".png" {
   if (bytes.byteLength > MAX_IMAGE_BYTES) throw new OperationError("BAD_REQUEST", "The image is larger than GitHub's 100 MB limit.");
   const format = sniffImage(bytes);
   if (!format) throw new OperationError("BAD_REQUEST", "That isn't a JPEG or PNG image.");
@@ -1708,20 +1719,6 @@ function checkFocus(focus: [number, number]): [number, number] {
     throw new OperationError("BAD_REQUEST", "A focal point is two fractions, x and y, from 0 to 1.");
   }
   return [Math.round(focus[0] * 1000) / 1000, Math.round(focus[1] * 1000) / 1000];
-}
-
-/**
- * The book's .gitattributes with `lines` added (files git merges with its union driver, line by line:
- * D19's judgements, D26's ticks), if it doesn't say so yet; nothing when it does.
- */
-export async function unionWrites(root: string, lines: string[]): Promise<FileWrite[]> {
-  const bytes = await filesPort().read(filesPort().join(root, GITATTRIBUTES));
-  const text = bytes === undefined ? "" : new TextDecoder().decode(bytes);
-  const have = new Set(text.split(/\r?\n/).map((l) => l.trim()));
-  const missing = lines.filter((l) => !have.has(l));
-  if (!missing.length) return [];
-  const content = `${text}${text && !text.endsWith("\n") ? "\n" : ""}${missing.join("\n")}\n`;
-  return [{ path: GITATTRIBUTES, content, base: bytes === undefined ? null : hashText(bytes), tool: true }];
 }
 
 export function required(value: string | undefined, field: string): string {

@@ -217,7 +217,7 @@ export const webModulesByIds = (ids: readonly string[]): WebModule[] => ids.flat
 
 /**
  * The picture menu (#370) for a module's own pictures (a board's cards, #373): what every place does
- * with a picture of the book (Open, Copy picture, Copy to…, Save a copy…, Delete from the book…), and
+ * with a picture of the book (Open, Copy picture, Copy to…, Save a copy…), and
  * what the module adds (`own`: Remove, Go to where it's used). The module opens it with
  * `usePictureMenuTrigger`'s handlers, or `pictureMenuKey` and `openPictureMenu` where what has the
  * focus isn't the picture (a board's card, around it).

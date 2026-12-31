@@ -1,7 +1,7 @@
 import { imageUrl } from "@writer/client";
 import { useCallback, useEffect } from "react";
 import { useNotice } from "../novel/notice.tsx";
-import { copyPictureTo, deletePicture } from "./book-pictures-store.ts";
+import { copyPictureTo } from "./book-pictures-store.ts";
 import type { PictureActions } from "./menu.ts";
 import { usePictureViewer } from "./picture-viewer.tsx";
 
@@ -22,8 +22,8 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /**
  * What every place can do with a picture of the book (#371): open it large, copy it to the
- * clipboard, save a copy outside the book, copy it to another place in the book and delete it from
- * the book (#372). Each place adds its own (Describe…, Remove).
+ * clipboard, save a copy outside the book and copy it to another place in the book (#372). Each place
+ * adds its own (Describe…, Remove; on the Pictures page, Delete from the book).
  */
 export function usePictureActions(novelId: string): (picture: PictureRef, options?: { refocus?: () => void }) => PictureActions {
   const show = useNotice((s) => s.show);
@@ -47,7 +47,6 @@ export function usePictureActions(novelId: string): (picture: PictureRef, option
             (e: unknown) => show({ message: `Couldn't save a copy of the picture. ${message(e)}` }),
           ),
         "copy-to": () => copyPictureTo(picture, refocus),
-        delete: () => deletePicture(picture, refocus),
       };
     },
     [novelId, show],

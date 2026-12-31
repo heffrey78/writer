@@ -30,8 +30,8 @@ export function unionLines(kind: Pick<Book["kind"], "folders">): string[] {
 
 const ID = /^[a-z]{2,8}_[0-9a-hjkmnp-tv-z]{6}$/;
 
-/** Each line of a judgements file that holds one, parsed; a line that doesn't is reported as a warning and skipped. */
-function lines<T>(text: string, file: string, read: (item: unknown) => T | undefined, what: string): { items: T[]; diagnostics: Diagnostic[] } {
+/** Each line of a file kept one item per line, parsed; a line that isn't one is reported as a warning (`code`) and skipped. */
+export function readLines<T>(text: string, file: string, read: (item: unknown, line: number) => T | undefined, what: string, code = "W_JUDGEMENT"): { items: T[]; diagnostics: Diagnostic[] } {
   const items: T[] = [];
   const diagnostics: Diagnostic[] = [];
   text.split(/\r?\n/).forEach((raw, i) => {
@@ -40,12 +40,12 @@ function lines<T>(text: string, file: string, read: (item: unknown) => T | undef
     let item: T | undefined;
     if (line.startsWith("- ")) {
       try {
-        item = read(parse(line.slice(2)));
+        item = read(parse(line.slice(2)), i + 1);
       } catch {
         item = undefined;
       }
     }
-    if (item === undefined) diagnostics.push({ severity: "warning", code: "W_JUDGEMENT", file, line: i + 1, message: `Line ${i + 1} isn't ${what}: it's left out` });
+    if (item === undefined) diagnostics.push({ severity: "warning", code, file, line: i + 1, message: `Line ${i + 1} isn't ${what}: it's left out` });
     else items.push(item);
   });
   return { items, diagnostics };
@@ -53,7 +53,7 @@ function lines<T>(text: string, file: string, read: (item: unknown) => T | undef
 
 /** not-names.yaml: one `{ entry, piece, sentence, nth }` per line. */
 export function readNotNames(text: string, file: string): { items: NotName[]; diagnostics: Diagnostic[] } {
-  return lines(
+  return readLines(
     text,
     file,
     (v) => {
@@ -69,7 +69,7 @@ export function readNotNames(text: string, file: string): { items: NotName[]; di
 
 /** different.yaml: one pair of entry IDs per line, kept in order. */
 export function readDifferent(text: string, file: string): { items: [string, string][]; diagnostics: Diagnostic[] } {
-  return lines(
+  return readLines(
     text,
     file,
     (v) => (Array.isArray(v) && v.length === 2 && v.every((x) => typeof x === "string" && ID.test(x)) && v[0] !== v[1] ? pair(v[0] as string, v[1] as string) : undefined),

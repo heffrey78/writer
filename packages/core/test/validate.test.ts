@@ -77,6 +77,11 @@ describe("validate", () => {
     ]);
   });
 
+  it("W_MISSING_IMAGE for a description kept for a picture that isn't there (D36)", async () => {
+    const r = await fixture({ "images/here.jpg": "\xff\xd8", "images/_descriptions.yaml": "- { picture: images/here.jpg, description: Here }\n- { picture: images/gone.jpg, description: Gone }\n" });
+    expect(r.diagnostics).toMatchObject([{ code: "W_MISSING_IMAGE", severity: "warning", file: "images/_descriptions.yaml", line: 2, message: "The picture described as “Gone”, images/gone.jpg, isn't in the repository" }]);
+  });
+
   it("pictures in prose: W_MISSING_IMAGE for a missing file, W_IMAGE_OUTSIDE for one not under /images/ (D10)", async () => {
     const body = "A map:\n\n![The valley](/images/valley.jpg \"As Tomas drew it\")\n\n![Gone](/images/gone.png)\n\n![Here](images/here.jpg) and ![Web](https://example.com/x.png)\n";
     const r = await fixture({ "manuscript/01-one/02-b.md": scene("sc_bbbbbb", "B", "", body), "images/valley.jpg": "\xff\xd8" });

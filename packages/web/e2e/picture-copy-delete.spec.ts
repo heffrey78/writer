@@ -54,10 +54,10 @@ async function copyTo(page: Page, bell: ReturnType<Page["locator"]>, place: stri
   return dialog;
 }
 
-test("Copy to… a board and a new note shares the one file; Delete from the book names all three uses, takes them out with the file, and Undo puts them back", async ({ page, app }) => {
+test("Copy to… a board and a new note shares the one file; Delete from the book, on the Pictures page, names all three uses, takes them out with the file, and Undo puts them back", async ({ page, app }) => {
   const book = await withBell(page, app);
   const before = { note: book.read(NOTE), board: book.read(BOARD) };
-  const { prose, bell } = await openNote(page, app);
+  const { bell } = await openNote(page, app);
 
   // To the board: a card of the picture, with its description.
   const dialog = await copyTo(page, bell, "Moods of the bell");
@@ -85,7 +85,8 @@ test("Copy to… a board and a new note shares the one file; Delete from the boo
   const copied = { note: book.read(newNote), board: book.read(BOARD) };
 
   // Delete from the book: each use named, then all of them gone with the file, the rest byte for byte.
-  await bell.click({ button: "right" });
+  await page.goto(pageOf(app, "pictures"));
+  await page.getByRole("button", { name: "A great green bell", exact: true }).click({ button: "right" });
   await items(page).filter({ hasText: "Delete from the book…" }).click();
   const asking = page.getByRole("alertdialog", { name: "Delete “A great green bell” from the campaign?" });
   await expect(asking.getByRole("listitem")).toHaveText(["the note “A great green bell”", "the note “Jo wants Aya's debt to come back”", "the board “Moods of the bell”"]);
@@ -96,7 +97,7 @@ test("Copy to… a board and a new note shares the one file; Delete from the boo
   await asking.getByRole("button", { name: "Delete" }).click();
   const notice = page.getByRole("status").filter({ hasText: "Deleted the picture from the campaign: it was in 3 places." });
   await expect(notice).toBeVisible();
-  await expect(prose.getByRole("img")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "A great green bell", exact: true })).toHaveCount(0);
   expect(book.read(NOTE)).toBe(before.note.replace("![A great green bell](/images/the-bell.jpg)\n\n", ""));
   expect(book.read(BOARD)).toBe(before.board);
   expect(book.read(newNote)).not.toContain("the-bell.jpg");
@@ -105,11 +106,11 @@ test("Copy to… a board and a new note shares the one file; Delete from the boo
 
   // Undo: every use and the file back as they were.
   await notice.getByRole("button", { name: "Undo" }).click();
-  await expect(prose.getByRole("img", { name: "A great green bell" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "A great green bell", exact: true })).toBeVisible();
   expect(book.read(NOTE)).toBe(before.note);
   expect(book.read(BOARD)).toBe(copied.board);
   expect(book.read(newNote)).toBe(copied.note);
-  expect(book.images()).toEqual(["the-bell.jpg"]);
+  expect(book.images().filter((f) => f !== "_descriptions.yaml")).toEqual(["the-bell.jpg"]);
 });
 
 test("Copy to… a piece and an entry adds the picture at the end of its words, the rest byte for byte", async ({ page, app }) => {

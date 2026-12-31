@@ -100,7 +100,7 @@ test("Add a picture, a paste and a drop, each described; moved by keyboard; desc
   await expect(change).toBeHidden();
   await expect.poll(note.read, SAVED).toContain("![Mirela's letter to Ada](/images/mirelas-letter.jpg)");
 
-  // …Change…, another picture in its place, the one it showed deleted.
+  // …Change…, another picture in its place, the one it showed kept in the book (D36).
   await note.prose.getByRole("img", { name: "Mirela's letter to Ada" }).click();
   await toolbar.getByRole("button", { name: "Change…" }).click();
   await expect(change.getByRole("button", { name: "Choose another…" })).toBeFocused();
@@ -111,16 +111,18 @@ test("Add a picture, a paste and a drop, each described; moved by keyboard; desc
   await change.getByRole("button", { name: "Save" }).click();
   await expect(change).toBeHidden();
   await expect.poll(note.read, SAVED).toContain("![Mirela's letter to Ada](/images/mirelas-letter-to-ada.jpg)");
-  await expect.poll(() => note.exists("images/mirelas-letter.jpg")).toBe(false);
+  await expect.poll(() => note.exists("images/_descriptions.yaml")).toBe(true);
+  expect(note.exists("images/mirelas-letter.jpg")).toBe(true);
   expect(pictureIn(note.dir, "images/mirelas-letter-to-ada.jpg")).toEqual({ type: "image/jpeg", width: 900, height: 900 });
 
-  // …and Remove, its file with it.
+  // …and Remove, its file kept.
   await note.prose.getByRole("img", { name: "Mirela's letter to Ada" }).click();
   await toolbar.getByRole("button", { name: "Remove" }).click();
   await expect(note.prose.getByRole("img", { name: "Mirela's letter to Ada" })).toHaveCount(0);
   await expect(toolbar).toBeHidden();
   await expect.poll(note.read, SAVED).toContain(`${PROSE}\n\n${plans}`);
-  await expect.poll(() => note.exists("images/mirelas-letter-to-ada.jpg")).toBe(false);
+  expect(note.exists("images/mirelas-letter-to-ada.jpg")).toBe(true);
+  await expect.poll(() => readFileSync(join(note.dir, "images/_descriptions.yaml"), "utf8")).toContain(`description: "Mirela's letter to Ada" }\n`);
 });
 
 test("Insert a picture… in the palette, and a picture described, moved and removed by keyboard alone", async ({ page, app }) => {
@@ -156,7 +158,7 @@ test("Insert a picture… in the palette, and a picture described, moved and rem
   await expect.poll(note.read, SAVED).toMatch(/---\n!\[The ford at dawn\]\(\/images\/the-ford\.jpg\)\n\nThen \[Ada\]/);
   await page.keyboard.press("Delete");
   await expect.poll(note.read, SAVED).not.toContain("the-ford");
-  await expect.poll(() => note.exists("images/the-ford.jpg")).toBe(false);
+  expect(note.exists("images/the-ford.jpg")).toBe(true);
 });
 
 test("pictures on neighbouring lines show as a row, one a line at a phone's width, each its own line in the file (#201)", async ({ page, app }) => {

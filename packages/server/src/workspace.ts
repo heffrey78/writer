@@ -1,10 +1,13 @@
-import { fileTypesOf, inOlderFormat, kindByKey, knownKind, loadBook, MANIFEST, OLDER_FORMAT, parseYaml, picturePath, pictures, picturesShown, readManifest, SCHEMA_VERSION, slugify, uniqueFileName, NOVEL_KIND, type BookKind, type FileSource, type Book } from "@writer/core";
+import { inOlderFormat, knownKind, loadBook, MANIFEST, OLDER_FORMAT, readManifest, SCHEMA_VERSION, slugify, uniqueFileName, type BookKind, type FileSource, type Book } from "@writer/core";
 import { BibleOperations } from "./bible.ts";
+import { readKind } from "./book-kind.ts";
+import { applyWrites } from "./operations.ts";
+import { descriptionMoves, type TextChange } from "./picture-descriptions.ts";
 import { moduleServices, type ModuleService } from "./modules.ts";
 import { Checkpoints } from "./checkpoints.ts";
 import { ManuscriptOperations } from "./manuscript.ts";
 import { Committer, type CommitStatus, type CommitterOptions } from "./committer.ts";
-import { atomicWrite, FileError, hashText, IMAGES_DIR, imageVersion, isVisible, readText, servableImage, sniffImage, writableImagePath, writablePath, type TextFile, type WriteHooks } from "./files.ts";
+import { atomicWrite, FileError, hashText, IMAGES_DIR, imageVersion, isVisible, readText, sniffImage, writableImagePath, writablePath, type TextFile, type WriteHooks } from "./files.ts";
 import type { Library } from "./library.ts";
 import { bookSource, filesPort, gitPort } from "./ports.ts";
 import { githubRepoOf, type GitHub, type GitHubRepo } from "./github.ts";
@@ -94,8 +97,6 @@ export class NovelWorkspace {
   /** Changes to the sync or commit status so far, and which opening of the workspace they're counted from. */
   #syncRevision = 0;
   readonly #run = crypto.randomUUID();
-  /** Pictures the prose stopped naming, their files deleted: kept so a save that names one again (an Undo) brings it back. */
-  #dropped = new Map<string, { full: string; bytes: Uint8Array }>();
 
   /** The book in `root`, its kind read first (`kind` is kept, and read again when its manifest changes). */
   static async open(root: string, options: WorkspaceOptions = {}): Promise<NovelWorkspace> {
@@ -281,19 +282,39 @@ export class NovelWorkspace {
       if ((current?.hash ?? null) !== base) return { ok: false, current };
       const hash = hashText(content);
       if (current?.hash === hash) return { ok: true, hash };
-      // Recorded before the write, since the watcher may see the file before atomicWrite returns.
-      if (announce) this.#written.delete(path);
-      else this.#written.set(path, hash);
-      try {
-        await atomicWrite(full, content, hooks);
-      } catch (e) {
-        this.#written.delete(path);
-        throw e;
-      }
-      await this.#prosePictures(path, current?.content ?? "", content);
+      const save = async () => {
+        // Recorded before the write, since the watcher may see the file before atomicWrite returns.
+        if (announce) this.#written.delete(path);
+        else this.#written.set(path, hash);
+        try {
+          await atomicWrite(full, content, hooks);
+        } catch (e) {
+          this.#written.delete(path);
+          throw e;
+        }
+      };
+      const before = current?.content ?? null;
+      if (before?.includes(`${IMAGES_DIR}/`) || content.includes(`${IMAGES_DIR}/`)) await this.#withDescriptions({ path, before, after: content }, save);
+      else await save();
       this.committer?.notify();
       return { ok: true, hash };
     }));
+  }
+
+  /**
+   * Save a text or a board that shows pictures, or did, and move the pictures' own descriptions with it
+   * (D36). One the change lets go is kept before the text is saved, and one the text has now is dropped
+   * after, so a crash between the two never loses it. The watcher reports the descriptions' file, as the
+   * page didn't write it.
+   */
+  #withDescriptions(change: TextChange, save: () => Promise<void>): Promise<void> {
+    return this.#locked("the pictures' descriptions", async () => {
+      const { writes, keeps } = await descriptionMoves(this.root, [change], { kind: this.kind });
+      if (keeps) await applyWrites(this.root, writes);
+      await save();
+      // The text is saved whatever comes of this: a line left behind is passed over for the text's own.
+      if (!keeps) await applyWrites(this.root, writes).catch(() => {});
+    });
   }
 
   /**
@@ -305,57 +326,12 @@ export class NovelWorkspace {
     return this.#locked(IMAGES_DIR, () => this.#shared(async () => {
       const format = sniffImage(bytes);
       if (!format) throw new FileError("NOT_IMAGE", "That isn't a JPEG or PNG image.");
-      const names = (await filesPort().list(filesPort().join(this.root, IMAGES_DIR))).map((e) => e.path);
-      // A dropped picture's name stays taken, so an Undo can bring it back.
-      const taken = new Set([...names, ...[...this.#dropped.keys()].map((p) => p.slice(IMAGES_DIR.length + 1))]);
+      const taken = new Set((await filesPort().list(filesPort().join(this.root, IMAGES_DIR))).map((e) => e.path));
       const path = `${IMAGES_DIR}/${uniqueFileName(name.trim() ? slugify(name) : "picture", format.ext, taken)}`;
       await atomicWrite(await writableImagePath(this.root, path, bytes), bytes);
       this.committer?.notify();
       return { path };
     }));
-  }
-
-  /**
-   * After a piece, a note or a module's file (a mood board) is saved (#200, #206): a picture it no longer
-   * shows, that nothing else in the book shows (a piece, a note, an entry, the cover, a board), has its
-   * file deleted (no picture is left behind in images/); one it shows again whose file this deleted is
-   * put back.
-   */
-  async #prosePictures(path: string, before: string, after: string): Promise<void> {
-    const { content, notes } = this.kind.folders;
-    const prose = (path.startsWith(`${content}/`) || path.startsWith(`${notes}/`)) && path.endsWith(".md");
-    const fileType = fileTypesOf(this.kind).find((t) => t.pictures && path.startsWith(`${t.folder}/`) && path.endsWith(".yaml"));
-    if (!prose && !fileType) return;
-    const shownBy = (text: string): string[] => {
-      if (prose) return pictures(text).flatMap((p) => picturePath(p.src) ?? []);
-      const parsed = parseYaml(text, path);
-      const data = parsed.data;
-      // A file that doesn't parse shows nothing anyone can tell: nothing is deleted for it.
-      return parsed.diagnostics.length || typeof data !== "object" || data === null || Array.isArray(data) ? [] : fileType!.pictures!(data as Record<string, unknown>);
-    };
-    if (fileType && parseYaml(after, path).diagnostics.length) return;
-    const named = (text: string) => new Set(shownBy(text));
-    const was = named(before);
-    const now = named(after);
-    for (const picture of now) {
-      const dropped = this.#dropped.get(picture);
-      if (!dropped) continue;
-      this.#dropped.delete(picture);
-      if (!(await servableImage(this.root, picture).catch(() => undefined))) await atomicWrite(dropped.full, dropped.bytes);
-    }
-    const gone = [...was].filter((p) => !now.has(p) && p.startsWith(`${IMAGES_DIR}/`));
-    if (!gone.length) return;
-    const novel = await loadBook(bookSource(this.root));
-    const kept = picturesShown(novel);
-    for (const picture of gone.filter((p) => !kept.has(p))) {
-      const image = await servableImage(this.root, picture).catch(() => undefined);
-      const bytes = image && (await filesPort().read(image.full));
-      if (!image || !bytes) continue;
-      await filesPort().remove(image.full);
-      this.#dropped.set(picture, { full: image.full, bytes });
-      // A few at most: enough for the Undo history of a session.
-      if (this.#dropped.size > 20) this.#dropped.delete(this.#dropped.keys().next().value!);
-    }
   }
 
   async #shared<T>(task: () => Promise<T>): Promise<T> {
@@ -532,12 +508,4 @@ async function moveFolders(root: string): Promise<void> {
   await moveTools(root).catch(() => {});
 }
 
-/**
- * A book's kind, from its manifest alone, without reading the rest: book.yaml's `kind`. A kind this
- * build doesn't ship, or none, reads as a novel here; nothing is written to such a book (tooNew).
- */
-export async function readKind(root: string): Promise<BookKind> {
-  const bytes = await filesPort().read(filesPort().join(root, MANIFEST));
-  const key = bytes === undefined ? undefined : (parseYaml(decoder.decode(bytes), MANIFEST).data as { kind?: unknown } | undefined)?.kind;
-  return (typeof key === "string" ? knownKind(key) : undefined) ?? kindByKey(NOVEL_KIND);
-}
+export { readKind } from "./book-kind.ts";
