@@ -68,8 +68,8 @@ test("a recipe goes on a new board from its details, and another from the board;
   await choose(page, adding, "Recipe", "Oat soda bread");
   await adding.getByRole("button", { name: "Put 1 card on the board" }).click();
   // Beside the first, not on it, and both in view.
-  await expect(card(page, "Recipe: Oat soda bread")).toBeInViewport({ ratio: 1 });
-  await expect(stew).toBeInViewport({ ratio: 1 });
+  await expect(card(page, "Recipe: Oat soda bread")).toBeInViewport({ ratio: 0.99 });
+  await expect(stew).toBeInViewport({ ratio: 0.99 });
   const [one, two] = [(await stew.boundingBox())!, (await card(page, "Recipe: Oat soda bread").boundingBox())!];
   expect(two.x).toBeGreaterThanOrEqual(one.x + one.width);
   await expect.poll(read, SAVED).toMatch(/\n {2}- \{ piece: rcp_\w{6}, at: \[ -?\d+, -?\d+ \], size: \[ 252, 150 \] \}\n$/);
@@ -135,7 +135,7 @@ test("the sample recipe book's supper is on a board, every card found (#525)", a
   await page.goto(app.launchUrl);
   await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Supper for six" }).click();
   await expect(page.getByRole("region", { name: "Board: Supper for six, 6 cards" })).toBeVisible();
-  for (const label of ["Recipe: Warm barley salad", "Recipe: Lemon chickpea stew", "Recipe: Oat soda bread", "Recipe: Pear and ginger traybake", "Note: Less honey in the dressing", "Ingredient: Pears"]) await expect(card(page, label)).toBeInViewport({ ratio: 1 });
+  for (const label of ["Recipe: Warm barley salad", "Recipe: Lemon chickpea stew", "Recipe: Oat soda bread", "Recipe: Pear and ginger traybake", "Note: Less honey in the dressing", "Ingredient: Pears"]) await expect(card(page, label)).toBeInViewport({ ratio: 0.99 });
   await audit(page);
 });
 

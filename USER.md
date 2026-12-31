@@ -352,6 +352,8 @@ Everything is reachable from the keyboard. **Ctrl+K** opens the command palette,
 
 ![The command palette](docs/screenshots/palette.png)
 
+**On a board**, Tab goes from card to card. The arrow keys move the card you're on, **Shift** with an arrow sizes it, **Enter** opens it, **Space** goes to its actions and **Delete** takes it off. **As a list**, at the top of the board, shows its cards one under another, where **Alt+↑** and **Alt+↓** put them in order; boards stay as lists on that device until you turn it off.
+
 ## Your files
 
 A book is a folder of plain files you can read and edit anywhere: on github.com, in a text editor, or by hand. A novel's look like this:

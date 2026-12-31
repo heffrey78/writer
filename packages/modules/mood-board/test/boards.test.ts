@@ -3,7 +3,7 @@ import { kindByKey, loadBook, memorySource, modulesOf, parseYaml, picturesShown,
 import { nodeSource } from "@writer/core/node";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { addCard, addCards, besideAll, BOARD, clearOf, boardFile, boardsOf, cardLine, lockCard, noteCards, NOTE_SIZE, PIECE_SIZE, pictureSize, placeCard, readBoard, readBoardText, reorderCard, takeOffCard, type BoardCard } from "../src/core/index.ts";
+import { addCard, addCards, besideAll, BOARD, clearOf, listed, listMove, moveCard, readingOrder, boardFile, boardsOf, cardLine, lockCard, noteCards, NOTE_SIZE, PIECE_SIZE, pictureSize, placeCard, readBoard, readBoardText, reorderCard, takeOffCard, type BoardCard } from "../src/core/index.ts";
 
 /** Mood boards in the format (#206): boards/<slug>.yaml, read, checked, and counted as showing pictures. */
 
@@ -298,6 +298,23 @@ cards:
   it("put cards from elsewhere to the right of everything on the board, level with its top; an empty board's at the origin (#208)", () => {
     expect(besideAll([])).toEqual([0, 0]);
     expect(besideAll([undefined, { kind: "entry", entry: "char_aaaaaa", at: [10, 50], size: [200, 100] }, { kind: "picture", picture: "images/a.jpg", at: [300, -20], size: [100, 100] }])).toEqual([440, -20]);
+  });
+
+  it("are read in the file's order, a note's pictures under it, and moved in that order a line at a time (#209)", () => {
+    const at = { at: [0, 0] as [number, number], size: [100, 100] as [number, number] };
+    const pic = (note: string, picture: string): BoardCard => ({ kind: "note-picture", note, picture, ...at });
+    const entry = (e: string): BoardCard => ({ kind: "entry", entry: e, ...at });
+    const cards = [pic("note_a", "images/1.png"), entry("npc_1"), { kind: "note", note: "note_a", wordsOnly: false, ...at } as BoardCard, undefined, pic("note_a", "images/2.png"), pic("note_b", "images/3.png"), entry("npc_2")];
+    expect(listed(cards)).toEqual([{ index: 1, under: [] }, { index: 2, under: [0, 4] }, { index: 5, under: [] }, { index: 6, under: [] }]);
+    expect(readingOrder(cards)).toEqual([1, 2, 0, 4, 5, 6]);
+    // Among the note's pictures, or the cards; not past either end.
+    expect([listMove(cards, 0, 1), listMove(cards, 4, 1), listMove(cards, 2, 1), listMove(cards, 1, -1)]).toEqual([4, undefined, 5, undefined]);
+
+    const text = "id: board_1\ntitle: T\ncards:\n  - a # one\n  - b\n  - c\n  - d";
+    expect(moveCard(text, 0, 2)).toBe("id: board_1\ntitle: T\ncards:\n  - b\n  - c\n  - a # one\n  - d");
+    expect(moveCard(text, 3, 1)).toBe("id: board_1\ntitle: T\ncards:\n  - a # one\n  - d\n  - b\n  - c\n");
+    expect([moveCard(text, 1, 1), moveCard(text, 1, 4), moveCard(text, -1, 0)]).toEqual([text, text, text]);
+    expect(moveCard("cards: [ a, b, c ]\n", 0, 1)).toMatch(/^cards: \[ ?b, a, c ?\]\n$/);
   });
 
   it("put a new card beside one it would hide, not on it; over a map, or one locked in place, it stays (#524)", () => {
