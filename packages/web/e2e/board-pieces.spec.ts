@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devices, type Page } from "@playwright/test";
@@ -14,15 +14,16 @@ const STEW = "recipes/01-weeknights/01-lemon-chickpea-stew.md";
 const LUNCH = "boards/new-years-lunch.yaml";
 const SAVED = { intervals: [100, 250] };
 
-/** The sample recipe book at its stew, with a board already there if its cards are given. */
+/** The sample recipe book without its own board, as one from before boards, or with one of the cards given. */
 async function recipes(page: Page, app: App, cards?: string[]) {
   const dir = app.bookRepo(example("sample-recipes"), "recipes");
+  rmSync(join(dir, "boards"), { recursive: true });
   if (cards) {
-    mkdirSync(join(dir, "boards"), { recursive: true });
+    mkdirSync(join(dir, "boards"));
     writeFileSync(join(dir, LUNCH), `id: board_1unch0\ntitle: New Year's lunch\ncards:${cards.length ? `\n${cards.map((c) => `  - ${c}\n`).join("")}` : " []\n"}`);
-    app.git(dir, "add", "-A");
-    app.git(dir, "commit", "-qm", "A board");
   }
+  app.git(dir, "add", "-A");
+  app.git(dir, "commit", "-qm", "Its boards");
   await app.restart(dir);
   await page.goto(app.launchUrl);
   await expect(page.getByRole("textbox", { name: "Chapter text" })).toBeVisible();
@@ -117,6 +118,25 @@ test("the palette puts a recipe on a board already there; one that's gone from t
   await tools.getByRole("button", { name: "Take off the board" }).click();
   await expect(gone).toHaveCount(0);
   await expect.poll(read, SAVED).not.toContain("rcp_zzzzzz");
+});
+
+test("a recipe book from before boards has the page under Kitchen, in a cook's words, with nothing to convert (#525)", async ({ page, app }) => {
+  const { dir } = await recipes(page, app);
+  await page.getByRole("navigation", { name: "Views" }).getByRole("group", { name: "Kitchen" }).getByRole("link", { name: "Boards", exact: true }).click();
+  await expect(page.getByText("No boards yet. A board holds recipes, notes, pictures and entries, placed where you want them: one for a dinner, a party or a week of meals.")).toBeVisible();
+  await audit(page);
+  expect(app.git(dir, "status", "--porcelain").trim()).toBe("");
+  await palette(page, "new board");
+  await expect(page.getByRole("dialog", { name: "New board" })).toBeVisible();
+});
+
+test("the sample recipe book's supper is on a board, every card found (#525)", async ({ page, app }) => {
+  await app.restart(app.bookRepo(example("sample-recipes"), "recipes"));
+  await page.goto(app.launchUrl);
+  await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Supper for six" }).click();
+  await expect(page.getByRole("region", { name: "Board: Supper for six, 6 cards" })).toBeVisible();
+  for (const label of ["Recipe: Warm barley salad", "Recipe: Lemon chickpea stew", "Recipe: Oat soda bread", "Recipe: Pear and ginger traybake", "Note: Less honey in the dressing", "Ingredient: Pears"]) await expect(card(page, label)).toBeInViewport({ ratio: 1 });
+  await audit(page);
 });
 
 test("a campaign's scenes go on its boards in its own words, with nothing of cooking", async ({ page, app }) => {

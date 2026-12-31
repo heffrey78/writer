@@ -3,6 +3,7 @@ import { backlinks, compileBook, entriesOf, graphTypes, kindByKey, layoutOf, loa
 import { snapshots } from "@writer/core/snapshots";
 import { nodeSource } from "@writer/core/node";
 import { render } from "@writer/export";
+import { boardsOf } from "@writer/module-mood-board/core";
 import { strFromU8, unzipSync } from "fflate";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { describe, expect, it } from "vitest";
@@ -53,6 +54,19 @@ describe("the Recipe book", () => {
     expect(entriesOf(book, book.pieces[2]!, "source")).toEqual(["src_te0car"]);
     expect(backlinks(book, "ing_1em0n0").scenes.map((s) => s.scene.title)).toEqual(["Lemon chickpea stew", "Warm barley salad"]);
     expect(graphTypes(book)).toEqual(["ingredient", "source"]);
+  });
+
+  it("has a board of a meal: its recipes, a note and an ingredient, all in the book", async () => {
+    const book = await loadBook(nodeSource(SAMPLE));
+    const [supper, ...others] = boardsOf(book);
+    expect(others).toEqual([]);
+    expect(supper!.title).toBe("Supper for six");
+    expect(supper!.cards.map((c) => c.kind)).toEqual(["piece", "note", "piece", "piece", "piece", "entry"]);
+  });
+
+  it("has Boards under Kitchen, and its own words for what one's for; the other kinds keep theirs", () => {
+    expect(recipes.sidebar![0]!.pages).toContain("boards");
+    expect(KINDS.filter((k) => k.words.board).map((k) => k.key)).toEqual(["recipes"]);
   });
 
   it("draws which recipes use each ingredient, and what swaps for what", async () => {

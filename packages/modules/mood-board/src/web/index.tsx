@@ -72,7 +72,7 @@ function BoardsList({ novelId, novel }: { novelId: string; novel: Book }) {
           ))}
         </ul>
       ) : (
-        <p className="text-muted">No boards yet. A board holds pictures, notes and entries, placed where you want them: one for a place, a faction or an arc.</p>
+        <p className="text-muted">No boards yet. {novel.kind.words.board ?? "A board holds pictures, notes and entries, placed where you want them: one for a place, a faction or an arc."}</p>
       )}
     </div>
   );

@@ -245,7 +245,7 @@ describe.each([
   it("and its vendored validator reads mood boards as the app does, or leaves them alone where the kind has none (#206)", async () => {
     const copy = join(tmp, `boards-${kind}`);
     cpSync(join(repo, sample), copy, { recursive: true });
-    mkdirSync(join(copy, "boards"));
+    mkdirSync(join(copy, "boards"), { recursive: true });
     writeFileSync(join(copy, "boards/the-belfry.yaml"), "id: board_be1fry\ntitle: The Belfry\ncards:\n  - { note: note_zzzzzz, at: [ 0, 0 ], size: [ 200, 150 ] }\n  - { picture: images/gone.jpg, at: [ 240, 0 ], size: [ 200, 150 ] }\n  - { picture: none, at: [ 480, 0 ], size: [ 200, 150 ] }\n  - { piece: scn_zzzzzz, at: [ 720, 0 ], size: [ 200, 150 ] }\n");
     const r = node([join(dir, ".github/writer/validate.mjs"), copy, "--json"]);
     const app = await validate(nodeSource(copy));

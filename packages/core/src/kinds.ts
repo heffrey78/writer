@@ -277,6 +277,8 @@ export interface BookKind extends Noun {
     };
     /** What a sentence calls what's being told: "story" ("when the story changes"). Without it, the book's word. */
     subject?: string;
+    /** What its Boards page says of a board while it has none, where its books have boards. Without it, one for a place, a faction or an arc. */
+    board?: string;
     /** What its tasks are called (D26): a journal's and a campaign's "To do". Without it, "Task" and "Tasks". */
     tasks?: Noun;
     /** The Tasks page's heading for what's due now: "Today", "Before the next session". Without it, "Now". */

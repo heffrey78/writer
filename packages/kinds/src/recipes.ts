@@ -16,6 +16,7 @@ export const recipes: BookKind = {
   // A recipe's title is its heading in the compiled book.
   piece: { key: "recipe", label: "Recipe", plural: "Recipes", prefix: "rcp", list: "recipes", headed: true, template: "## Ingredients\n\n## Method\n" },
   words: {
+    board: "A board holds recipes, notes, pictures and entries, placed where you want them: one for a dinner, a party or a week of meals.",
     content: { label: "Recipes", plural: "Recipes" },
     codex: { label: "Index", plural: "Indexes", article: "an" },
     entity: { label: "Entry", plural: "Entries", article: "an" },
