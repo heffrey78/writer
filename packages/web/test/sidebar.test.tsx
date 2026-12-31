@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { BASE_SIDEBAR, kindByKey, type BookKind } from "@writer/core";
+import { barPages, BASE_SIDEBAR, kindByKey, type BookKind } from "@writer/core";
 import { campaign, journal, KINDS, nonfiction, novel } from "@writer/kinds";
 import { citationsWeb } from "@writer/module-citations/web";
 import { dailyWeb } from "@writer/module-daily/web";
@@ -75,6 +75,19 @@ describe("the sidebar", () => {
     // An arranged sidebar that names issues keeps its place for Tasks.
     expect(groups(kindByKey("nonfiction"), { groups: { revise: ["issues"] } }).find((g) => g.key === "revise")!.places[0]!.label).toBe("Tasks");
     expect(homeOf({ ...kindByKey("journal"), home: "issues" })).toBe("tasks");
+  });
+
+  it("puts Boards on a recipe book's bottom bar, its outline in More; a bar the writer arranged stays, and so do the other kinds' (#521)", () => {
+    const bar = (key: string, mine?: string[]) => barPages(kindByKey(key), mine && { bar: mine }, kindByKey(key).home).slice(0, 3);
+    expect(bar("recipes")).toEqual(["index", "notes", "boards"]);
+    expect(groups(kindByKey("recipes")).flatMap((g) => g.places.map((p) => p.key))).toContain("outline");
+    expect(bar("recipes", ["outline", "index", "notes"])).toEqual(["outline", "index", "notes"]);
+    expect(Object.fromEntries(["novel", "journal", "campaign", "nonfiction"].map((k) => [k, bar(k)]))).toEqual({
+      novel: ["outline", "notes", "index"],
+      journal: ["calendar", "notes", "index"],
+      campaign: ["index", "notes", "outline"],
+      nonfiction: ["outline", "index", "notes"],
+    });
   });
 
   it("shows every page a shipped kind names", () => {

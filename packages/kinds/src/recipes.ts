@@ -69,7 +69,8 @@ export const recipes: BookKind = {
     { key: "kitchen", label: "Kitchen", pages: ["index", "notes", "boards", "pictures", "issues"] },
     { key: "book", label: "The book", pages: ["outline", "story-map", "relationships", "progress", "compare"] },
   ],
-  bar: ["index", "notes", "outline"],
+  // Recipes aren't in an order that tells a story: the outline is in More (#521).
+  bar: ["index", "notes", "boards"],
   // Which ingredients stand in for which, and nothing else to filter out.
   graphTypes: ["ingredient", "source"],
   issueKinds: [
