@@ -49,10 +49,10 @@ import {
   type YamlEdit,
 } from "@writer/core";
 import { Scalar } from "yaml";
-import { unionWrites, withProse } from "./bible.ts";
+import { withProse } from "./bible.ts";
 import { hashText } from "./files.ts";
 import type { Library } from "./library.ts";
-import { applyWrites, OperationError, transaction, type FileWrite, type OperationResult } from "./operations.ts";
+import { applyWrites, OperationError, transaction, unionWrites, type FileWrite, type OperationResult } from "./operations.ts";
 import { bookSource, filesPort, host } from "./ports.ts";
 import { readKind, type Workspaces } from "./workspace.ts";
 

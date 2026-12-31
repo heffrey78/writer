@@ -53,7 +53,7 @@ export function pictureWord(shape: PictureShape): string {
  * once if it's too large or not an image), `choose` one, or `recrop` the saved one, then frame it in
  * the dialog. `element` holds the file chooser and the dialog; render it once.
  */
-export function usePictureFlow({ book, name, shape, onSave }: { book: string; name: string; shape: PictureShape; onSave: (picture: Blob, focus: [number, number] | undefined) => Promise<unknown> }): {
+export function usePictureFlow({ book, name, shape, onSave }: { book: string; name: string; shape: PictureShape; onSave: (picture: Blob, focus: [number, number] | undefined, recrop: boolean) => Promise<unknown> }): {
   take: (file: File | null | undefined) => void;
   choose: () => void;
   recrop: (url: string, path: string, focus: [number, number] | undefined) => Promise<void>;
@@ -76,7 +76,7 @@ export function usePictureFlow({ book, name, shape, onSave }: { book: string; na
     try {
       const res = await fetch(url);
       if (!res.ok) throw new Error(`Couldn't open the ${word}: HTTP ${res.status}`);
-      setSource({ source: { blob: await res.blob(), name: path.split("/").at(-1)! }, focus });
+      setSource({ source: { blob: await res.blob(), name: path.split("/").at(-1)!, saved: true }, focus });
     } catch (e) {
       setProblem(e instanceof Error ? e.message : String(e));
     }
@@ -149,7 +149,7 @@ export function PictureSlot({
   shape: PictureShape;
   image: string | undefined;
   focus?: [number, number] | undefined;
-  onSave: (picture: Blob, focus: [number, number] | undefined) => Promise<unknown>;
+  onSave: (picture: Blob, focus: [number, number] | undefined, recrop: boolean) => Promise<unknown>;
   onRemove: () => Promise<unknown>;
   className?: string;
 }) {
@@ -211,7 +211,7 @@ export function PictureSlot({
         open={removing}
         onOpenChange={setRemoving}
         title={`Remove the ${word}?`}
-        description={image?.startsWith("images/") ? `${alt} is taken away, and its file deleted from images/. The ${w.book.one}'s history keeps it.` : `${alt} is taken away; its file stays where it is.`}
+        description={image?.startsWith("images/") ? `${alt} is taken away. The picture stays in the ${w.book.one}, on the Pictures page.` : `${alt} is taken away; its file stays where it is.`}
         action="Remove"
         danger
         onConfirm={() => void onRemove().catch((e: unknown) => setProblem(e instanceof Error ? e.message : String(e)))}

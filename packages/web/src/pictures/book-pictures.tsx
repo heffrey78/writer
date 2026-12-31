@@ -3,6 +3,7 @@ import { fileTypesOf, pictureUses, vocabulary, type Book } from "@writer/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, keys } from "../api.ts";
+import { useCommands } from "../commands.ts";
 import { modulePictureFiles } from "../modules.tsx";
 import { useNotice } from "../novel/notice.tsx";
 import type { Workspace } from "../novel/workspace.ts";
@@ -11,12 +12,15 @@ import { Confirm } from "../ui/confirm.tsx";
 import { Modal } from "../ui/dialog.tsx";
 import { Picker, type PickerItem } from "../ui/picker.tsx";
 import type { PictureRef } from "./actions.ts";
-import { useBookPictures, type Asking } from "./book-pictures-store.ts";
+import { AddPicturesDialog } from "./add-pictures.tsx";
+import { addPictures, focusPicture, useBookPictures, type Asking } from "./book-pictures-store.ts";
+import { DescribePictureDialog } from "./describe-picture.tsx";
 import { labelOfUse } from "./uses.ts";
 
 /*
  * What the picture menu does to the whole book (#372): Copy to… another place, and Delete from the
- * book, every use and the file. Asked about in a dialog the book's page keeps; each is one change
+ * book, every use and the file; and what the Pictures page does besides, Add pictures and Describe…
+ * (#530). Asked about in a dialog the book's page keeps; each is one change
  * that the notice's Undo takes back.
  */
 
@@ -34,10 +38,14 @@ const sizeOf = (url: string | undefined) =>
 
 /** The dialogs, on a book's page. */
 export function BookPictureDialogs({ novelId, novel, workspace }: { novelId: string; novel: Book; workspace: Workspace | undefined }) {
-  const { copying, deleting } = useBookPictures();
+  const { copying, deleting, describing, adding } = useBookPictures();
+  const w = vocabulary(novel.kind);
+  useCommands(() => [{ id: "pictures.add", title: `Add pictures to the ${w.book.one}…`, group: "Book", keywords: ["image", "photo", "gallery", "upload"], run: () => addPictures() }], [w.book.one]);
   return (
     <>
       {copying && <CopyToDialog key={copying.picture.path} novelId={novelId} novel={novel} workspace={workspace} asking={copying} />}
+      {describing && <DescribePictureDialog key={describing.picture.path} novelId={novelId} asking={describing} />}
+      {adding && <AddPicturesDialog novelId={novelId} novel={novel} files={adding.files} />}
       {deleting && <DeleteDialog key={deleting.picture.path} novelId={novelId} novel={novel} workspace={workspace} asking={deleting} />}
     </>
   );
@@ -111,7 +119,7 @@ function CopyToDialog({ novelId, novel, workspace, asking }: { novelId: string; 
 }
 
 function DeleteDialog({ novelId, novel, workspace, asking }: { novelId: string; novel: Book; workspace: Workspace | undefined; asking: Asking }) {
-  const { picture, refocus } = asking;
+  const { picture, refocus, beside } = asking;
   const w = vocabulary(novel.kind);
   const { refresh, show, undo } = useUndo(novelId);
   const [busy, setBusy] = useState(false);
@@ -136,6 +144,7 @@ function DeleteDialog({ novelId, novel, workspace, asking }: { novelId: string; 
     } finally {
       setBusy(false);
       useBookPictures.setState({ deleting: undefined });
+      if (beside) focusPicture(beside);
     }
   };
   return (
@@ -156,7 +165,7 @@ function DeleteDialog({ novelId, novel, workspace, asking }: { novelId: string; 
             </span>
           </>
         ) : (
-          "Nothing uses it. Its file is deleted."
+          "It's not used anywhere. Its file is deleted."
         )
       }
       action="Delete"

@@ -243,12 +243,15 @@ The bible's pictures and the book's cover live in `images/` (format spec, "`imag
 
 | Endpoint | Does | Commit |
 |---|---|---|
-| `PUT /bible/entities/:id/picture?base=&focus=x,y` | Saves the picture as `images/<slug of the name>.jpg` (or `.png`; `-2`, `-3`… if another file has the name) and sets the entry's `image` and `image_focus` (or removes `image_focus` without `focus`). A picture it had in `images/` is replaced: the same file when the name and format match, otherwise deleted. `base` is the entry file's hash. → `{ image, file, commit }` | `Bible: add a picture of Ada Varn` / `Bible: change the picture of …` |
-| `POST /bible/entities/:id/picture/delete` `{ base }` | Clears `image` and `image_focus` and deletes the file | `Bible: remove the picture of …` |
+| `PUT /bible/entities/:id/picture?base=&focus=x,y` | Saves the picture as `images/<slug of the name>.jpg` (or `.png`; `-2`, `-3`… if another file has the name) and sets the entry's `image` and `image_focus` (or removes `image_focus` without `focus`). A picture it had stays in `images/`, and the new one gets a name of its own; with `recrop=1` the new crop is written over the same file. `base` is the entry file's hash. → `{ image, file, commit }` | `Bible: add a picture of Ada Varn` / `Bible: change the picture of …` |
+| `POST /bible/entities/:id/picture/delete` `{ base }` | Clears `image` and `image_focus`; the file stays | `Bible: remove the picture of …` |
 | `PUT /cover` | Saves `images/cover.jpg` (or `.png`) and sets `cover:` in book.yaml; the library entry is read again, for the shelf. → `{ cover, commit }` | `Add a cover to the book` / `Change the book's cover` |
-| `POST /cover/delete` | Removes `cover:` and deletes the file | `Remove the book's cover` |
+| `POST /cover/delete` | Removes `cover:`; the file stays | `Remove the book's cover` |
+| `PUT /pictures?description=&name=` | Adds a picture nothing uses yet, named from its description or else its file's name, with its description in `images/_descriptions.yaml` | |
+| `POST /pictures/describe` `{ path, description }` | Describes a picture that no text or board describes | |
+| `POST /pictures/delete` `{ path }` | Deletes a picture: every use of it, its description and its file | |
 
-Only files in `images/` that nothing else shows are deleted: a picture the author keeps elsewhere (`bible/images/…`), or one another entry or the cover also shows, stays. Deleting an entry deletes its picture in the same commit. `transaction` writes bytes as well as text, so each of these is one commit like any other operation.
+Only `POST /pictures/delete` deletes a picture's file (D36): removing or changing one, or deleting the entry, note or board that shows it, leaves the file. `transaction`, and a save of a text or a board, move descriptions in and out of `images/_descriptions.yaml` as a picture's last description goes or its first arrives (`picture-descriptions.ts`). `transaction` writes bytes as well as text, so each of these is one commit like any other operation.
 
 `GET /images/<path>` serves `images/<path>` with its media type by extension: `.jpg`, `.jpeg`, `.png`, `.webp` and `.gif`, never SVG (it can carry script), with `X-Content-Type-Options: nosniff`. Anything else, any path outside `images/` (the path rules of [Novel files](#novel-files) apply) and symbolic links are `400 BAD_PATH`. The `ETag` is the file's size and modification time, with `Cache-Control: no-cache`: the browser checks it each time, and gets `304` while it's unchanged. The model's `images` gives the same version for each picture the cover and entries name in `images/`, so the app puts it in the URL and a replaced picture is never shown from the cache.
 

@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { appendPicture, bookPictures, loadBook, pictureUses, picturesShown, removePictureFromText, replacePictureInText, shownPictures, type Book } from "../src/index.ts";
+import { appendPicture, bookPictures, loadBook, pictureUses, picturesShown, readPictureDescriptions, setPictureDescription, removePictureFromText, replacePictureInText, shownPictures, type Book } from "../src/index.ts";
 import { nodeSource } from "../src/node.ts";
 
 /** Reading the pictures a book shows (#200, #202). */
@@ -104,5 +104,44 @@ describe("replacePictureInText and appendPicture", () => {
     expect(appendPicture("One.", pic)).toBe("One.\n\n![Ben's \\[plans\\]](/images/plans.jpg)\n");
     expect(appendPicture("One.\n\n", pic)).toBe("One.\n\n![Ben's \\[plans\\]](/images/plans.jpg)\n");
     expect(appendPicture("---\nid: x\n---\n", pic)).toBe("---\nid: x\n---\n![Ben's \\[plans\\]](/images/plans.jpg)\n");
+  });
+});
+
+describe("pictures' own descriptions (D36)", () => {
+  const sample = () => loadBook(nodeSource(join(import.meta.dirname, "../../../examples/sample-novel")));
+  const FILE = "images/_descriptions.yaml";
+
+  it("are read a line at a time, one that isn't one reported and passed over", () => {
+    const { items, diagnostics } = readPictureDescriptions('# Mine\n- { picture: images/a.jpg, description: "A: b" }\n- { picture: images/b.jpg }\nnonsense\n- { picture: images/c.jpg, description: See }\n');
+    expect(items).toEqual([
+      { picture: "images/a.jpg", description: "A: b", line: 2 },
+      { picture: "images/c.jpg", description: "See", line: 5 },
+    ]);
+    expect(diagnostics.map((d) => [d.code, d.severity, d.file, d.line])).toEqual([["W_PICTURE_DESCRIPTION", "warning", FILE, 3], ["W_PICTURE_DESCRIPTION", "warning", FILE, 4]]);
+  });
+
+  it("any description is kept on one line and read back as it was, the rest of the file untouched", () => {
+    fc.assert(
+      fc.property(fc.string({ unit: "grapheme" }), fc.string({ unit: "grapheme" }), (description, other) => {
+        const said = description.trim();
+        fc.pre(said !== "" && other.trim() !== "");
+        const first = setPictureDescription(undefined, "images/o.jpg", other);
+        const text = setPictureDescription(first, "images/a “b”.jpg", description);
+        expect(text.startsWith(first)).toBe(true);
+        expect(readPictureDescriptions(text).items.map((i) => [i.picture, i.description])).toEqual([["images/o.jpg", other.trim()], ["images/a “b”.jpg", said]]);
+        expect(setPictureDescription(text, "images/a “b”.jpg", null)).toBe(first);
+      }),
+    );
+  });
+
+  it("name a picture no text describes, over the entry it's a portrait of; a text's own comes first", async () => {
+    const book = await sample();
+    const entry = { ...book.entities[0]!, image: "images/a.jpg" };
+    const portrait: Book = { ...book, entities: [entry, ...book.entities.slice(1)] };
+    const alt = (b: Book) => bookPictures(b).find((p) => p.path === "images/a.jpg")!.alt;
+    expect(alt(portrait)).toBe(entry.name);
+    const own: Book = { ...portrait, pictureDescriptions: [{ picture: "images/a.jpg", description: "Ada at the mill", line: 1 }] };
+    expect(alt(own)).toBe("Ada at the mill");
+    expect(alt({ ...own, notes: [{ ...book.notes[0]!, body: "![Ada](/images/a.jpg)" }] })).toBe("Ada");
   });
 });

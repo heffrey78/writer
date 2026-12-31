@@ -1,3 +1,4 @@
+import type { PictureDescription } from "./picture-descriptions.ts";
 import { bracketed, type BracketRule } from "./bracketed.ts";
 import type { EntityTypeDef } from "./ids.ts";
 import type { BookKind } from "./kinds.ts";
@@ -55,6 +56,8 @@ export interface Book {
   notNames: NotName[];
   /** Entries that look alike but aren't the same ("They're different", D19), each pair in order: the index's different.yaml. */
   different: [string, string][];
+  /** What pictures show, where nothing that shows them says (D36): images/_descriptions.yaml. */
+  pictureDescriptions: PictureDescription[];
   /** Diagnostics found while loading (parse, schema and structure problems). */
   diagnostics: Diagnostic[];
 }
@@ -492,8 +495,8 @@ export function shownPictures(body: string): ShownPicture[] {
 /**
  * The pictures `book` shows, as repository paths: its cover, its entries' pictures, those in the
  * prose of its pieces, notes and modules' records (#200), and those its modules' files show (a mood
- * board's, #206). A picture's file is deleted only when it
- * isn't here. `except`: the entry whose own picture doesn't count ("novel" for the cover), as it goes.
+ * board's, #206). `except`: the entry whose own
+ * picture doesn't count ("novel" for the cover), as it changes.
  */
 export function picturesShown(book: Book, { except }: { except?: string } = {}): Set<string> {
   const shown = new Set<string>();

@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
-import { loadBook, validate } from "@writer/core";
+import { loadBook, readPictureDescriptions, validate } from "@writer/core";
 import { nodeSource } from "@writer/core/node";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { BibleOperations, createServer, hashText, Library, NovelWorkspace, sessionCookie } from "../src/index.ts";
@@ -60,9 +60,12 @@ const read = (path: string) => readFileSync(join(dir, path), "utf8");
 const hash = (path: string) => hashText(readFileSync(join(dir, path)));
 const lastCommit = () => gitIn(dir, "log", "-1", "--format=%s").trim();
 const changedInLastCommit = () => gitIn(dir, "show", "--name-status", "--format=", "HEAD").trim().split("\n").sort();
+const OWN = "images/_descriptions.yaml";
+/** The pictures' own descriptions, as they're read. */
+const described = () => (existsSync(join(dir, OWN)) ? Object.fromEntries(readPictureDescriptions(read(OWN)).items.map((d) => [d.picture, d.description])) : {});
 const commits = () => Number(gitIn(dir, "rev-list", "--count", "HEAD").trim());
 const clean = () => expect(gitIn(dir, "status", "--porcelain")).toBe("");
-const images = () => (existsSync(join(dir, "images")) ? gitIn(dir, "ls-files", "images").trim().split("\n").filter(Boolean) : []);
+const images = () => (existsSync(join(dir, "images")) ? gitIn(dir, "ls-files", "images").trim().split("\n").filter((f) => f && f !== OWN) : []);
 const warnings = async () => (await validate(nodeSource(dir))).diagnostics.filter((d) => d.code === "W_MISSING_IMAGE");
 
 describe("an entry's picture", () => {
@@ -82,17 +85,40 @@ describe("an entry's picture", () => {
     expect(await warnings()).toEqual([]);
   });
 
-  it("replaces the file when the picture changes, and takes a PNG's extension, leaving nothing behind", async () => {
+  it("keeps the picture it had when it changes, described by the entry's name (D36)", async () => {
     await bible.setPicture(ADA, hash(ADA_FILE), jpeg(1));
-    await bible.setPicture(ADA, hash(ADA_FILE), jpeg(2), [0.5, 0.5]);
+    const { image } = await bible.setPicture(ADA, hash(ADA_FILE), jpeg(2), [0.5, 0.5]);
     expect(lastCommit()).toBe("Bible: change the picture of Ada Varn");
+    expect(image).toBe("images/ada-varn-2.jpg");
+    expect(readFileSync(join(dir, "images/ada-varn.jpg"))).toEqual(jpeg(1));
+    expect(described()).toEqual({ "images/ada-varn.jpg": "Ada Varn" });
+    expect(read(".gitattributes")).toContain("images/_descriptions.yaml merge=union\n");
+    clean();
+  });
+
+  it("is written over when it's the same one cropped again, a PNG's extension taken, unless something else shows it", async () => {
+    await bible.setPicture(ADA, hash(ADA_FILE), jpeg(1));
+    await bible.setPicture(ADA, hash(ADA_FILE), jpeg(2), [0.5, 0.5], { recrop: true });
     expect(changedInLastCommit()).toEqual([`M\t${ADA_FILE}`, "M\timages/ada-varn.jpg"]);
-    expect(readFileSync(join(dir, "images/ada-varn.jpg"))).toEqual(jpeg(2));
-    // A PNG now (a picture with transparency): the JPEG goes.
-    const { image } = await bible.setPicture(ADA, hash(ADA_FILE), png());
+    const { image } = await bible.setPicture(ADA, hash(ADA_FILE), png(), undefined, { recrop: true });
     expect(image).toBe("images/ada-varn.png");
     expect(images()).toEqual(["images/ada-varn.png"]);
     expect(read(ADA_FILE)).not.toContain("image_focus");
+    expect(described()).toEqual({});
+    await bible.updateEntity(BEN, hash(BEN_FILE), { image: "images/ada-varn.png" });
+    await bible.setPicture(ADA, hash(ADA_FILE), png(3, 3), undefined, { recrop: true });
+    expect(images()).toEqual(["images/ada-varn-2.png", "images/ada-varn.png"]);
+    clean();
+  });
+
+  it("keeps the description it was given when cropping it again renames its file", async () => {
+    const { image: before } = await bible.setPicture(ADA, hash(ADA_FILE), jpeg(1));
+    writeFileSync(join(dir, "images/_descriptions.yaml"), `- { picture: "${before}", description: "Ada at the lock" }\n`);
+    gitIn(dir, "add", "-A");
+    gitIn(dir, "commit", "-qm", "A description");
+    const { image } = await bible.setPicture(ADA, hash(ADA_FILE), png(), undefined, { recrop: true });
+    expect(images()).toContain("images/ada-varn.png");
+    expect(described()).toEqual({ [image]: "Ada at the lock" });
     clean();
   });
 
@@ -106,14 +132,18 @@ describe("an entry's picture", () => {
     expect(readFileSync(join(dir, "images/ada-varn.jpg"))).toEqual(jpeg(9));
   });
 
-  it("is removed with its file, as one commit", async () => {
+  it("removed, stays in the book under the entry's name, as one commit that undoes", async () => {
     await bible.setPicture(ADA, hash(ADA_FILE), jpeg(), [0.5, 0.2]);
-    const { commit } = await bible.removePicture(ADA, hash(ADA_FILE));
-    expect(commit).not.toBeNull();
+    const before = read(ADA_FILE);
+    const { commit, files } = await bible.removePicture(ADA, hash(ADA_FILE));
     expect(lastCommit()).toBe("Bible: remove the picture of Ada Varn");
-    expect(changedInLastCommit()).toEqual(["D\timages/ada-varn.jpg", `M\t${ADA_FILE}`]);
     expect(read(ADA_FILE)).not.toMatch(/image/);
-    expect(existsSync(join(dir, "images"))).toBe(false);
+    expect(images()).toEqual(["images/ada-varn.jpg"]);
+    expect(described()).toEqual({ "images/ada-varn.jpg": "Ada Varn" });
+    clean();
+    await bible.undo(commit!, files);
+    expect(read(ADA_FILE)).toBe(before);
+    expect(described()).toEqual({});
     clean();
   });
 
@@ -133,12 +163,14 @@ describe("an entry's picture", () => {
     clean();
   });
 
-  it("goes with its entry when the entry is deleted", async () => {
+  it("stays when its entry is deleted, described by the entry's name", async () => {
     const { id } = await bible.createEntity("character", { name: "Ilse Varn" });
     const file = "bible/characters/ilse-varn.md";
     await bible.setPicture(id, hash(file), jpeg());
     await bible.deleteEntity(id, hash(file));
-    expect(changedInLastCommit()).toEqual([`D\t${file}`, "D\timages/ilse-varn.jpg"]);
+    expect(existsSync(join(dir, file))).toBe(false);
+    expect(images()).toEqual(["images/ilse-varn.jpg"]);
+    expect(described()).toEqual({ "images/ilse-varn.jpg": "Ilse Varn" });
     clean();
   });
 
@@ -164,12 +196,12 @@ describe("the book's cover", () => {
 
     await bible.setCover(png());
     expect(lastCommit()).toBe("Change the book's cover");
-    expect(images()).toEqual(["images/cover.png"]);
+    expect(images(), "the one before stays (D36)").toEqual(["images/cover.jpg", "images/cover.png"]);
 
     await bible.removeCover();
     expect(lastCommit()).toBe("Remove the book's cover");
     expect(read("book.yaml")).toBe(yaml);
-    expect(images()).toEqual([]);
+    expect(images()).toEqual(["images/cover.jpg", "images/cover.png"]);
     clean();
     expect(await warnings()).toEqual([]);
   });
@@ -214,38 +246,44 @@ describe("a picture in the prose (heffrey78/gh-writer#203)", () => {
     expect(existsSync(join(dir, "images"))).toBe(false);
   });
 
-  it("goes with the last scene that names it, and comes back with an Undo that names it again", async () => {
+  it("stays when the last scene that shows it lets it go, its description kept apart until a text has it again (D36)", async () => {
     const { path } = await ws.addPicture("The seal", jpeg(7));
     const line = `![The seal](/${path})`;
     await add(STATION, line);
     await add(BRIDGE, line);
     await without(STATION, line);
-    expect(existsSync(join(dir, path)), "still named by the bridge").toBe(true);
+    expect(described(), "still described by the bridge").toEqual({});
     await without(BRIDGE, line);
-    expect(existsSync(join(dir, path))).toBe(false);
-    // Its name stays taken while it might come back.
-    expect((await ws.addPicture("The seal", jpeg(8))).path).toBe("images/the-seal-2.jpg");
-    await add(BRIDGE, line);
     expect(readFileSync(join(dir, path))).toEqual(jpeg(7));
+    expect(described()).toEqual({ [path]: "The seal" });
+    expect(read(".gitattributes")).toContain("images/_descriptions.yaml merge=union\n");
+    // Undone in the text: it's the text's again.
+    await add(BRIDGE, line);
+    expect(described()).toEqual({});
     expect(await warnings()).toEqual([]);
   });
 
-  it("in a note, stays while a scene shows it and goes when nothing does (#200)", async () => {
-    const NOTE = "notes/the-varn-bridge.md";
-    const { path } = await ws.addPicture("The old bridge", jpeg(3));
-    const line = `![The old bridge](/${path})`;
-    await add(NOTE, line);
-    await add(STATION, line);
-    await without(NOTE, line);
-    expect(existsSync(join(dir, path)), "still shown by the station").toBe(true);
-    await add(NOTE, line);
-    await without(STATION, line);
-    expect(existsSync(join(dir, path)), "still shown by the note").toBe(true);
-    await without(NOTE, line);
-    expect(existsSync(join(dir, path))).toBe(false);
+  it("shown again with no description, keeps the one it had; the description changed or cleared in a text is the text's alone", async () => {
+    const { path } = await ws.addPicture("The seal", jpeg(7));
+    await add(STATION, `![The seal](/${path})`);
+    await save(STATION, (t) => t.replace("![The seal]", "![The green seal]"));
+    expect(described()).toEqual({});
+    await without(STATION, `![The green seal](/${path})`);
+    await add(BRIDGE, `![](/${path})`);
+    expect(described()).toEqual({ [path]: "The green seal" });
   });
 
-  it("on a mood board, stays when it leaves its note, and a picture alone goes with its last board, back with an Undo (#206)", async () => {
+  it("a hand-kept descriptions file keeps its comments and other lines, byte for byte", async () => {
+    const { path } = await ws.addPicture("The seal", jpeg(7));
+    const mine = `# My own words\r\n- { picture: ${path}, description: 'Old' } # why\r\n\r\n- {picture: images/other.jpg,   description: Another}`;
+    writeFileSync(join(dir, OWN), mine);
+    await add(STATION, `![The seal](/${path})`);
+    expect(read(OWN)).toBe("# My own words\r\n\r\n- {picture: images/other.jpg,   description: Another}");
+    await without(STATION, `![The seal](/${path})`);
+    expect(read(OWN)).toBe(`# My own words\r\n\r\n- {picture: images/other.jpg,   description: Another}\n- { picture: "${path}", description: "The seal" }\n`);
+  });
+
+  it("on a mood board, stays when its card is taken off, with the card's description, and is the card's again with an Undo", async () => {
     const NOTE = "notes/the-varn-bridge.md";
     const BOARD = "boards/the-bridge.yaml";
     const { path } = await ws.addPicture("The old bridge", jpeg(3));
@@ -255,15 +293,29 @@ describe("a picture in the prose (heffrey78/gh-writer#203)", () => {
     const board = `id: board_aaaaaa\ntitle: The bridge\ncards:\n  - { note: note_fb6bkb, picture: ${path}, at: [0, 0], size: [200, 150] }\n  - { picture: ${alone}, description: The river, at: [240, 0], size: [200, 150] }\n`;
     expect((await ws.write(BOARD, board, null)).ok).toBe(true);
     await without(NOTE, line);
-    expect(existsSync(join(dir, path)), "still on the board").toBe(true);
+    expect(described(), "still on the board, but described nowhere").toEqual({ [path]: "The old bridge" });
     await save(BOARD, (t) => t.replace(/  - \{ picture: .*\n/, ""));
-    expect(existsSync(join(dir, alone)), "on no board now").toBe(false);
-    expect(existsSync(join(dir, path))).toBe(true);
-    await save(BOARD, () => board);
     expect(readFileSync(join(dir, alone))).toEqual(jpeg(4));
-    // A board that doesn't parse shows nothing anyone can tell, so nothing goes.
+    expect(described()).toEqual({ [path]: "The old bridge", [alone]: "The river" });
+    await save(BOARD, () => board);
+    expect(described()).toEqual({ [path]: "The old bridge" });
+    // A board that doesn't parse shows nothing anyone can tell, so nothing moves.
     await save(BOARD, () => "id: board_aaaaaa\ncards: [\n");
-    expect(existsSync(join(dir, alone))).toBe(true);
+    expect(described()).toEqual({ [path]: "The old bridge" });
+  });
+
+  it("a deleted note's pictures stay, described; undoing one of two deletes brings back that note's alone", async () => {
+    const notes = (await loadBook(nodeSource(dir))).notes.slice(0, 2);
+    for (const [i, n] of notes.entries()) writeFileSync(join(dir, n.file), `${read(n.file)}\n![Picture ${i}](/${(await ws.addPicture(`Picture ${i}`, jpeg(i))).path})\n`);
+    gitIn(dir, "add", "-A");
+    gitIn(dir, "commit", "-qm", "Pictures");
+    const first = await bible.deleteNote(notes[0]!.id, { base: hash(notes[0]!.file) });
+    await bible.deleteNote(notes[1]!.id, { base: hash(notes[1]!.file) });
+    expect(described()).toEqual({ "images/picture-0.jpg": "Picture 0", "images/picture-1.jpg": "Picture 1" });
+    await bible.undo(first.commit!, first.files);
+    expect(existsSync(join(dir, notes[0]!.file))).toBe(true);
+    expect(described()).toEqual({ "images/picture-1.jpg": "Picture 1" });
+    clean();
   });
 
   it("shown in a scene, an entry's picture stays when the entry's is removed (#200)", async () => {
@@ -317,7 +369,7 @@ describe("through the server", () => {
       expect(Object.keys(model.images)).toEqual(["images/ada-varn.png"]);
 
       expect((await post(`/bible/entities/${ADA}/picture/delete`, { base: hash(ADA_FILE) })).status).toBe(200);
-      expect((await get("/images/ada-varn.png")).status).toBe(404);
+      expect((await get("/images/ada-varn.png")).status, "it stays in the book").toBe(200);
     } finally {
       await server.close();
     }

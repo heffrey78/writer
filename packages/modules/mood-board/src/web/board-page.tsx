@@ -683,7 +683,7 @@ export function BoardPage({ novelId, book, board }: { novelId: string; book: Boo
         open={deleting}
         onOpenChange={setDeleting}
         title={`Delete “${board.title}”?`}
-        description="The board goes, and so do pictures that nothing else shows. Its notes and entries stay in the book. You can find the board again in the book's history."
+        description="The board goes. Its pictures, notes and entries stay in the book: the pictures are on the Pictures page. You can find the board again in the book's history."
         action="Delete the board"
         danger
         onConfirm={() =>
