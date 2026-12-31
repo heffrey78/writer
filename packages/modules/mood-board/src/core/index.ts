@@ -251,9 +251,10 @@ export function addCard(fileText: string, card: BoardCard): string {
 /** Several cards added after the last, in order. */
 export const addCards = (fileText: string, cards: readonly BoardCard[]): string => cards.reduce(addCard, fileText);
 
-/** A new note's and entry's card, as the mock-ups draw them (#208); a piece's is a note's size. */
+/** A new note's and entry's card, as the mock-ups draw them (#208); a piece's is a note's size, or half as tall with no picture to show. */
 export const NOTE_SIZE: Pair = [252, 300];
 export const PIECE_SIZE: Pair = NOTE_SIZE;
+export const PLAIN_PIECE_SIZE: Pair = [252, 150];
 export const ENTRY_SIZE: Pair = [196, 230];
 /** A picture's card when its picture can't be read. */
 export const PICTURE_SIZE: Pair = [240, 180];
@@ -271,6 +272,20 @@ export function besideAll(cards: readonly (BoardCard | undefined)[]): Pair {
   const on = cards.filter((c): c is BoardCard => !!c);
   if (!on.length) return [0, 0];
   return [Math.max(...on.map((c) => c.at[0] + c.size[0])) + GAP, Math.min(...on.map((c) => c.at[1]))];
+}
+
+/**
+ * Where a new card of `size` meant for `at` goes: there, or to the right of any card it would hide, so
+ * several added one after another aren't a pile. A card hides one it covers half of or more: a map
+ * under it isn't hidden, nor is one locked in place to have cards on it.
+ */
+export function clearOf(cards: readonly (BoardCard | undefined)[], at: Pair, size: Pair): Pair {
+  let x = at[0];
+  const over = (a: number, long: number, b: number, other: number) => Math.max(0, Math.min(a + long, b + other) - Math.max(a, b));
+  const hidden = () => cards.find((c) => c && !c.locked && over(x, size[0], c.at[0], c.size[0]) * over(at[1], size[1], c.at[1], c.size[1]) >= (c.size[0] * c.size[1]) / 2);
+  // Each is passed for good, so this ends.
+  for (let c = hidden(); c; c = hidden()) x = c.at[0] + c.size[0] + GAP;
+  return [x, at[1]];
 }
 
 /**

@@ -1,8 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { imageUrl } from "@writer/client";
-import { shownPictures, vocabulary, type Book } from "@writer/core";
+import { shownPictures, vocabulary, type Book, type Piece } from "@writer/core";
 import { api, keys } from "@writer/web/api.ts";
-import { entityItems } from "@writer/web/bible/pickers.ts";
+import { entityItems, sceneItems } from "@writer/web/bible/pickers.ts";
 import type { PageSubject } from "@writer/web/modules.tsx";
 import { useNotice } from "@writer/web/novel/notice.tsx";
 import { ErrorAlert } from "@writer/web/ui/alert.tsx";
@@ -12,13 +12,13 @@ import { Field } from "@writer/web/ui/field.tsx";
 import { Picker } from "@writer/web/ui/picker.tsx";
 import { useId, useMemo, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
-import { addCards, besideAll, boardsOf, ENTRY_SIZE, noteCards, PICTURE_SIZE, pictureSize, readBoardText, type Board, type BoardCard, type Pair } from "../core/index.ts";
+import { addCards, besideAll, boardsOf, ENTRY_SIZE, noteCards, PICTURE_SIZE, PIECE_SIZE, PLAIN_PIECE_SIZE, pictureSize, readBoardText, type Board, type BoardCard, type Pair } from "../core/index.ts";
 import { boards, changeBoard } from "./client.ts";
 
 /*
  * Putting things on a board (#208): a note as a card and which of its pictures become cards of their
- * own, tethered to it, or an entry. From a note's or an entry's page (Put on a board…), the board is
- * chosen, or made; from a board, the note or the entry is.
+ * own, tethered to it, an entry, or a piece (a recipe, a scene: D35). From its own page (Put on a
+ * board…), the board is chosen, or made; from a board, what goes on it is.
  */
 
 /** A picture's card on a board, from the picture's own shape. */
@@ -57,10 +57,10 @@ export function PutOnBoard({
 }: {
   novelId: string;
   book: Book;
-  /** From a note's or an entry's page: what goes on the board, which is chosen. */
-  subject?: PageSubject;
+  /** From a note's, an entry's or a piece's page: what goes on the board, which is chosen. */
+  subject?: PageSubject | { piece: Piece };
   /** From a board: what's chosen to put on it. */
-  choose?: "note" | "entry";
+  choose?: "note" | "entry" | "piece";
   board?: Board;
   /** Where on the board the cards go; beside everything on it if not given. */
   at?: Pair;
@@ -76,7 +76,9 @@ export function PutOnBoard({
   const [newTitle, setNewTitle] = useState("");
   const [noteId, setNoteId] = useState(subject && "note" in subject ? subject.note.id : undefined);
   const [entityId, setEntityId] = useState(subject && "entity" in subject ? subject.entity.id : undefined);
+  const [pieceId, setPieceId] = useState(subject && "piece" in subject ? subject.piece.id : undefined);
   const note = book.notes.find((n) => n.id === noteId);
+  const piece = book.allPieces.find((p) => p.id === pieceId);
   const entity = book.entities.find((e) => e.id === entityId);
   const pictures = useMemo(() => [...new Map((note ? shownPictures(note.body) : []).map((p) => [p.path, p])).values()], [note]);
   const [withNote, setWithNote] = useState(true);
@@ -90,11 +92,11 @@ export function PutOnBoard({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
 
-  const kind = subject ? ("note" in subject ? "note" : "entry") : choose!;
-  const count = kind === "note" ? (note ? (withNote ? 1 : 0) + pictures.filter((p) => picked.has(p.path)).length : 0) : entity ? 1 : 0;
+  const kind = subject ? ("note" in subject ? "note" : "piece" in subject ? "piece" : "entry") : choose!;
+  const count = kind === "note" ? (note ? (withNote ? 1 : 0) + pictures.filter((p) => picked.has(p.path)).length : 0) : (kind === "piece" ? piece : entity) ? 1 : 0;
   const newBoard = !fixed && boardId === NEW;
   const ready = count > 0 && (!newBoard || !!newTitle.trim()) && !busy;
-  const title = subject ? `Put “${"note" in subject ? subject.note.title : subject.entity.name}” on a board` : kind === "note" ? "Add a note" : `Add from the ${words.codex.one}`;
+  const title = subject ? `Put “${"note" in subject ? subject.note.title : "piece" in subject ? subject.piece.title : subject.entity.name}” on a board` : kind === "note" ? "Add a note" : kind === "piece" ? `Add ${words.piece.a}` : `Add from the ${words.codex.one}`;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -111,7 +113,8 @@ export function PutOnBoard({
       if (kind === "note" && note) {
         const sized = await Promise.all(pictures.filter((p) => picked.has(p.path)).map(async (p) => ({ path: p.path, size: await measure(novelId, p.path) })));
         cards = (at) => noteCards(note.id, at, withNote, sized);
-      } else cards = (at) => [{ kind: "entry", entry: entity!.id, at, size: ENTRY_SIZE }];
+      } else if (kind === "piece") cards = (at) => [{ kind: "piece", piece: piece!.id, at, size: shownPictures(piece!.body).length ? PIECE_SIZE : PLAIN_PIECE_SIZE }];
+      else cards = (at) => [{ kind: "entry", entry: entity!.id, at, size: ENTRY_SIZE }];
       await putCards(novelId, board, cards, at);
       await queryClient.invalidateQueries({ queryKey: keys.novel(novelId) });
       onClose();
@@ -146,6 +149,7 @@ export function PutOnBoard({
         )}
         {choose === "note" && <Picker label="Note" items={book.notes.map((n) => ({ value: n.id, label: n.title }))} value={noteId} onChange={setNoteId} placeholder="Choose a note…" />}
         {choose === "entry" && <Picker label={words.entity.One} items={entityItems(book)} value={entityId} onChange={setEntityId} placeholder={`Choose ${words.entity.a}…`} />}
+        {choose === "piece" && <Picker label={words.piece.One} items={sceneItems(book)} value={pieceId} onChange={setPieceId} placeholder={`Choose ${words.piece.a}…`} />}
         {kind === "note" && note && (
           <>
             <label className="flex items-center gap-2.5">

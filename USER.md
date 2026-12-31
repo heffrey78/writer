@@ -105,6 +105,8 @@ A new recipe starts with two headings, **Ingredients** and **Method**. List what
 - **Finish** when it's done, or before. *How did it go?* takes a few words, which become a note on the recipe, and you can change the recipe's status there. Leave the words empty and only the day is kept. **Save** puts it all in the book, and **Undo** takes it back. **Don't keep this one** ends the cooking and keeps nothing. Words you've typed are kept on the device until you do one or the other, even if Writer closes.
 - **When it was cooked** is under the recipe's title and on its card: how often, the last time and what you wrote then, and the earlier times.
 
+**Planning a meal.** **Boards**, in the sidebar, are pages where recipes, notes, pictures and ingredients are cards you place by hand: one for a dinner or a week. Add a recipe from the board with **Add a recipe**, or from the recipe's details or the command palette with **Put on a board…**. Its card shows what it makes, how long it takes and its status as they are now, and opens the recipe or starts cooking it.
+
 Compiled, each recipe is headed by its title, with what it makes and takes on the line under it.
 
 ## Finding your way

@@ -101,7 +101,7 @@
     }
   },
   "recipes": {
-    "fingerprint": "4189eb571d8d5908",
+    "fingerprint": "75f725d86f8099d8",
     "exports": {
       "book": "v0",
       "manuscript-order": "v1",
@@ -112,7 +112,8 @@
       "task": "v6",
       "layouts": "v7",
       "compile": "v8",
-      "chapter": "v9"
+      "chapter": "v9",
+      "board": "v10"
     }
   }
 }

@@ -3,7 +3,7 @@ import { kindByKey, loadBook, memorySource, modulesOf, parseYaml, picturesShown,
 import { nodeSource } from "@writer/core/node";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { addCard, addCards, besideAll, BOARD, boardFile, boardsOf, cardLine, lockCard, noteCards, NOTE_SIZE, PIECE_SIZE, pictureSize, placeCard, readBoard, readBoardText, reorderCard, takeOffCard, type BoardCard } from "../src/core/index.ts";
+import { addCard, addCards, besideAll, BOARD, clearOf, boardFile, boardsOf, cardLine, lockCard, noteCards, NOTE_SIZE, PIECE_SIZE, pictureSize, placeCard, readBoard, readBoardText, reorderCard, takeOffCard, type BoardCard } from "../src/core/index.ts";
 
 /** Mood boards in the format (#206): boards/<slug>.yaml, read, checked, and counted as showing pictures. */
 
@@ -63,9 +63,9 @@ const codes = (ds: Diagnostic[]) => ds.map((d) => d.code);
 const sample = (name: string) => fileURLToPath(new URL(`../../../../examples/${name}/`, import.meta.url));
 
 describe("mood boards", () => {
-  it("are the Novel's, the Campaign's and the Journal's, and no other kind's", () => {
+  it("are the Novel's, the Campaign's, the Journal's and the Recipe book's, and not a non-fiction book's", () => {
     const using = (key: string) => modulesOf(kindByKey(key)).some((m) => m.id === "mood-board");
-    expect(["novel", "campaign", "journal", "nonfiction", "recipes"].map(using)).toEqual([true, true, true, false, false]);
+    expect(["novel", "campaign", "journal", "nonfiction", "recipes"].map(using)).toEqual([true, true, true, false, true]);
   });
 
   it("read from boards/: each kind of card, in the file's order, comments and all", async () => {
@@ -298,6 +298,15 @@ cards:
   it("put cards from elsewhere to the right of everything on the board, level with its top; an empty board's at the origin (#208)", () => {
     expect(besideAll([])).toEqual([0, 0]);
     expect(besideAll([undefined, { kind: "entry", entry: "char_aaaaaa", at: [10, 50], size: [200, 100] }, { kind: "picture", picture: "images/a.jpg", at: [300, -20], size: [100, 100] }])).toEqual([440, -20]);
+  });
+
+  it("put a new card beside one it would hide, not on it; over a map, or one locked in place, it stays (#524)", () => {
+    const at = (x: number, size: [number, number] = [252, 300]): BoardCard => ({ kind: "piece", piece: "sc_aaaaaa", at: [x, 0], size });
+    expect(clearOf([], [5, 0], PIECE_SIZE)).toEqual([5, 0]);
+    expect(clearOf([at(0), undefined, at(292)], [0, 0], PIECE_SIZE)).toEqual([584, 0]);
+    expect(clearOf([at(200)], [0, 0], PIECE_SIZE)).toEqual([0, 0]);
+    expect(clearOf([at(-500, [1200, 900])], [0, 0], PIECE_SIZE)).toEqual([0, 0]);
+    expect(clearOf([{ ...at(0), locked: true }], [0, 0], PIECE_SIZE)).toEqual([0, 0]);
   });
 
   it("lay out a note and two of its pictures: the note, its pictures in a column to its right, added in that order (#208)", () => {

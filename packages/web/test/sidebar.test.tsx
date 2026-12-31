@@ -4,6 +4,7 @@ import { campaign, journal, KINDS, nonfiction, novel } from "@writer/kinds";
 import { citationsWeb } from "@writer/module-citations/web";
 import { dailyWeb } from "@writer/module-daily/web";
 import { draftingBoardWeb } from "@writer/module-drafting-board/web";
+import { moodBoardWeb } from "@writer/module-mood-board/web";
 import { offPageEventsWeb } from "@writer/module-off-page-events/web";
 import { plotlinesWeb } from "@writer/module-plotlines/web";
 import { presenceWeb } from "@writer/module-presence/web";
@@ -54,14 +55,6 @@ describe("the sidebar", () => {
     ]);
   });
 
-  it("shows every page a shipped kind names", () => {
-    for (const { key } of KINDS) {
-      const kind = kindByKey(key);
-      const named = (kind.sidebar ?? BASE_SIDEBAR).flatMap((g) => g.pages);
-      expect(groups(kind).flatMap((g) => g.places), key).toHaveLength(named.length);
-    }
-  });
-
   it("puts a module's page the kind doesn't name in its module's group, or the first where the kind has none", () => {
     registerWebModule({ id: "company", views: [{ path: "company", label: "Company", icon: Users, group: "Revise", render: () => null }] });
     expect(sidebar({ ...kindByKey("nonfiction"), modules: [...nonfiction.modules!, "company"] })[1]).toEqual(["Revise", ["Tasks", "Compare", "Company"]]);
@@ -82,5 +75,16 @@ describe("the sidebar", () => {
     // An arranged sidebar that names issues keeps its place for Tasks.
     expect(groups(kindByKey("nonfiction"), { groups: { revise: ["issues"] } }).find((g) => g.key === "revise")!.places[0]!.label).toBe("Tasks");
     expect(homeOf({ ...kindByKey("journal"), home: "issues" })).toBe("tasks");
+  });
+
+  it("shows every page a shipped kind names", () => {
+    // Boards, which the Recipe book names; here and not above, as the other kinds put it last in a group.
+    registerWebModule(moodBoardWeb);
+    for (const { key } of KINDS) {
+      const kind = kindByKey(key);
+      const named = (kind.sidebar ?? BASE_SIDEBAR).flatMap((g) => g.pages);
+      const shown = groups(kind).flatMap((g) => g.places.map((p) => p.key));
+      expect(named.map((p) => (p === "issues" ? "tasks" : p)).filter((p) => !shown.includes(p)), key).toEqual([]);
+    }
   });
 });

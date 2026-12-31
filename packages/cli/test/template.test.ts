@@ -250,7 +250,7 @@ describe.each([
     const r = node([join(dir, ".github/writer/validate.mjs"), copy, "--json"]);
     const app = await validate(nodeSource(copy));
     expect(app.diagnostics.map((d) => [d.code, d.pointer])).toEqual(
-      kind === "campaign" || kind === "journal" ? [["E_SCHEMA", "/cards/2"], ["W_MISSING_IMAGE", undefined], ["W_BOARD_UNKNOWN", "/cards/0/note"], ["W_BOARD_UNKNOWN", "/cards/3/piece"]] : [],
+      kind !== "nonfiction" ? [["E_SCHEMA", "/cards/2"], ["W_MISSING_IMAGE", undefined], ["W_BOARD_UNKNOWN", "/cards/0/note"], ["W_BOARD_UNKNOWN", "/cards/3/piece"]] : [],
     );
     expect(JSON.parse(r.stdout).diagnostics).toEqual(app.diagnostics);
   });
