@@ -1,6 +1,7 @@
 import { parentOf } from "./book-paths.ts";
 import { hasGitIdentity, IDENTITY_MESSAGE } from "./committer.ts";
-import { atomicWrite, readBytes, readToolBytes, writableImagePath, writablePath, writableToolPath } from "./files.ts";
+import { atomicWrite, GITATTRIBUTES, hashText, readBytes, readToolBytes, writableImagePath, writablePath, writableToolPath } from "./files.ts";
+import { withDescriptions } from "./picture-descriptions.ts";
 import { filesPort, gitPort } from "./ports.ts";
 
 /** One file an operation writes (new text, or an image's bytes) or deletes (null). */
@@ -40,13 +41,14 @@ export interface OperationResult {
  * checked against its base first; then they're written one by one (each atomically), and if any write
  * fails, the ones already made are put back as they were. Only these paths are committed: other saved
  * work stays for the background committer. `undoable`: their own saved work is committed first, so
- * the notice's Undo puts it back too. Run it inside the workspace's exclusive section.
+ * the notice's Undo puts it back too. The pictures' own descriptions move with the change (D36). Run it inside the workspace's exclusive section.
  */
 export async function transaction(root: string, changes: FileWrite[], message: string, { undoable = false }: { undoable?: boolean } = {}): Promise<OperationResult> {
   if (!changes.length) return { commit: null, files: [] };
   if (!(await hasGitIdentity(root))) throw new OperationError("BLOCKED", IDENTITY_MESSAGE);
-  if (undoable) await keepFirst(root, changes, message);
-  const paths = await applyWrites(root, changes);
+  const all = await withDescriptions(root, changes);
+  if (undoable) await keepFirst(root, all, message);
+  const paths = await applyWrites(root, all);
   await gitPort().stage(root, { paths });
   return { commit: await gitPort().commit(root, message, { paths }), files: paths };
 }
@@ -99,6 +101,20 @@ export async function applyWrites(root: string, changes: FileWrite[]): Promise<s
     throw e;
   }
   return [...new Set(changes.map((c) => c.path))];
+}
+
+/**
+ * The book's .gitattributes with `lines` added (files git merges with its union driver, line by line:
+ * D19's judgements, D26's ticks), if it doesn't say so yet; nothing when it does.
+ */
+export async function unionWrites(root: string, lines: string[]): Promise<FileWrite[]> {
+  const bytes = await filesPort().read(filesPort().join(root, GITATTRIBUTES));
+  const text = bytes === undefined ? "" : new TextDecoder().decode(bytes);
+  const have = new Set(text.split(/\r?\n/).map((l) => l.trim()));
+  const missing = lines.filter((l) => !have.has(l));
+  if (!missing.length) return [];
+  const content = `${text}${text && !text.endsWith("\n") ? "\n" : ""}${missing.join("\n")}\n`;
+  return [{ path: GITATTRIBUTES, content, base: bytes === undefined ? null : hashText(bytes), tool: true }];
 }
 
 /** Delete a file, and the folders it leaves empty up to the novel's root. */

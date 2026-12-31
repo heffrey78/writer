@@ -66,15 +66,16 @@ test("chosen from the palette, resized, described and captioned; then changed by
   await expect(novel.text.getByRole("img", { name: "Tomas's map of Varn" })).toBeVisible();
   await expect.poll(() => novel.read(BRIDGE)).toBe(`${original.trimEnd()}\n\n![Tomas's map of Varn](/images/a-map-of-varn.jpg)\n\nAfter the map.\n`);
 
-  // Removed: still selected, Delete takes it, and its file goes with it.
+  // Removed: still selected, Delete takes it; the picture stays in the book, with its description (D36).
   await page.keyboard.press("Delete");
   await expect(novel.text.getByRole("img")).toHaveCount(0);
   await expect.poll(() => novel.read(BRIDGE)).toBe(`${original.trimEnd()}\n\nAfter the map.\n`);
-  await expect.poll(() => novel.exists("images/a-map-of-varn.jpg")).toBe(false);
-  // Undone, it's back, file and all.
+  await expect.poll(() => novel.exists("images/_descriptions.yaml") && novel.read("images/_descriptions.yaml")).toContain(`- { picture: "images/a-map-of-varn.jpg", description: "Tomas's map of Varn" }\n`);
+  expect(novel.exists("images/a-map-of-varn.jpg")).toBe(true);
+  // Undone, it's the text's again.
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(() => novel.read(BRIDGE)).toContain("![Tomas's map of Varn](/images/a-map-of-varn.jpg)");
-  await expect.poll(() => novel.exists("images/a-map-of-varn.jpg")).toBe(true);
+  await expect.poll(() => novel.read("images/_descriptions.yaml")).not.toContain("a-map-of-varn");
 });
 
 test("pasted into the text, and dropped between paragraphs, each asks for its description; dragged, one moves", async ({ page, app }) => {

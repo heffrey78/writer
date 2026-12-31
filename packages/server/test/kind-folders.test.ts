@@ -32,7 +32,7 @@ describe("a diary's index", () => {
 });
 
 describe("a diary's pages", () => {
-  it("let a picture go with the last day that names it", async () => {
+  it("keep a picture the last day that names it lets go, with its description (D36)", async () => {
     const dir = diaryRepo(fresh("diary"));
     const ws = await NovelWorkspace.open(dir, { commit: false, sync: false });
     try {
@@ -41,7 +41,8 @@ describe("a diary's pages", () => {
       const named = `${read()}\n![The view](/${path})\n`;
       expect((await ws.write(MONDAY, named, hashText(read()))).ok).toBe(true);
       expect((await ws.write(MONDAY, named.replace(`\n![The view](/${path})\n`, ""), hashText(read()))).ok).toBe(true);
-      expect(existsSync(join(dir, path))).toBe(false);
+      expect(existsSync(join(dir, path))).toBe(true);
+      expect(readFileSync(join(dir, "images/_descriptions.yaml"), "utf8")).toContain(`- { picture: "${path}", description: "The view" }\n`);
       expect(gitIn(dir, "status", "--porcelain", "--", "bible", "manuscript")).toBe("");
     } finally {
       await ws.close();

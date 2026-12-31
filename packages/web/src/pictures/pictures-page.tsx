@@ -1,17 +1,20 @@
-import { bookPictures, vocabulary, type Book, type PictureUse } from "@writer/core";
+import { bookPictures, ownDescriptions, vocabulary, type Book, type PictureUse } from "@writer/core";
 import { showPicture } from "@writer/editor";
 import { useQuery } from "@tanstack/react-query";
-import { Search } from "lucide-react";
-import { useId, useMemo, type ReactNode } from "react";
+import { ImagePlus, Search } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { api, keys } from "../api.ts";
 import { modulePictureFiles } from "../modules.tsx";
 import { useNarrow } from "../narrow.ts";
 import { useBookKind } from "../novel/kind.ts";
+import { Button } from "../ui/button.tsx";
 import { cn } from "../ui/cn.ts";
 import { PAGE } from "../ui/page.ts";
 import { fileName, usePictureActions } from "./actions.ts";
-import { filterGallery, type GalleryPicture, type Where } from "./gallery.ts";
+import { imagesIn, PictureChooser } from "./add-pictures.tsx";
+import { addPictures, besidePicture, deletePicture, describePicture, focusPicture } from "./book-pictures-store.ts";
+import { describedHere, filterGallery, type GalleryPicture, type Where } from "./gallery.ts";
 import { usePictureMenuTrigger } from "./picture-menu.tsx";
 import { usePictureViewer } from "./picture-viewer.tsx";
 import { Thumbnail } from "./thumbnail.tsx";
@@ -20,8 +23,9 @@ import { pathOfUse } from "./uses.ts";
 /*
  * The Pictures page (#374): every picture the book uses, newest first, as a grid of thumbnails named
  * by their descriptions; filtered by where they're used and by tag, searched by description, all in
- * the address. Pictures in images/ that nothing uses are listed apart. It reads what the book holds
- * and writes nothing to it: the thumbnails are this device's cache.
+ * the address. Pictures nothing uses are listed apart, and have a filter of their own. Pictures are
+ * added here (#530), with nothing showing them yet, and deleted only here (#531, D36). The thumbnails
+ * are this device's cache, never the book's.
  */
 
 /** The page's choices, from its address: where (several), tag, and the words searched for. */
@@ -52,13 +56,14 @@ export function useGallery(novelId: string, book: Book): { used: GalleryPicture[
   return useMemo(() => {
     const tagsOf = new Map(book.notes.map((n) => [n.id, n.tags]));
     const uses = new Map(bookPictures(book).map((p) => [p.path, p]));
+    const own = ownDescriptions(book);
     const used: GalleryPicture[] = [];
     const unused: GalleryPicture[] = [];
     for (const f of files.data ?? []) {
       const p = uses.get(f.path);
       const picture: GalleryPicture = {
         path: f.path,
-        alt: p?.alt ?? "",
+        alt: p?.alt ?? own.get(f.path) ?? "",
         caption: p?.caption,
         version: `${f.size.toString(36)}-${f.modified.toString(36)}`,
         modified: f.modified,
@@ -71,6 +76,39 @@ export function useGallery(novelId: string, book: Book): { used: GalleryPicture[
   }, [book, files.data, files.isPending]);
 }
 
+/** Pictures dropped anywhere on the page, or pasted with no dialog open: to add. */
+function usePicturesDrop() {
+  const [over, setOver] = useState(false);
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const pasted = imagesIn(e.clipboardData?.files ?? []);
+      if (e.defaultPrevented || !pasted.length || document.querySelector("[role=dialog], [role=alertdialog]")) return;
+      e.preventDefault();
+      addPictures(pasted);
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, []);
+  return {
+    over,
+    handlers: {
+      onDragOver: (e: DragEvent) => {
+        if (![...e.dataTransfer.types].includes("Files")) return;
+        e.preventDefault();
+        setOver(true);
+      },
+      // Not from one tile to the next: only out of the page.
+      onDragLeave: (e: DragEvent) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setOver(false),
+      onDrop: (e: DragEvent) => {
+        if (!e.dataTransfer.files.length) return;
+        e.preventDefault();
+        setOver(false);
+        addPictures([...e.dataTransfer.files]);
+      },
+    },
+  };
+}
+
 export function PicturesPage({ novelId, novel }: { novelId: string; novel: Book }) {
   const w = vocabulary(novel.kind);
   const narrow = useNarrow();
@@ -78,22 +116,25 @@ export function PicturesPage({ novelId, novel }: { novelId: string; novel: Book 
   const tagId = useId();
   const { where, tag, q, set } = useGalleryFilters();
   const { used, unused, loading } = useGallery(novelId, novel);
-  const places: { value: Where; label: string }[] = [
+  const places: { value: Where; label: string; count?: number }[] = [
     { value: "note", label: "Notes" },
     { value: "piece", label: w.piece.Many },
     { value: "entry", label: w.entity.Many },
     ...modulePictureFiles(novel.kind).map((t) => ({ value: `file:${t.type}` as Where, label: t.label })),
+    ...(unused.length || where.includes("unused") ? [{ value: "unused" as Where, label: "Not used anywhere", count: unused.length }] : []),
   ];
+  const chooser = useRef<HTMLInputElement>(null);
+  const { over, handlers } = usePicturesDrop();
   const tags = useMemo(() => [...new Set(used.flatMap((p) => p.tags))].sort((a, b) => a.localeCompare(b)), [used]);
   const filters = { where, tag, q };
   const shown = filterGallery(used, filters);
-  // Unused pictures are used nowhere: a filter by where leaves them out, as does a tag.
-  const apart = where.length || tag ? [] : filterGallery(unused, filters);
+  const apart = filterGallery(unused, filters);
+  const matching = shown.length + apart.length;
   const narrowed = where.length > 0 || tag !== "" || q.trim() !== "";
   const total = used.length + unused.length;
 
   return (
-    <div className={cn(PAGE, "grid content-start gap-4", narrow && "px-3 pt-3 pb-28")}>
+    <div {...handlers} className={cn(PAGE, "grid min-h-full content-start gap-4", narrow && "px-3 pt-3 pb-28", over && "outline-2 -outline-offset-4 outline-accent outline-dashed")}>
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-semibold">
           Pictures <span className="text-base font-normal text-muted">{total}</span>
@@ -105,6 +146,11 @@ export function PicturesPage({ novelId, novel }: { novelId: string; novel: Book 
           </label>
           <input id={searchId} type="search" placeholder="Search descriptions" value={q} onChange={(e) => set({ q: e.target.value })} className="h-full w-full bg-transparent text-sm text-ink placeholder:text-muted focus:outline-none max-md:text-base" />
         </div>
+        <Button data-add-pictures title="Add pictures: choose them here, or drop or paste them on the page" className="h-10 max-md:h-12" onClick={() => chooser.current?.click()}>
+          <ImagePlus className="size-4" aria-hidden />
+          Add pictures
+        </Button>
+        <PictureChooser ref={chooser} onChosen={addPictures} />
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <div role="group" aria-label="Where they're used" className="flex flex-wrap gap-1.5">
@@ -119,6 +165,7 @@ export function PicturesPage({ novelId, novel }: { novelId: string; novel: Book 
                 className={cn("h-8 rounded-full border px-3 text-sm max-md:h-11", on ? "border-accent bg-accent-soft text-ink" : "border-rule bg-raised text-muted hover:text-ink")}
               >
                 {p.label}
+                {p.count !== undefined && <span className="text-muted"> {p.count}</span>}
               </button>
             );
           })}
@@ -141,7 +188,7 @@ export function PicturesPage({ novelId, novel }: { novelId: string; novel: Book 
       </div>
       {narrowed && (
         <p role="status" className="text-sm text-muted">
-          {shown.length === 1 ? "1 picture matches" : `${shown.length} pictures match`}
+          {matching === 1 ? "1 picture matches" : `${matching} pictures match`}
         </p>
       )}
       {loading ? (
@@ -149,13 +196,13 @@ export function PicturesPage({ novelId, novel }: { novelId: string; novel: Book 
       ) : (
         <>
           <Grid label="Pictures" novelId={novelId} pictures={shown} />
-          {!shown.length && <p className="text-sm text-muted">{used.length ? "No picture matches." : `No pictures in the ${w.book.one} yet. Add one to a note, a ${w.piece.one} or an ${w.entity.one}.`}</p>}
+          {!matching && <p className="text-sm text-muted">{total ? "No picture matches." : `No pictures in the ${w.book.one} yet. Add some here, or put one in a note or a ${w.piece.one}.`}</p>}
           {apart.length > 0 && (
             <section aria-labelledby={`${searchId}-unused`} className="grid gap-2 pt-4">
               <h2 id={`${searchId}-unused`} className="text-base font-semibold">
                 Not used anywhere <span className="font-normal text-muted">{apart.length}</span>
               </h2>
-              <p className="text-sm text-muted">In the {w.book.one}'s images, but nothing shows them. Copy one to where it belongs, or delete it.</p>
+              <p className="text-sm text-muted">Nothing shows these yet. They stay here until you delete them: Copy to… puts one where it belongs.</p>
               <Grid label="Not used anywhere" novelId={novelId} pictures={apart} />
             </section>
           )}
@@ -191,10 +238,12 @@ function Tile({ novelId, pictures, index }: { novelId: string; pictures: Gallery
   const kind = useBookKind();
   const goTo = p.uses[0] ? pathOfUse(novelId, kind, p.uses[0]) : undefined;
   const open = () => usePictureViewer.getState().open({ novelId, pictures, index, kind });
+  const ref = { path: p.path, alt: p.alt, caption: p.caption };
+  const remove = () => deletePicture({ ...ref, alt: name }, () => focusPicture([p.path]), besidePicture(pictures, index));
   const menu = usePictureMenuTrigger(() => ({
     place: "gallery",
     alt: name,
-    actions: { ...common({ path: p.path, alt: p.alt, caption: p.caption }), open, ...(goTo ? { "go-to": () => (navigate(goTo, { state: { fromGallery: true } }), showPicture(p.path)) } : {}) },
+    actions: { ...common(ref), open, delete: remove, ...(describedHere(p.uses) ? { describe: () => describePicture(ref) } : {}), ...(goTo ? { "go-to": () => (navigate(goTo, { state: { fromGallery: true } }), showPicture(p.path)) } : {}) },
   }));
   return (
     <figure className="grid gap-1">
@@ -203,7 +252,14 @@ function Tile({ novelId, pictures, index }: { novelId: string; pictures: Gallery
         type="button"
         onClick={open}
         onContextMenu={menu.onContextMenu}
-        onKeyDown={menu.onKeyDown}
+        onKeyDown={(e) => {
+          if (e.key === "Delete" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+            e.preventDefault();
+            remove();
+          } else menu.onKeyDown(e);
+        }}
+        aria-keyshortcuts="Delete"
+        data-picture={p.path}
         aria-label={name}
         className="block aspect-square overflow-hidden rounded-md border border-rule bg-panel [-webkit-touch-callout:none] focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
       >

@@ -512,6 +512,11 @@ export function createApi({ baseUrl = "", headers = {}, fetch = globalThis.fetch
     addPicture: (id: string, image: Blob, name: string) => upload<{ path: string }>("PUT", `/api/novels/${encodeURIComponent(id)}/images?name=${encodeURIComponent(name)}`, image),
     /** The picture menu (#372): Copy to… another place, Delete from the book (every use, and the file), Replace… everywhere. Each one commit, undone by bible.undo. */
     pictures: {
+      /** A picture nothing shows yet (JPEG or PNG, already resized), with its description if it has one (#530); without, named from `name`. */
+      add: (id: string, image: Blob, { description, name }: { description: string; name: string }) =>
+        upload<OperationResult & { path: string }>("PUT", `/api/novels/${encodeURIComponent(id)}/pictures?description=${encodeURIComponent(description)}&name=${encodeURIComponent(name)}`, image),
+      /** What a picture shows, kept for it while no text or board describes it (D36). */
+      describe: async (id: string, path: string, description: string) => (await request<OperationResult>("POST", `/api/novels/${encodeURIComponent(id)}/pictures/describe`, { path, description })).data,
       copy: async (id: string, picture: { path: string; alt: string; width?: number; height?: number }, to: { kind: "piece" | "note" | "entry" | "record" | "file"; id: string }) =>
         (await request<OperationResult & { file: string }>("POST", `/api/novels/${encodeURIComponent(id)}/pictures/copy`, { ...picture, to })).data,
       delete: async (id: string, path: string) => (await request<OperationResult & { uses: PictureUse[] }>("POST", `/api/novels/${encodeURIComponent(id)}/pictures/delete`, { path })).data,
@@ -1020,15 +1025,15 @@ function bibleApi(root: (novelId: string) => string, request: Request, upload: <
   return {
     /**
      * Give an entry a picture (JPEG or PNG bytes, already cropped and resized), with the point its
-     * thumbnails centre on: saved in images/ and set as its image, one commit. `base`: the entry file's hash.
+     * thumbnails centre on: saved in images/ and set as its image, one commit. `recrop`: the picture it has, cropped again, whose place it takes. `base`: the entry file's hash.
      */
-    setPicture: (novelId: string, id: string, base: string, image: Blob, focus?: [number, number]) =>
+    setPicture: (novelId: string, id: string, base: string, image: Blob, focus?: [number, number], { recrop = false }: { recrop?: boolean } = {}) =>
       upload<OperationResult & { file: string; image: string }>(
         "PUT",
-        `${root(novelId)}/entities/${encodeURIComponent(id)}/picture?base=${encodeURIComponent(base)}${focus ? `&focus=${focus.join(",")}` : ""}`,
+        `${root(novelId)}/entities/${encodeURIComponent(id)}/picture?base=${encodeURIComponent(base)}${focus ? `&focus=${focus.join(",")}` : ""}${recrop ? "&recrop=1" : ""}`,
         image,
       ),
-    /** Take an entry's picture away, and its file in images/. */
+    /** Take an entry's picture away. It stays in the book (D36). */
     removePicture: (novelId: string, id: string, base: string) => call<OperationResult & { file: string }>("POST", novelId, `/entities/${encodeURIComponent(id)}/picture/delete`, { base }),
     /** `id`: one the app picked (e.g. for a mention written before the file); otherwise the server picks. */
     createEntity: (novelId: string, type: string, fields: EntityFields & { name: string }, notes?: string, id?: string) =>

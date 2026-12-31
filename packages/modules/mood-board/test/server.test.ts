@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { loadBook, validate } from "@writer/core";
+import { loadBook, validate, readPictureDescriptions } from "@writer/core";
 import { nodeSource } from "@writer/core/node";
 import { BibleOperations, hashText } from "@writer/server";
 import { PictureOperations } from "@writer/server/engine";
@@ -52,21 +52,22 @@ describe("boards", () => {
     await expect(boards.rename("board_zzzzzz", "x")).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
-  it("are deleted with the pictures alone only they show; a picture another board or a note shows stays", async () => {
+  it("are deleted without their pictures, which stay in the book with the descriptions nothing else gives them (D36)", async () => {
     const { id, file } = await boards.create("The Belfry");
     const other = await boards.create("Saltmere");
     mkdirSync(join(dir, "images"), { recursive: true });
     for (const name of ["alone.jpg", "shared.jpg", "in-note.jpg"]) writeFileSync(join(dir, "images", name), "jpeg");
     const note = (await loadBook(nodeSource(dir))).notes[0]!;
     writeFileSync(join(dir, note.file), `${read(note.file)}\n![In a note](/images/in-note.jpg)\n`);
-    const cards = (pictures: string[]) => `cards:\n${pictures.map((p, i) => `  - { picture: images/${p}, at: [ ${i * 100}, 0 ], size: [ 90, 90 ] }\n`).join("")}`;
+    const cards = (pictures: string[]) => `cards:\n${pictures.map((p, i) => `  - { picture: images/${p}, description: "On ${p}", at: [ ${i * 100}, 0 ], size: [ 90, 90 ] }\n`).join("")}`;
     writeFileSync(join(dir, file), read(file).replace("cards: []\n", cards(["alone.jpg", "shared.jpg", "in-note.jpg"])));
     writeFileSync(join(dir, other.file), read(other.file).replace("cards: []\n", cards(["shared.jpg"])));
     gitIn(dir, "add", "-A");
     gitIn(dir, "commit", "-qm", "Pictures");
     await boards.delete(id);
     expect(existsSync(join(dir, file))).toBe(false);
-    expect(["alone.jpg", "shared.jpg", "in-note.jpg"].map((p) => existsSync(join(dir, "images", p)))).toEqual([false, true, true]);
+    expect(["alone.jpg", "shared.jpg", "in-note.jpg"].map((p) => existsSync(join(dir, "images", p)))).toEqual([true, true, true]);
+    expect(readPictureDescriptions(read("images/_descriptions.yaml")).items.map((d) => [d.picture, d.description])).toEqual([["images/alone.jpg", "On alone.jpg"]]);
     expect(lastCommit()).toBe("Boards: remove “The Belfry”");
     clean();
     expect(boardsOf(await loadBook(nodeSource(dir))).map((b) => b.title)).toEqual(["Saltmere"]);

@@ -216,7 +216,7 @@ export function EntryPage({
             shape={shape}
             image={entity.image}
             focus={entity.imageFocus}
-            onSave={(image, focus) => save((b) => api.bible.setPicture(novelId, entity.id, b, image, focus))}
+            onSave={(image, focus, recrop) => save((b) => api.bible.setPicture(novelId, entity.id, b, image, focus, { recrop }))}
             onRemove={() => save((b) => api.bible.removePicture(novelId, entity.id, b))}
           />
         )}

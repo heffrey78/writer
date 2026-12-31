@@ -1,7 +1,7 @@
-import { appendPicture, editFrontMatter, editYaml, fileTypesOf, pictureUses, removePictureFromText, replacePictureInText, vocabulary, type Book, type FileTypeDef, type PictureUse } from "@writer/core";
-import type { BibleOperations } from "./bible.ts";
+import { appendPicture, describedByUse, editFrontMatter, editYaml, fileTypesOf, ownDescriptions, PICTURE_DESCRIPTIONS_FILE, PICTURE_DESCRIPTIONS_UNION, pictureUses, removePictureFromText, replacePictureInText, setPictureDescription, slugify, vocabulary, type Book, type FileTypeDef, type PictureUse } from "@writer/core";
+import { checkImage, type BibleOperations } from "./bible.ts";
 import { hashText, IMAGES_DIR } from "./files.ts";
-import { OperationError, type FileWrite, type OperationResult } from "./operations.ts";
+import { OperationError, unionWrites, type FileWrite, type OperationResult } from "./operations.ts";
 import { filesPort } from "./ports.ts";
 
 /*
@@ -11,7 +11,10 @@ import { filesPort } from "./ports.ts";
  *   words, or a module's file, a mood board), its file shared, with its description.
  * - Delete from the book: every use of it taken away (its lines in prose, an entry's portrait, the
  *   cover, a board's cards), and its file.
- * - Replace…, everywhere: every use shows another picture (one just added to images/), the old file gone.
+ * - Replace…, everywhere: every use shows another picture (one just added to images/); the old one stays in
+ *   the book, used nowhere (D36).
+ * - Add: a picture on the Pictures page that nothing shows yet, with its description (#530).
+ * - Describe: the description of a picture that nothing describes where it shows it.
  *
  * Every file is written from what was read, refused if it changed underneath; the rest of each file
  * stays byte for byte.
@@ -22,6 +25,9 @@ export interface PictureTarget {
   kind: "piece" | "note" | "entry" | "record" | "file";
   id: string;
 }
+
+/** A description typed over several lines, as the one line it's kept on. */
+const oneLine = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "");
 
 const checkPath = (path: unknown): string => {
   if (typeof path !== "string" || !path.startsWith(`${IMAGES_DIR}/`) || path.split("/").some((s) => s === "" || s === "." || s === "..")) throw new OperationError("BAD_REQUEST", "A picture is named by its path in images/.");
@@ -78,7 +84,7 @@ export class PictureOperations {
     }, UNDOABLE);
   }
 
-  /** Every use of the picture at `from` showing `to` instead (just added to images/), `from`'s file gone. */
+  /** Every use of the picture at `from` showing `to` instead (just added to images/). `from`'s file stays (D36). */
   replace(from: unknown, to: unknown): Promise<OperationResult> {
     return this.#bible.change(async (novel, read) => {
       const [old, now] = [checkPath(from), checkPath(to)];
@@ -92,10 +98,40 @@ export class PictureOperations {
         return replacePictureInText(text, old, now);
       });
       writes.push({ path: now, content: bytes });
-      if ((await filesPort().stat(filesPort().join(this.#bible.root, ...old.split("/")))) !== undefined) writes.push({ path: old, content: null });
       const named = uses.find((u) => u.alt)?.alt;
       return { writes, message: `Replace the picture “${named ?? old}” everywhere it's used`, extra: {} };
     }, UNDOABLE);
+  }
+
+  /** A picture nothing shows yet, saved in images/ under a name from its description (else `name`, its file's), with the description. */
+  add(bytes: Uint8Array, { description, name }: { description?: string; name?: string } = {}): Promise<OperationResult & { path: string }> {
+    return this.#bible.change(async () => {
+      const said = oneLine(description);
+      const called = said || (name ?? "").replace(/\.[^.]*$/, "").trim();
+      const path = await this.#bible.imagePath(called ? slugify(called) : "picture", checkImage(bytes));
+      return { writes: [{ path, content: bytes, base: null }, ...(said ? await this.#described(path, said) : [])], message: `Add the picture “${said || path}”`, extra: { path } };
+    });
+  }
+
+  /** What the picture at `path` shows, kept in images/_descriptions.yaml: only while no text or board describes it, since theirs is its description then. */
+  describe(path: unknown, description: unknown): Promise<OperationResult> {
+    return this.#bible.change(async (novel) => {
+      const picture = checkPath(path);
+      const said = oneLine(description);
+      if ((await filesPort().stat(filesPort().join(this.#bible.root, ...picture.split("/")))) === undefined) throw new OperationError("NOT_FOUND", "That picture isn't in the book any more.");
+      if (pictureUses(novel, picture).some(describedByUse)) throw new OperationError("BAD_REQUEST", "This picture is described where it's used: change its description there.");
+      const before = ownDescriptions(novel).get(picture) ?? "";
+      return { writes: before === said ? [] : await this.#described(picture, said || null), message: `Describe the picture “${said || picture}”`, extra: {} };
+    });
+  }
+
+  /** The pictures' own descriptions with this one's set, or taken out, and merged line by line. */
+  async #described(picture: string, description: string | null): Promise<FileWrite[]> {
+    const bytes = await filesPort().read(filesPort().join(this.#bible.root, PICTURE_DESCRIPTIONS_FILE));
+    return [
+      { path: PICTURE_DESCRIPTIONS_FILE, content: setPictureDescription(bytes && new TextDecoder().decode(bytes), picture, description), base: bytes ? hashText(bytes) : null },
+      ...(await unionWrites(this.#bible.root, [PICTURE_DESCRIPTIONS_UNION])),
+    ];
   }
 
   /** Each file that uses the picture, edited once for all its uses there, from what was read. */

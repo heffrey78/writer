@@ -6,6 +6,7 @@ import { kindByKey, knownKind, shapeIn, startLevels, NOVEL_KIND, type BookKind, 
 import { fileTypesOf, logTypesOf, readModuleLog, recordTypesOf, withModules } from "./modules.ts";
 import { inOlderFormat, LINKS_FORMAT, MANIFEST, OLDER_FORMAT, readManifest, SCHEMA_VERSION } from "./manifest.ts";
 import { isNoteColor, NOTE_COLORS, type Section, type Entity, type ListItem, type FieldChange, type Book, type ModuleRecord, type Relationship, type Piece, type ThemeRef } from "./model.ts";
+import { PICTURE_DESCRIPTIONS_FILE, readPictureDescriptions } from "./picture-descriptions.ts";
 import { judgementFiles, readDifferent, readNotNames } from "./judgements.ts";
 import { parseMarkdown, parseYaml } from "./parse.ts";
 import { checkSchema, type SchemaKind } from "./schemas.ts";
@@ -67,6 +68,7 @@ export async function loadBook(source: FileSource, kind?: BookKind): Promise<Boo
     layouts: {},
     notNames: [],
     different: [],
+    pictureDescriptions: [],
     diagnostics,
   };
 
@@ -142,6 +144,14 @@ export async function loadBook(source: FileSource, kind?: BookKind): Promise<Boo
   if (different !== undefined) {
     const read = readDifferent(different, judgements.different);
     novel.different = read.items;
+    diagnostics.push(...read.diagnostics);
+  }
+
+  // What the pictures nothing describes show (D36), read as leniently.
+  const described = await source.read(PICTURE_DESCRIPTIONS_FILE);
+  if (described !== undefined) {
+    const read = readPictureDescriptions(described);
+    novel.pictureDescriptions = read.items;
     diagnostics.push(...read.diagnostics);
   }
 

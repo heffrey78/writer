@@ -22,15 +22,16 @@ export const PICTURE_ITEM_LABELS: Record<PictureItem, string> = {
 
 /**
  * The items each place may show, in their groups: seeing it, sending it elsewhere, changing it here,
- * taking it away. Go to where it's used is for a picture seen away from its place; Remove and
- * Describe… for a place that holds the picture itself.
+ * taking it away. Deleting it from the book is for the Pictures page and the viewer opened from it
+ * (D36): anywhere else, Remove takes it from there and it stays in the book. Go to where it's used is
+ * for a picture seen away from its place; Remove for a place that holds the picture itself.
  */
 export const PLACE_ITEMS: Record<PicturePlace, PictureItem[][]> = {
-  text: [["open"], ["copy", "copy-to", "save"], ["describe", "replace"], ["remove", "delete"]],
-  "note-card": [["open", "go-to"], ["copy", "copy-to", "save"], ["delete"]],
-  board: [["open", "go-to"], ["copy", "copy-to", "save"], ["describe", "replace"], ["remove", "delete"]],
-  gallery: [["open", "go-to"], ["copy", "copy-to", "save"], ["delete"]],
-  viewer: [["go-to"], ["copy", "copy-to", "save"], ["delete"]],
+  text: [["open"], ["copy", "copy-to", "save"], ["describe", "replace"], ["remove"]],
+  "note-card": [["open", "go-to"], ["copy", "copy-to", "save"]],
+  board: [["open", "go-to"], ["copy", "copy-to", "save"], ["describe", "replace"], ["remove"]],
+  gallery: [["open", "go-to"], ["copy", "copy-to", "save"], ["describe"], ["delete"]],
+  viewer: [["go-to"], ["copy", "copy-to", "save"], ["describe"], ["delete"]],
 };
 
 export interface PictureMenuEntry {
