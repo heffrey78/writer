@@ -4,7 +4,8 @@ import { Link, useNavigate } from "react-router";
 import { api } from "../api.ts";
 import { sceneItems } from "../bible/pickers.ts";
 import { NewEntryDialog } from "../bible/new-entry.tsx";
-import { AddRelationshipDialog, RelationshipAtSceneDialog } from "../bible/relationships.tsx";
+import { AddLinkDialog } from "../bible/add-link.tsx";
+import { RelationshipAtSceneDialog } from "../bible/relationships.tsx";
 import { typePlural } from "@writer/core";
 import { chapterTitle } from "../novel/navigation.tsx";
 import { useNotice } from "../novel/notice.tsx";
@@ -125,9 +126,15 @@ export function GraphPage({ novelId, novel }: { novelId: string; novel: Book }) 
   const [editing, setEditing] = useState<Editing>();
   // Only what was open when it was asked: a dialog's save can end after it has gone, with another opened since.
   const close = () => setEditing((now) => (now === editing ? undefined : now));
+  const addButton = useRef<HTMLButtonElement>(null);
+  /** Back to the button that opened it; one a line drawn opened has none. */
+  const closeAdd = () => {
+    close();
+    if (editing?.kind === "add" && !editing.to) requestAnimationFrame(() => addButton.current?.focus());
+  };
   const editedRel = editing && "id" in editing ? novel.relationships.find((r) => r.id === editing.id) : undefined;
   const entityOf = (entityId: string) => novel.entities.find((e) => e.id === entityId);
-  // A relationship drawn on the graph starts at the scene the graph is at (none: the beginning).
+  // A link added on the graph starts at the scene the graph is at (none: the beginning).
   const since = index > 0 ? scene?.id : undefined;
 
   const appears = useMemo(() => (selected ? backlinks(novel, selected.id).scenes.filter((s) => s.scene.position >= 0) : []), [novel, selected]);
@@ -318,7 +325,7 @@ export function GraphPage({ novelId, novel }: { novelId: string; novel: Book }) 
                 <p className="text-muted">No {w.piece.many} yet.</p>
               )}
               <div className="mt-2 flex flex-wrap gap-2">
-                <Button size="sm" onClick={() => setEditing({ kind: "add", from: selected.id })}>
+                <Button ref={addButton} size="sm" onClick={() => setEditing({ kind: "add", from: selected.id })}>
                   Add a relationship
                 </Button>
                 <Link to={`/novels/${novelId}/bible/${selected.id}`} className="self-center text-accent underline-offset-2 hover:underline">
@@ -330,7 +337,7 @@ export function GraphPage({ novelId, novel }: { novelId: string; novel: Book }) 
         </section>
       </div>
       {editing?.kind === "add" && entityOf(editing.from) && (
-        <AddRelationshipDialog novelId={novelId} novel={novel} entity={entityOf(editing.from)!} other={editing.to} since={since} onClose={close} />
+        <AddLinkDialog novelId={novelId} novel={novel} entity={entityOf(editing.from)!} other={editing.to} since={since} onClose={closeAdd} />
       )}
       {editing?.kind === "edge" && editedRel && (
         <EdgeDialog
