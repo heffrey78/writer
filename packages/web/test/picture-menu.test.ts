@@ -8,16 +8,20 @@ const labels = (place: PicturePlace, actions: PictureActions = all) => pictureMe
 
 describe("the picture menu", () => {
   test("in text: open, send it elsewhere, change it, take it away; no Go to, since it's where it's used", () => {
-    expect(labels("text")).toEqual([["Open"], ["Copy picture", "Copy to…", "Save a copy…"], ["Describe…", "Replace…"], ["Remove", "Delete from the book…"]]);
+    expect(labels("text")).toEqual([["Open"], ["Copy picture", "Copy to…", "Save a copy…"], ["Describe…", "Replace…"], ["Remove"]]);
   });
 
-  test("on a note's card and in the gallery: Go to where it's used, and nothing that changes it there", () => {
-    expect(labels("note-card")).toEqual([["Open", "Go to where it's used"], ["Copy picture", "Copy to…", "Save a copy…"], ["Delete from the book…"]]);
-    expect(labels("gallery")).toEqual(labels("note-card"));
+  test("on a note's card: Go to where it's used, and nothing that changes it there", () => {
+    expect(labels("note-card")).toEqual([["Open", "Go to where it's used"], ["Copy picture", "Copy to…", "Save a copy…"]]);
+  });
+
+  test("deleted from the book only in the gallery and its viewer (D36)", () => {
+    expect(labels("gallery")).toEqual([["Open", "Go to where it's used"], ["Copy picture", "Copy to…", "Save a copy…"], ["Describe…"], ["Delete from the book…"]]);
+    expect((Object.keys(PLACE_ITEMS) as PicturePlace[]).filter((p) => labels(p).flat().includes("Delete from the book…"))).toEqual(["gallery", "viewer"]);
   });
 
   test("on a board: all of it, Remove taking the card off", () => {
-    expect(labels("board").flat()).toEqual(["Open", "Go to where it's used", "Copy picture", "Copy to…", "Save a copy…", "Describe…", "Replace…", "Remove", "Delete from the book…"]);
+    expect(labels("board").flat()).toEqual(["Open", "Go to where it's used", "Copy picture", "Copy to…", "Save a copy…", "Describe…", "Replace…", "Remove"]);
   });
 
   test("in the viewer, it's already open", () => {

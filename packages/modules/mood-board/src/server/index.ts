@@ -1,4 +1,4 @@
-import { editYaml, indexById, picturesShown, slugify, uniqueFileName, uniqueId, type Book } from "@writer/core";
+import { editYaml, indexById, slugify, uniqueFileName, uniqueId, type Book } from "@writer/core";
 import { body, hashText, operation, OperationError, required, type BibleOperations, type Env, type OperationResult, type ServerModule } from "@writer/server/engine";
 import { BOARD, boardFile, boardsOf, type Board } from "../core/index.ts";
 
@@ -7,7 +7,7 @@ import { BOARD, boardFile, boardsOf, type Board } from "../core/index.ts";
  *
  * POST  /boards                { title } → 201 { id, file, commit }: a new board, with no cards
  * PATCH /boards/:board         { title, base? } → { file, commit }: the board renamed (its file keeps its name)
- * POST  /boards/:board/delete  { base? } → { commit }: the board's file removed, with the pictures alone only it showed
+ * POST  /boards/:board/delete  { base? } → { commit }: the board's file removed; its pictures stay in the book (D36)
  *
  * `base` is the hash of the board's file the change was made from: a different file is 409 STALE.
  * Placing, ordering and taking off cards are saves of the board's file like any other (a card a line).
@@ -46,17 +46,13 @@ export class BoardOperations {
     });
   }
 
-  /** The board's file goes, and so do the pictures alone that nothing else shows (they stay in the book's history). */
+  /** The board's file goes; its pictures stay on the Pictures page (D36). */
   delete(id: string, { base }: { base?: string } = {}): Promise<OperationResult> {
     return this.#bible.change(async (novel, read) => {
       const board = find(novel, id);
       const text = (await read(board.file)) ?? "";
       if (base !== undefined && hashText(text) !== base) throw new OperationError("STALE", `“${board.title}” changed since it was read.`, { path: board.file });
-      const kept = picturesShown({ ...novel, moduleFiles: novel.moduleFiles.filter((f) => f.file !== board.file) });
-      const alone = [...new Set(board.cards.flatMap((c) => (c.kind === "picture" && !kept.has(c.picture) ? [c.picture] : [])))];
-      const pictures = [];
-      for (const path of alone) if ((await read(path)) !== undefined) pictures.push({ path, content: null });
-      return { writes: [{ path: board.file, content: null, base: hashText(text) }, ...pictures], message: `Boards: remove “${board.title}”`, extra: {} };
+      return { writes: [{ path: board.file, content: null, base: hashText(text) }], message: `Boards: remove “${board.title}”`, extra: {} };
     });
   }
 }

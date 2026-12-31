@@ -30,7 +30,7 @@ export interface PictureUse {
 /** A picture the book uses, with every use of it in reading order: pieces, notes, entries, records, files, then the cover. */
 export interface BookPicture {
   path: string;
-  /** Its description: the first one it's given. */
+  /** Its description: the first a text or a board gives it, else its own line in images/_descriptions.yaml (D36), else what it's the picture of. */
   alt: string;
   caption?: string;
   uses: PictureUse[];
@@ -41,7 +41,6 @@ export function bookPictures(book: Book): BookPicture[] {
   const found = new Map<string, BookPicture>();
   const use = (path: string, u: PictureUse, caption?: string) => {
     const picture = found.get(path) ?? { path, alt: "", uses: [] };
-    if (!picture.alt && u.alt) picture.alt = u.alt;
     if (!picture.caption && caption) picture.caption = caption;
     picture.uses.push(u);
     found.set(path, picture);
@@ -68,8 +67,16 @@ export function bookPictures(book: Book): BookPicture[] {
     for (const path of new Set(f.pictures)) use(path, { kind: "file", id: f.id, title: f.title, file: f.file, type: f.type, ...(described[path] ? { alt: described[path] } : {}) });
   }
   if (book.config?.cover) use(book.config.cover, { kind: "cover", id: "book", title: book.config.title ?? "", file: book.manifest, alt: book.config.title ? `The cover of ${book.config.title}` : "The cover" });
+  const own = ownDescriptions(book);
+  for (const p of found.values()) p.alt = p.uses.find(describedByUse)?.alt ?? own.get(p.path) ?? p.uses.find((u) => u.alt)?.alt ?? "";
   return [...found.values()];
 }
+
+/** Whether a use says what the picture shows: a text or a board does; an entry's portrait and the cover are only named after what they're of. */
+export const describedByUse = (use: PictureUse): boolean => !!use.alt && !use.portrait && use.kind !== "cover";
+
+/** The descriptions kept for pictures nothing describes (D36), by path: the last, where a merge left two. */
+export const ownDescriptions = (book: Pick<Book, "pictureDescriptions">): Map<string, string> => new Map(book.pictureDescriptions.map((d) => [d.picture, d.description]));
 
 /** Every use of the picture at `path` (images/…), in reading order; none if nothing uses it. */
 export function pictureUses(book: Book, path: string): PictureUse[] {

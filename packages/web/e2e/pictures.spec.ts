@@ -65,7 +65,7 @@ test("a portrait chosen, framed by keyboard and saved resized under images/, sho
   await axe(page);
 });
 
-test("dropped, pasted, recropped and removed: one commit each, and no file left behind", async ({ page, app }) => {
+test("dropped, pasted, recropped and removed: one commit each; a recrop takes the picture's place, and one changed or removed stays in the book", async ({ page, app }) => {
   const novel = await openEntry(page, app);
   const dialog = page.getByRole("dialog", { name: "Portrait of Ada Varn" });
 
@@ -83,7 +83,7 @@ test("dropped, pasted, recropped and removed: one commit each, and no file left 
   expect(novel.images()).toEqual(["ada-varn.png"]);
   expect(pictureIn(novel.dir, "images/ada-varn.png")).toMatchObject({ type: "image/png", width: 720 });
 
-  // Pasted while its pencil has the focus: a JPEG now, and the PNG goes.
+  // Pasted while its pencil has the focus: a JPEG now, and the PNG stays in the book (D36).
   await makePicture(page, { width: 1600, height: 2000, name: "photo.jpg" });
   await page.getByRole("button", { name: "Change the portrait" }).focus();
   await pastePicture(page);
@@ -91,7 +91,7 @@ test("dropped, pasted, recropped and removed: one commit each, and no file left 
   await dialog.getByRole("button", { name: "Use this portrait" }).click();
   // The files change on disk a moment before the commit that records them.
   await expect.poll(novel.lastCommit).toBe("Bible: change the picture of Ada Varn");
-  expect(novel.images()).toEqual(["ada-varn.jpg"]);
+  expect(novel.images()).toEqual(["_descriptions.yaml", "ada-varn.jpg", "ada-varn.png"]);
 
   // Recropped from the saved picture: closer in.
   await page.getByRole("button", { name: "Change the portrait" }).click();
@@ -105,13 +105,17 @@ test("dropped, pasted, recropped and removed: one commit each, and no file left 
   // The image shown is the new one, not the cached old one.
   await expect.poll(() => page.getByRole("img", { name: "Portrait of Ada Varn" }).evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBe(600);
 
-  // Removed: the file and the fields.
+  expect(novel.images(), "no second copy").toEqual(["_descriptions.yaml", "ada-varn.jpg", "ada-varn.png"]);
+
+  // Removed: the fields go, and the picture stays.
   await page.getByRole("button", { name: "Change the portrait" }).click();
   await page.getByRole("menuitem", { name: "Remove…" }).click();
+  await expect(page.getByRole("alertdialog")).toContainText("The picture stays in the novel, on the Pictures page.");
   await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
   await expect(page.getByRole("button", { name: "Add a portrait" })).toBeVisible();
   await expect.poll(novel.lastCommit).toBe("Bible: remove the picture of Ada Varn");
-  expect(novel.images()).toEqual([]);
+  expect(novel.images()).toEqual(["_descriptions.yaml", "ada-varn.jpg", "ada-varn.png"]);
+  expect(novel.read("images/_descriptions.yaml")).toContain(`- { picture: "images/ada-varn.jpg", description: "Ada Varn" }\n`);
   expect(novel.read(ADA_FILE)).not.toMatch(/image/);
   expect(novel.clean()).toBe("");
 });
@@ -257,7 +261,7 @@ test("the book's cover: set from the shelf, shown there and in Compile, in the E
   await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
   await expect(row.getByRole("button", { name: "Add a cover…" })).toBeVisible();
   await expect.poll(lastCommit).toBe("Remove the book's cover");
-  expect(images()).toEqual([]);
+  expect(images(), "both covers stay in the book").toEqual(["cover-2.jpg", "cover.jpg"]);
   expect(read("book.yaml")).not.toContain("cover:");
 
   // The shelf has its generated cover back.

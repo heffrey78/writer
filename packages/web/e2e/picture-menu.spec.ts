@@ -65,7 +65,7 @@ test("in text: right-click, Shift+F10, the Menu key and More… open the menu; O
   // A right-click: the picture selected, the menu at the click, in its groups.
   await picture.click({ button: "right" });
   await expect(menu(page)).toHaveAccessibleName("Picture: Ben's plans");
-  await expect(items(page)).toHaveText(["Open", "Copy picture", "Copy to…", "Save a copy…", "Describe…", "Replace…", "Remove", "Delete from the book…"]);
+  await expect(items(page)).toHaveText(["Open", "Copy picture", "Copy to…", "Save a copy…", "Describe…", "Replace…", "Remove"]);
   await expect(menu(page).getByRole("separator")).toHaveCount(3);
   await axeOn(page, '[role="menu"]');
 
@@ -174,7 +174,7 @@ test("a note's card has the menu for its first picture: a right-click on it or t
 
   await card.locator("img").click({ button: "right" });
   await expect(menu(page)).toHaveAccessibleName("Picture: Ben's plans");
-  await expect(items(page)).toHaveText(["Open", "Go to where it's used", "Copy picture", "Copy to…", "Save a copy…", "Delete from the book…"]);
+  await expect(items(page)).toHaveText(["Open", "Go to where it's used", "Copy picture", "Copy to…", "Save a copy…"]);
   await axeOn(page, '[role="menu"]');
   await page.keyboard.press("Escape");
   await expect(menu(page)).toHaveCount(0);
@@ -198,7 +198,7 @@ test("in the desktop app, a right-click on a picture adds its items to the app's
   await withPicture(page, app, { desktop: true });
   const { picture } = await openIdea(page);
   await picture.click({ button: "right" });
-  await expect(items(page)).toHaveText(["Open", "Copy picture", "Copy to…", "Save a copy…", "Describe…", "Replace…", "Remove", "Delete from the book…", /^Cut/, /^Copy/, /^Paste/, /^Select all/, /^Back/, /^Forward/]);
+  await expect(items(page)).toHaveText(["Open", "Copy picture", "Copy to…", "Save a copy…", "Describe…", "Replace…", "Remove", /^Cut/, /^Copy/, /^Paste/, /^Select all/, /^Back/, /^Forward/]);
   await items(page).filter({ hasText: "Copy picture" }).click();
   await expect(menu(page)).toHaveCount(0);
   await expect.poll(async () => (await calls(page, "clipboard_picture")).length).toBe(1);
@@ -230,7 +230,7 @@ test.describe("on a phone, 412 × 915", () => {
     await picture.scrollIntoViewIfNeeded();
     await longPress(page, (await picture.boundingBox())!);
     const sheet = page.getByRole("dialog", { name: "Ben's plans" });
-    await expect(sheet.getByRole("listitem")).toHaveText(["Open", "Copy picture", "Copy to…", "Save a copy…", "Describe…", "Replace…", "Remove", "Delete from the book…"]);
+    await expect(sheet.getByRole("listitem")).toHaveText(["Open", "Copy picture", "Copy to…", "Save a copy…", "Describe…", "Replace…", "Remove"]);
     await axeOn(page, '[role="dialog"]');
     await sheet.getByRole("button", { name: "Describe…" }).click();
     await expect(sheet).toBeHidden();
@@ -254,7 +254,7 @@ test.describe("on a phone, 412 × 915", () => {
       })
       .toBe(true);
     await longPress(page, box!);
-    await expect(sheet.getByRole("listitem")).toHaveText(["Open", "Go to where it's used", "Copy picture", "Copy to…", "Save a copy…", "Delete from the book…"]);
+    await expect(sheet.getByRole("listitem")).toHaveText(["Open", "Go to where it's used", "Copy picture", "Copy to…", "Save a copy…"]);
     // The press didn't also open the note.
     await expect(page).toHaveURL(/\/notes$/);
     await sheet.getByRole("button", { name: "Close" }).click();

@@ -1,12 +1,14 @@
 import { imageUrl } from "@writer/client";
 import type { BookKind, PictureUse } from "@writer/core";
 import { showPicture } from "@writer/editor";
-import { ChevronLeft, ChevronRight, Ellipsis, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Ellipsis, Trash2, X } from "lucide-react";
 import { Dialog, DropdownMenu } from "radix-ui";
 import { useEffect, useRef, type PointerEvent } from "react";
 import { useNavigate } from "react-router";
 import { create } from "zustand";
-import { usePictureActions, type PictureRef } from "./actions.ts";
+import { fileName, usePictureActions, type PictureRef } from "./actions.ts";
+import { besidePicture, deletePicture, describePicture, focusPicture } from "./book-pictures-store.ts";
+import { describedHere } from "./gallery.ts";
 import { openPictureMenu, usePictureMenuTrigger, type PictureMenuRequest } from "./picture-menu.tsx";
 import { labelOfUse, pathOfUse } from "./uses.ts";
 
@@ -70,23 +72,33 @@ export function PictureViewer() {
     navigate(path, { state: { fromGallery: true } });
     showPicture(picture.path);
   };
+  // Opened from the Pictures page, it can be deleted and described; from a text or a card, that's for the page (D36).
+  const gallery = Boolean(kind);
+  const remove = () => picture && viewing && deletePicture({ ...picture, alt: picture.alt || fileName(picture.path) }, () => focusPicture([picture.path]), besidePicture(viewing.pictures, viewing.index));
   const request = (): PictureMenuRequest | undefined => {
     if (!picture || !viewing) return undefined;
-    const { copy, save, "copy-to": copyTo, delete: remove } = common(picture);
+    const { copy, save, "copy-to": copyTo } = common(picture);
     // Asked about over the page, with the viewer gone: what's deleted isn't left on show.
     const closing = (run?: () => void) => run && (() => (close(), run()));
     return {
       place: "viewer",
       alt: picture.alt || "Picture",
-      actions: { ...(places[0] ? { "go-to": () => goTo(places[0]!.path) } : {}), copy, save, "copy-to": closing(copyTo), delete: closing(remove) },
+      actions: { ...(places[0] ? { "go-to": () => goTo(places[0]!.path) } : {}), copy, save, "copy-to": closing(copyTo), ...(gallery ? { ...(describedHere(picture.uses) ? { describe: closing(() => describePicture(picture)) } : {}), delete: closing(remove) } : {}) },
     };
   };
   const menu = usePictureMenuTrigger(request);
   // The arrows step wherever the focus is while it's open (Next, once it's the last, has let it go), but in a menu of its.
   const open = Boolean(viewing);
+  const asked = useRef<() => void>(undefined);
+  asked.current = gallery ? () => (close(), remove()) : undefined;
   useEffect(() => {
     if (!open) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Delete" && !e.defaultPrevented && asked.current && !(e.target as Element | null)?.closest?.("[role=menu], input, textarea")) {
+        e.preventDefault();
+        asked.current();
+        return;
+      }
       if ((e.key !== "ArrowRight" && e.key !== "ArrowLeft") || e.defaultPrevented || (e.target as Element | null)?.closest?.("[role=menu], input, textarea")) return;
       e.preventDefault();
       usePictureViewer.getState().step(e.key === "ArrowRight" ? 1 : -1);
@@ -147,6 +159,11 @@ export function PictureViewer() {
                   </DropdownMenu.Content>
                 </DropdownMenu.Portal>
               </DropdownMenu.Root>
+            )}
+            {gallery && (
+              <button type="button" aria-label="Delete from the book…" title="Delete from the book…" aria-keyshortcuts="Delete" className={BUTTON} onClick={() => (close(), remove())}>
+                <Trash2 className="size-6" aria-hidden />
+              </button>
             )}
             <button
               ref={more}

@@ -12,13 +12,15 @@ import { keepThumbnail, MAX_THUMBNAIL_BYTES, pictureFiles, readThumbnail, Thumbn
  * Pictures (heffrey78/gh-writer#168, heffrey78/gh-writer#203): the bible's portraits, the book's cover and the prose's pictures, in images/.
  *
  * GET  /:id/images/<path>                         the image at images/<path>, with its media type; ETag, revalidated each time
- * PUT  /:id/bible/entities/:entity/picture?base=&focus=x,y   the image's bytes (JPEG or PNG) → { file, image, commit }
+ * PUT  /:id/bible/entities/:entity/picture?base=&focus=x,y&recrop=1   the image's bytes (JPEG or PNG) → { file, image, commit }
  * POST /:id/bible/entities/:entity/picture/delete  { base } → { file, commit }
  * PUT  /:id/cover                                 the image's bytes → { cover, commit }
  * POST /:id/cover/delete                          → { commit }
  * PUT  /:id/images?name=                          a picture for the prose (heffrey78/gh-writer#203): the bytes → { path }, images/<name>.jpg or .png
  * POST /:id/pictures/copy     { path, alt, to: { kind, id }, width?, height? } → { file, commit, files }: Copy to… (#372)
  * POST /:id/pictures/delete   { path } → { uses, commit, files }: Delete from the book, every use and the file
+ * PUT  /:id/pictures?description=&name=   a picture nothing shows yet (#530): the bytes → { path, commit, files }
+ * POST /:id/pictures/describe { path, description } → { commit, files }: what a picture nothing describes shows (D36)
  * POST /:id/pictures/replace  { from, to } → { commit, files }: Replace…, everywhere it's used, with a picture just added
  * GET  /:id/pictures                       → { pictures: [{ path, size, modified }] }: every picture file in images/, newest first (#374)
  * GET  /:id/thumbnails/<path>?w=192|384    its thumbnail from this device's cache, or 404 NOT_MADE: the page makes it
@@ -61,7 +63,7 @@ export function imageRoutes(routes: Hono<Env>, library: Library): void {
     const focus = parseFocus(c.req.query("focus"));
     if (focus === null) return c.json({ code: "BAD_REQUEST", error: "focus is x,y: two fractions from 0 to 1." }, 400);
     const bytes = await bytesOf(c);
-    return operation(c, () => c.var.ws.bible.setPicture(c.req.param("entity"), c.req.query("base") ?? "", bytes, focus));
+    return operation(c, () => c.var.ws.bible.setPicture(c.req.param("entity"), c.req.query("base") ?? "", bytes, focus, { recrop: c.req.query("recrop") === "1" }));
   });
   routes.post("/:id/bible/entities/:entity/picture/delete", async (c) => {
     const { base } = await body(c);
@@ -134,6 +136,14 @@ export function imageRoutes(routes: Hono<Env>, library: Library): void {
   routes.post("/:id/pictures/delete", async (c) => {
     const { path } = await body(c);
     return operation(c, () => pictures(c).delete(path));
+  });
+  routes.put("/:id/pictures", upload, async (c) => {
+    const bytes = await bytesOf(c);
+    return operation(c, () => pictures(c).add(bytes, { description: c.req.query("description") ?? "", name: c.req.query("name") ?? "" }), 201);
+  });
+  routes.post("/:id/pictures/describe", async (c) => {
+    const { path, description } = await body(c);
+    return operation(c, () => pictures(c).describe(path, description));
   });
   routes.post("/:id/pictures/replace", async (c) => {
     const { from, to } = await body(c);

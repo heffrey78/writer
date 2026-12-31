@@ -163,15 +163,16 @@ test("a board's cards where its file puts them: moved and resized by mouse a lin
   await page.getByRole("toolbar", { name: "Card" }).getByRole("button", { name: "Send to back" }).click();
   await expect.poll(() => read().split("\n")[4], SAVED).toMatch(/picture: images\/the-belfry-at-dusk\.png/);
 
-  // Taken off: its line goes, and its picture with it, which nothing else shows; Undo brings both back.
+  // Taken off: its line goes, and its picture stays in the book with its description (D36); Undo brings the card back.
   await picture.click();
   await page.getByRole("toolbar", { name: "Card" }).getByRole("button", { name: "Take off the board" }).click();
   await expect(picture).toHaveCount(0);
   await expect.poll(() => read().includes("the-belfry-at-dusk"), SAVED).toBe(false);
-  await expect.poll(() => existsSync(join(dir, "images/the-belfry-at-dusk.png"))).toBe(false);
+  await expect.poll(() => existsSync(join(dir, "images/_descriptions.yaml")) && readFileSync(join(dir, "images/_descriptions.yaml"), "utf8")).toContain("the-belfry-at-dusk.png");
+  expect(existsSync(join(dir, "images/the-belfry-at-dusk.png"))).toBe(true);
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(picture).toBeVisible();
-  await expect.poll(() => existsSync(join(dir, "images/the-belfry-at-dusk.png"))).toBe(true);
+  await expect.poll(() => readFileSync(join(dir, "images/_descriptions.yaml"), "utf8")).not.toContain("the-belfry-at-dusk.png");
   expect(read().split("\n")[4]).toMatch(/picture: images\/the-belfry-at-dusk\.png/);
 
   // A note's picture, its note taken off: it says which note it's from, and its picture stays.

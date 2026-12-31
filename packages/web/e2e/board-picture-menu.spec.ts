@@ -69,7 +69,7 @@ test("a board's picture card: a right-click opens the menu; Copy picture pastes 
 
   await board.bell.click({ button: "right" });
   await expect(menu(page)).toHaveAccessibleName("Picture: A great green bell");
-  await expect(items(page)).toHaveText(["Open", "Copy picture", "Copy to…", "Save a copy…", "Remove", "Delete from the book…"]);
+  await expect(items(page)).toHaveText(["Open", "Copy picture", "Copy to…", "Save a copy…", "Remove"]);
   await axeOn(page, '[role="menu"]');
   await items(page).filter({ hasText: "Copy picture" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Picture copied." })).toBeVisible();
@@ -80,7 +80,7 @@ test("a board's picture card: a right-click opens the menu; Copy picture pastes 
 
   // The note's picture card: Go to where it's used is its note.
   await card(page, "Picture from the note Jo wants Aya's debt to come back: A great green bell").click({ button: "right" });
-  await expect(items(page)).toHaveText(["Open", "Go to where it's used", "Copy picture", "Copy to…", "Save a copy…", "Remove", "Delete from the book…"]);
+  await expect(items(page)).toHaveText(["Open", "Go to where it's used", "Copy picture", "Copy to…", "Save a copy…", "Remove"]);
   await items(page).filter({ hasText: "Go to where it's used" }).click();
   const prose = page.getByRole("textbox", { name: "Note: Jo wants Aya's debt to come back" });
   await expect(prose).toBeVisible();
@@ -126,7 +126,7 @@ test.describe("on a phone, 412 × 915", () => {
     await page.waitForTimeout(700);
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     const sheet = page.getByRole("dialog", { name: "A great green bell" });
-    await expect(sheet.getByRole("listitem")).toHaveText(["Open", "Copy picture", "Copy to…", "Save a copy…", "Remove", "Delete from the book…"]);
+    await expect(sheet.getByRole("listitem")).toHaveText(["Open", "Copy picture", "Copy to…", "Save a copy…", "Remove"]);
     await axeOn(page, '[role="dialog"]');
     await sheet.getByRole("button", { name: "Remove" }).click();
     await expect(board.bell).toHaveCount(0);

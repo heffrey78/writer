@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { loadBook } from "@writer/core";
+import { loadBook, readPictureDescriptions } from "@writer/core";
 import { nodeSource } from "@writer/core/node";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { BibleOperations } from "../src/bible.ts";
@@ -22,6 +22,7 @@ afterAll(() => cleanUp());
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 const read = (path: string) => readFileSync(join(dir, path), "utf8");
+const own = () => readPictureDescriptions(read("images/_descriptions.yaml")).items.map((d) => [d.picture, d.description]);
 const lastCommit = () => gitIn(dir, "log", "-1", "--format=%s").trim();
 const clean = () => expect(gitIn(dir, "status", "--porcelain")).toBe("");
 
@@ -105,14 +106,70 @@ describe("Copy to…", () => {
 });
 
 describe("Replace… everywhere", () => {
-  it("has every use show the new picture, and the old file goes, in one commit", async () => {
+  it("has every use show the new picture, the old one kept with its description, in one commit", async () => {
     writeFileSync(join(dir, "images/plans-2.png"), PNG);
     await pictures.replace("images/plans.jpg", "images/plans-2.png");
     expect(read(piece.file)).toContain("![Ben's plans](/images/plans-2.png)\n\nAfter.");
     expect(read(note.file)).toContain("![Ben's plans](/images/plans-2.png)");
     expect(read(entry.file)).toContain("image: images/plans-2.png\n");
-    expect(existsSync(join(dir, "images/plans.jpg"))).toBe(false);
+    expect(readFileSync(join(dir, "images/plans.jpg"))).toEqual(JPEG);
+    expect(own()).toEqual([["images/plans.jpg", "Ben's plans"]]);
     expect(lastCommit()).toBe("Replace the picture “Ben's plans” everywhere it's used");
+    clean();
+  });
+});
+
+describe("a picture nothing shows yet (#530)", () => {
+  it("is saved under a name from its description, with the description, in one commit; a name taken gets a suffix", async () => {
+    const { path } = await pictures.add(JPEG, { description: " A map\nof  “Varn” ", name: "IMG_1.jpg" });
+    expect(path).toBe("images/a-map-of-varn.jpg");
+    expect(own()).toEqual([[path, "A map of “Varn”"]]);
+    expect(lastCommit()).toBe("Add the picture “A map of “Varn””");
+    clean();
+    expect((await pictures.add(PNG, { name: "Old Mill.png" })).path).toBe("images/old-mill.png");
+    expect((await pictures.add(JPEG, { description: "A map of Varn" })).path).toBe("images/a-map-of-varn-2.jpg");
+    expect((await pictures.add(JPEG)).path).toBe("images/picture.jpg");
+    expect(own().map(([p]) => p), "one with no description has no line").toEqual([path, "images/a-map-of-varn-2.jpg"]);
+    clean();
+    await expect(pictures.add(Buffer.from("GIF89a"))).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  it("added on two devices, both are kept with their descriptions when the two merge", async () => {
+    await pictures.add(JPEG, { description: "The mill" });
+    gitIn(dir, "checkout", "-qb", "phone");
+    await pictures.add(JPEG, { description: "The ford" });
+    gitIn(dir, "checkout", "-q", "-");
+    await pictures.add(PNG, { description: "The weir" });
+    gitIn(dir, "merge", "-q", "--no-edit", "phone");
+    expect(own().map(([, d]) => d).sort()).toEqual(["The ford", "The mill", "The weir"]);
+    clean();
+  });
+
+  it("is described, described again and cleared, one commit each; one a text describes is refused", async () => {
+    const { path } = await pictures.add(JPEG, { name: "mill.jpg" });
+    await pictures.describe(path, "The mill");
+    await pictures.describe(path, "The old mill");
+    expect(own()).toEqual([[path, "The old mill"]]);
+    expect((await pictures.describe(path, "The old mill")).commit).toBeNull();
+    await pictures.describe(path, "");
+    expect(own()).toEqual([]);
+    clean();
+    await expect(pictures.describe("images/plans.jpg", "Other")).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(pictures.describe("images/nothing.jpg", "Other")).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("copied to a note, its description goes with it, and back when that's undone; deleted, its line goes, and Undo brings both", async () => {
+    const { path } = await pictures.add(JPEG, { description: "The mill" });
+    const copied = await pictures.copy(path, "The mill", { kind: "note", id: note.id });
+    expect(own()).toEqual([]);
+    await bible.undo(copied.commit!, copied.files);
+    expect(own()).toEqual([[path, "The mill"]]);
+    const deleted = await pictures.delete(path);
+    expect(own()).toEqual([]);
+    expect(existsSync(join(dir, path))).toBe(false);
+    await bible.undo(deleted.commit!, deleted.files);
+    expect(own()).toEqual([[path, "The mill"]]);
+    expect(readFileSync(join(dir, path))).toEqual(JPEG);
     clean();
   });
 });

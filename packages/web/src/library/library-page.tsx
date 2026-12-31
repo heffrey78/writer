@@ -328,7 +328,7 @@ function Book({ novel, due, menus, onSaid }: { novel: LibraryEntry; due: ShelfDu
         open={removingCover}
         onOpenChange={setRemovingCover}
         title={`Remove the cover of “${novel.title}”?`}
-        description="The shelf shows a generated cover again, and e-books and PDFs go out without one. Its file is deleted from images/; the book's history keeps it."
+        description="The shelf shows a generated cover again, and e-books and PDFs go out without one. The picture stays in the book, on its Pictures page."
         action="Remove"
         danger
         onConfirm={() => void api.removeCover(novel.id).then(shown, (e: unknown) => cover.setProblem(e instanceof Error ? e.message : String(e)))}

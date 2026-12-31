@@ -3,3 +3,5 @@
 # Two devices' judgements (Not a name here, They're different) merge line by line.
 bible/not-names.yaml merge=union
 bible/different.yaml merge=union
+# And the descriptions of pictures nothing shows yet.
+images/_descriptions.yaml merge=union

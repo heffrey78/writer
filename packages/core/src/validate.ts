@@ -1,3 +1,4 @@
+import { PICTURE_DESCRIPTIONS_FILE } from "./picture-descriptions.ts";
 import { typesThatAre } from "./fields.ts";
 import { canNest, nestingCycles, nestingField } from "./nesting.ts";
 import { badItems, CARD_FIELDS, duplicateIds, fieldLabel, holdsText, holdsValue, isEntryItem, isListField, itemId, itemSpan, spansOverlap } from "./entry-fields.ts";
@@ -55,6 +56,7 @@ export const RULES: Readonly<Record<string, Severity>> = {
   W_CARD_FIELDS: "warning",
   W_ENTRY_BODY: "warning",
   W_JUDGEMENT: "warning",
+  W_PICTURE_DESCRIPTION: "warning",
   W_TASK_TICK: "warning",
 };
 
@@ -475,6 +477,8 @@ async function missingImages(novel: Book, source: FileSource): Promise<Diagnosti
     ...novel.tasks.flatMap((t) => inProse(t.body, t.file, t.bodyLine)),
     // The pictures modules' files show (a mood board's, #206).
     ...novel.moduleFiles.flatMap((f) => f.pictures.map((path) => ({ path, file: f.file, what: `A picture on “${f.title}”` }))),
+    // The pictures described apart (D36).
+    ...novel.pictureDescriptions.map((d) => ({ path: d.picture, file: PICTURE_DESCRIPTIONS_FILE, line: d.line, what: `The picture described as “${d.description}”` })),
   ];
   const out: Diagnostic[] = [];
   for (const w of wanted) {
