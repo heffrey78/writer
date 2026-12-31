@@ -70,6 +70,26 @@ describe("cards", () => {
     expect(shown(book, card)).toEqual({ label: "Character: Marta", opens: { path: "bible/char_aaaaaa", label: "Open Marta" } });
   });
 
+  it("a piece: its first picture, what it is, its title, its lines of text and its status (D35), in the kind's words", async () => {
+    const recipes = await loadBook(
+      memorySource({
+        "book.yaml": "schema_version: 3\nkind: recipes\nid: rb_4k8h2c\ntitle: Fixture\n",
+        "recipes/_order.yaml": "chapters: [ch_aaaaaa]\n",
+        "recipes/01-one/_chapter.yaml": "id: ch_aaaaaa\ntitle: One\nrecipes: [rcp_aaaaaa]\n",
+        "recipes/01-one/01-stew.md": "---\nid: rcp_aaaaaa\ntitle: Stew\nstatus: keeper\nmakes: 4 servings\ntakes: 40 minutes\n---\n![The pot](/images/pot.jpg)\n\n## Ingredients\n",
+      }),
+    );
+    const card: BoardCard = { kind: "piece", piece: "rcp_aaaaaa", ...at };
+    const draw = (c: BoardCard) => render(<CardFace novelId="rb" book={recipes} card={c} cards={[c]} notesShown={new Set()} />).container;
+    const drawn = draw(card);
+    expect(drawn.querySelector("img")?.getAttribute("src")).toBe("/api/novels/rb/images/pot.jpg");
+    expect(drawn.textContent).toBe("RecipeStewMakes 4 servingsTakes 40 minutesKeeper");
+    expect(shown(recipes, card)).toEqual({ label: "Recipe: Stew", opens: { path: "scene/rcp_aaaaaa", label: "Open Stew" } });
+    cleanup();
+    expect(draw({ ...card, piece: "rcp_zzzzzz" }).textContent).toBe("This recipe isn't in the book any more.");
+    expect(shown(recipes, { ...card, piece: "rcp_zzzzzz" })).toEqual({ label: "Missing: rcp_zzzzzz" });
+  });
+
   it("a note or an entry that isn't in the book: said, and opens nothing", () => {
     face({ kind: "entry", entry: "char_zzzzzz", ...at });
     expect(screen.getByText("This entry isn't in the book any more.")).toBeTruthy();

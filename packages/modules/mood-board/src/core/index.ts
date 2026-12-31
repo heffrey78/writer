@@ -3,10 +3,10 @@ import { defineModule, editYaml, type Book, type BookModule, type FileTypeDef, t
 import boardSchema from "../../schemas/board.schema.json" with { type: "json" };
 
 /*
- * Mood boards (D14, #195): pages where pictures, notes, a note's pictures and index entries are cards,
- * each placed and sized by hand, several to a book. Each board is a file of its own, boards/<slug>.yaml,
- * naming notes and entries by ID and pictures by path, so nothing is copied and a renamed note or entry
- * changes nothing in it. Its cards are listed in reading order, which is also front to back, one card a
+ * Mood boards (D14, #195): pages where pictures, notes, a note's pictures, index entries and the book's
+ * pieces (a recipe, a scene: D35) are cards, each placed and sized by hand, several to a book. Each
+ * board is a file of its own, boards/<slug>.yaml, naming notes, entries and pieces by ID and pictures by
+ * path, so nothing is copied and a renamed one changes nothing in it. Its cards are listed in reading order, which is also front to back, one card a
  * line, so moving one changes one line.
  */
 
@@ -24,7 +24,9 @@ type Card =
   /** One of a note's pictures as a card of its own, tethered to its note: its description is the note's. */
   | { kind: "note-picture"; note: string; picture: string; at: Pair; size: Pair }
   /** An index entry: its picture and card fields. */
-  | { kind: "entry"; entry: string; at: Pair; size: Pair };
+  | { kind: "entry"; entry: string; at: Pair; size: Pair }
+  /** A piece of the book (D35): its first picture, title, text fields and status as they are now. */
+  | { kind: "piece"; piece: string; at: Pair; size: Pair };
 
 export interface Board {
   id: string;
@@ -41,8 +43,8 @@ const pair = (v: unknown): Pair | undefined =>
 const text = (v: unknown) => (typeof v === "string" ? v : undefined);
 
 /**
- * A card as the file has it, or why it isn't one: a picture alone, a note, a note's picture or an
- * entry, each with where it is and its size. The schema has checked each key's own value.
+ * A card as the file has it, or why it isn't one: a picture alone, a note, a note's picture, an entry
+ * or a piece, each with where it is and its size. The schema has checked each key's own value.
  */
 export function readCard(raw: unknown): BoardCard | { malformed: string; schema?: true } {
   const card = readUnlocked(raw);
@@ -51,12 +53,17 @@ export function readCard(raw: unknown): BoardCard | { malformed: string; schema?
 
 function readUnlocked(raw: unknown): Card | { malformed: string; schema?: true } {
   // What the schema says of a card (a mapping, with where it is and its size) it reports itself.
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return { malformed: "isn't a card: a picture, a note, a note's picture or an entry", schema: true };
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return { malformed: "isn't a card: a picture, a note, a note's picture, an entry or a piece", schema: true };
   const c = raw as Record<string, unknown>;
   const at = pair(c["at"]), size = pair(c["size"]);
   if (!at || !size || size[0] <= 0 || size[1] <= 0) return { malformed: "needs where it is (`at: [x, y]`) and its size (`size: [width, height]`)", schema: true };
-  const note = text(c["note"]), entry = text(c["entry"]), picture = text(c["picture"]);
-  if (note && entry) return { malformed: "names a note and an entry: a card is one or the other" };
+  const note = text(c["note"]), entry = text(c["entry"]), piece = text(c["piece"]), picture = text(c["picture"]);
+  const named = [note && "a note", entry && "an entry", piece && "a piece"].filter(Boolean);
+  if (named.length > 1) return { malformed: `names ${named.join(" and ")}: a card is one or the other` };
+  if (piece) {
+    if (picture !== undefined || c["description"] !== undefined) return { malformed: "is a piece's, which shows the piece's own picture: it has no `picture` or `description`" };
+    return { kind: "piece", piece, at, size };
+  }
   if (entry) {
     if (picture !== undefined || c["description"] !== undefined) return { malformed: "is an entry's, which shows the entry's own picture: it has no `picture` or `description`" };
     return { kind: "entry", entry, at, size };
@@ -66,7 +73,7 @@ function readUnlocked(raw: unknown): Card | { malformed: string; schema?: true }
     if (picture === undefined || picture === WORDS_ONLY) return { kind: "note", note, wordsOnly: picture === WORDS_ONLY, at, size };
     return { kind: "note-picture", note, picture, at, size };
   }
-  if (picture === undefined || picture === WORDS_ONLY) return { malformed: "names nothing to show: a picture (`picture: images/…`), a note or an entry" };
+  if (picture === undefined || picture === WORDS_ONLY) return { malformed: "names nothing to show: a picture (`picture: images/…`), a note, an entry or a piece" };
   const description = text(c["description"]);
   return { kind: "picture", picture, ...(description !== undefined ? { description } : {}), at, size };
 }
@@ -154,6 +161,7 @@ export function cardLine(card: BoardCard): string {
     card.kind === "picture" ? { picture: card.picture, ...(card.description !== undefined ? { description: card.description } : {}) }
     : card.kind === "note" ? { note: card.note, ...(card.wordsOnly ? { picture: WORDS_ONLY } : {}) }
     : card.kind === "note-picture" ? { note: card.note, picture: card.picture }
+    : card.kind === "piece" ? { piece: card.piece }
     : { entry: card.entry };
   const flow = stringify({ ...fields, at: card.at, size: card.size, ...(card.locked ? { locked: true } : {}) }, { collectionStyle: "flow", flowCollectionPadding: true, lineWidth: 0 }).trim();
   return `  - ${flow}\n`;
@@ -243,8 +251,10 @@ export function addCard(fileText: string, card: BoardCard): string {
 /** Several cards added after the last, in order. */
 export const addCards = (fileText: string, cards: readonly BoardCard[]): string => cards.reduce(addCard, fileText);
 
-/** A new note's and entry's card, as the mock-ups draw them (#208). */
+/** A new note's and entry's card, as the mock-ups draw them (#208); a piece's is a note's size, or half as tall with no picture to show. */
 export const NOTE_SIZE: Pair = [252, 300];
+export const PIECE_SIZE: Pair = NOTE_SIZE;
+export const PLAIN_PIECE_SIZE: Pair = [252, 150];
 export const ENTRY_SIZE: Pair = [196, 230];
 /** A picture's card when its picture can't be read. */
 export const PICTURE_SIZE: Pair = [240, 180];
@@ -265,6 +275,20 @@ export function besideAll(cards: readonly (BoardCard | undefined)[]): Pair {
 }
 
 /**
+ * Where a new card of `size` meant for `at` goes: there, or to the right of any card it would hide, so
+ * several added one after another aren't a pile. A card hides one it covers half of or more: a map
+ * under it isn't hidden, nor is one locked in place to have cards on it.
+ */
+export function clearOf(cards: readonly (BoardCard | undefined)[], at: Pair, size: Pair): Pair {
+  let x = at[0];
+  const over = (a: number, long: number, b: number, other: number) => Math.max(0, Math.min(a + long, b + other) - Math.max(a, b));
+  const hidden = () => cards.find((c) => c && !c.locked && over(x, size[0], c.at[0], c.size[0]) * over(at[1], size[1], c.at[1], c.size[1]) >= (c.size[0] * c.size[1]) / 2);
+  // Each is passed for good, so this ends.
+  for (let c = hidden(); c; c = hidden()) x = c.at[0] + c.size[0] + GAP;
+  return [x, at[1]];
+}
+
+/**
  * A note and some of its pictures laid out from `at`: the note's card (unless `withNote` is false),
  * then its pictures' cards in a column to its right, each tethered to the note on the board.
  */
@@ -279,7 +303,7 @@ export function noteCards(note: string, at: Pair, withNote: boolean, pictures: r
   return out;
 }
 
-/** Cards that aren't one of the four kinds: the file breaks the format in a way its schema can't say. */
+/** Cards that aren't one of the five kinds: the file breaks the format in a way its schema can't say. */
 function malformedCards(book: Book): Finding[] {
   return book.moduleFiles.filter((f) => f.type === BOARD.key).flatMap((f) =>
     cardsOf(f.data).flatMap((raw, i): Finding[] => {
@@ -289,16 +313,18 @@ function malformedCards(book: Book): Finding[] {
   );
 }
 
-/** Cards naming a note or an entry the book doesn't have: shown as missing, until they're taken off. */
+/** Cards naming a note, an entry or a piece the book doesn't have: shown as missing, until they're taken off. */
 function unknownCards(book: Book): Finding[] {
   const notes = new Set(book.notes.map((n) => n.id));
   const entries = new Set(book.entities.map((e) => e.id));
+  const pieces = new Set(book.allPieces.map((p) => p.id));
   return boardsOf(book).flatMap((board) => {
     const out: Finding[] = [];
     cardsOf(book.moduleFiles.find((f) => f.file === board.file)!.data).forEach((raw, i) => {
       const card = readCard(raw);
       if ("malformed" in card) return;
       if (card.kind === "entry" && !entries.has(card.entry)) out.push({ file: board.file, pointer: `/cards/${i}/entry`, message: `The board “${board.title}” shows ${card.entry}, which isn't in the book` });
+      if (card.kind === "piece" && !pieces.has(card.piece)) out.push({ file: board.file, pointer: `/cards/${i}/piece`, message: `The board “${board.title}” shows ${card.piece}, which isn't in the book` });
       if ((card.kind === "note" || card.kind === "note-picture") && !notes.has(card.note)) out.push({ file: board.file, pointer: `/cards/${i}/note`, message: `The board “${board.title}” shows the note ${card.note}, which isn't in the book` });
     });
     return out;

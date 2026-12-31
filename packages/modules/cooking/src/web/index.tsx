@@ -63,6 +63,7 @@ export const cookingWeb: WebModule = {
           <CookedBefore novelId={novelId} novel={novel} piece={piece} />
         </>
       ),
+      onCard: ({ novelId, piece }) => ({ label: underWay(sessionOf(novelId, piece.id)) ? "Resume cooking" : "Cook this", icon: CookingPot, path: `cook/${piece.id}` }),
       commands: ({ novelId, piece, navigate }) => {
         const started = underWay(sessionOf(novelId, piece.id));
         const go = () => navigate(cookPath(novelId, piece.id));

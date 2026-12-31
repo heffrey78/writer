@@ -105,6 +105,8 @@ A new recipe starts with two headings, **Ingredients** and **Method**. List what
 - **Finish** when it's done, or before. *How did it go?* takes a few words, which become a note on the recipe, and you can change the recipe's status there. Leave the words empty and only the day is kept. **Save** puts it all in the book, and **Undo** takes it back. **Don't keep this one** ends the cooking and keeps nothing. Words you've typed are kept on the device until you do one or the other, even if Writer closes.
 - **When it was cooked** is under the recipe's title and on its card: how often, the last time and what you wrote then, and the earlier times.
 
+**Planning a meal.** **Boards**, in the sidebar, are pages where recipes, notes, pictures and ingredients are cards you place by hand: one for a dinner or a week. Add a recipe from the board with **Add a recipe**, or from the recipe's details or the command palette with **Put on a board…**. Its card shows what it makes, how long it takes and its status as they are now, and opens the recipe or starts cooking it.
+
 Compiled, each recipe is headed by its title, with what it makes and takes on the line under it.
 
 ## Finding your way
@@ -160,7 +162,7 @@ It hears English for now, in the Linux desktop app and the Android app. It isn't
 
 The Android app opens, edits and syncs the same books as your computer, through GitHub, and doesn't need anything else installed. Writing offline is fine: it syncs later, and shows conflicts rather than overwriting. Unsaved typing survives the app being closed or killed, apart from the last moment's if it's killed while on screen.
 
-- **The bottom bar** holds four of the book's pages and **More**. A journal has Journal, Calendar, Notes and Index; a novel has its manuscript, Outline, Notes and Bible. *Arrange the bar…* in More chooses the other three, and the choice is kept with the book.
+- **The bottom bar** holds four of the book's pages and **More**. A journal has Journal, Calendar, Notes and Index; a novel has its manuscript, Outline, Notes and Bible; a recipe book has Recipes, Index, Notes and Boards, with its outline under More. *Arrange the bar…* in More chooses the other three, and the choice is kept with the book.
 - **More** is a sheet with what's beside the text on a wide screen (this piece's details, its notes, and the entry at the caret), every page as a large tile, Drafts and checkpoints, *Arrange the bar…* and *Commands…*, the palette.
 - **The page's name** fills the top bar, and opens *Go to an entry* or *Go to a scene*: the book's title, a search, then the book's sections folded, a journal's newest first. Each open section ends with **New scene**, in your kind's word, and the list with **New chapter**. A journal has *Today's entry* instead, since its entries come from their dates. There are no Back and Forward buttons at phone width: Android's back does that.
 - **While you're writing**, a bar above the keyboard holds Commands, Dictate, Undo, Redo, `@` and the actions for selected text. Its last button hides the keyboard, and the bottom bar comes back.

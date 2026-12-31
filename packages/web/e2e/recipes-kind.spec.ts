@@ -123,7 +123,8 @@ test("at phone width: its pages by touch, and a recipe's own", async ({ page, ap
   await app.restart(app.bookRepo(sample, "recipes"));
   await page.goto(app.launchUrl);
   const bar = page.getByRole("navigation", { name: "Book" });
-  for (const name of ["Index", "Notes", "Outline"]) await expect(bar.getByRole("link", { name })).toBeVisible();
+  await expect(bar.getByRole("link")).toHaveText(["Recipes", "Index", "Notes", "Boards"]);
+  await audit(page);
   await bar.getByRole("link", { name: "Index" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Index" })).toBeVisible();
   await audit(page);
@@ -132,6 +133,30 @@ test("at phone width: its pages by touch, and a recipe's own", async ({ page, ap
   await expect(page.locator("body")).not.toContainText(othersWords);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await audit(page);
+});
+
+test("at phone width: the outline is in More and the palette, and filters by ingredient; a bar arranged with it keeps it (#521)", async ({ page, app }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const dir = app.bookRepo(sample, "recipes");
+  await app.restart(dir);
+  await page.goto(app.launchUrl);
+  const bar = page.getByRole("navigation", { name: "Book" });
+  await bar.getByRole("button", { name: "More" }).click();
+  await page.getByRole("dialog").getByRole("link", { name: "Outline" }).click();
+  await expect(page).toHaveURL(/\/outline/);
+  await page.goto(`${page.url().replace(/\/outline.*$/, "/outline/cards")}`);
+  await page.getByRole("combobox", { name: "Ingredient", exact: true }).selectOption({ label: "Lemon" });
+  const main = page.getByRole("main");
+  for (const name of ["Lemon chickpea stew", "Warm barley salad"]) await expect(main.getByRole("link", { name }).first()).toBeVisible();
+  await expect(main.getByRole("link", { name: "Oat soda bread" })).toHaveCount(0);
+  await bar.getByRole("link", { name: "Boards" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Boards" })).toBeVisible();
+  await palette(page, "outline");
+  await expect(page).toHaveURL(/\/outline/);
+
+  // As a writer who arranged it before has it in the book's file.
+  writeFileSync(join(dir, "book.yaml"), `${readFileSync(join(dir, "book.yaml"), "utf8")}sidebar:\n  bar: [outline, index, notes]\n`);
+  await expect(bar.getByRole("link")).toHaveText(["Recipes", "Outline", "Index", "Notes"]);
 });
 
 test("syncs what's written in a recipe, and brings in what another device wrote", async ({ page, app }) => {

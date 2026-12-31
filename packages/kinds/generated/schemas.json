@@ -1,6 +1,6 @@
 {
   "novel": {
-    "fingerprint": "757a8f658cf15c67",
+    "fingerprint": "938451040b7ee836",
     "exports": {
       "book": "v0",
       "manuscript-order": "v1",
@@ -17,7 +17,7 @@
     }
   },
   "novel@event-files": {
-    "fingerprint": "5e5613814acdc560",
+    "fingerprint": "bfff887ad1f2ad57",
     "exports": {
       "book": "v0",
       "manuscript-order": "v1",
@@ -35,7 +35,7 @@
     }
   },
   "journal": {
-    "fingerprint": "2db947c2b402eaa6",
+    "fingerprint": "ee7150afa7c555ed",
     "exports": {
       "book": "v0",
       "manuscript-order": "v1",
@@ -52,7 +52,7 @@
     }
   },
   "campaign": {
-    "fingerprint": "13ccde937d1cb310",
+    "fingerprint": "1fcae44d8e675747",
     "exports": {
       "book": "v0",
       "manuscript-order": "v1",
@@ -69,7 +69,7 @@
     }
   },
   "campaign@sessions": {
-    "fingerprint": "01193b3cdcbe2ca8",
+    "fingerprint": "ec8b0622053aaf3f",
     "exports": {
       "book": "v0",
       "manuscript-order": "v1",
@@ -101,7 +101,7 @@
     }
   },
   "recipes": {
-    "fingerprint": "4189eb571d8d5908",
+    "fingerprint": "75f725d86f8099d8",
     "exports": {
       "book": "v0",
       "manuscript-order": "v1",
@@ -112,7 +112,8 @@
       "task": "v6",
       "layouts": "v7",
       "compile": "v8",
-      "chapter": "v9"
+      "chapter": "v9",
+      "board": "v10"
     }
   }
 }
