@@ -201,7 +201,8 @@ export function NotePage({
         <div className={cn("flex items-center gap-0.5 sm:pr-8", narrow && "gap-1 max-sm:flex-wrap max-sm:gap-0")}>
           <p className="min-w-0 flex-1 truncate text-sm text-muted max-sm:basis-full max-sm:pr-8">{narrow ? (note.created ? realDay(note.created) : "Note") : `Note${note.created ? ` · ${realDay(note.created)}` : ""}`}</p>
           <div className={cn("flex items-center", narrow ? "gap-1 max-sm:-mx-3 max-sm:gap-0" : "gap-0.5")}>
-            {/* On a phone, from the writing bar's Picture alone (#282): one way, by the text. */}
+            {/* On a phone, Dictate and Picture are on the writing bar alone (#282): one way, by the text. */}
+            {!narrow && <DictateButton editor={editor} icon />}
             {!narrow && (
               <Tip label="Add a picture">
                 <Button variant="ghost" size="sm" className={iconOnly} aria-label="Add a picture" onClick={() => askPicture(editor)} disabled={!editor}>

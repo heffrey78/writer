@@ -147,6 +147,8 @@ Beside the text, the right sidebar has three tabs: **Scene**, **Notes** and **En
 
 **Dictate** (Ctrl+Shift+D, ⌘⇧D on a Mac; the palette, the right-click menu, the desktop app's Edit menu, or the microphone in the bar above a phone's keyboard) and speak. The words show greyed at the caret as they're heard. When you pause, the phrase settles into the text, with its spacing and capitals, and saves like typing. One Undo takes back one phrase. Say "new paragraph" or "new line" on their own to start one. Names are spelled as your index spells them.
 
+It works the same in a note. On a computer, the microphone is among the icons at the top of the note. In the right sidebar's **Notes** tab, on a computer or a phone, it's under the words of the note you have open.
+
 You can type and move the caret while dictating: the phrase goes where the caret is when it settles. **Escape**, **Stop dictating**, or Dictate again stops it, and so does opening another page, hiding the app, or a stretch of silence. Whatever was heard so far is written first, and if something goes wrong, a message says what to do next.
 
 Words dictated from the shelf wait until you say where they go: in the text, in a note, or as a to-do, new or already on your list.
