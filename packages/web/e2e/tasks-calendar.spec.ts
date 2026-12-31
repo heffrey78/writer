@@ -26,8 +26,8 @@ test("the calendar has each to-do on its day: ticked there by keyboard, and a fu
   const more = page.getByRole("button", { name: "2 more to-dos on Friday 16 October" });
   await more.focus();
   await page.keyboard.press("Enter");
-  const list = page.getByRole("region", { name: "To do: Friday 16 October" });
-  await expect(list.getByRole("heading")).toBeFocused();
+  const list = page.getByRole("region", { name: "Friday 16 October" });
+  await expect(list.getByRole("heading", { level: 2 })).toBeFocused();
   await expect(list.getByRole("link")).toHaveText(["Pack for the count", "Fill the feeders", "Paint the hide", "Post the letters"]);
   await expect(page).toHaveURL(/day=2026-10-16/);
   await audit(page);
@@ -53,7 +53,7 @@ test.describe("on a phone", () => {
     await fits(page);
     await audit(page);
     await day.tap();
-    const list = page.getByRole("region", { name: "To do: Friday 16 October" });
+    const list = page.getByRole("region", { name: "Friday 16 October" });
     await list.getByRole("checkbox", { name: "Fill the feeders" }).tap();
     await expect.poll(() => read("fill-the-feeders.md")).toContain("status: done\n");
     await expect(page.getByRole("button", { name: "3 to do on Friday 16 October" })).toBeVisible();
