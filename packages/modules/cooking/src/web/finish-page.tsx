@@ -15,7 +15,7 @@ import { longDay } from "./days.ts";
 import { keepSession, sessionOf, useSession } from "./sessions.ts";
 
 /*
- * Finishing a cooking (#495): how it went, in words kept as a note on the recipe, and the recipe's
+ * Finishing a cooking (#495): how it went, on from any note written while cooking (#518), in words kept as a note on the recipe, and the recipe's
  * status. Save keeps the day in the book, with the note where something was written, in one change
  * Undo takes back. Until then what's typed is kept on the device, as the ticks are.
  */

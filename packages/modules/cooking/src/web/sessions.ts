@@ -1,6 +1,8 @@
+import type { Piece } from "@writer/core";
 import { useMemo } from "react";
 import { create } from "zustand";
-import { readSession, underWay, type Session } from "../core/index.ts";
+import { useNotice } from "@writer/web/novel/notice.tsx";
+import { readSession, startedAgain, underWay, type Session } from "../core/index.ts";
 
 /*
  * The sessions under way, one a recipe, kept in the page's storage as each thing is ticked: leaving
@@ -37,6 +39,17 @@ export function keepSession(novelId: string, recipeId: string, session: Session 
   } catch {
     // Storage may be off, or full: it's kept while the page is open.
   }
+}
+
+/** Start the recipe again, with Undo: its ticks and servings are cleared, and a note written while cooking stays. */
+export function startAgain(novelId: string, recipe: Piece): void {
+  const was = sessionOf(novelId, recipe.id);
+  if (!was) return;
+  keepSession(novelId, recipe.id, startedAgain(was, new Date()));
+  useNotice.getState().show({
+    message: `Started ${recipe.title} again, with nothing ticked.${was.words ? " Your note is still there." : ""}`,
+    action: { label: "Undo", run: () => keepSession(novelId, recipe.id, was) },
+  });
 }
 
 /** The recipe's session, followed as it changes. */

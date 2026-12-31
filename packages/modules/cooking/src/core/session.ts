@@ -14,7 +14,7 @@ export interface Session {
   /** The keys of the lines ticked (Line.key). */
   ingredients: string[];
   steps: string[];
-  /** On finishing (#495), until it's saved: the words of how it went, and the status chosen for the recipe. */
+  /** Until it's saved (#495): how it went, written while cooking (#518) or on finishing, and the status chosen for the recipe. */
   words?: string;
   status?: string;
 }
@@ -38,6 +38,12 @@ export function readSession(kept: string | null): Session | undefined {
 
 /** Whether anything has been done in it: a page only looked at isn't a session to come back to. */
 export const underWay = (s: Session | undefined): s is Session => !!s && (s.count !== undefined || s.ingredients.length > 0 || s.steps.length > 0 || !!s.words || !!s.status);
+
+/** Whether anything is ticked or scaled: what starting again would clear. */
+export const begun = (s: Session | undefined): s is Session => !!s && (s.count !== undefined || s.ingredients.length > 0 || s.steps.length > 0);
+
+/** The session started again: nothing ticked, the servings as written, and what was written about it kept. */
+export const startedAgain = (s: Session | undefined, now: Date): Session => ({ ...newSession(now), ...(s?.words ? { words: s.words } : {}) });
 
 /** The session with a line ticked, or its tick taken back. */
 export function tick(session: Session, list: "ingredients" | "steps", key: string, on: boolean): Session {
