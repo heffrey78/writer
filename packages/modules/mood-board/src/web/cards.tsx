@@ -1,5 +1,5 @@
 import { imageUrl } from "@writer/client";
-import { shownPictures, type Book, type Entity, type Note } from "@writer/core";
+import { pieceValues, readFields, shownPictures, textValue, vocabulary, type Book, type Entity, type Note, type Piece } from "@writer/core";
 import { cardFacts } from "@writer/web/bible/types.ts";
 import { cardText } from "@writer/web/notes/note-card.tsx";
 import { NOTE_BG } from "@writer/web/notes/note-colors.tsx";
@@ -9,13 +9,14 @@ import type { BoardCard } from "../core/index.ts";
 /*
  * What each kind of card shows (#207), filling the size it's given on the board: a picture alone with
  * no border; a note with its first picture (or its words only) and its words cut short; one of a note's
- * pictures on its own; an entry with its picture and card fields.
+ * pictures on its own; an entry with its picture and card fields; a piece with its first picture, text
+ * fields and status (D35).
  */
 
 /** What the board knows of a card: what it shows, and what it's called to a screen reader. */
 export interface Shown {
   label: string;
-  /** The note or entry it opens, by its page in the book. */
+  /** The note, entry or piece it opens, by its page in the book. */
   opens?: { path: string; label: string };
 }
 
@@ -27,6 +28,11 @@ export function shown(book: Book, card: BoardCard): Shown {
   if (card.kind === "entry") {
     const entity = book.entities.find((e) => e.id === card.entry);
     return entity ? { label: `${typeLabel(book, entity)}: ${entity.name}`, opens: { path: `bible/${entity.id}`, label: `Open ${entity.name}` } } : { label: `Missing: ${card.entry}` };
+  }
+  if (card.kind === "piece") {
+    const piece = book.allPieces.find((p) => p.id === card.piece);
+    const { One } = vocabulary(book.kind).piece;
+    return piece ? { label: `${One}: ${piece.title}`, opens: { path: `scene/${piece.id}`, label: `Open ${piece.title}` } } : { label: `Missing: ${card.piece}` };
   }
   const note = book.notes.find((n) => n.id === card.note);
   if (!note) return { label: `Missing note: ${card.note}` };
@@ -78,12 +84,42 @@ function EntryCard({ novelId, book, entity }: { novelId: string; book: Book; ent
   );
 }
 
+/** A piece (a recipe, a scene): what its kind keeps as a line of text, such as what a recipe makes, and its status. */
+function PieceCard({ novelId, book, piece }: { novelId: string; book: Book; piece: Piece }) {
+  const first = shownPictures(piece.body)[0];
+  const values = pieceValues(book, piece);
+  const facts = readFields(book.kind).flatMap((f) => {
+    const value = f.type.kind === "text" ? textValue(values[f.key]) : "";
+    return value ? [`${f.label} ${value}`] : [];
+  });
+  const status = book.kind.statuses.find((s) => s.key === piece.status)?.label ?? piece.status;
+  return (
+    <div className="flex size-full flex-col overflow-hidden rounded-xl border border-rule bg-raised shadow-sm">
+      {first && <Picture novelId={novelId} path={first.path} alt="" className="h-[45%] shrink-0" />}
+      <div className="flex min-h-0 flex-1 flex-col gap-0.5 px-3 py-2.5">
+        <span className="text-[11px] tracking-wide text-muted uppercase">{vocabulary(book.kind).piece.One}</span>
+        <span className="leading-snug font-semibold">{piece.title}</span>
+        {facts.map((fact) => (
+          <span key={fact} className="truncate text-xs text-muted">
+            {fact}
+          </span>
+        ))}
+        {status && <span className="truncate text-xs text-muted">{status}</span>}
+      </div>
+    </div>
+  );
+}
+
 /** A card's face, filling its place on the board. `notesShown`: the notes with a card of their own here. */
 export function CardFace({ novelId, book, card, cards, notesShown }: { novelId: string; book: Book; card: BoardCard; cards: readonly (BoardCard | undefined)[]; notesShown: ReadonlySet<string> }) {
   if (card.kind === "picture") return <Picture novelId={novelId} path={card.picture} alt={card.description ?? ""} className="rounded-sm" />;
   if (card.kind === "entry") {
     const entity = book.entities.find((e) => e.id === card.entry);
     return entity ? <EntryCard novelId={novelId} book={book} entity={entity} /> : <Missing what="This entry isn't in the book any more." />;
+  }
+  if (card.kind === "piece") {
+    const piece = book.allPieces.find((p) => p.id === card.piece);
+    return piece ? <PieceCard novelId={novelId} book={book} piece={piece} /> : <Missing what={`This ${vocabulary(book.kind).piece.one} isn't in the book any more.`} />;
   }
   const note = book.notes.find((n) => n.id === card.note);
   if (!note) return <Missing what="This note isn't in the book any more." />;

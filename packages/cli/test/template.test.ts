@@ -246,11 +246,11 @@ describe.each([
     const copy = join(tmp, `boards-${kind}`);
     cpSync(join(repo, sample), copy, { recursive: true });
     mkdirSync(join(copy, "boards"));
-    writeFileSync(join(copy, "boards/the-belfry.yaml"), "id: board_be1fry\ntitle: The Belfry\ncards:\n  - { note: note_zzzzzz, at: [ 0, 0 ], size: [ 200, 150 ] }\n  - { picture: images/gone.jpg, at: [ 240, 0 ], size: [ 200, 150 ] }\n  - { picture: none, at: [ 480, 0 ], size: [ 200, 150 ] }\n");
+    writeFileSync(join(copy, "boards/the-belfry.yaml"), "id: board_be1fry\ntitle: The Belfry\ncards:\n  - { note: note_zzzzzz, at: [ 0, 0 ], size: [ 200, 150 ] }\n  - { picture: images/gone.jpg, at: [ 240, 0 ], size: [ 200, 150 ] }\n  - { picture: none, at: [ 480, 0 ], size: [ 200, 150 ] }\n  - { piece: scn_zzzzzz, at: [ 720, 0 ], size: [ 200, 150 ] }\n");
     const r = node([join(dir, ".github/writer/validate.mjs"), copy, "--json"]);
     const app = await validate(nodeSource(copy));
     expect(app.diagnostics.map((d) => [d.code, d.pointer])).toEqual(
-      kind === "campaign" || kind === "journal" ? [["E_SCHEMA", "/cards/2"], ["W_MISSING_IMAGE", undefined], ["W_BOARD_UNKNOWN", "/cards/0/note"]] : [],
+      kind === "campaign" || kind === "journal" ? [["E_SCHEMA", "/cards/2"], ["W_MISSING_IMAGE", undefined], ["W_BOARD_UNKNOWN", "/cards/0/note"], ["W_BOARD_UNKNOWN", "/cards/3/piece"]] : [],
     );
     expect(JSON.parse(r.stdout).diagnostics).toEqual(app.diagnostics);
   });

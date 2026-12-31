@@ -3,7 +3,7 @@ import { kindByKey, loadBook, memorySource, modulesOf, parseYaml, picturesShown,
 import { nodeSource } from "@writer/core/node";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { addCard, addCards, besideAll, BOARD, boardFile, boardsOf, cardLine, lockCard, noteCards, NOTE_SIZE, pictureSize, placeCard, readBoard, readBoardText, reorderCard, takeOffCard, type BoardCard } from "../src/core/index.ts";
+import { addCard, addCards, besideAll, BOARD, boardFile, boardsOf, cardLine, lockCard, noteCards, NOTE_SIZE, PIECE_SIZE, pictureSize, placeCard, readBoard, readBoardText, reorderCard, takeOffCard, type BoardCard } from "../src/core/index.ts";
 
 /** Mood boards in the format (#206): boards/<slug>.yaml, read, checked, and counted as showing pictures. */
 
@@ -131,11 +131,33 @@ describe("mood boards", () => {
     expect(await check("id: board_be1fry\ntitle: B\ncards:\n  - { picture: ../outside.jpg, at: [1, 2], size: [2, 3] }\n")).toEqual([["E_SCHEMA", "/cards/0/picture", expect.stringContaining("must match pattern")]]);
     expect(await check("id: board_be1fry\ntitle: B\ncards:\n  - { note: note_4k8h2c, entry: char_aaaaaa, at: [1, 2], size: [2, 3] }\n  - { picture: none, at: [1, 2], size: [2, 3] }\n  - { entry: char_aaaaaa, picture: images/the-bell.jpg, at: [1, 2], size: [2, 3] }\n  - { note: note_4k8h2c, description: Words, at: [1, 2], size: [2, 3] }\n")).toEqual([
       ["E_SCHEMA", "/cards/0", "Card 1 names a note and an entry: a card is one or the other"],
-      ["E_SCHEMA", "/cards/1", "Card 2 names nothing to show: a picture (`picture: images/…`), a note or an entry"],
+      ["E_SCHEMA", "/cards/1", "Card 2 names nothing to show: a picture (`picture: images/…`), a note, an entry or a piece"],
       ["E_SCHEMA", "/cards/2", "Card 3 is an entry's, which shows the entry's own picture: it has no `picture` or `description`"],
       ["E_SCHEMA", "/cards/3", "Card 4 is a note's, whose pictures are described in the note: it has no `description`"],
     ]);
+    expect(await check("id: board_be1fry\ntitle: B\ncards:\n  - { piece: sc_aaaaaa, entry: char_aaaaaa, at: [1, 2], size: [2, 3] }\n  - { piece: sc_aaaaaa, picture: images/the-bell.jpg, at: [1, 2], size: [2, 3] }\n  - { piece: 7, at: [1, 2], size: [2, 3] }\n")).toEqual([
+      ["E_SCHEMA", "/cards/0", "Card 1 names an entry and a piece: a card is one or the other"],
+      ["E_SCHEMA", "/cards/1", "Card 2 is a piece's, which shows the piece's own picture: it has no `picture` or `description`"],
+      ["E_SCHEMA", "/cards/2", "Card 3 names nothing to show: a picture (`picture: images/…`), a note, an entry or a piece"],
+      ["E_SCHEMA", "/cards/2/piece", expect.stringContaining("must be string")],
+    ]);
     expect(await check("id: board_be1fry\ntitle: B\ncards:\n  - { entry: char_aaaaaa, at: [1, 2], size: [2, 3], colour: red }\n")).toEqual([["W_UNKNOWN_KEY", "/cards/0/colour", 'Unknown field "colour" at /cards/0']]);
+  });
+
+  it("have a piece of the book as a card, by its ID (D35): written a line, moved, locked and taken off as the rest are", async () => {
+    const card: BoardCard = { kind: "piece", piece: "sc_aaaaaa", at: [900, 30], size: PIECE_SIZE };
+    const text = addCard(BELFRY, card);
+    expect(text).toBe(`${BELFRY}  - { piece: sc_aaaaaa, at: [ 900, 30 ], size: [ 252, 300 ] }\n`);
+    const { novel, diagnostics } = await validate(files({ "boards/the-belfry.yaml": text }));
+    expect(diagnostics).toEqual([]);
+    expect(boardsOf(novel)[0]!.cards.at(-1)).toEqual(card);
+    expect(placeCard(text, 5, { at: [1, 2] })).toBe(text.replace("[ 900, 30 ]", "[ 1, 2 ]"));
+    expect(lockCard(lockCard(text, 5, true), 5, false)).toBe(text);
+    expect(readBoardText(lockCard(text, 5, true))!.cards[5]).toEqual({ ...card, locked: true });
+    expect(takeOffCard(text, 5)).toBe(BELFRY);
+    // One the book doesn't have is kept, and said.
+    const gone = await validate(files({ "boards/the-belfry.yaml": text.replace("sc_aaaaaa", "sc_zzzzzz") }));
+    expect(gone.diagnostics.map((d) => [d.code, d.severity, d.pointer, d.message])).toEqual([["W_BOARD_UNKNOWN", "warning", "/cards/5/piece", "The board “The Belfry” shows sc_zzzzzz, which isn't in the book"]]);
   });
 
   it("have IDs of their own: board_, and none another record has", async () => {
@@ -198,6 +220,7 @@ cards:
     const card = fc.oneof(
       fc.record({ kind: fc.constant("entry" as const), entry: fc.constant("char_aaaaaa"), at: point, size }),
       fc.record({ kind: fc.constant("note" as const), note: fc.constant("note_4k8h2c"), wordsOnly: fc.boolean(), at: point, size }),
+      fc.record({ kind: fc.constant("piece" as const), piece: fc.constant("sc_aaaaaa"), at: point, size }),
       fc.record({ kind: fc.constant("picture" as const), picture: fc.constant("images/the-bell.jpg"), description: fc.string(), at: point, size }),
     );
     fc.assert(

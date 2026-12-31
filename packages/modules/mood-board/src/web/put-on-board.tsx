@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { imageUrl } from "@writer/client";
 import { shownPictures, vocabulary, type Book } from "@writer/core";
-import { keys } from "@writer/web/api.ts";
+import { api, keys } from "@writer/web/api.ts";
 import { entityItems } from "@writer/web/bible/pickers.ts";
 import type { PageSubject } from "@writer/web/modules.tsx";
 import { useNotice } from "@writer/web/novel/notice.tsx";
@@ -33,8 +33,13 @@ export function measure(novelId: string, path: string): Promise<Pair> {
   });
 }
 
-/** Cards added to a board's file, at `at` or else beside everything on it. Returns the file as written. */
+/**
+ * Cards added to a board's file, at `at` or else beside everything on it. Returns the file as written.
+ * A book's own tools from before a piece could be a card (D35) would report one: they're brought up to
+ * date first, and nothing is put on the board if they can't be.
+ */
 export async function putCards(novelId: string, board: Board, cards: (at: Pair) => BoardCard[], at?: Pair): Promise<string> {
+  if (cards([0, 0]).some((c) => c.kind === "piece")) await api.bible.updateTools(novelId);
   const written = await changeBoard(novelId, board.file, (t) => addCards(t, cards(at ?? besideAll(readBoardText(t)?.cards ?? []))));
   return written;
 }
