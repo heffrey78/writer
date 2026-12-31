@@ -138,6 +138,47 @@ test("cooks by keyboard and the palette, and starts again", async ({ page, app }
   await expect(page.getByRole("region", { name: "Steps 2 of 5" })).toBeVisible();
 });
 
+test("keeps a note written while cooking, there to finish with (#518)", async ({ page, app }) => {
+  const dir = await stew(page, app);
+  await page.getByRole("link", { name: "Cook this" }).first().click();
+  const words = page.getByRole("textbox", { name: "How is it going?" });
+  await expect(words).toHaveCount(0);
+  await page.getByRole("button", { name: "Add a note" }).click();
+  await expect(words).toBeFocused();
+  await page.keyboard.type("Used two onions.");
+  // The step to do now is still read above it, and ticked off without leaving the note.
+  await page.keyboard.press("Alt+ArrowDown");
+  await expect(now(page)).toContainText("Stir in the garlic");
+  await expect(now(page)).toBeInViewport({ ratio: 1 });
+  await expect(words).toBeFocused();
+  await audit(page);
+  await page.keyboard.press("Escape");
+  await expect(words).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Your note" })).toBeFocused();
+
+  // Typed words outlast the page, and are gone on from.
+  await page.reload();
+  await palette(page, "Add to your note on this cooking");
+  await expect(words).toBeFocused();
+  await page.keyboard.type(" Less salt.");
+  await expect(words).toHaveValue("Used two onions. Less salt.");
+  await page.getByRole("button", { name: "Close note" }).click();
+
+  // Starting again clears the ticks alone.
+  await page.getByRole("button", { name: "Start again" }).click();
+  await expect(page.getByText("Started Lemon chickpea stew again, with nothing ticked. Your note is still there.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Steps 0 of 5" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start again" })).toHaveCount(0);
+
+  // What was said about it stays until it's dismissed, clear of the page's buttons.
+  await page.getByRole("button", { name: "Finish…" }).click();
+  await expect(wentHow(page)).toHaveValue("Used two onions. Less salt.");
+  await wentHow(page).fill("Used two onions. Less salt. A keeper.");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText(/^Cooked once, on /).first()).toBeVisible();
+  expect(readFileSync(join(dir, NOTE), "utf8")).toContain("Used two onions. Less salt. A keeper.");
+});
+
 test("keeps its ticks on the steps still there when the recipe changes, and says what a recipe is missing", async ({ page, app }) => {
   const dir = await stew(page, app);
   await page.getByRole("link", { name: "Cook this" }).first().click();
@@ -429,7 +470,22 @@ test.describe("on a phone", () => {
     expect(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, innerWidth))).toBeLessThanOrEqual(page.viewportSize()!.width);
     await audit(page);
 
+    // A note as it's cooked, with the step to do now still in sight above it.
+    await page.getByRole("button", { name: "Add a note" }).tap();
+    const words = page.getByRole("textbox", { name: "How is it going?" });
+    await words.fill("Used two onions.");
+    await expect(words).toBeInViewport({ ratio: 1 });
+    await now(page).scrollIntoViewIfNeeded();
+    const note = (await words.boundingBox())!;
+    const step2 = (await now(page).boundingBox())!;
+    expect(step2.y + step2.height).toBeLessThanOrEqual(note.y);
+    expect(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, innerWidth))).toBeLessThanOrEqual(page.viewportSize()!.width);
+    await audit(page);
+    // Only what's needed beside it, as the keyboard takes its share of the screen.
+    await expect(page.getByRole("button", { name: "Finish…" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Close note" }).tap();
     await page.getByRole("button", { name: "Finish…" }).tap();
+    await expect(wentHow(page)).toHaveValue("Used two onions.");
     await wentHow(page).fill("Needed more lemon.");
     const tight = await page.getByRole("main").evaluate((main) => [...main.querySelectorAll<HTMLElement>("button, a, select, textarea")].filter((e) => e.getClientRects().length && e.offsetHeight < 44).map((e) => `${e.textContent}: ${e.offsetHeight}`));
     expect(tight).toEqual([]);
