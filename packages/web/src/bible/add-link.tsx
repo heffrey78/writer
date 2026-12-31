@@ -1,4 +1,4 @@
-import { boundName, linkChoices, linkItemIndex, linkText, linkThere, linkWhere, vocabulary, withNestingOffers, spanAside, type Book, type Entity, type ItemProp, type Link, type LinkChanges, type LinkRequest } from "@writer/core";
+import { boundName, fieldsOfType, linkChoices, linkItemIndex, linkText, linkThere, linkWhere, vocabulary, withNestingOffers, spanAside, type Book, type Entity, type ItemProp, type Link, type LinkChanges, type LinkRequest } from "@writer/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { MoreHorizontal } from "lucide-react";
 import { Dialog, DropdownMenu } from "radix-ui";
@@ -86,22 +86,50 @@ function detailValues(props: readonly ItemProp[], values: Details, clear: boolea
 /**
  * Add a link (#438): its kind, read from this entry's end (Member of, Has member), and who it's with;
  * then its kind's details, the piece it begins at and the one it ends at, and a note. A link of the
- * kind with them over any of the same pieces is said to be there already, and not added again.
+ * kind with them over any of the same pieces is said to be there already, and not added again. With
+ * `other` (a line drawn between two entries on the graph), only the kinds that fit the two are offered;
+ * `since` fills in the piece it begins at.
  */
-export function AddLinkDialog({ novelId, novel: book, entity, onClose, onAdded }: { novelId: string; novel: Book; entity: Entity; onClose: () => void; onAdded?: () => void }) {
+export function AddLinkDialog({
+  novelId,
+  novel: book,
+  entity,
+  other: initialOther,
+  since: initialSince,
+  onClose,
+  onAdded,
+}: {
+  novelId: string;
+  novel: Book;
+  entity: Entity;
+  other?: string | undefined;
+  since?: string | undefined;
+  onClose: () => void;
+  onAdded?: () => void;
+}) {
   const queryClient = useQueryClient();
   const show = useNotice((n) => n.show);
   // A kind of link the book could have but hasn't declared is offered too; the server declares it with the link (#465).
   const novel = withNestingOffers(book);
   const words = vocabulary(novel.kind);
-  const choices = useMemo(() => linkChoices(novel, entity.id), [novel, entity.id]);
+  const choices = useMemo(
+    () => linkChoices(novel, entity.id).filter((c) => !initialOther || !("problem" in linkWhere(novel, { kind: c.kind.key, ...(c.side === "to" ? { from: initialOther, to: entity.id } : { from: entity.id, to: initialOther }) }))),
+    [novel, entity.id, initialOther],
+  );
   const [choice, setChoice] = useState(0);
   const chosen = choices[choice];
-  const [other, setOther] = useState<string>();
+  const [other, setOther] = useState<string | undefined>(initialOther);
   const [details, setDetails] = useState<Details>({});
-  const [since, setSince] = useState<string>();
-  const [until, setUntil] = useState<string>();
-  const [note, setNote] = useState("");
+  const [sinceSet, setSince] = useState<string | undefined>(initialSince);
+  const [untilSet, setUntil] = useState<string>();
+  // A field of one entry that doesn't change over the book holds from beginning to end: it isn't asked.
+  const field = chosen?.kind.field && fieldsOfType(novel, chosen.kind.field.type).find((f) => f.key === chosen.kind.field!.key);
+  const spans = !field || field.holds === "entries" || !!field.changes;
+  const [since, until] = spans ? [sinceSet, untilSet] : [];
+  // Nor is a note, which only a list's item (or a relationship) keeps.
+  const notes = !field || field.holds === "entries";
+  const [noteSet, setNote] = useState("");
+  const note = notes ? noteSet : "";
   const kindId = useId();
   const ends = (with_: string) => (chosen?.side === "to" ? { from: with_, to: entity.id } : { from: entity.id, to: with_ });
   // Whom it can be with: the entries this kind of link can name from here.
@@ -140,7 +168,10 @@ export function AddLinkDialog({ novelId, novel: book, entity, onClose, onAdded }
     <Frame title={`Add a link to ${entity.name}`} onClose={onClose}>
       {choices.length === 0 ? (
         <>
-          <p className="text-sm text-muted">No kind of link fits {entity.name} yet: give its type a field that names {words.entity.many}.</p>
+          <p className="text-sm text-muted">
+            No kind of link fits {entity.name}
+            {initialOther && ` and ${novel.entities.find((e) => e.id === initialOther)?.name ?? initialOther}`} yet: give its type a field that names {words.entity.many}.
+          </p>
           <div className="flex justify-end">
             <Button onClick={onClose}>Close</Button>
           </div>
@@ -162,9 +193,13 @@ export function AddLinkDialog({ novelId, novel: book, entity, onClose, onAdded }
           </div>
           <Picker label="With" items={items} value={withOther} onChange={setOther} placeholder={`Choose ${words.entity.a}…`} />
           <DetailInputs props={props} values={details} onChange={(k, v) => setDetails({ ...details, [k]: v })} />
-          <Picker label="From" items={boundItems(novel)} value={since} onChange={setSince} placeholder="The beginning" allowNone />
-          <Picker label="Until" items={boundItems(novel)} value={until} onChange={setUntil} placeholder="The end" allowNone />
-          <Field label="Note" value={note} onChange={(e) => setNote(e.target.value)} />
+          {spans && (
+            <>
+              <Picker label="From" items={boundItems(novel)} value={since} onChange={setSince} placeholder="The beginning" allowNone />
+              <Picker label="Until" items={boundItems(novel)} value={until} onChange={setUntil} placeholder="The end" allowNone />
+            </>
+          )}
+          {notes && <Field label="Note" value={note} onChange={(e) => setNote(e.target.value)} />}
           <p role="status" className="text-sm text-muted empty:hidden">
             {there ? `That's there already: ${linkText(novel, there, entity.id)}.` : ""}
           </p>
