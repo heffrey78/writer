@@ -23,7 +23,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import { api, keys } from "@writer/web/api.ts";
 import { useCommands } from "@writer/web/commands.ts";
-import { openPictureMenu, pictureMenuKey, usePictureMenuFor, usePictureMenuTrigger, type PictureMenuRequest } from "@writer/web/modules.tsx";
+import { modulePieceLinks, openPictureMenu, pictureMenuKey, usePictureMenuFor, usePictureMenuTrigger, type PictureMenuRequest } from "@writer/web/modules.tsx";
 import { useNarrow } from "@writer/web/narrow.ts";
 import { useNotice } from "@writer/web/novel/notice.tsx";
 import { useTheme } from "@writer/web/theme.ts";
@@ -32,12 +32,12 @@ import { Button } from "@writer/web/ui/button.tsx";
 import { Confirm } from "@writer/web/ui/confirm.tsx";
 import { PictureInTextDialog } from "@writer/web/novel/picture-in-text.tsx";
 import { SheetHandle } from "@writer/web/ui/sheet-handle.tsx";
-import { BringToFront, ImagePlus, Library, Lock, LockOpen, Maximize, Plus, SendToBack, SquareArrowOutUpRight, StickyNote, Trash2, ZoomIn, ZoomOut, type LucideIcon } from "lucide-react";
+import { BringToFront, FileText, ImagePlus, Library, Lock, LockOpen, Maximize, Plus, SendToBack, SquareArrowOutUpRight, StickyNote, Trash2, ZoomIn, ZoomOut, type LucideIcon } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { create } from "zustand";
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { addCard as putLine, ENTRY_SIZE, lockCard, NOTE_SIZE, pictureSize, placeCard, readBoardText, reorderCard, takeOffCard, type Board, type BoardCard, type Pair } from "../core/index.ts";
+import { addCard as putLine, clearOf, ENTRY_SIZE, lockCard, NOTE_SIZE, PIECE_SIZE, pictureSize, placeCard, readBoardText, reorderCard, takeOffCard, type Board, type BoardCard, type Pair } from "../core/index.ts";
 import { CardFace, shown } from "./cards.tsx";
 import { boards, changeBoard } from "./client.ts";
 import { BoardNameDialog } from "./board-name.tsx";
@@ -101,9 +101,12 @@ function CardAction({ label, icon: Icon, disabled, onClick }: { label: string; i
 function CardActions({ index, card }: { index: number; card: BoardCard }) {
   const actions = useContext(Actions)!;
   const what = shown(actions.book, card);
+  const piece = card.kind === "piece" ? actions.book.allPieces.find((p) => p.id === card.piece) : undefined;
   return (
     <>
       {what.opens && <CardAction label={what.opens.label} icon={SquareArrowOutUpRight} onClick={() => actions.open(what.opens!.path)} />}
+      {/* What the book's other modules do with a piece: Cook this. */}
+      {piece && modulePieceLinks({ novelId: actions.novelId, novel: actions.book, piece }).map((l) => <CardAction key={l.key} label={l.label} icon={l.icon} onClick={() => actions.open(l.path)} />)}
       {/* Locked, a card stays put and the board moves under a finger or the mouse on it: a map under the cards on it. */}
       <CardAction label={card.locked ? "Unlock" : "Lock in place"} icon={card.locked ? LockOpen : Lock} onClick={() => actions.lock(index, !card.locked)} />
       <CardAction label="Bring to front" icon={BringToFront} disabled={index === actions.count - 1} onClick={() => actions.reorder(index, "front")} />
@@ -249,37 +252,42 @@ function toNodes(cards: readonly (BoardCard | undefined)[], selected: ReadonlySe
 
 /**
  * What's being added to the board (#208): a picture (chosen, or a file dropped or pasted, at where it
- * was dropped), a note, or an entry. Without `at`, it goes in the middle of what's in view.
+ * was dropped), a note, an entry, or a piece (a recipe, a scene). Without `at`, it goes in the middle of what's in view.
  */
-type Adding = { kind: "picture"; file?: File; at?: Pair } | { kind: "note" } | { kind: "entry" };
+type Adding = { kind: "picture"; file?: File; at?: Pair } | { kind: "note" } | { kind: "entry" } | { kind: "piece" };
 const useAdding = create<{ adding: Adding | undefined; set: (a: Adding | undefined) => void }>((set) => ({ adding: undefined, set: (adding) => set({ adding }) }));
 
-/** The board's middle, as it's in view, for a card of `size` to be centred on. */
-function useMiddle() {
+/** A card was just put on the board from here: the board shows it, once it's drawn, if it's out of view. */
+const justPut = { current: false };
+
+/** The board's middle, as it's in view, for a card of `size` to be centred on, or beside a card it would hide there. */
+function useMiddle(cards: readonly BoardCard[]) {
   const { screenToFlowPosition } = useReactFlow();
   return useCallback(
     (size: Pair): Pair => {
       const box = document.querySelector("[data-board]")?.getBoundingClientRect();
       if (!box) return [0, 0];
       const p = screenToFlowPosition({ x: box.left + box.width / 2, y: box.top + box.height / 2 });
-      return [round(p.x - size[0] / 2), round(p.y - size[1] / 2)];
+      justPut.current = true;
+      return clearOf(cards, [round(p.x - size[0] / 2), round(p.y - size[1] / 2)], size);
     },
-    [screenToFlowPosition],
+    [screenToFlowPosition, cards],
   );
 }
 
 function AddTools({ book, narrow }: { book: Book; narrow: boolean }) {
   const set = useAdding((s) => s.set);
-  const codex = vocabulary(book.kind).codex;
+  const { codex, piece } = vocabulary(book.kind);
   useCommands(
     () => [
       { id: "board.addPicture", title: "Add a picture to the board…", group: "Board", keywords: ["image", "photo", "map"], run: () => set({ kind: "picture" }) },
       { id: "board.addNote", title: "Add a note to the board…", group: "Board", keywords: ["card"], run: () => set({ kind: "note" }) },
       { id: "board.addEntry", title: `Add from the ${codex.one} to the board…`, group: "Board", keywords: ["entry", "card", codex.one], run: () => set({ kind: "entry" }) },
+      { id: "board.addPiece", title: `Add ${piece.a} to the board…`, group: "Board", keywords: ["card", piece.one], run: () => set({ kind: "piece" }) },
     ],
-    [codex.one],
+    [codex.one, piece.one],
   );
-  // On a phone, one Add, its three in a menu: the header takes one line, the board the rest (#283).
+  // On a phone, one Add, its four in a menu: the header takes one line, the board the rest (#283).
   if (narrow) {
     const item = "flex min-h-12 cursor-default items-center gap-2 rounded px-3 text-sm outline-none data-[highlighted]:bg-panel";
     return (
@@ -300,6 +308,9 @@ function AddTools({ book, narrow }: { book: Book; narrow: boolean }) {
             <DropdownMenu.Item className={item} onSelect={() => set({ kind: "entry" })}>
               <Library className="size-4" aria-hidden /> Add from the {codex.one}
             </DropdownMenu.Item>
+            <DropdownMenu.Item className={item} onSelect={() => set({ kind: "piece" })}>
+              <FileText className="size-4" aria-hidden /> Add {piece.a}
+            </DropdownMenu.Item>
           </DropdownMenu.Content>
       </DropdownMenu.Root>
     );
@@ -315,6 +326,9 @@ function AddTools({ book, narrow }: { book: Book; narrow: boolean }) {
       <Button size="sm" onClick={() => set({ kind: "entry" })}>
         <Library className="size-4" aria-hidden /> Add from the {codex.one}
       </Button>
+      <Button size="sm" onClick={() => set({ kind: "piece" })}>
+        <FileText className="size-4" aria-hidden /> Add {piece.a}
+      </Button>
     </div>
   );
 }
@@ -322,7 +336,7 @@ function AddTools({ book, narrow }: { book: Book; narrow: boolean }) {
 /** The dialog for what's being added, putting its cards on the board where they go. */
 function AddDialogs({ novelId, book, board }: { novelId: string; book: Book; board: Board }) {
   const { adding, set } = useAdding();
-  const middle = useMiddle();
+  const middle = useMiddle(board.cards);
   const queryClient = useQueryClient();
   const [error, setError] = useState<string>();
   useEffect(() => () => set(undefined), [set]);
@@ -348,7 +362,7 @@ function AddDialogs({ novelId, book, board }: { novelId: string; book: Book; boa
         }}
       />
     );
-  return <PutOnBoard novelId={novelId} book={book} board={board} choose={adding.kind} at={middle(adding.kind === "note" ? NOTE_SIZE : ENTRY_SIZE)} onClose={close} />;
+  return <PutOnBoard novelId={novelId} book={book} board={board} choose={adding.kind} at={middle({ note: NOTE_SIZE, entry: ENTRY_SIZE, piece: PIECE_SIZE }[adding.kind])} onClose={close} />;
 }
 
 /** A phone's header button: an icon, a finger's size. */
@@ -511,7 +525,22 @@ function Canvas({ novelId, book, board, text, setText }: { novelId: string; book
 
   // A picture dropped or pasted on the board: a file is described first and saved as any picture; one
   // dragged out of a note is a card of that note's picture, where it was dropped.
-  const { screenToFlowPosition } = useReactFlow();
+  const { screenToFlowPosition, fitView } = useReactFlow();
+  const had = useRef(cards.length);
+  useEffect(() => {
+    const more = cards.length > had.current;
+    had.current = cards.length;
+    const last = cards.at(-1);
+    if (!more || !justPut.current || !last) return;
+    justPut.current = false;
+    const box = document.querySelector("[data-board]")?.getBoundingClientRect();
+    if (!box) return;
+    const [from, to] = [screenToFlowPosition({ x: box.left, y: box.top }), screenToFlowPosition({ x: box.right, y: box.bottom })];
+    if (last.at[0] >= from.x && last.at[1] >= from.y && last.at[0] + last.size[0] <= to.x && last.at[1] + last.size[1] <= to.y) return;
+    // Once the new card is among those drawn.
+    const soon = setTimeout(() => void fitView({ padding: 0.1, duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 200 }), 50);
+    return () => clearTimeout(soon);
+  }, [cards, screenToFlowPosition, fitView]);
   const add = useAdding((s) => s.set);
   const onDrop = (e: React.DragEvent) => {
     const file = [...e.dataTransfer.files].find((f) => f.type.startsWith("image/"));
@@ -611,7 +640,7 @@ function Canvas({ novelId, book, board, text, setText }: { novelId: string; book
           <Background variant={BackgroundVariant.Dots} gap={22} />
         </ReactFlow>
         {sheet && <CardSheet index={sheet.index} card={sheet.card} onClose={putDown} />}
-        {!cards.length && <p className="pointer-events-none absolute inset-0 grid place-items-center text-sm text-muted">Nothing on this board yet. Add a picture, a note or an entry, or drop a picture here.</p>}
+        {!cards.length && <p className="pointer-events-none absolute inset-0 grid place-items-center text-sm text-muted">Nothing on this board yet. Add {vocabulary(book.kind).piece.a}, a note, a picture or something from the {vocabulary(book.kind).codex.one}, or drop a picture here.</p>}
       </div>
     </Actions.Provider>
   );
@@ -683,7 +712,7 @@ export function BoardPage({ novelId, book, board }: { novelId: string; book: Boo
         open={deleting}
         onOpenChange={setDeleting}
         title={`Delete “${board.title}”?`}
-        description="The board goes. Its pictures, notes and entries stay in the book: the pictures are on the Pictures page. You can find the board again in the book's history."
+        description="The board goes. Everything on it stays in the book, and its pictures are on the Pictures page. You can find the board again in the book's history."
         action="Delete the board"
         danger
         onConfirm={() =>

@@ -1,0 +1,10 @@
+# A mood board. Kept by Writer.
+id: board_svpper
+title: Supper for six
+cards:
+  - { piece: rcp_sa1ad0, at: [ 0, 0 ], size: [ 252, 150 ] }
+  - { note: note_h0ney0, at: [ 0, 190 ], size: [ 252, 180 ] }
+  - { piece: rcp_st3w01, at: [ 292, 0 ], size: [ 252, 150 ] }
+  - { piece: rcp_bread0, at: [ 292, 190 ], size: [ 252, 150 ] }
+  - { piece: rcp_pear00, at: [ 584, 0 ], size: [ 252, 150 ] }
+  - { entry: ing_pears0, at: [ 584, 190 ], size: [ 252, 180 ] }
