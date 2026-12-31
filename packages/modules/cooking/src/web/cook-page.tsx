@@ -8,23 +8,24 @@ import { useKeepAwake } from "@writer/web/keep-awake.ts";
 import type { BookView } from "@writer/web/modules.tsx";
 import { useNarrow } from "@writer/web/narrow.ts";
 import { useBookBar } from "@writer/web/novel/bottom-bar.tsx";
-import { useNotice } from "@writer/web/novel/notice.tsx";
+import { useNoticeAbove } from "@writer/web/novel/notice.tsx";
 import { Button } from "@writer/web/ui/button.tsx";
 import { cn } from "@writer/web/ui/cn.ts";
 import { PAGE } from "@writer/web/ui/page.ts";
-import { currentStep, madeText, makesOf, newSession, nextCount, readRecipe, scaleLine, servingsOf, tick, ticked, timesIn, timeText, underWay, type Line, type Session } from "../core/index.ts";
+import { begun, currentStep, madeText, makesOf, newSession, nextCount, readRecipe, scaleLine, servingsOf, tick, ticked, timesIn, timeText, underWay, type Line, type Session } from "../core/index.ts";
 import { FinishPage } from "./finish-page.tsx";
 import { letPhoneRing, phoneRings, usePhone } from "./phone.ts";
 import { readySound, useSound } from "./ring.ts";
-import { keepSession, sessionOf, useSession } from "./sessions.ts";
+import { keepSession, sessionOf, startAgain, useSession } from "./sessions.ts";
 import { startTimer, useTimers } from "./timers.ts";
 
 /*
  * Cooking from a recipe (#494): its ingredients and steps in words large enough to read from the
  * counter, ticked off as they're done. The step to do now stands out; Done: next step (Alt+Down)
  * ticks it and moves to the next. More or fewer servings show the amounts scaled, and never write
- * them. A step that names a time offers a timer (#496). The screen stays on. What's ticked is kept on the device until the cooking is finished
- * (finish-page.tsx).
+ * them. A step that names a time offers a timer (#496). A note can be written as it's cooked (#518):
+ * the words the finish page asks for. The screen stays on. All of it is kept on the device until the
+ * cooking is finished (finish-page.tsx).
  */
 
 type List = "ingredients" | "steps";
@@ -41,7 +42,6 @@ function CookPage({ novelId, workspace, recipe }: BookView & { recipe: Piece }) 
   const narrow = useNarrow();
   const aboveBar = useBookBar();
   const ids = useId();
-  const show = useNotice((n) => n.show);
   // The text as it's written now, saved or not.
   useEffect(() => void workspace.open([recipe.file]), [workspace, recipe.file]);
   const body = useStore(workspace.store, (s) => s.files[recipe.file]?.body) ?? recipe.body;
@@ -65,6 +65,8 @@ function CookPage({ novelId, workspace, recipe }: BookView & { recipe: Piece }) 
   const page = `/novels/${novelId}/scene/${recipe.id}`;
 
   useKeepAwake();
+  const foot = useRef<HTMLDivElement>(null);
+  useNoticeAbove(foot);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus({ preventScroll: true }), []);
   // The step to do now, brought into view as it changes, not as the page opens on the first.
@@ -113,10 +115,25 @@ function CookPage({ novelId, workspace, recipe }: BookView & { recipe: Piece }) 
     setSaid(`Makes ${madeText(makes, to)}.${to === base.count ? " As written." : " The steps keep their written amounts."}`);
   };
   const again = () => {
-    const was = session;
-    keepSession(novelId, recipe.id, undefined);
+    startAgain(novelId, recipe);
     setList(ingredients.length ? "ingredients" : "steps");
-    show({ message: `Started ${recipe.title} again, with nothing ticked.`, action: { label: "Undo", run: () => keepSession(novelId, recipe.id, was) } });
+  };
+  // Written over the foot of the page, so the step to do now can still be read above it.
+  const [noting, setNoting] = useState(false);
+  // A phone's keyboard leaves little of the screen: the foot is the note, Done and Close, no more.
+  const writing = noting && narrow;
+  const note = useRef<HTMLTextAreaElement>(null);
+  const noteButton = useRef<HTMLButtonElement>(null);
+  const openNote = () => (note.current ? note.current.focus() : setNoting(true));
+  useEffect(() => {
+    if (!noting) return;
+    // On from what's there.
+    note.current?.focus({ preventScroll: true });
+    note.current?.setSelectionRange(note.current.value.length, note.current.value.length);
+  }, [noting]);
+  const closeNote = () => {
+    setNoting(false);
+    noteButton.current?.focus();
   };
   // How it went is asked on a page of its own; the session goes on until it's saved there, or let go.
   const finish = () => void navigate(`/novels/${novelId}/cook/${recipe.id}/finish`);
@@ -136,7 +153,8 @@ function CookPage({ novelId, workspace, recipe }: BookView & { recipe: Piece }) 
             { id: "cooking.fewer", title: fewer, group, keywords: ["scale", "servings", "halve"], run: () => serve(-1) },
           ]
         : []),
-      ...(started ? [{ id: "cooking.again", title: "Start this recipe again", group, keywords: ["clear", "ticks", "cook"], run: again }] : []),
+      { id: "cooking.note", title: session.words ? "Add to your note on this cooking" : "Write a note as you cook", group, keywords: ["how it went", "changed", "write"], run: openNote },
+      ...(begun(kept) ? [{ id: "cooking.again", title: "Start this recipe again", group, keywords: ["clear", "ticks", "cook"], run: again }] : []),
       { id: "cooking.finish", title: "Finish cooking", group, keywords: ["cooked", "how it went", "note"], run: finish },
       { id: "cooking.leave", title: "Leave cooking, and keep its place", group, keywords: ["recipe", "back"], run: () => void navigate(page) },
     ],
@@ -267,7 +285,34 @@ function CookPage({ novelId, workspace, recipe }: BookView & { recipe: Piece }) 
           {shows("steps") && lines("steps")}
         </div>
       </div>
-      <div data-covers-text className={cn("sticky z-10 border-t border-rule bg-paper", aboveBar ? "bottom-[4.75rem]" : "bottom-0")}>
+      <div ref={foot} data-covers-text className={cn("sticky z-10 border-t border-rule bg-paper", aboveBar ? "bottom-[4.75rem]" : "bottom-0")}>
+        {noting && (
+          <div id={`${ids}-note`} className="mx-auto grid w-full max-w-5xl gap-1.5 px-6 pt-3 max-md:px-4">
+            <label htmlFor={`${ids}-words`} className="text-sm font-medium">
+              How is it going?
+            </label>
+            <textarea
+              ref={note}
+              id={`${ids}-words`}
+              rows={3}
+              value={session.words ?? ""}
+              onChange={(e) => {
+                const words = e.target.value;
+                change((s) => ({ ...s, words }));
+              }}
+              onKeyDown={(e) => {
+                if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
+                e.stopPropagation();
+                closeNote();
+              }}
+              aria-describedby={`${ids}-hint`}
+              className="w-full min-w-0 resize-none rounded-md border border-rule bg-raised px-3 py-2 font-prose text-lg text-ink"
+            />
+            <p id={`${ids}-hint`} className="text-[13px] text-muted">
+              Kept as you type. It’s there to finish with, and goes on the recipe when you save.
+            </p>
+          </div>
+        )}
         <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-2 px-6 py-3 max-md:px-4">
           {steps.length > 0 && (
             // One button that changes, so the focus stays on it as the last step is done.
@@ -275,12 +320,15 @@ function CookPage({ novelId, workspace, recipe }: BookView & { recipe: Piece }) 
               {current ? "Done: next step" : "Finish cooking"}
             </Button>
           )}
-          {started && (current || !steps.length) && (
+          <Button ref={noteButton} aria-expanded={noting} aria-controls={noting ? `${ids}-note` : undefined} onClick={noting ? closeNote : openNote} className="h-12">
+            {noting ? "Close note" : session.words ? "Your note" : "Add a note"}
+          </Button>
+          {started && !writing && (current || !steps.length) && (
             <Button onClick={finish} className="h-12">
               Finish…
             </Button>
           )}
-          {started && (
+          {begun(kept) && !writing && (
             <Button onClick={again} className="h-12">
               Start again
             </Button>
