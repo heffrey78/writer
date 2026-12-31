@@ -4,8 +4,8 @@ import type { BookKind } from "@writer/core";
  * A recipe book (#490): chapters of recipes, with an index of the ingredients they use and the sources
  * they came from. A recipe is its text (D34): the list under Ingredients and the steps under Method,
  * the headings a new one starts with. What it makes and how long it takes are lines of text on its
- * card. Presence shows which recipes use an ingredient, and cooking runs a recipe at the stove. No dates of a story: story time isn't one of
- * its modules.
+ * card. Presence shows which recipes use an ingredient, cooking runs a recipe at the stove, and
+ * boards plan a meal (#520). No dates of a story: story time isn't one of its modules.
  */
 export const recipes: BookKind = {
   key: "recipes",
@@ -16,6 +16,7 @@ export const recipes: BookKind = {
   // A recipe's title is its heading in the compiled book.
   piece: { key: "recipe", label: "Recipe", plural: "Recipes", prefix: "rcp", list: "recipes", headed: true, template: "## Ingredients\n\n## Method\n" },
   words: {
+    board: "A board holds recipes, notes, pictures and entries, placed where you want them: one for a dinner, a party or a week of meals.",
     content: { label: "Recipes", plural: "Recipes" },
     codex: { label: "Index", plural: "Indexes", article: "an" },
     entity: { label: "Entry", plural: "Entries", article: "an" },
@@ -62,13 +63,14 @@ export const recipes: BookKind = {
     { key: "sources", label: "Sources", role: "where it's from", type: { kind: "entities", entityType: "source" }, mentionAdds: true, outline: { column: true, filter: true } },
     { key: "entities", label: "Also in it", role: "in it", type: { kind: "own-entities" }, mentionAdds: true },
   ],
-  modules: ["presence", "cooking"],
+  modules: ["presence", "cooking", "mood-board"],
   // What's used at the stove first; what's for making the book after.
   sidebar: [
-    { key: "kitchen", label: "Kitchen", pages: ["index", "notes", "pictures", "issues"] },
+    { key: "kitchen", label: "Kitchen", pages: ["index", "notes", "boards", "pictures", "issues"] },
     { key: "book", label: "The book", pages: ["outline", "story-map", "relationships", "progress", "compare"] },
   ],
-  bar: ["index", "notes", "outline"],
+  // Recipes aren't in an order that tells a story: the outline is in More (#521).
+  bar: ["index", "notes", "boards"],
   // Which ingredients stand in for which, and nothing else to filter out.
   graphTypes: ["ingredient", "source"],
   issueKinds: [

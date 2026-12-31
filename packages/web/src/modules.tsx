@@ -152,12 +152,14 @@ export interface PageAction {
 /**
  * Something a module offers on a piece (Cook this, #494): on its own page under its title, and on its
  * card in the details beside the text. `commands` are in the palette while the piece is open, or has
- * the caret in its section. `piece` as it's written now.
+ * the caret in its section. `piece` as it's written now. `onCard` is one place it leads, offered where
+ * the piece is a card elsewhere (a mood board's, D35): a name, an icon and the page under the book.
  */
 export interface PieceAction {
   key: string;
   render(view: BookView & { piece: Piece; on: "page" | "card" }): ReactNode;
   commands?(view: BookView & { piece: Piece; navigate: (to: string) => void }): Command[];
+  onCard?(view: { novelId: string; novel: Book; piece: Piece }): { label: string; icon: LucideIcon; path: string };
 }
 
 /**
@@ -296,8 +298,12 @@ export function ModulePageActions({
 /** What the book's modules offer on a piece, on its page or its card. */
 export function ModulePieceActions(view: BookView & { piece: Piece; on: "page" | "card" }) {
   const actions = webModulesOf(view.novel.kind).flatMap((m) => m.pieceActions ?? []);
-  return actions.length ? <div className="flex flex-wrap items-center gap-2">{actions.map((a) => <Fragment key={a.key}>{a.render(view)}</Fragment>)}</div> : null;
+  // An action may be on one of the two only: with nothing to show, there's no gap for it.
+  return actions.length ? <div className="flex flex-wrap items-center gap-2 empty:hidden">{actions.map((a) => <Fragment key={a.key}>{a.render(view)}</Fragment>)}</div> : null;
 }
+
+/** Where the book's modules' actions on a piece lead, for a card that stands for it on another page. */
+export const modulePieceLinks = (view: { novelId: string; novel: Book; piece: Piece }) => webModulesOf(view.novel.kind).flatMap((m) => (m.pieceActions ?? []).flatMap((a) => (a.onCard ? [{ key: a.key, ...a.onCard(view) }] : [])));
 
 /** What the book's modules keep in sight, over the page. */
 export const ModuleStrips = (view: BookView) => webModulesOf(view.novel.kind).map((m) => <Fragment key={m.id}>{m.strip?.(view)}</Fragment>);

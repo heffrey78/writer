@@ -1494,7 +1494,7 @@ test.describe("a board on a 390 × 844 phone", () => {
     // Add opens its three; a note from it.
     await header.getByRole("button", { name: "Add to the board" }).tap();
     const menu = page.getByRole("menu");
-    await expect(menu.getByRole("menuitem")).toHaveText([/^\s*Add a picture$/, /^\s*Add a note$/, /^\s*Add from the /]);
+    await expect(menu.getByRole("menuitem")).toHaveText([/^\s*Add a picture$/, /^\s*Add a note$/, /^\s*Add from the /, /^\s*Add a scene$/]);
     await audit(page);
     await menu.getByRole("menuitem", { name: "Add a note" }).tap();
     await expect(page.getByRole("dialog", { name: "Add a note" })).toBeVisible();

@@ -152,11 +152,14 @@ test("its index, outline and story map say its words too", async ({ page, app })
 });
 
 test("written where it's read: today on top, made with its first words, and earlier entries newest first, written in place", async ({ page, app }) => {
+  // A device that had the page's old Reading switch on: there's none now, and it's written in all the same.
+  await page.addInitScript(() => localStorage.setItem("writer:journal-reading", "1"));
   const dir = await open(page, app);
   const commits = Number(app.git(dir, "rev-list", "--count", "HEAD"));
   const entries = page.getByRole("list", { name: "Journal" }).getByRole("article");
   await expect(entries).toHaveCount(6);
   await expect(entries.first().getByRole("heading", { level: 2 })).toHaveText("Friday, 23 October");
+  await expect(page.getByRole("button", { name: "Reading" })).toHaveCount(0);
   await expect(entries.nth(1).getByRole("heading", { level: 2 })).toHaveText("Sunday, 4 October");
   await expect(entries.nth(2).getByRole("heading", { level: 2 })).toHaveText("Saturday, 3 October");
   await expect(entries.nth(1)).toContainText("Nothing much. A quiet day is a day too.");
@@ -208,16 +211,6 @@ test("written where it's read: today on top, made with its first words, and earl
   expect(readFileSync(sundayFile, "utf8")).not.toContain("[^1]");
   await palette(page, "show the entry's details");
   await expect(page.getByRole("complementary", { name: "Right sidebar" }).getByRole("region", { name: "Details of “Saturday, 3 October”" })).toBeVisible();
-
-  // Reading: the text only. A name opens its index entry, within the app.
-  await page.getByRole("button", { name: "Reading" }).click();
-  await expect(page.getByRole("button", { name: "Reading" })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("list", { name: "Journal" }).getByRole("textbox")).toHaveCount(0);
-  await expect(entries.first()).toContainText("Fog on the water till noon. Then sun.");
-  await entries.nth(2).getByRole("link", { name: "the sluice" }).click();
-  await expect(page.getByRole("heading", { level: 2, name: "The Old Sluice" })).toBeVisible();
-  await page.goBack();
-  await page.getByRole("button", { name: "Reading" }).click();
 
   // A title opens the entry alone.
   await entries.nth(1).getByRole("link", { name: "Sunday, 4 October" }).click();

@@ -15,6 +15,18 @@ afterEach(() => {
   localStorage.clear();
 });
 
+describe("a recipe's card on a board (#524)", () => {
+  it("leads to cooking it, or to going on with it", async () => {
+    const { cookingWeb } = await import("../../src/web/index.tsx");
+    const { keepSession } = await import("../../src/web/sessions.ts");
+    const view = { novelId: "lib_1", novel: {}, piece: { id: "rcp_1" } } as unknown as Parameters<NonNullable<NonNullable<typeof cookingWeb.pieceActions>[number]["onCard"]>>[0];
+    const leads = () => cookingWeb.pieceActions!.flatMap((a) => (a.onCard ? [a.onCard(view)] : [])).map((l) => [l.label, l.path]);
+    expect(leads()).toEqual([["Cook this", "cook/rcp_1"]]);
+    keepSession("lib_1", "rcp_1", cooked);
+    expect(leads()).toEqual([["Resume cooking", "cook/rcp_1"]]);
+  });
+});
+
 describe("a session's keeping", () => {
   it("outlives the page, a recipe and a book apart", async () => {
     (await load()).keepSession("lib_1", "rcp_1", cooked);

@@ -64,7 +64,6 @@ A journal opens on its **Journal** page: today at the top, then every earlier en
 
 - **Today.** Today's place is ready to type in. Your first words make the entry, in its month, with the date as its title. If you leave without typing, nothing is made. **Today's entry** takes you there from the palette, from the book's tile on the shelf and from the desktop app's menu.
 - **Earlier entries** are written in where they are, with everything the writing view has: `@` mentions, find, pictures, footnotes, and the right sidebar following the entry the caret is in. **Alt+PageDown** and **Alt+PageUp** go to the next and previous entry, and more come as you scroll. An entry's title opens it alone.
-- **Reading**, at the top of the page, shows the same entries as text only, with names linking to their index entries. Writer remembers your choice on this device.
 - **Calendar** shows a month's entries and to-dos, each on its day. Tick a to-do there; *2 more*, or a day's count on a phone, lists that day's under the calendar. A repeating to-do shows on the days you ticked it, the one to do now and those to come.
 
 An entry's date is its *when*, so the Timeline shows your days and who was where. A person or place you mention is added to the entry's details.
@@ -104,6 +103,8 @@ A new recipe starts with two headings, **Ingredients** and **Method**. List what
 - **Leave** when you like, or close Writer: the recipe offers **Resume cooking**, with everything ticked as it was, or **Start again**. This is kept on the device you're cooking with, not in the book.
 - **Finish** when it's done, or before. *How did it go?* takes a few words, which become a note on the recipe, and you can change the recipe's status there. Leave the words empty and only the day is kept. **Save** puts it all in the book, and **Undo** takes it back. **Don't keep this one** ends the cooking and keeps nothing. Words you've typed are kept on the device until you do one or the other, even if Writer closes.
 - **When it was cooked** is under the recipe's title and on its card: how often, the last time and what you wrote then, and the earlier times.
+
+**Planning a meal.** **Boards**, in the sidebar, are pages where recipes, notes, pictures and ingredients are cards you place by hand: one for a dinner or a week. Add a recipe from the board with **Add a recipe**, or from the recipe's details or the command palette with **Put on a board…**. Its card shows what it makes, how long it takes and its status as they are now, and opens the recipe or starts cooking it.
 
 Compiled, each recipe is headed by its title, with what it makes and takes on the line under it.
 
@@ -148,6 +149,8 @@ Beside the text, the right sidebar has three tabs: **Scene**, **Notes** and **En
 
 **Dictate** (Ctrl+Shift+D, ⌘⇧D on a Mac; the palette, the right-click menu, the desktop app's Edit menu, or the microphone in the bar above a phone's keyboard) and speak. The words show greyed at the caret as they're heard. When you pause, the phrase settles into the text, with its spacing and capitals, and saves like typing. One Undo takes back one phrase. Say "new paragraph" or "new line" on their own to start one. Names are spelled as your index spells them.
 
+It works the same in a note. On a computer, the microphone is among the icons at the top of the note. In the right sidebar's **Notes** tab, on a computer or a phone, it's under the words of the note you have open.
+
 You can type and move the caret while dictating: the phrase goes where the caret is when it settles. **Escape**, **Stop dictating**, or Dictate again stops it, and so does opening another page, hiding the app, or a stretch of silence. Whatever was heard so far is written first, and if something goes wrong, a message says what to do next.
 
 Words dictated from the shelf wait until you say where they go: in the text, in a note, or as a to-do, new or already on your list.
@@ -160,7 +163,7 @@ It hears English for now, in the Linux desktop app and the Android app. It isn't
 
 The Android app opens, edits and syncs the same books as your computer, through GitHub, and doesn't need anything else installed. Writing offline is fine: it syncs later, and shows conflicts rather than overwriting. Unsaved typing survives the app being closed or killed, apart from the last moment's if it's killed while on screen.
 
-- **The bottom bar** holds four of the book's pages and **More**. A journal has Journal, Calendar, Notes and Index; a novel has its manuscript, Outline, Notes and Bible. *Arrange the bar…* in More chooses the other three, and the choice is kept with the book.
+- **The bottom bar** holds four of the book's pages and **More**. A journal has Journal, Calendar, Notes and Index; a novel has its manuscript, Outline, Notes and Bible; a recipe book has Recipes, Index, Notes and Boards, with its outline under More. *Arrange the bar…* in More chooses the other three, and the choice is kept with the book.
 - **More** is a sheet with what's beside the text on a wide screen (this piece's details, its notes, and the entry at the caret), every page as a large tile, Drafts and checkpoints, *Arrange the bar…* and *Commands…*, the palette.
 - **The page's name** fills the top bar, and opens *Go to an entry* or *Go to a scene*: the book's title, a search, then the book's sections folded, a journal's newest first. Each open section ends with **New scene**, in your kind's word, and the list with **New chapter**. A journal has *Today's entry* instead, since its entries come from their dates. There are no Back and Forward buttons at phone width: Android's back does that.
 - **While you're writing**, a bar above the keyboard holds Commands, Dictate, Undo, Redo, `@` and the actions for selected text. Its last button hides the keyboard, and the bottom bar comes back.
