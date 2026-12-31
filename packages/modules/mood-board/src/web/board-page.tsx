@@ -31,13 +31,16 @@ import { ErrorAlert } from "@writer/web/ui/alert.tsx";
 import { Button } from "@writer/web/ui/button.tsx";
 import { Confirm } from "@writer/web/ui/confirm.tsx";
 import { PictureInTextDialog } from "@writer/web/novel/picture-in-text.tsx";
+import { cn } from "@writer/web/ui/cn.ts";
 import { SheetHandle } from "@writer/web/ui/sheet-handle.tsx";
-import { BringToFront, FileText, ImagePlus, Library, Lock, LockOpen, Maximize, Plus, SendToBack, SquareArrowOutUpRight, StickyNote, Trash2, ZoomIn, ZoomOut, type LucideIcon } from "lucide-react";
+import { BringToFront, FileText, ImagePlus, Library, List, Lock, LockOpen, Maximize, Plus, SendToBack, SquareArrowOutUpRight, StickyNote, Trash2, ZoomIn, ZoomOut, type LucideIcon } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { create } from "zustand";
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useNavigate } from "react-router";
-import { addCard as putLine, clearOf, ENTRY_SIZE, lockCard, NOTE_SIZE, PIECE_SIZE, pictureSize, placeCard, readBoardText, reorderCard, takeOffCard, type Board, type BoardCard, type Pair } from "../core/index.ts";
+import { addCard as putLine, besideAll, clearOf, ENTRY_SIZE, listed, listMove, lockCard, moveCard, NOTE_SIZE, PIECE_SIZE, pictureSize, placeCard, readBoardText, readingOrder, reorderCard, takeOffCard, type Board, type BoardCard, type Pair } from "../core/index.ts";
+import { BoardList, useAsList } from "./board-list.tsx";
 import { CardFace, shown } from "./cards.tsx";
 import { boards, changeBoard } from "./client.ts";
 import { BoardNameDialog } from "./board-name.tsx";
@@ -54,6 +57,11 @@ import { droppedPicture, measure, PutOnBoard, putCards } from "./put-on-board.ts
  * it, one finger on the board pans and two pinch to zoom. A tapped card's actions come up as a sheet at
  * the foot of the board, not a toolbar under the card: the sheet doesn't hide the card's corner, and the
  * board can still be panned and the card moved while it's up.
+ *
+ * By keyboard (#209): Tab goes from card to card in reading order, bringing each into view and picking it
+ * up; arrows move it, Shift+arrows size it, Enter opens it, Space goes to its actions (Escape comes back)
+ * and Delete takes it off. What happened is said in a live region, once the keys stop. The same board is
+ * also a list (`board-list.tsx`).
  */
 
 /** A card by its place in the board's file. */
@@ -176,8 +184,8 @@ const CardView = memo(function CardView({ id: nodeId, data, selected }: NodeProp
         selected && (
           <NodeResizeControl
             position="bottom-right"
-            minWidth={48}
-            minHeight={36}
+            minWidth={MIN[0]}
+            minHeight={MIN[1]}
             onResizeEnd={onResizeEnd}
             // The control's own look (a 5 px square) is cleared: a clear finger-size target, its grip drawn in it.
             className="!grid place-items-center !border-0 !bg-transparent"
@@ -188,7 +196,7 @@ const CardView = memo(function CardView({ id: nodeId, data, selected }: NodeProp
         )
       ) : (
         <>
-          <NodeResizer isVisible={selected} minWidth={48} minHeight={36} color="var(--ghw-accent)" onResizeEnd={onResizeEnd} />
+          <NodeResizer isVisible={selected} minWidth={MIN[0]} minHeight={MIN[1]} color="var(--ghw-accent)" onResizeEnd={onResizeEnd} />
           <NodeToolbar isVisible={selected} position={Position.Bottom} align="start">
             <div role="toolbar" aria-label="Card" className="flex gap-0.5 rounded-lg border border-rule bg-raised p-1 text-ink shadow-md">
               <CardActions index={index} card={card} />
@@ -229,8 +237,10 @@ const nodeTypes = { card: CardView };
 const edgeTypes = { tether: Tether };
 
 function toNodes(cards: readonly (BoardCard | undefined)[], selected: ReadonlySet<string>, book: Book): CardNode[] {
-  return cards.flatMap((card, index): CardNode[] =>
-    card
+  // In reading order, which is then the order Tab and a screen reader take them in; what's drawn over what is their zIndex.
+  return readingOrder(cards).flatMap((index): CardNode[] => {
+    const card = cards[index];
+    return card
       ? [{
           id: id(index),
           type: "card",
@@ -245,9 +255,10 @@ function toNodes(cards: readonly (BoardCard | undefined)[], selected: ReadonlySe
           // Locked: not dragged, so a drag on it pans the board (React Flow pans over a card it can't drag).
           draggable: !card.locked,
           className: card.locked ? "" : "!cursor-grab",
+          domAttributes: { "aria-roledescription": "card" },
         }]
-      : [],
-  );
+      : [];
+  });
 }
 
 /**
@@ -266,7 +277,8 @@ function useMiddle(cards: readonly BoardCard[]) {
   return useCallback(
     (size: Pair): Pair => {
       const box = document.querySelector("[data-board]")?.getBoundingClientRect();
-      if (!box) return [0, 0];
+      // As a list, there's no middle: beside the rest.
+      if (!box) return besideAll(cards);
       const p = screenToFlowPosition({ x: box.left + box.width / 2, y: box.top + box.height / 2 });
       justPut.current = true;
       return clearOf(cards, [round(p.x - size[0] / 2), round(p.y - size[1] / 2)], size);
@@ -365,6 +377,23 @@ function AddDialogs({ novelId, book, board }: { novelId: string; book: Book; boa
   return <PutOnBoard novelId={novelId} book={book} board={board} choose={adding.kind} at={middle({ note: NOTE_SIZE, entry: ENTRY_SIZE, piece: PIECE_SIZE }[adding.kind])} onClose={close} />;
 }
 
+/** The board as cards laid out, or as a list: a button by the title, and a command. */
+function AsList({ narrow }: { narrow: boolean }) {
+  const { asList, set } = useAsList();
+  useCommands(() => [{ id: "board.asList", title: asList ? "Show the board laid out" : "Show the board as a list", group: "Board", keywords: ["list", "cards", "order", "view"], run: () => set(!asList) }], [asList, set]);
+  if (narrow)
+    return (
+      <button type="button" aria-pressed={asList} aria-label="As a list" title="As a list" onClick={() => set(!asList)} className={cn(ICON, "-my-0.5 size-12", asList && "bg-accent-soft text-accent")}>
+        <List className="size-5" aria-hidden />
+      </button>
+    );
+  return (
+    <Button size="sm" aria-pressed={asList} onClick={() => set(!asList)} className={asList ? "border-accent bg-accent-soft text-accent" : ""}>
+      <List className="size-4" aria-hidden /> As a list
+    </Button>
+  );
+}
+
 /** A phone's header button: an icon, a finger's size. */
 const ICON = "grid size-11 shrink-0 place-items-center rounded-md text-ink hover:bg-panel";
 
@@ -410,6 +439,19 @@ function Zoom({ narrow }: { narrow: boolean }) {
   );
 }
 
+const MIN: Pair = [48, 36];
+/** How far an arrow moves a card, or Shift+arrow its edge, in the board's units. */
+const STEP = 10;
+const ARROWS: Record<string, Pair> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+const CARD_KEYS = "Arrow keys move the card, and Shift with an arrow sizes it. Enter opens it, Space goes to its actions, and Delete takes it off the board.";
+
+/** Which of its list card `index` is: among its note's pictures, or the board's cards. */
+function placeInList(cards: readonly (BoardCard | undefined)[], index: number): { at: number; among: number } {
+  const list = listed(cards);
+  const among = list.find((c) => c.under.includes(index))?.under ?? list.map((c) => c.index);
+  return { at: among.indexOf(index) + 1, among: among.length };
+}
+
 function Canvas({ novelId, book, board, text, setText }: { novelId: string; book: Book; board: Board; text: string; setText: (t: string) => void }) {
   const navigate = useNavigate();
   const narrow = useNarrow();
@@ -425,24 +467,104 @@ function Canvas({ novelId, book, board, text, setText }: { novelId: string; book
   useEffect(() => setNodes(toNodes(cards, selected, book)), [cards, book]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Changes are made one after another, each on the file as the last one left it.
+  // With `now`, it's shown before it's saved, so that keys pressed quickly each act on the last one's result.
   const queue = useRef(Promise.resolve());
+  const waiting = useRef(0);
+  const latest = useRef(text);
+  latest.current = text;
   const change = useCallback(
-    (edit: (t: string) => string, then?: (before: string, after: string) => void) => {
+    (edit: (t: string) => string, { then, now }: { then?: (before: string, after: string) => void; now?: boolean } = {}) => {
+      if (now) setText((latest.current = edit(latest.current)));
+      waiting.current++;
       queue.current = queue.current.then(async () => {
         try {
           let before = "";
           const after = await changeBoard(novelId, board.file, (t) => ((before = t), edit(t)));
-          setText(after);
+          waiting.current--;
           setError(undefined);
+          // A later change is on its way, and shown: this one's file isn't what's on the screen any more.
+          if (!waiting.current) {
+            setText(after);
+            void queryClient.invalidateQueries({ queryKey: keys.novel(novelId) });
+          }
           then?.(before, after);
-          void queryClient.invalidateQueries({ queryKey: keys.novel(novelId) });
         } catch (e) {
+          waiting.current--;
           setError(e instanceof Error ? e.message : String(e));
+          // What was shown isn't what's saved.
+          if (now) await api.readFile(novelId, board.file).then((f) => setText(f.content), () => undefined);
         }
       });
     },
     [novelId, board.file, setText, queryClient],
   );
+
+  const region = useRef<HTMLDivElement>(null);
+  const asList = useAsList((s) => s.asList);
+  const order = useMemo(() => readingOrder(cards), [cards]);
+  const [said, setSaid] = useState("");
+  const { flowToScreenPosition, getViewport, setViewport } = useReactFlow();
+  /** Moves the board, not the card, until a card at `at` is in view. */
+  const keepInView = useCallback(
+    (at: Pair, size: Pair) => {
+      const box = document.querySelector("[data-board]")?.getBoundingClientRect();
+      if (!box) return;
+      const [a, b] = [flowToScreenPosition({ x: at[0], y: at[1] }), flowToScreenPosition({ x: at[0] + size[0], y: at[1] + size[1] })];
+      // Its start, where it's too big for all of it to be in view.
+      const by = (from: number, to: number, low: number, high: number) => (from < low || to - from > high - low ? low - from : to > high ? high - to : 0);
+      const [x, y] = [by(a.x, b.x, box.left + 16, box.right - 16), by(a.y, b.y, box.top + 16, box.bottom - 16)];
+      const v = getViewport();
+      if (x || y) void setViewport({ ...v, x: v.x + x, y: v.y + y });
+    },
+    [flowToScreenPosition, getViewport, setViewport],
+  );
+  /** The focus on a card (its row's `action`, in the list) once it's there; on the board itself with none left. */
+  const focusOn = useCallback((index: number | undefined, action = "open", now = false) => {
+    let tries = 0;
+    const go = () => {
+      const row = region.current?.querySelector(`[data-row="${index}"]`);
+      const found = row ? (row.querySelector<HTMLElement>(`[data-action="${action}"]:not(:disabled)`) ?? row.querySelector<HTMLElement>("a, button:not(:disabled)")) : region.current?.querySelector<HTMLElement>(`.react-flow__node[data-id="${id(index ?? -1)}"]`);
+      if (index === undefined) region.current?.focus({ preventScroll: true });
+      else if (found) found.focus({ preventScroll: !row });
+      else if (tries++ < 30) requestAnimationFrame(go);
+    };
+    // At once for a key, so that the next one, pressed quickly, is the new card's; else after what asked is
+    // done with: its own card re-drawn, the palette closed.
+    if (now) go();
+    else requestAnimationFrame(go);
+  }, []);
+
+  // Moved or sized by keys: shown at each, saved and said once they stop, or the focus leaves the card.
+  const nudged = useRef<{ index: number; at: Pair; size: Pair; sized: boolean; timer: ReturnType<typeof setTimeout> } | undefined>(undefined);
+  const settle = useCallback(() => {
+    const n = nudged.current;
+    if (!n) return;
+    clearTimeout(n.timer);
+    nudged.current = undefined;
+    const card = readBoardText(latest.current)?.cards[n.index];
+    change((t) => placeCard(t, n.index, n.sized ? { size: n.size } : { at: n.at }), { now: true });
+    if (card) setSaid(`${shown(book, card).label} ${n.sized ? `is now ${n.size[0]} wide and ${n.size[1]} high` : `moved to ${n.at[0]} across and ${n.at[1]} down`}.`);
+  }, [change, book]);
+  const settleNow = useRef(settle);
+  settleNow.current = settle;
+  useEffect(() => () => settleNow.current(), []);
+  const nudge = (index: number, [dx, dy]: Pair, sizing: boolean) => {
+    const card = cards[index];
+    if (!card) return;
+    if (card.locked) return setSaid(`${shown(book, card).label} is locked in place. Unlock it to move or size it.`);
+    if (nudged.current && (nudged.current.index !== index || nudged.current.sized !== sizing)) settle();
+    const from = nudged.current ?? readBoardText(latest.current)?.cards[index] ?? card;
+    const at: Pair = sizing ? from.at : [from.at[0] + dx, from.at[1] + dy];
+    const size: Pair = sizing ? [Math.max(MIN[0], from.size[0] + dx), Math.max(MIN[1], from.size[1] + dy)] : from.size;
+    clearTimeout(nudged.current?.timer);
+    nudged.current = { index, at, size, sized: sizing, timer: setTimeout(() => settleNow.current(), 500) };
+    setNodes((ns) => ns.map((n) => (n.id === id(index) ? { ...n, position: { x: at[0], y: at[1] }, width: size[0], height: size[1] } : n)));
+    keepInView(at, size);
+  };
+  const pickUp = (index: number | undefined) => {
+    setSelected(new Set(index === undefined ? [] : [id(index)]));
+    setNodes((ns) => ns.map((n) => (!!n.selected === (n.id === id(index ?? -1)) ? n : { ...n, selected: !n.selected })));
+  };
 
   const notesShown = useMemo(() => new Set(cards.flatMap((c) => (c?.kind === "note" ? [c.note] : []))), [cards]);
   const pictureMenu = usePictureMenuFor(novelId);
@@ -457,14 +579,17 @@ function Canvas({ novelId, book, board, text, setText }: { novelId: string; book
       open: (path) => navigate(`/novels/${novelId}/${path}`),
       reorder: (index, to) => {
         setSelected(new Set([id(to === "front" ? cards.length - 1 : 0)]));
-        change((t) => reorderCard(t, index, to));
+        change((t) => reorderCard(t, index, to), { now: true });
+        focusOn(to === "front" ? cards.length - 1 : 0);
       },
       takeOff: (index) => {
         setSelected(new Set());
         const card = cards[index];
-        change(
-          (t) => takeOffCard(t, index),
-          (before, after) => {
+        // The next card has the focus after it, or the last one left; each is a place earlier once this one's line is gone.
+        const next = order[order.indexOf(index) + 1] ?? order[order.indexOf(index) - 1];
+        change((t) => takeOffCard(t, index), {
+          then: (before, after) => {
+            focusOn(next !== undefined && next > index ? next - 1 : next);
             const name = card ? shown(book, card).label : "The card";
             // Undo puts the file back as it was, unless it changed meanwhile: then the card goes back on top.
             show({
@@ -478,10 +603,13 @@ function Canvas({ novelId, book, board, text, setText }: { novelId: string; book
               },
             });
           },
-        );
+        });
       },
       resized: (index, at, size) => change((t) => placeCard(t, index, { at, size })),
-      lock: (index, locked) => change((t) => lockCard(t, index, locked)),
+      lock: (index, locked) => {
+        change((t) => lockCard(t, index, locked), { now: true });
+        focusOn(index, "lock");
+      },
       pictureMenu: (index) => {
         const card = cards[index];
         if (card?.kind !== "picture" && card?.kind !== "note-picture") return undefined;
@@ -492,7 +620,7 @@ function Canvas({ novelId, book, board, text, setText }: { novelId: string; book
         return pictureMenu({ path: card.picture, alt }, { remove: () => actions.takeOff(index), ...(note ? { "go-to": () => navigate(`/novels/${novelId}/note/${note.id}`) } : {}) }, { refocus });
       },
     }),
-    [novelId, book, cards, notesShown, narrow, navigate, change, show, pictureMenu],
+    [novelId, book, cards, order, notesShown, narrow, navigate, change, focusOn, show, pictureMenu],
   );
 
   const onDragStop: OnNodeDrag<CardNode> = useCallback(
@@ -511,7 +639,35 @@ function Canvas({ novelId, book, board, text, setText }: { novelId: string; book
     setNodes((ns) => ns.map((n) => (n.selected ? { ...n, selected: false } : n)));
   };
   const only = selected.size === 1 ? indexOf([...selected][0]!) : -1;
-  const sheet = narrow && cards[only] ? { index: only, card: cards[only]! } : undefined;
+  const sheet = narrow && !asList && cards[only] ? { index: only, card: cards[only]! } : undefined;
+
+  // The picked-up card's actions, by name.
+  const picked = asList ? undefined : cards[only];
+  useCommands(() => {
+    if (!picked) return [];
+    const { label, opens } = shown(book, picked);
+    const piece = picked.kind === "piece" ? book.allPieces.find((p) => p.id === picked.piece) : undefined;
+    const command = (key: string, title: string, run: () => void) => ({ id: `board.card.${key}`, title, group: "Board", keywords: ["card"], run });
+    return [
+      ...(opens ? [command("open", opens.label, () => actions.open(opens.path))] : []),
+      ...(piece ? modulePieceLinks({ novelId, novel: book, piece }).map((l) => command(l.key, `${l.label}: ${piece.title}`, () => actions.open(l.path))) : []),
+      command("lock", picked.locked ? `Unlock “${label}”` : `Lock “${label}” in place`, () => actions.lock(only, !picked.locked)),
+      ...(only < cards.length - 1 ? [command("front", `Bring “${label}” to the front`, () => actions.reorder(only, "front"))] : []),
+      ...(only > 0 ? [command("back", `Send “${label}” to the back`, () => actions.reorder(only, "back"))] : []),
+      command("takeOff", `Take “${label}” off the board`, () => actions.takeOff(only)),
+    ];
+  }, [picked, only, cards.length, book, actions, novelId]);
+  const moveInList = (index: number, by: -1 | 1, action: string) => {
+    const to = listMove(cards, index, by);
+    const card = cards[index];
+    if (to === undefined || !card) return;
+    const label = shown(book, card).label;
+    const after = readBoardText(moveCard(latest.current, index, to))?.cards ?? [];
+    const { among, at } = placeInList(after, to);
+    setSaid(`${label} moved to ${at} of ${among}.`);
+    flushSync(() => change((t) => moveCard(t, index, to), { now: true }));
+    focusOn(to, action, true);
+  };
 
   const strong = (a: string, b: string) => selected.has(a) || selected.has(b);
   const edges: Edge<{ strong: boolean }>[] = useMemo(() => {
@@ -544,6 +700,11 @@ function Canvas({ novelId, book, board, text, setText }: { novelId: string; book
   const add = useAdding((s) => s.set);
   const onDrop = (e: React.DragEvent) => {
     const file = [...e.dataTransfer.files].find((f) => f.type.startsWith("image/"));
+    // As a list, there's nowhere to drop it: a file is added beside the rest.
+    if (asList) {
+      if (file) e.preventDefault();
+      return file && add({ kind: "picture", file });
+    }
     const url = e.dataTransfer.getData("text/uri-list").split("\n").find((l) => l && !l.startsWith("#")) || /<img[^>]+src="([^"]+)"/.exec(e.dataTransfer.getData("text/html"))?.[1];
     const picture = !file && url ? droppedPicture(novelId, url) : undefined;
     if (!file && !picture) return;
@@ -568,6 +729,70 @@ function Canvas({ novelId, book, board, text, setText }: { novelId: string; book
     const on = cardRequest(e.target);
     if (on) pictureMenuKey(e, on.node, on.request);
   };
+  /** The keys on a card, and on its actions, before React Flow has them (its own arrows move a card and save nothing). */
+  const onCardKeys = (e: React.KeyboardEvent) => {
+    const target = e.target as HTMLElement;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const done = () => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    const arrow = ARROWS[e.key];
+    const toolbar = target.closest("[role=toolbar]");
+    if (toolbar) {
+      if (e.key === "Escape") {
+        done();
+        focusOn(only, undefined, true);
+      } else if (arrow) {
+        done();
+        const buttons = [...toolbar.querySelectorAll<HTMLElement>("button:not(:disabled)")];
+        buttons.at((buttons.indexOf(target.closest("button")!) + (arrow[0] + arrow[1] > 0 ? 1 : -1)) % buttons.length)?.focus();
+      }
+      return;
+    }
+    if (!target.classList.contains("react-flow__node")) return;
+    const index = indexOf(target.dataset["id"]!);
+    const card = cards[index];
+    if (!card) return;
+    if (e.key === "Tab") {
+      // To the next in reading order, drawn or not (only what's in view is); from the last, on past the board.
+      const next = order[order.indexOf(index) + (e.shiftKey ? -1 : 1)];
+      if (next === undefined) return;
+      done();
+      keepInView(cards[next]!.at, cards[next]!.size);
+      focusOn(next, undefined, true);
+    } else if (arrow) {
+      done();
+      nudge(index, [arrow[0] * STEP, arrow[1] * STEP], e.shiftKey);
+    } else if (e.key === "Delete" || e.key === "Backspace") {
+      done();
+      if (!e.repeat) actions.takeOff(index);
+    } else if (e.key === "Escape") {
+      done();
+      pickUp(undefined);
+    } else if (e.key === "Enter" || e.key === " ") {
+      done();
+      if (e.repeat) return;
+      const opens = shown(book, card).opens;
+      if (e.key === "Enter" && opens) return actions.open(opens.path);
+      pickUp(index);
+      // Its actions, once they're shown.
+      let tries = 0;
+      const go = () => {
+        const first = region.current?.querySelector<HTMLElement>("[role=toolbar] button:not(:disabled)");
+        if (first) first.focus();
+        else if (tries++ < 30) requestAnimationFrame(go);
+      };
+      go();
+    }
+  };
+  const onCardFocus = (e: React.FocusEvent) => {
+    const target = e.target as HTMLElement;
+    if (!target.classList.contains("react-flow__node") || !target.matches(":focus-visible")) return;
+    const index = indexOf(target.dataset["id"]!);
+    if (cards[index]) keepInView(cards[index].at, cards[index].size);
+    if (only !== index) pickUp(index);
+  };
   const onContextMenu = (e: React.MouseEvent) => {
     const on = e.target instanceof HTMLElement && e.target.classList.contains("react-flow__node") ? cardRequest(e.target) : undefined;
     const request = on?.request();
@@ -589,8 +814,11 @@ function Canvas({ novelId, book, board, text, setText }: { novelId: string; book
   return (
     <Actions.Provider value={actions}>
       {error && <ErrorAlert className="mx-4 mb-2" title="The board couldn't be saved" detail={error} />}
-      <div className="relative min-h-0 flex-1" role="region" data-board aria-label={`Board: ${board.title}, ${cards.filter(Boolean).length === 1 ? "1 card" : `${cards.filter(Boolean).length} cards`}`} onDragOver={(e) => e.preventDefault()} onDrop={onDrop} onKeyDown={onKeyDown} onContextMenu={onContextMenu}>
-        <ReactFlow<CardNode, Edge<{ strong: boolean }>>
+      <p role="status" aria-live="polite" className="sr-only" data-board-said>
+        {said}
+      </p>
+      <div ref={region} tabIndex={-1} className="relative min-h-0 flex-1 outline-none" role="region" data-board={asList ? undefined : ""} onKeyDownCapture={onCardKeys} onFocusCapture={onCardFocus} onBlurCapture={settle} aria-label={`Board: ${board.title}, ${cards.filter(Boolean).length === 1 ? "1 card" : `${cards.filter(Boolean).length} cards`}`} onDragOver={(e) => e.preventDefault()} onDrop={onDrop} onKeyDown={onKeyDown} onContextMenu={onContextMenu}>
+        {asList ? cards.some(Boolean) && <BoardList novelId={novelId} book={book} cards={cards} actions={{ move: moveInList, lock: actions.lock, takeOff: actions.takeOff }} /> : <ReactFlow<CardNode, Edge<{ strong: boolean }>>
           nodes={nodes}
           edges={edges}
           nodeTypes={nodeTypes}
@@ -633,12 +861,13 @@ function Canvas({ novelId, book, board, text, setText }: { novelId: string; book
           proOptions={{ hideAttribution: true }}
           colorMode={theme}
           deleteKeyCode={null}
+          ariaLabelConfig={{ "node.a11yDescription.default": CARD_KEYS, "node.a11yDescription.keyboardDisabled": CARD_KEYS }}
           // Laid over the region rather than 100% of its height: on a phone that height is the page's
           // flex layout's, which a percentage doesn't take, and the board was drawn 0 px tall.
           className="!absolute inset-0"
         >
           <Background variant={BackgroundVariant.Dots} gap={22} />
-        </ReactFlow>
+        </ReactFlow>}
         {sheet && <CardSheet index={sheet.index} card={sheet.card} onClose={putDown} />}
         {!cards.length && <p className="pointer-events-none absolute inset-0 grid place-items-center text-sm text-muted">Nothing on this board yet. Add {vocabulary(book.kind).piece.a}, a note, a picture or something from the {vocabulary(book.kind).codex.one}, or drop a picture here.</p>}
       </div>
@@ -652,6 +881,7 @@ export function BoardPage({ novelId, book, board }: { novelId: string; book: Boo
   const narrow = useNarrow();
   const queryClient = useQueryClient();
   const [text, setText] = useState<string>();
+  const asList = useAsList((s) => s.asList);
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string>();
@@ -683,14 +913,16 @@ export function BoardPage({ novelId, book, board }: { novelId: string; book: Boo
         <div className="flex items-center gap-1 border-b border-rule py-1 pr-2 pl-4">
           <h1 className="min-w-0 flex-1 truncate text-lg font-semibold">{board.title}</h1>
           <AddTools book={book} narrow />
-          <Zoom narrow />
+          <AsList narrow />
+          {!asList && <Zoom narrow />}
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-3 border-b border-rule px-4 py-2.5">
           <h1 className="text-xl font-semibold">{board.title}</h1>
           <AddTools book={book} narrow={false} />
           <span className="flex-1" />
-          <Zoom narrow={false} />
+          <AsList narrow={false} />
+          {!asList && <Zoom narrow={false} />}
         </div>
       )}
       {error && <ErrorAlert className="m-4" title="The board couldn't be opened" detail={error} />}

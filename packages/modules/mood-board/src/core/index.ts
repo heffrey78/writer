@@ -216,22 +216,59 @@ export function takeOffCard(fileText: string, index: number): string {
  * to the back (drawn under them, read first): its lines move, unchanged.
  */
 export function reorderCard(fileText: string, index: number, to: "front" | "back"): string {
+  return moveCard(fileText, index, to === "front" ? rawCards(fileText).length - 1 : 0);
+}
+
+/** A board's file with card `index` moved to be card `to`: its lines move, unchanged, and the others keep their order. */
+export function moveCard(fileText: string, index: number, to: number): string {
   const count = rawCards(fileText).length;
-  if (count < 2 || (to === "front" && index === count - 1) || (to === "back" && index === 0)) return fileText;
+  if (to === index || Math.min(index, to) < 0 || Math.max(index, to) >= count) return fileText;
   const lines = cardLines(fileText, index);
-  const edge = cardLines(fileText, to === "front" ? count - 1 : 0);
+  const edge = cardLines(fileText, to);
   if (lines && edge) {
     let card = fileText.slice(lines[0], lines[1]);
     const rest = fileText.slice(0, lines[0]) + fileText.slice(lines[1]);
     if (!card.endsWith("\n")) card += "\n";
-    // Where the edge card is once this one's lines are gone.
-    const at = to === "back" ? edge[0] : edge[1] - (lines[1] - lines[0]);
+    // Where that card is once this one's lines are gone: this goes before it, or after it if it came later.
+    const at = to < index ? edge[0] : edge[1] - (lines[1] - lines[0]);
     const before = rest.slice(0, at);
     return (before.endsWith("\n") || before === "" ? before : `${before}\n`) + card + rest.slice(at);
   }
   const cards = rawCards(fileText);
-  const [card] = cards.splice(index, 1);
-  return editYaml(fileText, [{ path: ["cards"], value: to === "front" ? [...cards, card] : [card, ...cards] }]);
+  cards.splice(to, 0, ...cards.splice(index, 1));
+  return editYaml(fileText, [{ path: ["cards"], value: cards }]);
+}
+
+/**
+ * The cards as they're read (#209), by their places in the file: in its order, a note's pictures under
+ * the note's (first) card where that's on the board too.
+ */
+export function listed(cards: readonly (BoardCard | undefined)[]): { index: number; under: number[] }[] {
+  const out: { index: number; under: number[] }[] = [];
+  const notes = new Map<string, number[]>();
+  cards.forEach((c, index) => {
+    if (!c || c.kind === "note-picture") return;
+    const under: number[] = [];
+    if (c.kind === "note" && !notes.has(c.note)) notes.set(c.note, under);
+    out.push({ index, under });
+  });
+  cards.forEach((c, index) => {
+    if (c?.kind !== "note-picture") return;
+    const under = notes.get(c.note);
+    if (under) under.push(index);
+    else out.push({ index, under: [] });
+  });
+  return out.sort((a, b) => a.index - b.index);
+}
+
+/** The cards one after another as they're read: the order Tab goes in on the board. */
+export const readingOrder = (cards: readonly (BoardCard | undefined)[]): number[] => listed(cards).flatMap((c) => [c.index, ...c.under]);
+
+/** Where in the file card `index` goes to be one earlier (-1) or later (1) in the list, among its note's pictures if it's one; undefined at the end. */
+export function listMove(cards: readonly (BoardCard | undefined)[], index: number, by: -1 | 1): number | undefined {
+  const list = listed(cards);
+  const among = list.find((c) => c.under.includes(index))?.under ?? list.map((c) => c.index);
+  return among[among.indexOf(index) + by];
 }
 
 /** A board's file with a card added on top, on a line of its own. */
