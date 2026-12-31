@@ -85,18 +85,30 @@ describe("a run of pieces", () => {
     expect(onFocus).toHaveBeenLastCalledWith(editor, pieces[2]);
   });
 
-  it("only shows the text while reading", async () => {
-    const { ws, rerender } = mount(book.allPieces, { reading: true });
-    expect(screen.queryAllByRole("textbox")).toEqual([]);
-    expect(screen.getAllByTestId("preview")).toHaveLength(book.allPieces.length);
-    expect(ws.open).not.toHaveBeenCalled();
-    rerender({ reading: false });
-    expect(await screen.findAllByRole("textbox")).toHaveLength(book.allPieces.length);
+  it("shows a piece's text until it comes near the screen, then its editor", async () => {
+    const seen: ((e: { isIntersecting: boolean }[]) => void)[] = [];
+    vi.stubGlobal("IntersectionObserver", class {
+      constructor(report: (e: { isIntersecting: boolean }[]) => void) {
+        seen.push(report);
+      }
+      observe() {}
+      disconnect() {}
+    });
+    try {
+      const { ws } = mount(book.allPieces);
+      expect(screen.queryAllByRole("textbox")).toEqual([]);
+      expect(screen.getAllByTestId("preview")).toHaveLength(book.allPieces.length);
+      expect(ws.open).not.toHaveBeenCalled();
+      act(() => seen.forEach((report) => report([{ isIntersecting: true }])));
+      expect(await screen.findAllByRole("textbox")).toHaveLength(book.allPieces.length);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("shows a batch at first, and more on asking", async () => {
     const many = Array.from({ length: 12 }, (_, i) => book.allPieces[i % book.allPieces.length]!).map((p, i) => ({ ...p, id: `ent_${i}` }));
-    mount(many, { reading: true });
+    mount(many);
     expect(screen.getAllByRole("article")).toHaveLength(10);
     act(() => screen.getByRole("button", { name: "Earlier entries" }).click());
     expect(screen.getAllByRole("article")).toHaveLength(12);

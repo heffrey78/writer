@@ -21,17 +21,15 @@ export interface Run {
   /** Tells one run from another. */
   key: string;
   heading: string;
-  /** Beside the heading: the run's own controls (Reading). */
+  /** Beside the heading: the run's own controls. */
   controls?: ReactNode;
   /** Under the heading, over the run: a journal's Today strip (#308). */
   top?: ReactNode;
   pieces: readonly Piece[];
   /** Over a piece's text: its title, its date. `body` is its text as it stands. */
   header(piece: Piece, body: string): ReactNode;
-  /** A piece's text before its editor is made (off screen), and while reading. */
+  /** A piece's text before its editor is made (off screen). */
   preview(piece: Piece, body: string): ReactNode;
-  /** Text only: no editors. */
-  reading?: boolean;
   /** The button that shows more of the run: "Earlier entries". */
   more: string;
   /** Shown when there's nothing in the run, and nothing to begin. */
@@ -135,7 +133,7 @@ export function RunPieces({ run, workspace, label, tools, onFocus, piece: noun }
   const end = useRef<HTMLDivElement>(null);
   const notify = useNotice((s) => s.show);
   const items: { key: string; piece?: Piece }[] = [
-    ...(run.begin && !run.reading && !run.pieces.some((p) => p.id === begun) ? [{ key: BEGIN }] : []),
+    ...(run.begin && !run.pieces.some((p) => p.id === begun) ? [{ key: BEGIN }] : []),
     ...run.pieces.map((piece) => ({ key: piece.id === begun ? BEGIN : piece.id, piece })),
   ];
   const more = shown < items.length;
@@ -146,13 +144,13 @@ export function RunPieces({ run, workspace, label, tools, onFocus, piece: noun }
   const placed = useRef<string | undefined>(undefined);
   useEffect(() => {
     const caret = run.caret;
-    if (!caret || placed.current === caret.asked || run.reading) return;
+    if (!caret || placed.current === caret.asked) return;
     const at = items.findIndex((i) => i.key === caret.to || i.piece?.id === caret.to);
     if (at < 0) return;
     placed.current = caret.asked;
     setShown((n) => Math.max(n, at + 1));
     setWant({ key: items[at]!.key, at: "end", quiet: narrow && !caret.write });
-  }, [run.caret?.to, run.caret?.asked, run.pieces, run.reading]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [run.caret?.to, run.caret?.asked, run.pieces]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const at = end.current;
@@ -173,13 +171,10 @@ export function RunPieces({ run, workspace, label, tools, onFocus, piece: noun }
     return true;
   };
   useCommands(
-    () =>
-      run.reading
-        ? []
-        : [
-            { id: "writing.nextInRun", title: `Go to the next ${noun}`, group: "Writing", keys: "Alt-PageDown", run: () => void step(1) },
-            { id: "writing.previousInRun", title: `Go to the previous ${noun}`, group: "Writing", keys: "Alt-PageUp", run: () => void step(-1) },
-          ],
+    () => [
+      { id: "writing.nextInRun", title: `Go to the next ${noun}`, group: "Writing", keys: "Alt-PageDown", run: () => void step(1) },
+      { id: "writing.previousInRun", title: `Go to the previous ${noun}`, group: "Writing", keys: "Alt-PageUp", run: () => void step(-1) },
+    ],
     [run, noun, begun],
   );
 
@@ -269,7 +264,7 @@ function RunPiece({ piece, began, adopt, run, workspace, label, tools, want, qui
   const path = piece?.file;
   const file = useStore(workspace.store, (s) => (path ? s.files[path] : undefined));
   const body = file?.body ?? piece?.body ?? "";
-  const writing = !run.reading && (near || want !== undefined || began);
+  const writing = near || want !== undefined || began;
   // In the place to begin a piece: the text last reported, which is the editor's until its piece's
   // file is open and has it (bound); and whether the piece is being made.
   // Or a piece made in a place that went first (the next day came, the page was left): the words
@@ -288,13 +283,13 @@ function RunPiece({ piece, began, adopt, run, workspace, label, tools, want, qui
 
   useEffect(() => {
     const el = at.current;
-    if (near || run.reading || !el) return;
+    if (near || !el) return;
     // Without an observer (an old webview), every piece shown is written in.
     if (typeof IntersectionObserver === "undefined") return setNear(true);
     const seen = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && setNear(true), { rootMargin: "600px" });
     seen.observe(el);
     return () => seen.disconnect();
-  }, [near, run.reading]);
+  }, [near]);
 
   useEffect(() => {
     if (!writing) setEditor(undefined);
