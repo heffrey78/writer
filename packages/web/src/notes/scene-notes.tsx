@@ -3,6 +3,7 @@ import { notesOfScene, pieceName, proseText, readFrontMatter, vocabulary, type N
 import { joinSceneFile } from "@writer/editor";
 import { SceneEditor, type SpellService } from "@writer/editor/react";
 import { useQueryClient } from "@tanstack/react-query";
+import type { Editor } from "@tiptap/core";
 import { ExternalLink, Pin, Plus, Unlink } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router";
@@ -10,6 +11,8 @@ import { create, useStore } from "zustand";
 import { api, keys } from "../api.ts";
 import { AddButton, PencilButton, TextEditor, useInPlace } from "../bible/profile.tsx";
 import { mentionEntities } from "../bible/types.ts";
+import { DictateButton } from "../dictation/dictation-ui.tsx";
+import { useNarrow } from "../narrow.ts";
 import { useNotice } from "../novel/notice.tsx";
 import type { Workspace } from "../novel/workspace.ts";
 import { Button } from "../ui/button.tsx";
@@ -207,6 +210,8 @@ function NoteCard({
   const place = useInPlace();
   const card = useRef<HTMLDivElement>(null);
   const bodyId = useId();
+  const [editor, setEditor] = useState<Editor>();
+  const narrow = useNarrow();
 
   useEffect(() => {
     if (open) void workspace.open([note.file]);
@@ -305,12 +310,19 @@ function NoteCard({
                 onChange={(md) => workspace.change(note.file, md)}
                 entities={mentions}
                 pictureUrl={(path) => imageUrl(novelId, path)}
+                onReady={setEditor}
                 className="ghw-notes [--ghw-prose-size:1rem]"
                 {...(spell ? { spell } : {})}
               />
             </div>
           ) : (
             <p className="text-muted">Opening…</p>
+          )}
+          {/* The card's own: the bar under the text dictates into the text, and on a phone this sheet covers it. */}
+          {file && editor && !editor.isDestroyed && (
+            <div className="flex text-muted empty:hidden">
+              <DictateButton editor={editor} bar={narrow} />
+            </div>
           )}
           <div className="flex flex-wrap items-center gap-1">
             <Button size="sm" variant="ghost" aria-pressed={pinned} onClick={() => void act(pinned ? "unpin it" : "pin it", () => api.notes.pin(novelId, note.id, scene.id, !pinned))}>

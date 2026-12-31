@@ -186,12 +186,7 @@ function writingModesPlugin(): Plugin {
       sync();
       const unsubscribe = writingModes.subscribe((modes, prev) => {
         if (view.isDestroyed) return;
-        // Typewriter scrolling's room above the text comes and goes with it: the caret stays where
-        // it was on the screen, not pushed down or pulled up by that room.
-        const before = modes.typewriter !== prev.typewriter && view.hasFocus() ? caretLine(view) : undefined;
         sync();
-        const after = before === undefined ? undefined : caretLine(view);
-        if (before !== undefined && after !== undefined) scrollBy(view, after - before);
         if (modes.focus !== prev.focus || modes.dim !== prev.dim) view.dispatch(view.state.tr.setMeta(modesKey, true));
         // The app's chrome comes and goes with focus mode; keep the caret in sight once it has.
         // Only the writer's caret: a page of several editors (a journal's entries) has one in each,
@@ -224,7 +219,11 @@ function currentParagraph(state: EditorState): DecorationSet {
   return DecorationSet.create(state.doc, [Decoration.node($head.before(), $head.after(), { class: "ghw-current" })]);
 }
 
-/** Scroll so the caret line sits at TYPEWRITER_LINE of the scrolling area's height. */
+/**
+ * Scroll so the caret line sits at TYPEWRITER_LINE of the scrolling area's height. A text's first
+ * lines sit higher, until there's enough above the caret to bring it there: room kept for them would
+ * be a gap between the text and its title (#517).
+ */
 export function centreCaret(view: EditorView): void {
   const line = caretLine(view);
   if (line === undefined) return;

@@ -132,11 +132,11 @@ test("drawing a line between two characters adds a relationship, shown in both e
   const from = page.locator('.react-flow__node[aria-label="Tomas Hale, Character"] .react-flow__handle.source');
   const to = page.locator('.react-flow__node[aria-label="Mirela Kost, Character"] .react-flow__handle.target');
   await from.dragTo(to);
-  const dialog = page.getByRole("dialog", { name: "New relationship for Tomas Hale" });
+  const dialog = page.getByRole("dialog", { name: "Add a link to Tomas Hale" });
   await expect(dialog.getByRole("button", { name: /^With/ })).toHaveAccessibleName("With Mirela Kost");
-  await dialog.getByRole("combobox", { name: "Relationship" }).selectOption({ label: "Rivals with" });
+  await dialog.getByRole("combobox", { name: "Kind of link" }).selectOption({ label: "Rivals with" });
   await axe(page);
-  await dialog.getByRole("button", { name: "Add relationship" }).click();
+  await dialog.getByRole("button", { name: "Add link" }).click();
   await expect(dialog).toHaveCount(0);
   await expect.poll(() => novel.read(RELS)).toMatch(/- id: rel_[0-9a-z]{6}\n {4}from: char_t0ma5h\n {4}to: char_m1re1a\n {4}type: rivals\n/);
   await expect(edge(page, "Tomas Hale, Rivals with, Mirela Kost")).toHaveCount(1);

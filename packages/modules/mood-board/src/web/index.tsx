@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import type { Book } from "@writer/core";
+import type { Book, Piece } from "@writer/core";
 import { keys } from "@writer/web/api.ts";
 import type { BookView, WebModule } from "@writer/web/modules.tsx";
 import { Button } from "@writer/web/ui/button.tsx";
@@ -41,6 +41,15 @@ function NewBoard({ novelId }: { novelId: string }) {
   );
 }
 
+/** The piece being put on a board: asked from its card in the details, or the palette. */
+const usePutPiece = create<{ piece: Piece | undefined; set: (piece: Piece | undefined) => void }>((set) => ({ piece: undefined, set: (piece) => set({ piece }) }));
+
+/** Its dialog, over whichever page asked. */
+function PutPiece({ novelId, novel }: BookView) {
+  const { piece, set } = usePutPiece();
+  return piece && novel.allPieces.some((p) => p.id === piece.id) ? <PutOnBoard novelId={novelId} book={novel} subject={{ piece }} onClose={() => set(undefined)} /> : null;
+}
+
 function BoardsList({ novelId, novel }: { novelId: string; novel: Book }) {
   const list = boardsOf(novel);
   return (
@@ -63,7 +72,7 @@ function BoardsList({ novelId, novel }: { novelId: string; novel: Book }) {
           ))}
         </ul>
       ) : (
-        <p className="text-muted">No boards yet. A board holds pictures, notes and entries, placed where you want them: one for a place, a faction or an arc.</p>
+        <p className="text-muted">No boards yet. {novel.kind.words.board ?? "A board holds pictures, notes and entries, placed where you want them: one for a place, a faction or an arc."}</p>
       )}
     </div>
   );
@@ -102,6 +111,20 @@ export const moodBoardWeb: WebModule = {
       keywords: ["mood board", "pictures", "card"],
       on: ["note", "entry"],
       render: ({ novelId, novel, subject, close }) => <PutOnBoard novelId={novelId} book={novel} subject={subject} onClose={close} />,
+    },
+  ],
+  strip: (view) => <PutPiece {...view} />,
+  pieceActions: [
+    {
+      key: "board.put-piece",
+      // Among a piece's details alone: under its title, it would be one more thing over every scene.
+      render: ({ piece, on }) =>
+        on === "card" ? (
+          <Button variant="ghost" size="sm" className="max-md:h-11" onClick={() => usePutPiece.getState().set(piece)}>
+            <LayoutDashboard className="size-4" aria-hidden /> Put on a board…
+          </Button>
+        ) : null,
+      commands: ({ piece }) => [{ id: "board.putPiece", title: `Put “${piece.title}” on a board…`, group: "Board", keywords: ["mood board", "card", "plan"], run: () => usePutPiece.getState().set(piece) }],
     },
   ],
   commands: ({ novelId, novel, navigate }) => [

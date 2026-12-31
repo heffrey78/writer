@@ -7,7 +7,7 @@
     "id": { "$ref": "common.schema.json#/$defs/id" },
     "title": { "$ref": "common.schema.json#/$defs/nonEmptyText" },
     "cards": {
-      "description": "In reading order, which is also front to back: a picture alone, a note, a note's picture or an entry.",
+      "description": "In reading order, which is also front to back: a picture alone, a note, a note's picture, an entry or a piece.",
       "type": "array",
       "items": { "$ref": "#/$defs/card" }
     }
@@ -26,6 +26,7 @@
         "description": { "description": "A picture alone's description: a note's pictures have theirs in the note.", "type": "string" },
         "note": { "$ref": "common.schema.json#/$defs/id" },
         "entry": { "$ref": "common.schema.json#/$defs/id" },
+        "piece": { "description": "A piece of the book (a recipe, a scene), by its ID.", "$ref": "common.schema.json#/$defs/id" },
         "at": { "description": "Its top left corner, in the board's own units: [x, y].", "$ref": "#/$defs/pair" },
         "size": { "description": "Its width and height, in the board's own units: [w, h].", "type": "array", "items": { "type": "number", "exclusiveMinimum": 0 }, "minItems": 2, "maxItems": 2 },
         "locked": { "description": "Kept where it is: it doesn't move or size, and dragging on it moves the board (a map under the cards on it).", "const": true }
