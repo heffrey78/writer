@@ -58,11 +58,19 @@ const measured = (page: Page) =>
     };
   });
 
+/** Check the page in a wide font, as a writer's own device may have: a box's width is reckoned, not measured. */
+async function inWiderFont(page: Page, check: () => Promise<void>): Promise<void> {
+  const style = await page.addStyleTag({ content: `:root { --ghw-ui-font: "DejaVu Sans", Verdana, sans-serif !important; }` });
+  await check();
+  await style.evaluate((el: HTMLElement) => el.remove());
+}
+
 for (const n of [60, 100]) {
   test(`with ${n} more characters every name is legible, none over another, and one stop for Tab`, async ({ page, app }) => {
     await open(page, app, n, "All");
     const all = await measured(page);
     expect(all).toMatchObject({ over: 0, cut: [], sideways: false });
+    await inWiderFont(page, async () => expect(await measured(page)).toMatchObject({ over: 0, cut: [], sideways: false }));
     expect(all.names).toBeGreaterThan(n * 0.8);
     expect(all.size).toBeGreaterThanOrEqual(13);
     await expect(picture(page).locator("[tabindex='0']")).toHaveCount(1);
@@ -119,6 +127,7 @@ test.describe("on a phone", () => {
 
     await showAs(page, "All");
     expect(await measured(page)).toMatchObject({ over: 0, cut: [], sideways: false, size: 14 });
+    await inWiderFont(page, async () => expect(await measured(page)).toMatchObject({ over: 0, cut: [], sideways: false, size: 14 }));
     expect(await small()).toEqual([]);
     const name = picture(page).locator("[tabindex='0']");
     const says = (await name.getAttribute("aria-label"))!.replace(/, \d+ links?$/, "");

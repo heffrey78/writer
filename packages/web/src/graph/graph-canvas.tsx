@@ -50,7 +50,7 @@ function nearest(from: GraphNode, nodes: readonly GraphNode[], way: Point): Grap
 
 type Look = "plain" | "chosen" | "near" | "faint";
 
-const Name = memo(function Name({ id, label, x, y, links, look, tabIndex, size, line }: { id: string; label: string; x: number; y: number; links: number; look: Look; tabIndex: number; size: number; line: boolean }) {
+const Name = memo(function Name({ id, label, x, y, width, links, look, tabIndex, size, line }: { id: string; label: string; x: number; y: number; width: number; links: number; look: Look; tabIndex: number; size: number; line: boolean }) {
   return (
     <button
       type="button"
@@ -68,7 +68,7 @@ const Name = memo(function Name({ id, label, x, y, links, look, tabIndex, size, 
         look === "chosen" && "z-10 touch-none border-ink bg-raised text-ink ring-1 ring-ink",
         look === "faint" && "border-transparent bg-raised text-muted hover:border-ink hover:text-ink",
       )}
-      style={{ left: x, top: y, width: nameWidth(label), height: NAME_HEIGHT, fontSize: size }}
+      style={{ left: x, top: y, width, height: NAME_HEIGHT, fontSize: size }}
     >
       <span className="truncate">{label}</span>
       {line && (
@@ -118,6 +118,9 @@ export function GraphCanvas({ nodes, edges, label, labelled = false, onNodesMove
   const arrow = `arrow${id.replace(/[^a-z0-9]/gi, "")}`;
   const narrow = useNarrow();
   const spread = narrow ? PHONE.spread : 1;
+  const size = narrow ? PHONE.size : NAME_SIZE;
+  // A larger name needs a wider box: the spread leaves room for it.
+  const wide = useCallback((label: string) => Math.ceil((nameWidth(label) * size) / NAME_SIZE), [size]);
   const frame = useRef<HTMLDivElement>(null);
   // Names just moved, shown where they were put until the book says so too.
   const [moved, setMoved] = useState<Record<string, Point>>({});
@@ -129,12 +132,12 @@ export function GraphCanvas({ nodes, edges, label, labelled = false, onNodesMove
   // The picture's corner stays where it was while a name moves: only the book's places set it.
   const origin = useMemo(() => ({ x: Math.min(...nodes.map((n) => n.x)) * spread - PAD, y: Math.min(...nodes.map((n) => n.y)) * spread - PAD }), [nodes, spread]);
   const at = useCallback((n: Point) => ({ x: Math.max(4, n.x * spread - origin.x), y: Math.max(4, n.y * spread - origin.y) }), [origin, spread]);
-  const width = Math.max(...placed.map((n) => at(n).x + nameWidth(n.label))) + PAD;
+  const width = Math.max(...placed.map((n) => at(n).x + wide(n.label))) + PAD;
   const height = Math.max(...placed.map((n) => at(n).y)) + NAME_HEIGHT + PAD;
   const lines = useMemo(() => {
-    const centres = new Map(placed.map((n) => [n.id, { x: at(n).x + nameWidth(n.label) / 2, y: at(n).y + NAME_HEIGHT / 2, w: nameWidth(n.label) }]));
+    const centres = new Map(placed.map((n) => [n.id, { x: at(n).x + wide(n.label) / 2, y: at(n).y + NAME_HEIGHT / 2, w: wide(n.label) }]));
     return new Map<string, GraphLine>(graphLines(centres, edges, labelled).map((l) => [l.id, l]));
-  }, [placed, edges, labelled, at]);
+  }, [placed, edges, labelled, at, wide]);
 
   const { near, counts } = useMemo(() => {
     const near = new Set<string>();
@@ -156,7 +159,7 @@ export function GraphCanvas({ nodes, edges, label, labelled = false, onNodesMove
     const el = frame.current;
     if (!el) return;
     const chosen = selected && nodes.find((n) => n.id === selected);
-    const c = chosen ? { x: at(chosen).x + nameWidth(chosen.label) / 2, y: at(chosen).y } : { x: width / 2, y: height / 2 };
+    const c = chosen ? { x: at(chosen).x + wide(chosen.label) / 2, y: at(chosen).y } : { x: width / 2, y: height / 2 };
     el.scrollTo(c.x - el.clientWidth / 2, c.y - el.clientHeight / 2);
   }, [narrow]); // eslint-disable-line react-hooks/exhaustive-deps
   // A name moved past the picture's edge gives it a new corner: what's in sight stays put.
@@ -215,7 +218,7 @@ export function GraphCanvas({ nodes, edges, label, labelled = false, onNodesMove
     else if (d.kind === "move") move(d.id, { x: Math.max(d.left + dx / spread, (origin.x + 4) / spread), y: Math.max(d.top + dy / spread, (origin.y + 4) / spread) });
     else {
       const n = placed.find((x) => x.id === d.id)!;
-      setDrawing({ from: { x: at(n).x + nameWidth(n.label), y: at(n).y + NAME_HEIGHT / 2 }, to: inPicture(e) });
+      setDrawing({ from: { x: at(n).x + wide(n.label), y: at(n).y + NAME_HEIGHT / 2 }, to: inPicture(e) });
     }
   };
   const up = (e: PointerEvent<HTMLDivElement>) => {
@@ -296,7 +299,7 @@ export function GraphCanvas({ nodes, edges, label, labelled = false, onNodesMove
           {drawing && <path d={`M${drawing.from.x},${drawing.from.y} L${drawing.to.x},${drawing.to.y}`} className="stroke-accent" strokeWidth={2} strokeDasharray="4 3" />}
         </svg>
         {placed.map((n) => (
-          <Name key={n.id} id={n.id} label={n.label} {...at(n)} links={counts.get(n.id) ?? 0} look={look(n.id)} tabIndex={n.id === stop ? 0 : -1} size={narrow ? PHONE.size : NAME_SIZE} line={!!onConnect} />
+          <Name key={n.id} id={n.id} label={n.label} {...at(n)} width={wide(n.label)} links={counts.get(n.id) ?? 0} look={look(n.id)} tabIndex={n.id === stop ? 0 : -1} size={size} line={!!onConnect} />
         ))}
       </div>
       <p id={`${id}-how`} className="sr-only">
