@@ -18,6 +18,7 @@ import { entriesIn, isDay, type Day } from "../core/index.ts";
 import { AddEvent } from "./add-event.tsx";
 import { eventsIn, type DayEvent } from "./events.ts";
 import { toDosIn, type DayToDo } from "./to-dos.ts";
+import { UndatedEvents } from "./undated-events.tsx";
 
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const number = new Intl.NumberFormat();
@@ -39,7 +40,8 @@ function shift(month: string, by: number): string {
  * each covers; one known only to be in the month is in a line above. A press on "2 more", or on any
  * day on a phone, lists the day's under the calendar. An event is added by a day's +, on a phone from
  * the day's list, or from the palette (?add=today). Earlier and later months by their buttons; the
- * month and the day shown are in the address (?month=2026-10&day=2026-10-16).
+ * month and the day shown are in the address (?month=2026-10&day=2026-10-16). Events with no day are
+ * counted above, and given one there (`undated-events.tsx`).
  */
 export function CalendarPage({ novelId, novel }: { novelId: string; novel: Book }) {
   const [params, setParams] = useViewParams();
@@ -78,6 +80,7 @@ export function CalendarPage({ novelId, novel }: { novelId: string; novel: Book 
     setParams({ day: undefined });
     opener.current?.focus();
   };
+  const title = useRef<HTMLHeadingElement>(null);
   const navigate = useNavigate();
   const show = useNotice((n) => n.show);
   // The day an event is being added to: one pressed, or today, asked for from the palette.
@@ -88,17 +91,23 @@ export function CalendarPage({ novelId, novel }: { novelId: string; novel: Book 
     setPressed(undefined);
     setParams({ add: undefined, ...changes });
   };
+  const said = ({ id, name, day }: { id: string; name: string; day: Day }, action: { label: string; run: () => void } = { label: "Open", run: () => void navigate(`/novels/${novelId}/bible/${id}`) }) =>
+    show({ message: `“${name}” is on the calendar, on ${dayName(day)}${day.slice(0, 4) === now.slice(0, 4) ? "" : ` ${day.slice(0, 4)}`}.`, action });
   const added = ({ id, name, day }: { id: string; name: string; day: Day }) => {
     // Put in another month, it's that month that's shown.
     const to = day.slice(0, 7);
     stopAdding(to === month ? {} : { month: to === now.slice(0, 7) ? undefined : to, day: undefined });
-    show({ message: `“${name}” is on the calendar, on ${dayName(day)}.`, action: { label: "Open", run: () => void navigate(`/novels/${novelId}/bible/${id}`) } });
+    said({ id, name, day });
   };
+  // One that had no day: the writer stays where they are, with the rest to go through, and can go to its month.
+  const dated = (e: { id: string; name: string; day: Day }) => said(e, e.day.slice(0, 7) === month ? undefined : { label: "Show", run: () => go(e.day.slice(0, 7)) });
 
   return (
     <div className={cn(PAGE, "grid content-start gap-4")}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold">Calendar</h1>
+        <h1 ref={title} tabIndex={-1} className="text-xl font-semibold outline-none">
+          Calendar
+        </h1>
         <div className="flex items-center gap-1">
           <Button size="sm" variant="ghost" onClick={() => go(shift(month, -1))} aria-label="Earlier month">
             <ChevronLeft className="size-4" aria-hidden />
@@ -119,6 +128,7 @@ export function CalendarPage({ novelId, novel }: { novelId: string; novel: Book 
         {event && events.count > 0 && ` · ${event.count(events.count)}`}
         {left > 0 && ` · ${w.task.count(left)}`}
       </p>
+      {event && <UndatedEvents novelId={novelId} novel={novel} event={event} onDated={dated} onLast={() => title.current?.focus()} />}
       {events.sometime.length > 0 && (
         <p className="text-sm">
           <span className="text-muted">Some time in {name.split(" ")[0]}: </span>

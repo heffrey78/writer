@@ -1,4 +1,4 @@
-import { defineModule, editFrontMatter, editYaml, MANIFEST, parseYaml, readFrontMatter, storyTimeValue, type Book, type BookModule, type Conversion, type FileSource, type YamlEdit } from "@writer/core";
+import { defineModule, editFrontMatter, editYaml, MANIFEST, parseYaml, readFrontMatter, storyTimeValue, type Book, type BookModule, type Conversion, type FileSource, writtenDate, type YamlEdit } from "@writer/core";
 
 /*
  * A novel kept as a journal, made a Journal (#39): how journals were kept before the Journal, a chapter for
@@ -8,27 +8,6 @@ import { defineModule, editFrontMatter, editYaml, MANIFEST, parseYaml, readFront
  * else from its title where that reads as a date ("Tuesday, 10/20/2026"). What a journal has no place
  * for (a point of view, plotlines, events) is refused, never dropped.
  */
-
-const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
-const two = (n: number) => String(n).padStart(2, "0");
-
-/** The date a title reads as, as YYYY-MM-DD: "Tuesday, 10/20/2026" (month first), "2026-10-20", "20 October 2026", "October 20, 2026". */
-export function titleDate(title: string): string | undefined {
-  const t = title.trim().replace(/^[a-z]+day,?\s*/i, "");
-  const ymd = (y: number, m: number, d: number) => {
-    const s = `${y}-${two(m)}-${two(d)}`;
-    return new Date(`${s}T00:00:00Z`).toISOString().startsWith(s) ? s : undefined;
-  };
-  let m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t);
-  if (m) return ymd(Number(m[3]), Number(m[1]), Number(m[2]));
-  m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
-  if (m) return ymd(Number(m[1]), Number(m[2]), Number(m[3]));
-  m = /^(\d{1,2})\s+([a-z]+)\s+(\d{4})$/i.exec(t);
-  if (m && MONTHS.includes(m[2]!.toLowerCase())) return ymd(Number(m[3]), MONTHS.indexOf(m[2]!.toLowerCase()) + 1, Number(m[1]));
-  m = /^([a-z]+)\s+(\d{1,2}),?\s+(\d{4})$/i.exec(t);
-  if (m && MONTHS.includes(m[1]!.toLowerCase())) return ymd(Number(m[3]), MONTHS.indexOf(m[1]!.toLowerCase()) + 1, Number(m[2]));
-  return undefined;
-}
 
 /** The Novel's entry types, and the Journal's they become. */
 const TYPES: Record<string, string> = { character: "person", location: "place", theme: "value" };
@@ -149,7 +128,7 @@ export const toJournal: Conversion = {
         const status = typeof front["status"] === "string" ? STATUS[front["status"]] : undefined;
         if (status) fix.push({ path: ["status"], value: status });
         if (!storyTimeValue(front["when"])) {
-          const day = titleDate(String(front["title"] ?? ""));
+          const day = writtenDate(String(front["title"] ?? ""));
           if (day) {
             fix.push({ path: ["when"], value: { at: day } });
             notes.push(`“${String(front["title"])}” dated ${day} from its title.`);

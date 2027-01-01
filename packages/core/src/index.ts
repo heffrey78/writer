@@ -50,3 +50,5 @@ export { foldName, mightBeTheSame, tidyCounts, tidyReport, type SameBecause, typ
 export { mergeReach, swapEdits, swapMentions, swapped, type MergeReach } from "./merge-entries.ts";
 export { knownSet, manifestWithSet, planSet, readmeWithSet, registerSet, setsFor, type FieldDiffers, type SetPlan, type TypeSet } from "./sets.ts";
 export { blocks, shapeMove, type ShapeMove } from "./shape-move.ts";
+export { writtenDate } from "./written-date.ts";
+export { presentIn } from "./diagrams.ts";

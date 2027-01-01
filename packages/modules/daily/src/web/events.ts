@@ -1,5 +1,6 @@
-import { dateKnown, dayNumber, dayOf, type Book, type Day, type Entity } from "@writer/core";
+import { dateKnown, dayNumber, dayOf, fieldLabel, fieldsOfType, presentIn, writtenDate, type Book, type Day, type Entity } from "@writer/core";
 import { durationMs, entryInstant, eventTypes } from "@writer/module-story-time/core";
+import { dayOf as dayOfPiece } from "../core/index.ts";
 
 /*
  * The calendar's events (#535): which days of a month each is on. Pure, so it's tested on fixed days.
@@ -71,4 +72,47 @@ export function eventsIn(book: Book, month: string): MonthEvents {
   const days = new Map<Day, DayEvent[]>();
   for (const e of found) days.set(e.day, [...(days.get(e.day) ?? []), e]);
   return { days, sometime: sometime.sort((a, b) => a.name.localeCompare(b.name)), count: count + sometime.length };
+}
+
+/** An event with no time of its own, and the day it may have been. */
+export interface UndatedEvent {
+  entry: Entity;
+  day?: Day;
+  /**
+   * Where that day comes from: a field of the writer's own that holds a time, as they wrote it (with no
+   * `day`, it doesn't read as one), or the first dated piece to name it.
+   */
+  from?: { kind: "field"; label: string; text: string; /** "3/4/2026", which may be read either way. */ monthFirst: boolean } | { kind: "piece"; title: string };
+}
+
+/**
+ * The events nothing says the time of (#551), so they're on no calendar: those offered a day by it, then
+ * the rest. An event made before events had a time (D31) often has its date in a field the writer added.
+ */
+export function undatedEvents(book: Book): UndatedEvent[] {
+  const types = new Set(eventTypes(book));
+  const entries = book.entities.filter((e) => types.has(e.type) && !e.when);
+  if (!entries.length) return [];
+  const wanted = new Set(entries.map((e) => e.id));
+  const named = new Map<string, { day: Day; title: string }>();
+  const dated = book.allPieces.flatMap((p) => {
+    const day = dayOfPiece(p);
+    return day ? [{ piece: p, day }] : [];
+  });
+  for (const { piece, day } of dated.sort((a, b) => a.day.localeCompare(b.day))) for (const id of presentIn(book, piece)) if (wanted.has(id) && !named.has(id)) named.set(id, { day, title: piece.title });
+  const offer = (entry: Entity): UndatedEvent => {
+    const written = fieldsOfType(book, entry.type).flatMap((f) => {
+      const text = entry.fields[f.key];
+      return f.holds === "time" && typeof text === "string" && text.trim() ? [{ label: fieldLabel(f), text: text.trim() }] : [];
+    });
+    const read = written.find((f) => writtenDate(f.text));
+    const first = named.get(entry.id);
+    if (read) {
+      const [, a, b] = /(\d{1,2})\/(\d{1,2})\/\d{4}$/.exec(read.text) ?? [];
+      return { entry, day: writtenDate(read.text)!, from: { kind: "field", ...read, monthFirst: a !== undefined && Number(a) !== Number(b) && Number(b) <= 12 } };
+    }
+    if (first) return { entry, day: first.day, from: { kind: "piece", title: first.title } };
+    return written[0] ? { entry, from: { kind: "field", ...written[0], monthFirst: false } } : { entry };
+  };
+  return entries.map(offer).sort((a, b) => Number(!a.day) - Number(!b.day) || (a.day ?? "").localeCompare(b.day ?? "") || a.entry.name.localeCompare(b.entry.name));
 }
