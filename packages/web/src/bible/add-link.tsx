@@ -1,6 +1,6 @@
-import { boundName, fieldsOfType, linkChoices, linkItemIndex, linkText, linkThere, linkWhere, vocabulary, withNestingOffers, spanAside, type Book, type Entity, type ItemProp, type Link, type LinkChanges, type LinkRequest } from "@writer/core";
+import { addLinkEdits, boundName, fieldsOfType, linkChoices, linkItemIndex, linkText, linkThere, linkWhere, vocabulary, withNestingOffers, spanAside, type Book, type Entity, type ItemProp, type Link, type LinkChanges, type LinkRequest } from "@writer/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { MoreHorizontal } from "lucide-react";
+import { MoreHorizontal, X } from "lucide-react";
 import { Dialog, DropdownMenu } from "radix-ui";
 import { useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, keys } from "../api.ts";
@@ -84,10 +84,15 @@ function detailValues(props: readonly ItemProp[], values: Details, clear: boolea
   return out;
 }
 
+/** "Voss", "Voss and Kith", "Voss, Kith and Marta". */
+const inWords = (names: readonly string[]) => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+
 /**
  * Add a link (#438): its kind, read from this entry's end (Member of, Has member), and who it's with;
- * then its kind's details, the piece it begins at and the one it ends at, and a note. A link of the
- * kind with them over any of the same pieces is said to be there already, and not added again. With
+ * then its kind's details, the piece it begins at and the one it ends at, and a note. It may be with
+ * several (#554), each a link of its own and all added together, unless this entry holds only one of the
+ * kind. A link of the kind with one over any of the same pieces is said to be there already, and not
+ * added again. With
  * `other` (a line drawn between two entries on the graph), only the kinds that fit the two are offered;
  * `since` fills in the piece it begins at.
  */
@@ -119,7 +124,9 @@ export function AddLinkDialog({
   );
   const [choice, setChoice] = useState(0);
   const chosen = choices[choice];
-  const [other, setOther] = useState<string | undefined>(initialOther);
+  const [others, setOthers] = useState<readonly string[]>(initialOther ? [initialOther] : []);
+  const [said, setSaid] = useState("");
+  const chips = useRef<HTMLUListElement>(null);
   const [details, setDetails] = useState<Details>({});
   const [sinceSet, setSince] = useState<string | undefined>(initialSince);
   const [untilSet, setUntil] = useState<string>();
@@ -134,36 +141,74 @@ export function AddLinkDialog({
   const kindId = useId();
   const ends = (with_: string) => (chosen?.side === "to" ? { from: with_, to: entity.id } : { from: entity.id, to: with_ });
   // Whom it can be with: the entries this kind of link can name from here.
-  const items = useMemo(() => (chosen ? entityItems(novel, entity.id).filter((i) => !("problem" in linkWhere(novel, { kind: chosen.kind.key, ...ends(i.value) }))) : []), [novel, entity.id, chosen]); // eslint-disable-line react-hooks/exhaustive-deps
-  const withOther = other && items.some((i) => i.value === other) ? other : undefined;
-  const where = chosen && withOther ? linkWhere(novel, { kind: chosen.kind.key, ...ends(withOther) }) : undefined;
-  const props = detailProps(where);
-  const request = (): LinkRequest | undefined =>
-    chosen && withOther
-      ? {
-          kind: chosen.kind.key,
-          ...ends(withOther),
-          ...(since ? { since } : {}),
-          ...(until ? { until } : {}),
-          ...(note.trim() ? { note: note.trim() } : {}),
-          ...(Object.keys(detailValues(props, details, false)).length ? { details: detailValues(props, details, false) as Record<string, string | number> } : {}),
-        }
-      : undefined;
-  const req = request();
-  const there = req ? linkThere(novel, req) : undefined;
+  // And whether it takes only one: where it's this entry's own field that says it, and the field holds one.
+  const { items, single } = useMemo(() => {
+    if (!chosen) return { items: [], single: false };
+    const fit = entityItems(novel, entity.id).flatMap((item) => {
+      const at = linkWhere(novel, { kind: chosen.kind.key, ...ends(item.value) });
+      return "problem" in at ? [] : [{ item, at }];
+    });
+    return { items: fit.map((f) => f.item), single: fit.some(({ at }) => "field" in at && at.field.holds !== "entries" && at.entry.id === entity.id) };
+  }, [novel, entity.id, chosen]); // eslint-disable-line react-hooks/exhaustive-deps
+  const whereWith = (id: string) => (chosen ? linkWhere(novel, { kind: chosen.kind.key, ...ends(id) }) : undefined);
+  const nameOf = (id: string) => novel.entities.find((e) => e.id === id)?.name ?? id;
+  const one = !!initialOther || single;
+  const fitting = others.filter((id) => items.some((i) => i.value === id));
+  // One chosen before the kind was changed to one that takes only one: the first.
+  const picked = one ? fitting.slice(0, 1) : fitting;
+  // The details every one of them can carry.
+  const [firstProps = [], ...restProps] = picked.map((id) => detailProps(whereWith(id)));
+  const props = firstProps.filter((p) => restProps.every((ps) => ps.some((x) => x.key === p.key)));
+  const requestWith = (id: string): LinkRequest => {
+    const values = detailValues(props, details, false) as Record<string, string | number>;
+    return {
+      kind: chosen!.kind.key,
+      ...ends(id),
+      ...(since ? { since } : {}),
+      ...(until ? { until } : {}),
+      ...(note.trim() ? { note: note.trim() } : {}),
+      ...(Object.keys(values).length ? { details: values } : {}),
+    };
+  };
+  // Each with the link that's there already, or why it can't be added (several only: alone, adding it says).
+  const wanted = picked.map((id) => {
+    const req = requestWith(id);
+    const there = linkThere(novel, req);
+    const where = whereWith(id)!;
+    const edits = picked.length > 1 && "entry" in where ? addLinkEdits(where.entry, where.field, req, where.other) : [];
+    return { id, req, there, problem: "problem" in edits ? edits.problem : undefined };
+  });
+  const adding = wanted.filter((w) => !w.there && !w.problem);
+  const skipped = wanted.filter((w) => w.there || w.problem);
+  const choose = (id: string | undefined) => {
+    if (!id) return setOthers([]);
+    if (one) return setOthers([id]);
+    const off = picked.includes(id);
+    const next = off ? picked.filter((x) => x !== id) : [...picked, id];
+    setOthers(next);
+    setSaid(`${nameOf(id)} ${off ? "taken off" : "chosen"}: ${next.length} in all.`);
+  };
+  /** Off the list, by its own button: the focus goes to the next one's. */
+  const takeOff = (id: string) => {
+    const at = picked.indexOf(id);
+    choose(id);
+    requestAnimationFrame(() => {
+      const buttons = chips.current?.querySelectorAll("button");
+      (buttons?.[Math.min(at, buttons.length - 1)] ?? document.getElementById(kindId))?.focus();
+    });
+  };
   const add = useMutation({
-    mutationFn: () => api.bible.addLink(novelId, req!),
+    mutationFn: () => api.bible.addLinks(novelId, adding.map((w) => w.req)),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: keys.novel(novelId) });
-      const name = novel.entities.find((e) => e.id === withOther)?.name ?? withOther;
-      show({ message: `Added: ${entity.name} ${chosen!.label} ${name}.` });
+      show({ message: `Added: ${entity.name} ${chosen!.label} ${inWords(adding.map((w) => nameOf(w.id)))}.` });
       onAdded?.();
       onClose();
     },
   });
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (req && !there) add.mutate();
+    if (adding.length) add.mutate();
   };
   return (
     <Frame title={`Add a link to ${entity.name}`} onClose={onClose}>
@@ -192,7 +237,32 @@ export function AddLinkDialog({
               ))}
             </select>
           </div>
-          <Picker label="With" items={items} value={withOther} onChange={setOther} placeholder={`Choose ${words.entity.a}…`} />
+          <Picker
+            label="With"
+            items={items}
+            value={picked.length === 1 ? picked[0] : undefined}
+            onChange={choose}
+            placeholder={picked.length ? `${picked.length} chosen` : one ? `Choose ${words.entity.a}…` : `Choose one ${words.entity.one} or more…`}
+            {...(one ? {} : { chosen: picked, done: true })}
+          />
+          {picked.length > 1 && (
+            <ul ref={chips} aria-label="Chosen" className="flex flex-wrap gap-1.5">
+              {wanted.map(({ id, there, problem }) => (
+                <li key={id} className={cn("flex items-center rounded-full border border-rule pl-3 text-sm", there || problem ? "text-muted" : "bg-accent-soft")}>
+                  <span>
+                    {nameOf(id)}
+                    {there ? " (there already)" : problem ? " (can’t be added)" : ""}
+                  </span>
+                  <button type="button" aria-label={`Take off ${nameOf(id)}`} title="Take off" onClick={() => takeOff(id)} className="grid size-8 cursor-pointer place-items-center rounded-full hover:text-danger max-md:size-11">
+                    <X className="size-3.5" aria-hidden />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p aria-live="polite" className="sr-only">
+            {said}
+          </p>
           <DetailInputs props={props} values={details} onChange={(k, v) => setDetails({ ...details, [k]: v })} />
           {spans && (
             <>
@@ -202,13 +272,22 @@ export function AddLinkDialog({
           )}
           {notes && <Field label="Note" value={note} onChange={(e) => setNote(e.target.value)} />}
           <p role="status" className="text-sm text-muted empty:hidden">
-            {there ? `That's there already: ${linkText(novel, there, entity.id)}.` : ""}
+            {wanted.length === 1 && wanted[0]!.there
+              ? `That's there already: ${linkText(novel, wanted[0]!.there, entity.id)}.`
+              : skipped.length
+                ? [
+                    skipped.some((w) => w.there) && `There already, so not added again: ${inWords(skipped.filter((w) => w.there).map((w) => nameOf(w.id)))}.`,
+                    ...skipped.flatMap((w) => (w.problem ? [w.problem] : [])),
+                  ]
+                    .filter(Boolean)
+                    .join(" ")
+                : ""}
           </p>
           {add.isError && <ErrorAlert title="Couldn't add it">{add.error.message}</ErrorAlert>}
           <div className="flex justify-end gap-2">
             <Button onClick={onClose}>Cancel</Button>
-            <Button type="submit" variant="primary" disabled={!req || !!there || add.isPending}>
-              Add link
+            <Button type="submit" variant="primary" disabled={!adding.length || add.isPending}>
+              {adding.length > 1 ? `Add ${adding.length} links` : "Add link"}
             </Button>
           </div>
         </form>

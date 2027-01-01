@@ -20,7 +20,7 @@ import {
   type EntryFieldDef,
   type FieldChange,
   editYaml,
-  addLinkEdits,
+  addLinkEdits, withLink,
   bookLinks,
   changeLinkEdits,
   linkKinds,
@@ -755,32 +755,64 @@ export class BibleOperations {
    * the end it was added from, where that end's type has it); a relationship type's in relationships.yaml.
    * Refused, writing nothing, where the same link is there already over a shared span, from either end.
    */
-  addLink(req: LinkRequest): Promise<OperationResult & { file: string }> {
+  async addLink(req: LinkRequest): Promise<OperationResult & { file: string }> {
+    const { heldIn, ...result } = await this.addLinks([req]);
+    return { ...result, file: heldIn[0]! };
+  }
+
+  /**
+   * Add several links in one commit (#554), each checked and written as `addLink` says, with the ones
+   * before it there already. One that's refused refuses them all: nothing is written. `heldIn`: the
+   * files the links are in.
+   */
+  addLinks(reqs: readonly LinkRequest[]): Promise<OperationResult & { heldIn: string[] }> {
     return this.#run(async (book) => {
-      // The kind's field for entries within entries (D30), first used in a book from before it: declared
+      if (!Array.isArray(reqs) || !reqs.length) throw new OperationError("BAD_REQUEST", "Nothing to add.");
+      // A kind's field for entries within entries (D30), first used in a book from before it: declared
       // with the link, in the one commit.
-      const first = linkKinds(book).some((k) => k.key === req.kind) ? undefined : withNestingOffers(book);
-      const novel = first ?? book;
-      const where = linkWhere(novel, req);
-      if ("problem" in where) throw new OperationError("BAD_REQUEST", where.problem);
-      for (const at of [req.since, req.until]) this.#checkBound(novel, at);
-      this.#checkSpan(novel, req.since, req.until, "A link ends after it begins.");
-      const there = linkThere(novel, req);
-      if (there) throw new OperationError("BAD_REQUEST", `That's there already: ${linkText(novel, there, req.from)}.`);
-      const said = `${codex(novel)}: ${this.#linkWords(novel, req)}`;
-      if ("relationship" in where) {
-        const fields = { from: where.from, to: where.to, type: where.relationship, ...(req.since ? { since: req.since } : {}), ...(req.until ? { until: req.until } : {}), ...(req.note?.trim() ? { note: req.note.trim() } : {}) };
-        this.#checkRelationship(novel, fields);
-        const id = uniqueId(RECORD_PREFIXES.relationship, new Set(indexById(novel).keys()));
-        const content = await this.#appendRelationship(novel, { id, ...fields });
-        return { ...(await transaction(this.root, [{ path: relationshipsFile(novel), content }, ...(await boundWrites(this.root, novel, req.since, req.until))], said)), file: relationshipsFile(novel) };
+      const known = new Set(linkKinds(book).map((k) => k.key));
+      let novel = reqs.some((r) => !known.has(r?.kind)) ? withNestingOffers(book) : book;
+      const taken = new Set(indexById(novel).keys());
+      const declared = new Map<string, EntryFieldDef>();
+      // Each file as it's read, and with the links so far.
+      const texts = new Map<string, { base: string; text: string }>();
+      const textOf = async (path: string) => {
+        if (!texts.has(path)) {
+          const text = await this.#read(path);
+          texts.set(path, { base: text, text });
+        }
+        return texts.get(path)!;
+      };
+      for (const req of reqs) {
+        const where = linkWhere(novel, req);
+        if ("problem" in where) throw new OperationError("BAD_REQUEST", where.problem);
+        for (const at of [req.since, req.until]) this.#checkBound(novel, at);
+        this.#checkSpan(novel, req.since, req.until, "A link ends after it begins.");
+        const there = linkThere(novel, req);
+        if (there) throw new OperationError("BAD_REQUEST", `That's there already: ${linkText(novel, there, req.from)}.`);
+        if ("relationship" in where) {
+          const fields = { from: where.from, to: where.to, type: where.relationship, ...(req.since ? { since: req.since } : {}), ...(req.until ? { until: req.until } : {}), ...(req.note?.trim() ? { note: req.note.trim() } : {}) };
+          this.#checkRelationship(novel, fields);
+          const id = uniqueId(RECORD_PREFIXES.relationship, taken);
+          taken.add(id);
+          const file = await textOf(relationshipsFile(novel));
+          file.text = await this.#appendRelationship(novel, { id, ...fields }, file.text);
+          novel = { ...novel, relationships: [...novel.relationships, { id, ...fields, file: relationshipsFile(novel), index: novel.relationships.length }] };
+          continue;
+        }
+        const { entry, field } = where;
+        const edits = addLinkEdits(entry, field, req, where.other);
+        if ("problem" in edits) throw new OperationError("BAD_REQUEST", edits.problem);
+        if (!known.has(req.kind)) declared.set(entry.type, field);
+        const file = await textOf(entry.file);
+        file.text = editFrontMatter(file.text, edits);
+        // The next may go in the same entry: it has this one by then.
+        novel = { ...novel, entities: novel.entities.map((e) => (e.id === entry.id ? withLink(e, field, req, where.other) : e)) };
       }
-      const edits = addLinkEdits(where.entry, where.field, req, where.other);
-      if ("problem" in edits) throw new OperationError("BAD_REQUEST", edits.problem);
-      const text = await this.#read(where.entry.file);
-      const { entry, field } = where;
-      const declares = first ? await this.#rewriteFields(book, [entry.type], (_, now) => [...now, field]) : [];
-      return { ...(await transaction(this.root, [...declares, { path: entry.file, content: editFrontMatter(text, edits), base: hashText(text) }, ...(await boundWrites(this.root, novel, req.since, req.until))], said)), file: entry.file };
+      const declares = declared.size ? await this.#rewriteFields(book, [...declared.keys()], (type, now) => [...now, declared.get(type)!]) : [];
+      const writes = [...texts].map(([path, { base, text }]) => ({ path, content: text, base: hashText(base) }));
+      const said = `${codex(novel)}: ${this.#linkWords(novel, reqs[0]!)}${reqs.length > 1 ? `, and ${reqs.length - 1} more` : ""}`;
+      return { ...(await transaction(this.root, [...declares, ...writes, ...(await boundWrites(this.root, novel, ...reqs.flatMap((r) => [r.since, r.until])))], said)), heldIn: [...texts.keys()] };
     });
   }
 

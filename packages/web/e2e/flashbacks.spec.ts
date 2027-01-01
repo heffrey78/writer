@@ -105,6 +105,7 @@ test("a link and a field's change start at an event chosen among the scenes, and
     await dialog.getByRole("button", { name: new RegExp(`^${label}`) }).click();
     await page.keyboard.type(query);
     await page.keyboard.press("Enter");
+    if (label === "With") await page.getByRole("button", { name: "Done" }).click();
   };
   await links.getByRole("button", { name: "Add a link…" }).click();
   await dialog.getByRole("combobox", { name: "Kind of link" }).selectOption({ label: "Knows" });

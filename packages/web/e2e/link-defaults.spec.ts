@@ -80,6 +80,7 @@ test("in a new campaign, a place within another: written in the inner one, read 
   await choose("Contains");
   await page.keyboard.type("belfry");
   await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Done" }).click();
   await dialog.getByRole("button", { name: "Add link" }).click();
   await expect(dialog).toHaveCount(0);
   await expect.poll(() => readFileSync(join(dir, "codex/locations/belfry.md"), "utf8")).toBe("---\nid: loc_be1fry\nname: The Belfry\nfields:\n  within: loc_tw0wn1\n---\n");

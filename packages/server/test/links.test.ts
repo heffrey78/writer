@@ -123,6 +123,52 @@ describe("adding a link", () => {
   });
 });
 
+describe("adding several links at once (#554)", () => {
+  it("writes those one entry holds in its file, in order, after what's there", async () => {
+    const before = read(KITH_FILE);
+    const commit = head();
+    const { heldIn } = await bible.addLinks([VOSS, CHOIR, MARTA].map((to) => ({ kind: "*.allied", from: KITH, to, since: S2 })));
+    expect(heldIn).toEqual([KITH_FILE]);
+    expect(gitIn(dir, "rev-list", "--count", `${commit}..HEAD`).trim()).toBe("1");
+    expect(lastCommit()).toBe("Codex: Kith Allied with Voss, and 2 more");
+    expect(read(KITH_FILE)).toBe(before.replace(/\n---\n/, `\nfields:\n  allied:\n${[VOSS, CHOIR, MARTA].map((id) => `    - id: ${id}\n      since: ${S2}\n`).join("")}---\n`));
+    clean();
+    await valid();
+  });
+
+  it("writes those several entries hold each in its own file, comments kept, in one commit", async () => {
+    const before = read(MARTA_FILE);
+    const commit = head();
+    await bible.addLinks([MARTA, VOSS].map((from) => ({ kind: "npc.factions", from, to: CHOIR })));
+    expect(gitIn(dir, "rev-list", "--count", `${commit}..HEAD`).trim()).toBe("1");
+    expect(changed().sort()).toEqual([MARTA_FILE, VOSS_FILE].sort());
+    expect(read(MARTA_FILE)).toBe(before.replace("# since the flood\n", `# since the flood\n    - ${CHOIR}\n`));
+    expect(read(VOSS_FILE)).toContain(`fields:\n  factions:\n    - ${CHOIR}\n`);
+    await valid();
+  });
+
+  it("writes relationships one after another, each with an ID of its own", async () => {
+    await bible.addLinks([KITH, VOSS].map((from) => ({ kind: "member-of", from, to: WATCH })));
+    expect(changed()).toEqual(["codex/relationships.yaml"]);
+    const made = (await valid()).relationships.slice(-2);
+    expect(made.map((r) => r.from)).toEqual([KITH, VOSS]);
+    expect(new Set(made.map((r) => r.id)).size).toBe(2);
+  });
+
+  it("writes nothing where one is refused: there already, twice in the list, a field that's full, or none at all", async () => {
+    const was = head();
+    for (const links of [
+      [{ kind: "npc.factions", from: MARTA, to: CHOIR }, { kind: "npc.factions", from: MARTA, to: WATCH }],
+      [{ kind: "*.allied", from: KITH, to: VOSS }, { kind: "*.allied", from: VOSS, to: KITH }],
+      [{ kind: "npc.home", from: VOSS, to: "loc_tw0wn1" }, { kind: "npc.home", from: VOSS, to: "loc_be1fry" }],
+      [],
+    ])
+      await expect(bible.addLinks(links)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(head()).toBe(was);
+    clean();
+  });
+});
+
 describe("changing a link where it's written", () => {
   it("ends, notes, details and removes, each one commit, and removed leaves the file as it was", async () => {
     const before = read(MARTA_FILE);

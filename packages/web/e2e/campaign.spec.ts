@@ -52,6 +52,7 @@ async function pick(page: Page, label: string, query: string) {
   await dialog(page).getByRole("button", { name: new RegExp(`^${label}`) }).click();
   await page.keyboard.type(query);
   await page.keyboard.press("Enter");
+  if (label === "With") await page.getByRole("button", { name: "Done" }).click();
 }
 
 test("a new campaign: two sessions prepped and played, an NPC turning on a faction, synced to GitHub", async ({ page, app }) => {

@@ -161,6 +161,17 @@ describe("the first place put within another in a book from before (#465)", () =
     expect(gitIn(dir, "show", "--name-only", "--format=").trim()).toBe(FILES[ROOM]);
   });
 
+  it("is declared once for several added together, and a circle among them is refused (#554)", async () => {
+    plain();
+    const before = Number(commits());
+    await refused(bible.addLinks([{ kind: "location.within", from: BELFRY, to: TOWN }, { kind: "location.within", from: TOWN, to: BELFRY }]), /can't be within/);
+    expect(Number(commits())).toBe(before);
+    await bible.addLinks([BELFRY, ROOM].map((from) => ({ kind: "location.within", from, to: TOWN })));
+    expect(Number(commits())).toBe(before + 1);
+    expect(await within()).toEqual({ [TOWN]: undefined, [BELFRY]: TOWN, [ROOM]: TOWN });
+    expect(validateBook(await book()).filter((d) => d.severity === "error")).toEqual([]);
+  });
+
   it("isn't offered where entries hold something else by that name, and nothing is written", async () => {
     plain();
     writeFileSync(join(dir, FILES[ROOM]!), `---\nid: ${ROOM}\nname: The Bell Room\nfields:\n  within: the old tower\n---\n`);
