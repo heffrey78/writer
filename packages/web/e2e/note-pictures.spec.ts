@@ -270,9 +270,9 @@ test.describe("on a phone, 390 × 844", () => {
     await expect(page.getByRole("dialog").getByRole("button", { name: /picture/i })).toHaveCount(0);
     await prose.tap();
     const bar = page.getByRole("toolbar", { name: "Writing" });
-    await expect(bar.getByRole("button", { name: "Picture" })).toHaveCount(1);
-    await bar.getByRole("button", { name: "Picture" }).tap();
-    await expect(bar.getByRole("button", { name: "Picture" })).toHaveAttribute("aria-expanded", "true");
+    await expect(bar.getByRole("button", { name: "Picture", exact: true })).toHaveCount(1);
+    await bar.getByRole("button", { name: "Picture", exact: true }).tap();
+    await expect(bar.getByRole("button", { name: "Picture", exact: true })).toHaveAttribute("aria-expanded", "true");
     await expect(prose).toBeFocused();
     const camera = bar.getByRole("button", { name: "Take a photo" });
     const photos = bar.getByRole("button", { name: "Choose from your photos" });
@@ -296,8 +296,8 @@ test.describe("on a phone, 390 × 844", () => {
     const asked = await chooser;
     expect(await asked.element().evaluate((i: HTMLInputElement) => [i.accept, i.getAttribute("capture")])).toEqual(["image/*", "environment"]);
     // Picture again goes back to the bar's own buttons.
-    await bar.getByRole("button", { name: "Picture" }).tap();
-    await bar.getByRole("button", { name: "Picture" }).tap();
+    await bar.getByRole("button", { name: "Picture", exact: true }).tap();
+    await bar.getByRole("button", { name: "Picture", exact: true }).tap();
     await expect(bar.getByRole("button", { name: "Undo" })).toBeVisible();
     await expect(camera).toHaveCount(0);
   });

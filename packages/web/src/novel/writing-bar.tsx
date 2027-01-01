@@ -1,9 +1,10 @@
 import type { Editor } from "@tiptap/core";
-import { AtSign, Camera, ChevronDown, Command, ImagePlus, Images, Keyboard, MessageSquarePlus, Redo2, Undo2, type LucideIcon } from "lucide-react";
+import { AtSign, BookImage, Camera, ChevronDown, Command, ImagePlus, Images, Keyboard, MessageSquarePlus, Redo2, Undo2, type LucideIcon } from "lucide-react";
 import { useEffect, useReducer, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { openOverlay } from "../palette.tsx";
 import { cn } from "../ui/cn.ts";
 import { FormattingToggle } from "./formatting-bar.tsx";
+import { useWords } from "./kind.ts";
 
 /** One of the selected text's actions in the bar: Raise an issue…. */
 export interface BarAction {
@@ -56,11 +57,11 @@ const keepFocus = (e: MouseEvent) => e.preventDefault();
  * that bar: `formatting` false); last, Hide the keyboard. Every
  * target is 48 px high, a finger's, and 44 px wide or more: they fit a 390 px phone.
  */
-export function WritingBar({ editor, dictate, selection, picture, formatting = true }: { editor: Editor | undefined; dictate?: ReactNode; selection: BarAction[]; picture?: (file: File) => void; formatting?: boolean }) {
+export function WritingBar({ editor, dictate, selection, picture, formatting = true }: { editor: Editor | undefined; dictate?: ReactNode; selection: BarAction[]; picture?: (from: File | "book") => void; formatting?: boolean }) {
   useEditorChanges(editor);
   const live = editor && !editor.isDestroyed ? editor : undefined;
   const selected = !!live && !live.state.selection.empty;
-  // Choosing where a picture comes from: its two choices in the bar's place, so they fit a phone (#282).
+  // Choosing where a picture comes from: its choices in the bar's place, so they fit a phone (#282).
   const [picking, setPicking] = useState(false);
   const choosing = picking && !selected && !!picture;
   return (
@@ -117,12 +118,12 @@ function BarButton({ label, icon: Icon, onPress, disabled, wide }: { label: stri
 
 /**
  * A picture for the text, on a phone (#203): Picture opens its two choices in the bar, Take a photo
- * (the phone's camera) and Choose from your photos, as icons in the bar's place (#282), without
+ * (the phone's camera), Choose from your photos and the book's own pictures (#557), as icons in the bar's place (#282), without
  * taking the focus from the text (a menu would, and the keyboard and the bar would go with it).
- * Either hands the file to `onPicture`, which asks about it as a dropped one is; Picture again goes
+ * Each goes to `onPicture`, which asks about a file as about a dropped one; Picture again goes
  * back to the bar.
  */
-function PictureButton({ disabled, open, setOpen, onPicture }: { disabled: boolean; open: boolean; setOpen: (open: boolean) => void; onPicture: (file: File) => void }) {
+function PictureButton({ disabled, open, setOpen, onPicture }: { disabled: boolean; open: boolean; setOpen: (open: boolean) => void; onPicture: (from: File | "book") => void }) {
   const camera = useRef<HTMLInputElement>(null);
   const photos = useRef<HTMLInputElement>(null);
   const take = (input: HTMLInputElement) => {
@@ -134,6 +135,7 @@ function PictureButton({ disabled, open, setOpen, onPicture }: { disabled: boole
     setOpen(false);
     input?.click();
   };
+  const w = useWords();
   return (
     <>
       <button
@@ -152,6 +154,14 @@ function PictureButton({ disabled, open, setOpen, onPicture }: { disabled: boole
         <>
           <BarButton label="Take a photo" icon={Camera} onPress={() => choose(camera.current)} />
           <BarButton label="Choose from your photos" icon={Images} onPress={() => choose(photos.current)} />
+          <BarButton
+            label={`Choose from the ${w.book.one}'s pictures`}
+            icon={BookImage}
+            onPress={() => {
+              setOpen(false);
+              onPicture("book");
+            }}
+          />
         </>
       )}
       {/* The camera where the phone has one (the app's webview opens it for `capture`); the photos otherwise. */}

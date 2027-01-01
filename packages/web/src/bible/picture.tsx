@@ -10,6 +10,7 @@ import { cn } from "../ui/cn.ts";
 import { PictureDialog, type PictureSource } from "./picture-dialog.tsx";
 import { objectPosition, pictureAlt, refusal, type PictureShape } from "./pictures.ts";
 import { useWords } from "../novel/kind.ts";
+import { FromBookDialog } from "../pictures/from-book.tsx";
 
 /** The version of each picture the model shows (from the server's `images`), for its URL. */
 export function useImageVersions(novelId: string): Record<string, string> {
@@ -51,11 +52,13 @@ export function pictureWord(shape: PictureShape): string {
 /**
  * Giving a picture, wherever it's given (a profile, the shelf, Compile): `take` a file (refused at
  * once if it's too large or not an image), `choose` one, or `recrop` the saved one, then frame it in
- * the dialog. `element` holds the file chooser and the dialog; render it once.
+ * the dialog. In a book that's open (`novelId`), `chooseFromBook` takes one of its own pictures (#557),
+ * framed into a new one: the one chosen stays as it is. `element` holds the file chooser and the dialog; render it once.
  */
-export function usePictureFlow({ book, name, shape, onSave }: { book: string; name: string; shape: PictureShape; onSave: (picture: Blob, focus: [number, number] | undefined, recrop: boolean) => Promise<unknown> }): {
+export function usePictureFlow({ novelId, book, name, shape, onSave }: { novelId?: string; book: string; name: string; shape: PictureShape; onSave: (picture: Blob, focus: [number, number] | undefined, recrop: boolean) => Promise<unknown> }): {
   take: (file: File | null | undefined) => void;
   choose: () => void;
+  chooseFromBook: () => void;
   recrop: (url: string, path: string, focus: [number, number] | undefined) => Promise<void>;
   problem: string | undefined;
   setProblem: (problem: string | undefined) => void;
@@ -72,17 +75,30 @@ export function usePictureFlow({ book, name, shape, onSave }: { book: string; na
     setProblem(refused);
     if (!refused) setSource({ source: { blob: file, name: file.name || "Pasted image" } });
   };
-  const recrop = async (url: string, path: string, focus: [number, number] | undefined) => {
+  const [browsing, setBrowsing] = useState(false);
+  const load = async (url: string, path: string, more: { saved?: true; focus?: [number, number] | undefined }) => {
+    setProblem(undefined);
     try {
       const res = await fetch(url);
       if (!res.ok) throw new Error(`Couldn't open the ${word}: HTTP ${res.status}`);
-      setSource({ source: { blob: await res.blob(), name: path.split("/").at(-1)!, saved: true }, focus });
+      setSource({ source: { blob: await res.blob(), name: path.split("/").at(-1)!, ...(more.saved ? { saved: true } : {}) }, focus: more.focus });
     } catch (e) {
       setProblem(e instanceof Error ? e.message : String(e));
     }
   };
+  const recrop = (url: string, path: string, focus: [number, number] | undefined) => load(url, path, { saved: true, focus });
   const element = (
     <>
+      {browsing && novelId && (
+        <FromBookDialog
+          novelId={novelId}
+          onClose={() => setBrowsing(false)}
+          onChoose={(p) => {
+            setBrowsing(false);
+            void load(imageUrl(novelId, p.path, p.version)!, p.path, {});
+          }}
+        />
+      )}
       <input ref={chooser} type="file" accept="image/*" hidden onChange={(e) => (take(e.target.files?.[0]), (e.target.value = ""))} />
       {source && (
         <PictureDialog
@@ -99,7 +115,7 @@ export function usePictureFlow({ book, name, shape, onSave }: { book: string; na
       )}
     </>
   );
-  return { take, choose: () => chooser.current?.click(), recrop, problem, setProblem, element };
+  return { take, choose: () => chooser.current?.click(), chooseFromBook: () => setBrowsing(true), recrop, problem, setProblem, element };
 }
 
 /** Drop and paste handlers that hand an image to `take`; `over` while a file is dragged over. */
@@ -159,7 +175,7 @@ export function PictureSlot({
   const word = pictureWord(shape);
   const alt = pictureAlt(shape, name);
   const w = useWords();
-  const { take, choose, recrop, problem, setProblem, element } = usePictureFlow({ book: w.book.one, name, shape, onSave });
+  const { take, choose, chooseFromBook, recrop, problem, setProblem, element } = usePictureFlow({ novelId, book: w.book.one, name, shape, onSave });
   const { over, handlers: drop } = usePictureDrop(take);
   const box = cn("relative shrink-0 overflow-hidden rounded-lg", shape.key === "wide" ? "aspect-video w-48" : "aspect-[4/5] w-32", className);
 
@@ -173,7 +189,7 @@ export function PictureSlot({
             // A picture kept elsewhere in the repository: named, but not shown.
             <span className="grid size-full place-items-center p-2 text-center text-[11px] break-all text-muted">{image.split("/").at(-1)}</span>
           )}
-          <PictureMenu word={word} onChange={choose} {...(url ? { onRecrop: () => void recrop(url, image, focus) } : {})} onRemove={() => setRemoving(true)}>
+          <PictureMenu word={word} onChange={choose} onFromBook={chooseFromBook} {...(url ? { onRecrop: () => void recrop(url, image, focus) } : {})} onRemove={() => setRemoving(true)}>
             <button
               type="button"
               aria-label={`Change the ${word}`}
@@ -201,6 +217,11 @@ export function PictureSlot({
           </span>
         </button>
       )}
+      {!image && (
+        <button type="button" onClick={chooseFromBook} className="min-h-8 w-0 min-w-full cursor-pointer text-left text-xs text-accent underline-offset-2 hover:underline max-md:min-h-11">
+          From the {w.book.one}'s pictures…
+        </button>
+      )}
       {element}
       {problem && (
         <p role="alert" className="max-w-64 text-xs text-danger">
@@ -220,17 +241,23 @@ export function PictureSlot({
   );
 }
 
-/** A picture's menu, on `children` (its trigger): Change…, Recrop… (when it can be shown) and Remove…. */
-export function PictureMenu({ word, onChange, onRecrop, onRemove, children }: { word: string; onChange: () => void; onRecrop?: () => void; onRemove: () => void; children: ReactNode }) {
+/** A picture's menu, on `children` (its trigger): Change…, one of the book's own, Recrop… (when it can be shown) and Remove…. */
+export function PictureMenu({ word, onChange, onFromBook, onRecrop, onRemove, children }: { word: string; onChange: () => void; onFromBook?: () => void; onRecrop?: () => void; onRemove: () => void; children: ReactNode }) {
   const item = "flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-accent-soft";
+  const w = useWords();
   return (
     <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger asChild>{children}</DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content align="start" aria-label={`The ${word}`} className="z-50 grid w-48 rounded-md border border-rule bg-raised p-1 text-ink shadow-lg">
+        <DropdownMenu.Content align="start" aria-label={`The ${word}`} className="z-50 grid min-w-48 rounded-md border border-rule bg-raised p-1 text-ink shadow-lg">
           <DropdownMenu.Item className={item} onSelect={onChange}>
             Change…
           </DropdownMenu.Item>
+          {onFromBook && (
+            <DropdownMenu.Item className={item} onSelect={onFromBook}>
+              From the {w.book.one}'s pictures…
+            </DropdownMenu.Item>
+          )}
           {onRecrop && (
             <DropdownMenu.Item className={item} onSelect={onRecrop}>
               Recrop…

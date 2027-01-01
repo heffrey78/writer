@@ -27,7 +27,7 @@ import { labelOfUse } from "./uses.ts";
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** A picture's size as it's shown, for a board's card: none if it doesn't load. */
-const sizeOf = (url: string | undefined) =>
+export const sizeOf = (url: string | undefined) =>
   new Promise<{ width?: number; height?: number }>((resolve) => {
     if (!url) return resolve({});
     const image = new Image();
