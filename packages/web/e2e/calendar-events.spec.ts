@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { devices, type Page } from "@playwright/test";
@@ -130,6 +131,61 @@ test("from the palette, an event is added on today or another day, and its month
   await expect(page.getByRole("heading", { name: "Winter count" })).toBeVisible();
 });
 
+/** Events made before events had a time: one with the writer's own Date, one an entry names, one with neither. */
+async function openUndated(page: Page, app: App) {
+  const bookRepo = app.bookRepo;
+  const withUndated: App = Object.assign(Object.create(app) as App, {
+    bookRepo: (...args: Parameters<App["bookRepo"]>) => {
+      const dir = bookRepo.apply(app, args);
+      const manifest = join(dir, "book.yaml");
+      writeFileSync(manifest, readFileSync(manifest, "utf8").replace("entity_fields:\n", "entity_fields:\n  event:\n    - { key: date, holds: time }\n"));
+      const write = (name: string, text: string) => writeFileSync(join(dir, "index", "events", name), text);
+      write("raft-race.md", "---\nid: ev_raft00\nname: Raft race\nfields: # mine\n  date: 10/2/2026\n---\nWe lost.\n");
+      write("net-mending.md", "---\nid: ev_net000\nname: Net mending\n---\n");
+      write("the-storm.md", "---\nid: ev_st0rm0\nname: The storm\n---\n");
+      const entry = execFileSync("grep", ["-rl", "at: 2026-10-01", join(dir, "entries")], { encoding: "utf8" }).trim().split("\n")[0]!;
+      writeFileSync(entry, `${readFileSync(entry, "utf8").trimEnd()}\n\nAfter [the storm](#ev_st0rm0).\n`);
+      return dir;
+    },
+  });
+  const { dir } = await openToDos(page, withUndated, "calendar");
+  return { file: (name: string) => join(dir, "index", "events", name) };
+}
+
+test("events with no day are counted above the days, and by keyboard each is put on the day offered or another", async ({ page, app }) => {
+  const { file } = await openUndated(page, app);
+  const line = page.getByRole("button", { name: "3 events have no day yet" });
+  await line.focus();
+  await page.keyboard.press("Enter");
+  const list = page.getByRole("list", { name: "Events with no day" });
+  await expect(list.getByRole("link")).toHaveText(["The storm", "Raft race", "Net mending"]);
+  await expect(list).toContainText(/Thursday,? 1 October 2026: “.+” is the first to name it\./);
+  await expect(list).toContainText(/Friday,? 2 October 2026: its Date is “10\/2\/2026”, read with the month first\./);
+  await expect(list).toContainText("Nothing says when it was.");
+  await expect(list.getByRole("button", { name: "Put “Net mending” on this day" })).toBeDisabled();
+  await audit(page);
+  // Nothing is on a day until it's accepted.
+  await expect(cell(page, 2).getByRole("link", { name: "Raft race" })).toHaveCount(0);
+
+  await list.getByRole("button", { name: "Put “The storm” on this day" }).press("Enter");
+  await expect(cell(page, 1).getByRole("link", { name: "The storm" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "2 events have no day yet" })).toBeVisible();
+  const raft = list.getByLabel("Day of “Raft race”");
+  await expect(raft).toBeFocused();
+  // Another day than the one offered, in another month.
+  await raft.fill("2026-02-10");
+  await list.getByRole("button", { name: "Put “Raft race” on this day" }).press("Enter");
+  await expect(list.getByLabel("Day of “Net mending”")).toBeFocused();
+  // Its own field, its comment and its text are as they were.
+  expect(readFileSync(file("raft-race.md"), "utf8")).toBe("---\nid: ev_raft00\nname: Raft race\nfields: # mine\n  date: 10/2/2026\nwhen:\n  at: 2026-02-10\n---\nWe lost.\n");
+
+  await list.getByLabel("Day of “Net mending”").fill("2026-10-20");
+  await list.getByRole("button", { name: "Put “Net mending” on this day" }).press("Enter");
+  await expect(cell(page, 20).getByRole("link", { name: "Net mending" })).toBeVisible();
+  await expect(page.getByText("no day yet")).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1, name: "Calendar" })).toBeFocused();
+});
+
 test.describe("on a phone", () => {
   const { userAgent, deviceScaleFactor, isMobile, hasTouch } = devices["Pixel 7"];
   test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor, isMobile, hasTouch, userAgent });
@@ -159,5 +215,19 @@ test.describe("on a phone", () => {
     await expect(page.getByRole("button", { name: "1 event on Tuesday 20 October" })).toBeVisible();
     await expect(day.getByRole("button", { name: "Add an event" })).toBeFocused();
     expect(readFileSync(file("seal-survey.md"), "utf8")).toContain("when:\n  at: 2026-10-20\n---\n");
+  });
+
+  test("an event with no day is put on one by touch", async ({ page, app }) => {
+    await openUndated(page, app);
+    await page.getByRole("button", { name: "3 events have no day yet" }).tap();
+    const list = page.getByRole("list", { name: "Events with no day" });
+    const put = list.getByRole("button", { name: "Put “The storm” on this day" });
+    expect((await put.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await fits(page);
+    await audit(page);
+    await page.screenshot({ path: test.info().outputPath("undated.png") });
+    await put.tap();
+    await expect(page.getByRole("button", { name: "1 event on Thursday 1 October" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "2 events have no day yet" })).toBeVisible();
   });
 });

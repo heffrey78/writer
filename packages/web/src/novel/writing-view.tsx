@@ -30,6 +30,7 @@ import type { Editor } from "@tiptap/core";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { BookPlus, Plus } from "lucide-react";
+import { typeOf } from "../bible/types.ts";
 import { Button } from "../ui/button.tsx";
 import { create, useStore } from "zustand";
 import { joinSceneFile, splitSceneFile } from "@writer/editor";
@@ -227,6 +228,9 @@ export function WritingView({ novelId, novel, workspace, view, spell, entries }:
   const entryShown = useEntryPanel((s) => s.history[s.at]);
   // What the Entry tab is called while it shows a module's record: "Event".
   const shownRecord = entryShown === undefined ? undefined : novel.moduleRecords.find((r) => r.id === entryShown);
+  // What's open on the Entry tab, which in some kinds is there only for that.
+  const openEntry = novel.entities.find((e) => e.id === entryShown);
+  const whenOpen = novel.kind.entryTabWhenOpen;
   const recordShown = shownRecord && recordType(novel.kind, shownRecord.type);
   const focusMode = useWritingModes((m) => m.focus);
   const quickNote = novel.kind.piece.quickNote;
@@ -667,7 +671,7 @@ export function WritingView({ novelId, novel, workspace, view, spell, entries }:
         !focusMode && (
           <RightSidebar
             toText={toText}
-            labels={{ scene: w.piece.One, entry: recordShown ? word(recordShown.noun).Short : w.entity.One }}
+            labels={{ scene: w.piece.One, entry: recordShown ? word(recordShown.noun).Short : ((whenOpen && openEntry && typeOf(novel, openEntry)?.label) || w.entity.One) }}
             content={{
               scene: detailsScene ? (
                 <SceneDetails
@@ -688,7 +692,7 @@ export function WritingView({ novelId, novel, workspace, view, spell, entries }:
               ) : (
                 <p className="p-4 text-sm text-muted">{loaded ? `${w.piece.A}’s notes show here once the ${w.level(pieceLevel(novel)).one} has one.` : "Opening…"}</p>
               ),
-              entry: <EntryTab novelId={novelId} novel={novel} workspace={workspace} spell={spell} />,
+              ...(whenOpen && !openEntry && !recordShown ? {} : { entry: <EntryTab novelId={novelId} novel={novel} workspace={workspace} spell={spell} /> }),
             }}
           />
         )

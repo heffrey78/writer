@@ -71,6 +71,7 @@ export const recipes: BookKind = {
   ],
   // Recipes aren't in an order that tells a story: the outline is in More (#521).
   bar: ["index", "notes", "boards"],
+  entryTabWhenOpen: true,
   // Which ingredients stand in for which, and nothing else to filter out.
   graphTypes: ["ingredient", "source"],
   issueKinds: [

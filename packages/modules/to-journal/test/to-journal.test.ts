@@ -1,13 +1,13 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { conversionsOf, kindByKey, loadBook, memorySource, mentions, validate } from "@writer/core";
+import { conversionsOf, kindByKey, loadBook, memorySource, mentions, validate, writtenDate } from "@writer/core";
 import { nodeSource } from "@writer/core/node";
 import { convertBook, createServer, Library, sessionCookie } from "@writer/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { scratch } from "../../../server/test/fixtures.ts";
 import { send } from "../../../server/test/http.ts";
-import { titleDate, toJournal } from "../src/core/index.ts";
+import { toJournal } from "../src/core/index.ts";
 import { JOURNAL_AS_NOVEL, journalAsNovel } from "./fixture.ts";
 
 /** A journal kept as a novel, made a Journal (#39): every ID, mention and word kept, in one commit; what it can't carry, refused. */
@@ -22,7 +22,7 @@ const body = (text: string) => text.replace(/^---\n[\s\S]*?\n---\n/, "");
 
 describe("dates in titles", () => {
   it("read the titles of a journal kept as a novel, and others a writer might use", () => {
-    expect(["Tuesday, 10/20/2026", "Thursday, 10/08/2026", "2026-10-20", "Tuesday 20 October 2026", "October 20, 2026", "Monday, 2/30/2026", "A good day"].map(titleDate)).toEqual([
+    expect(["Tuesday, 10/20/2026", "Thursday, 10/08/2026", "2026-10-20", "Tuesday 20 October 2026", "October 20, 2026", "Monday, 2/30/2026", "A good day"].map(writtenDate)).toEqual([
       "2026-10-20",
       "2026-10-08",
       "2026-10-20",

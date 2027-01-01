@@ -329,6 +329,11 @@ export interface BookKind extends Noun {
    * three, with More after them. Without it, the first pages of its sidebar.
    */
   bar?: readonly string[];
+  /**
+   * The right sidebar's tab for an entry is there only while one is open, called by the entry's type
+   * ("Ingredient"): for a kind whose writer seldom reads entries beside the text. Without it, it's always there.
+   */
+  entryTabWhenOpen?: boolean;
   /** Its pieces are read newest first (a journal's entries): lists of them, to go to one, show them so. */
   newestFirst?: boolean;
   /**

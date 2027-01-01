@@ -183,3 +183,38 @@ test("syncs what's written in a recipe, and brings in what another device wrote"
   await expect.poll(() => app.git(remote, "show", "main:recipes/01-weeknights/02-warm-barley-salad.md"), { timeout: 20_000 }).toContain("Eat it warm.");
   await expect.poll(() => recipe(here, "oat-soda-bread")).toContain("Good toasted.");
 });
+
+test("the right sidebar has a tab for an ingredient or a source only once one is open, called by what it is", async ({ page, app }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  // Left on the entry's tab in another book.
+  await page.addInitScript(() => localStorage.getItem("ghw.rightSidebar") ?? localStorage.setItem("ghw.rightSidebar", JSON.stringify({ open: true, tab: "entry", width: 352 })));
+  await open(page, app);
+  const sidebar = page.getByRole("complementary", { name: "Right sidebar" });
+  const tabs = sidebar.getByRole("tab");
+  await expect(tabs).toHaveText(["Recipe", "Notes"]);
+  await expect(sidebar.getByRole("tab", { name: "Recipe" })).toHaveAttribute("aria-selected", "true");
+  await expect(sidebar.getByRole("tabpanel", { name: "Recipe" })).toBeVisible();
+  // The keys go round the tabs there are.
+  await sidebar.getByRole("tab", { name: "Recipe" }).press("End");
+  await expect(sidebar.getByRole("tab", { name: "Notes" })).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(sidebar.getByRole("tab", { name: "Recipe" })).toBeFocused();
+  // As its strip, too.
+  await sidebar.getByRole("button", { name: "Hide the right sidebar" }).click();
+  await expect(sidebar.getByRole("button")).toHaveCount(3);
+  await sidebar.getByRole("button", { name: "Show the right sidebar" }).click();
+
+  const openFrom = async (id: string, name: string) => {
+    await page.locator(`.ghw-mention[data-mention="${id}"]`).first().hover();
+    await page.getByRole("dialog", { name }).getByRole("button", { name: "Open entry" }).click();
+  };
+  await openFrom("ing_ch1ck0", "Chickpeas");
+  await expect(tabs).toHaveText(["Recipe", "Notes", "Ingredient"]);
+  await expect(sidebar.getByRole("tab", { name: "Ingredient" })).toHaveAttribute("aria-selected", "true");
+  await expect(sidebar.getByRole("region", { name: "Chickpeas" })).toBeFocused();
+  await audit(page);
+  await openFrom("src_1antrn", "The Lantern Street noticeboard");
+  await expect(tabs).toHaveText(["Recipe", "Notes", "Source"]);
+  await sidebar.getByRole("button", { name: "Previous entry" }).click();
+  await expect(tabs).toHaveText(["Recipe", "Notes", "Ingredient"]);
+});
