@@ -36,10 +36,12 @@ export interface PickerProps {
    * item then hands it to onChange to add or take off, and the list stays open for the next.
    */
   chosen?: readonly string[];
+  /** With `chosen`: a button under the list that closes it, for where it covers what comes next. */
+  done?: boolean;
 }
 
 /** Choose one item (or, with `chosen`, several) from a long list by typing: a button that opens a searchable, grouped list. */
-export function Picker({ label, items, value, onChange, placeholder = "Choose…", allowNone, className, create, chosen: many, hideLabel }: PickerProps) {
+export function Picker({ label, items, value, onChange, placeholder = "Choose…", allowNone, className, create, chosen: many, done, hideLabel }: PickerProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const typed = search.trim();
@@ -121,6 +123,13 @@ export function Picker({ label, items, value, onChange, placeholder = "Choose…
                 )}
               </Cmdk.List>
             </Cmdk>
+            {done && (
+              <div className="flex justify-end border-t border-rule p-1.5">
+                <button type="button" onClick={() => setOpen(false)} className="h-8 cursor-pointer rounded-md px-3 text-sm font-medium text-accent hover:bg-accent-soft max-md:h-11">
+                  Done
+                </button>
+              </div>
+            )}
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>

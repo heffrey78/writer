@@ -3,7 +3,7 @@ export { badItems, borrowedBy, CARD_FIELDS, cardEntries, cardFields, changesOver
 export * from "./types.ts";
 export * from "./model.ts";
 export { bookLinks, fieldKindKey, linkKinds, linksAt, linksOf, linkStyle, linkText, type Link, type LinkKind, type LinksAt } from "./links.ts";
-export { addLinkEdits, changeLinkEdits, linkChoices, linkItem, linkItemIndex, linkThere, linkWhere, type LinkChanges, type LinkChoice, type LinkRequest, type LinkWhere } from "./link-writes.ts";
+export { addLinkEdits, changeLinkEdits, linkChoices, linkItem, linkItemIndex, linkThere, linkWhere, withLink, type LinkChanges, type LinkChoice, type LinkRequest, type LinkWhere } from "./link-writes.ts";
 export { canNest, directlyWithin, idsWithin, nestingCycles, nestingField, nestingOffer, nestingPath, nestingProblem, nestingTree, withNestingOffers, type NestingRow } from "./nesting.ts";
 export { PICTURE_DESCRIPTIONS_FILE, PICTURE_DESCRIPTIONS_HEADER, PICTURE_DESCRIPTIONS_UNION, readPictureDescriptions, setPictureDescription, type PictureDescription } from "./picture-descriptions.ts";
 export { appendPicture, bookPictures, describedByUse, ownDescriptions, pictureMarkdown, pictureUses, removePictureFromText, replacePictureInText, type BookPicture, type PictureUse, type PictureUseKind } from "./pictures.ts";

@@ -146,6 +146,13 @@ export function addLinkEdits(entry: Entity, field: EntryFieldDef, req: LinkReque
   return [{ path: ["changes"], value: changes }];
 }
 
+/** The entry as it is once `addLinkEdits` has been written: for the next link added with it, before the book's read again. */
+export function withLink(entry: Entity, field: EntryFieldDef, req: LinkRequest, other: string): Entity {
+  if (field.holds === "entries") return { ...entry, fields: { ...entry.fields, [field.key]: [...listOf(entry.fields[field.key]), linkItem(req, other)] } };
+  if (!req.since && !req.until) return { ...entry, fields: { ...entry.fields, [field.key]: other } };
+  return { ...entry, changes: [...(entry.changes ?? []), ...(req.since ? [{ field: field.key, value: other, since: req.since }] : []), ...(req.until ? [{ field: field.key, value: null, since: req.until }] : [])] };
+}
+
 /**
  * Where a field link's item is in its holder's `fields:` list: the item it was read from, matched as
  * written. None for a link read from a change, or a one-entry field's value (index -1 there).

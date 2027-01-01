@@ -1081,6 +1081,8 @@ function bibleApi(root: (novelId: string) => string, request: Request, upload: <
     endRelationship: (novelId: string, id: string, at: string) => call<OperationResult>("POST", novelId, `/relationships/${encodeURIComponent(id)}/end`, { at }),
     deleteRelationship: (novelId: string, id: string) => call<OperationResult>("POST", novelId, `/relationships/${encodeURIComponent(id)}/delete`),
     /** A link of a kind between two entries, in the kind's own direction, written where the kind lives (D29): one file. */
+    /** Several links added in one commit, or none where one can't be. */
+    addLinks: (novelId: string, links: LinkRequest[]) => call<OperationResult & { heldIn: string[] }>("POST", novelId, "/links/add", { links }),
     addLink: (novelId: string, link: LinkRequest) => call<OperationResult & { file: string }>("POST", novelId, "/links", link),
     /** A link's begin, end, note or details changed where it's written; null takes one off. */
     changeLink: (novelId: string, id: string, changes: LinkChanges, base?: string) => call<OperationResult>("POST", novelId, "/links/change", { id, changes, ...(base ? { base } : {}) }),
