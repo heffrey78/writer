@@ -99,12 +99,17 @@ export function useWideSidebar(): boolean {
 
 /**
  * The sidebar, open or as its strip. `toText` puts the focus back in the text (Escape, F6);
- * `content` is what each tab shows.
+ * `content` is what each tab shows, and one it has nothing for isn't there.
  */
-export function RightSidebar({ content, toText, labels = {} }: { content: Record<SidebarTab, ReactNode>; toText: () => void; labels?: Partial<Record<SidebarTab, string>> }) {
+export function RightSidebar({ content, toText, labels = {} }: { content: Partial<Record<SidebarTab, ReactNode>>; toText: () => void; labels?: Partial<Record<SidebarTab, string>> }) {
   // A tab may say what it's showing (the Entry tab an event, as "Event").
   const label = (t: (typeof TABS)[number]) => labels[t.key] ?? t.label;
-  const { open: opened, sheet, tab, width, set, toggle, show } = useRightSidebar();
+  const { open: opened, sheet, tab: asked, width, set, toggle, show } = useRightSidebar();
+  const shown = TABS.filter((t) => content[t.key] !== undefined);
+  // The tab remembered may not be there now: the piece's instead, until it is.
+  const tab = content[asked] === undefined ? "scene" : asked;
+  const current = useRef(tab);
+  current.current = tab;
   const isWide = useWideSidebar();
   const open = isWide ? opened : sheet;
   const aside = useRef<HTMLElement>(null);
@@ -129,7 +134,7 @@ export function RightSidebar({ content, toText, labels = {} }: { content: Record
         e.preventDefault();
         e.stopPropagation();
         if (aside.current?.contains(document.activeElement)) return toText();
-        const tab = () => tabs.current[useRightSidebar.getState().tab];
+        const tab = () => tabs.current[current.current];
         tab()?.focus();
         requestAnimationFrame(() => document.activeElement !== tab() && tab()?.focus());
       }
@@ -140,7 +145,7 @@ export function RightSidebar({ content, toText, labels = {} }: { content: Record
 
   // A sheet takes the focus as it opens, as a dialog would.
   useEffect(() => {
-    if (!isWide && sheet) tabs.current[useRightSidebar.getState().tab]?.focus();
+    if (!isWide && sheet) tabs.current[current.current]?.focus();
   }, [isWide, sheet]);
 
   if (!open) {
@@ -150,7 +155,7 @@ export function RightSidebar({ content, toText, labels = {} }: { content: Record
         <button type="button" onClick={toggle} aria-label="Show the right sidebar" title={`Show the right sidebar (${SIDEBAR_SHORTCUT})`} aria-keyshortcuts={ARIA_KEYS} className="rounded-md p-2 text-muted hover:bg-paper hover:text-ink">
           <PanelRightOpen className="size-4" aria-hidden />
         </button>
-        {TABS.map((t) => (
+        {shown.map((t) => (
           <button key={t.key} type="button" onClick={() => show(t.key)} aria-label={label(t)} title={label(t)} className="rounded-md p-2 text-muted hover:bg-paper hover:text-ink">
             <t.icon className="size-4" aria-hidden />
           </button>
@@ -161,7 +166,7 @@ export function RightSidebar({ content, toText, labels = {} }: { content: Record
 
   // The tab pattern: arrows, Home and End move between tabs.
   const onTabKey = (e: KeyboardEvent) => {
-    const order = TABS.map((t) => t.key);
+    const order = shown.map((t) => t.key);
     const i = order.indexOf(tab);
     const to = { ArrowRight: order[(i + 1) % order.length], ArrowLeft: order[(i + order.length - 1) % order.length], Home: order[0], End: order.at(-1) }[e.key];
     if (!to) return;
@@ -222,7 +227,7 @@ export function RightSidebar({ content, toText, labels = {} }: { content: Record
         />
         <div className="flex items-center gap-1 border-b border-rule px-2">
           <div role="tablist" aria-label="Right sidebar tabs" className="flex min-w-0 flex-1 overflow-x-auto" onKeyDown={onTabKey}>
-            {TABS.map((t) => (
+            {shown.map((t) => (
               <button
                 key={t.key}
                 ref={(el) => void (tabs.current[t.key] = el)}
