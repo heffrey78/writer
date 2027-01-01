@@ -176,6 +176,7 @@ function CoverRow({ novelId, novel }: { novelId: string; novel: Book }) {
   const [removing, setRemoving] = useState(false);
   const shown = () => Promise.all([queryClient.invalidateQueries({ queryKey: keys.novel(novelId) }), queryClient.invalidateQueries({ queryKey: keys.library })]);
   const flow = usePictureFlow({
+    novelId,
     book: vocabulary(novel.kind).book.one,
     name: title,
     shape: SHAPES.cover,
@@ -209,15 +210,21 @@ function CoverRow({ novelId, novel }: { novelId: string; novel: Book }) {
                 <Button size="sm" onClick={flow.choose}>
                   Change…
                 </Button>
+                <Button size="sm" onClick={flow.chooseFromBook}>
+                  From the {vocabulary(novel.kind).book.one}'s pictures…
+                </Button>
                 <Button size="sm" onClick={() => setRemoving(true)}>
                   Remove
                 </Button>
               </span>
             </>
           ) : (
-            <span>
+            <span className="flex flex-wrap gap-2">
               <Button size="sm" onClick={flow.choose}>
                 Add a cover…
+              </Button>
+              <Button size="sm" onClick={flow.chooseFromBook}>
+                From the {vocabulary(novel.kind).book.one}'s pictures…
               </Button>
             </span>
           )}

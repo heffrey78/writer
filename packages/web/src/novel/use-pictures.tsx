@@ -13,7 +13,7 @@ export interface Pictures {
   /** The editor's callbacks for pictures dropped, pasted, changed or replaced, in the editor `get` gives. */
   picturesFor: (get: () => Editor | undefined) => PictureCallbacks;
   /** Ask for a new picture to put in `editor` at its caret: Add a picture, Insert a picture… in the palette. */
-  ask: (editor: Editor | undefined, file?: File) => void;
+  ask: (editor: Editor | undefined, from?: File | "book") => void;
   /** The dialog, while one is asked about. */
   dialog: ReactNode;
 }
@@ -79,10 +79,11 @@ export function usePictures(novelId: string): Pictures {
       },
     };
   };
-  const ask = (editor: Editor | undefined, file?: File) => {
+  /** `from`: a file to put in, or the book's own pictures to choose from; asked in the dialog without it. */
+  const ask = (editor: Editor | undefined, from?: File | "book") => {
     if (!editor || editor.isDestroyed) return;
     pictureIn.current = editor;
-    setRequest({ kind: "add", at: editor.state.selection.from, ...(file ? { file } : {}) });
+    setRequest({ kind: "add", at: editor.state.selection.from, ...(from === "book" ? { book: true } : from ? { file: from } : {}) });
   };
   const dialog = request && (
     <PictureInTextDialog

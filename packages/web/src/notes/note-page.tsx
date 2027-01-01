@@ -364,7 +364,7 @@ export function NotePage({
           <div aria-hidden className={formatting ? "h-28" : "h-14"} />
           <div data-covers-text className={cn("fixed inset-x-0 z-10 border-t border-rule bg-paper px-1 py-1", barAbove)}>
             {formatting && <FormattingBar editor={editor} phone className="border-b border-rule pb-1" />}
-            <WritingBar editor={editor} dictate={<DictateButton editor={editor} bar />} selection={[]} picture={(file) => askPicture(editor, file)} />
+            <WritingBar editor={editor} dictate={<DictateButton editor={editor} bar />} selection={[]} picture={(from) => askPicture(editor, from)} />
           </div>
         </>
       )}
